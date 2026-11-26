@@ -223,6 +223,8 @@ def grant_ask(job):
 def grant_answer(said):
     """권한 질문에 대한 답 → 'allow' / 'deny' / None(번호 답이 아님 — 평소 말로 이어 간다)."""
     first = next((l.strip() for l in (said or "").splitlines() if l.strip()), "")
+    if first.rstrip(" .!") in GRANT_OPTIONS:          # 선택지 글을 그대로 적어 보낸 답(번호 없이)
+        return "allow" if first.rstrip(" .!") == GRANT_OPTIONS[0] else "deny"
     m = re.match(r"^([12])\s*(?:번)?(?:[.:)]|\s|$)", first)
     if not m:
         return None
