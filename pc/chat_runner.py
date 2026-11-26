@@ -1393,6 +1393,7 @@ class Runner:
             return False
         prev = self.find_resume_job(thread_no, refs)
         resume_id, denied, tools = None, [], None
+        rolled_thread = None                          # 맥락이 차서 새 세션으로 넘긴 대화 — 번호는 그대로
         if prev:
             resume_id, denied = prev.get("session_id"), prev.get("disallowed_tools") or []
             thread_no = prev.get("thread") or thread_no
@@ -1424,6 +1425,14 @@ class Runner:
                 C.log("[실행] 권한 허용 ← %s: %s" % (prev.get("id"), ", ".join(prev["grant"])))
             elif decision == "deny":
                 prompt = "사용자가 권한을 허용하지 않았다. 그 일은 하지 말고, 권한 없이 할 수 있는 데까지만 정리해 답하라."
+            # 맥락이 기준(rollover_pct, 기본 40%)을 넘었으면 새 세션으로 — 같은 대화 번호, 이전 답 끝부분을 실어서(11-26)
+            rpct = dnc_extra.rollover_pct(cfg, resume_id) if (resume_id and decision != "allow") else 0
+            if rpct:
+                prompt = ((dnc_extra.ROLLOVER_NOTE % (rpct, dnc_extra.session_ctx_tokens(resume_id))) + "이전 답(끝부분):\n"
+                          + str(prev.get("result") or "")[-3000:] + "\n\n사용자 답:\n" + prompt)[:MAX_PROMPT]
+                C.log("[실행] 새 세션으로 넘김 — 맥락 %d%% (세션 %s)" % (rpct, resume_id))
+                resume_id = None
+                rolled_thread = thread_no
         elif mode == "write":                         # 새 쓰기 지시 — 설정에서 켠 것만 더한다(이어서 하기는 처음 도구 그대로)
             mj = JIRA_PROMPT_RE.search(prompt)
             if mj and cfg.get("run_jira"):
@@ -1453,6 +1462,8 @@ class Runner:
             job.update(resume_id=resume_id, thread=thread_no)
             if prev and isinstance(prev.get("wt"), dict) and os.path.isdir(str(prev["wt"].get("path") or "")):
                 job["wt"] = prev["wt"]                # ⑤ 따로 해 보기 대화는 이어 말해도 같은 작업 공간
+        elif rolled_thread is not None:
+            job["thread"] = rolled_thread
         job["prompt"], want_wt = dnc_extra.wt_strip(job["prompt"])
         if want_wt and mode == "write" and not resume_id and os.path.isdir(workdir or ""):
             w = dnc_extra.wt_add(workdir, jid)      # ⑤ 따로 해 보기 — 저장소 옆 .dnc-wt/<작업> 에서 dnc/<작업> 브랜치로
@@ -1476,7 +1487,7 @@ class Runner:
         elif blocked:                                 # 하루 비용 한도 — 실행하지 않고 이유만 회신('멈춤' 은 막지 않는다)
             job.update(status="error", error=blocked, policy_denied=True, finished_at=now_text())
             C.log("[실행] 비용 한도로 막음 %s" % jid)
-        elif mode == "write" and not resume_id:
+        elif mode == "write" and not resume_id and rolled_thread is None:   # 맥락 넘긴 대화는 이미 확인한 대화
             job.update(status="awaiting_confirm", confirm_sent=False)
         self.write_job(job)
         C.log("[실행] 지시 접수 %s [%s%s] %s" % (jid, mode, " · 이어서" if resume_id else "", prompt[:50].replace("\n", " ")))

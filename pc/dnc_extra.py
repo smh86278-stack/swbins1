@@ -334,3 +334,48 @@ def kill_leftovers(job, pids):
                 code, err = 1, str(e)
         (done if code == 0 else fail).append({"pid": pid, "name": now[pid]["name"], "why": "" if code == 0 else err[-200:]})
     return {"ok": True, "killed": done, "failed": fail}
+
+
+# ------------------------------------------------------------------ 맥락 넘기기(mail-gateway.py 와 같은 것)
+# 맥락이 차면 새 세션으로(2026-11-26 사용자 「컨텍스트 40% 넘으면 새 세션에서 이어 하게」) — 같은 대화 번호는 그대로,
+# --resume 대신 새 세션을 열고 이전 답 끝부분과 인계 메모를 실어 보낸다. 설정 rollover_pct(기본 40, 0 이면 끔)·context_window(기본 1000000 — 11-26 claude -p modelUsage 로 확인한 Opus 5.5 맥락 창).
+ROLLOVER_NOTE = ("(새 세션으로 이어 감 — 이전 세션의 맥락이 %d%%(약 %d토큰)를 넘었다. 먼저 메모리의 handoff-open 맨 위 줄과 "
+                 "아래 「이전 답」을 읽고, 앞 대화에서 하던 일을 그대로 이어서 하라. 이미 끝낸 일을 다시 하지 말 것.)\n\n")
+
+
+def session_ctx_tokens(session_id: str) -> int:
+    """그 Claude 세션의 지금 맥락 크기(마지막 응답의 input+cache 토큰). 기록을 못 찾으면 0."""
+    if not re.fullmatch(r"[0-9a-fA-F-]{36}", str(session_id or "")):
+        return 0
+    import glob
+    hits = glob.glob(os.path.join(os.path.expanduser("~"), ".claude", "projects", "*", session_id + ".jsonl"))
+    if not hits:
+        return 0
+    try:
+        with open(hits[0], "rb") as f:
+            f.seek(0, 2)
+            f.seek(max(0, f.tell() - 400000))
+            lines = f.read().decode("utf-8", "replace").splitlines()
+    except OSError:
+        return 0
+    for line in reversed(lines):
+        if '"usage"' not in line:
+            continue
+        try:
+            u = (json.loads(line).get("message") or {}).get("usage") or {}
+        except ValueError:
+            continue
+        n = sum(int(u.get(k) or 0) for k in ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"))
+        if n:
+            return n
+    return 0
+
+
+def rollover_pct(cfg, session_id: str) -> int:
+    """맥락이 기준(rollover_pct)을 넘었으면 그 퍼센트, 아니면 0."""
+    lim = int((cfg or {}).get("rollover_pct", 40) or 0)
+    win = int((cfg or {}).get("context_window", 1000000) or 1000000)
+    if lim <= 0:
+        return 0
+    pct = session_ctx_tokens(session_id) * 100 // win
+    return pct if pct >= lim else 0
