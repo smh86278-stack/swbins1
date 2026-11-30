@@ -57,6 +57,7 @@ from urllib.parse import parse_qs, urlparse
 
 import chat_runner
 import checkpoint                                         # ↶ 이 작업 전으로 되돌리기(11-26)
+import dnc_more                                           # 넷째 묶음(11-30) — 규칙 제안 · 절전 막기
 import dnc_extra                                          # 셋째 묶음 뒷부분(11-26) — diff · 따로 해 보기 · 옆 질문 · 한도 · 남은 프로세스
 import tokenlocal                                          # 허브 없는 PC 의 화면 펫 × 토큰 사용량(이 PC 기록을 읽기만)
 
@@ -1201,6 +1202,71 @@ def thread_extra(t, held):
     return {"tags": tags[:8], "refs": sorted(refs)[:30], "held": hl, "folder": fm.group(1) if fm else ""}
 
 
+
+# ----------------------------------------------------------------- 넷째 묶음(11-30) — A2 교정 → 규칙 제안 · A3 일하는 동안 절전 막기
+
+RULES_SKIP_PATH = os.path.join(LOCALDATA, "rules-dismissed.json")   # 「아니요」 한 제안·이미 넣은 제안 id
+RULES_CACHE = [0.0, None]
+
+
+def awake_busy():
+    """이 PC 에서 맡은 일이 대기·실행 중인가 — 게이트웨이 인박스나 직접 실행 작업 폴더를 읽을 수 있을 때만(다른 PC 는 늘 아님)."""
+    by_no, by_mid = local_jobs()
+    return any(j.get("status") in ("queued", "running") for j in list(by_no.values()) + list(by_mid.values()))
+
+
+AWAKE = dnc_more.Awake(awake_busy, os.path.join(LOCALDATA, "awake.json"))
+
+
+def folder_workdirs(threads):
+    """폴더 키 → 이 PC 작업 폴더(그 폴더 최근 대화의 작업 기록에서). 따로 해 보기였으면 원래 폴더."""
+    out = {}
+    for t in sorted(threads, key=lambda x: x.get("ts") or 0, reverse=True):
+        f = t.get("folder") or ""
+        if f in out or not t.get("job"):
+            continue
+        wt = thread_wt(t) or {}
+        wd = wt.get("origin") or wt.get("repo") or thread_workdir(t)
+        if wd and os.path.isdir(wd) and ".dnc-wt" not in wd.replace("\\", "/"):
+            out[f] = wd
+    return out
+
+
+def rules_info():
+    """「규칙 제안」 — 이어 말하기에서 두 번 넘게 되풀이한 지적(폴더별). 1분 캐시."""
+    if RULES_CACHE[1] is not None and time.time() - RULES_CACHE[0] < 60:
+        return RULES_CACHE[1]
+    with BOX.lock:                                  # 지우거나 비운 대화도 — 지적한 기록은 남아 있다
+        msgs = [dict(m) for m in BOX.msgs.values()]
+    threads = build_threads(msgs, *local_jobs())
+    for t in threads:
+        t.update(thread_extra(t, {}))
+    wds = folder_workdirs(threads)
+    existing = {f: dnc_more.read_claude_md(wd) for f, wd in wds.items()}
+    rows = dnc_more.suggest(threads, set(_read_local(RULES_SKIP_PATH, [])), existing)
+    for r in rows:
+        r["workdir"] = wds.get(r["folder"], "")
+    RULES_CACHE[:] = [time.time(), {"rules": rows}]
+    return RULES_CACHE[1]
+
+
+def rules_action(data):
+    """{id, dismiss} 제안 접기 · {id, folder, text} 그 폴더 CLAUDE.md 에 한 줄(폴더 경로는 화면이 아니라 여기서 찾는다)."""
+    rid = str(data.get("id") or "")[:20]
+    RULES_CACHE[0] = 0.0
+    skip = _read_local(RULES_SKIP_PATH, [])
+    if data.get("dismiss"):
+        _write_local(RULES_SKIP_PATH, (skip + [rid])[-500:])
+        return {"ok": True}
+    folder = str(data.get("folder") or "")
+    rules_info()
+    wd = next((r.get("workdir") for r in (RULES_CACHE[1] or {}).get("rules", []) if r.get("folder") == folder and r.get("workdir")), "")
+    r = dnc_more.append_rule(wd or folder_workdirs(BOX.threads()).get(folder, ""), data.get("text"))
+    _write_local(RULES_SKIP_PATH, (skip + [rid])[-500:])
+    log("[규칙] %s 에 한 줄 더함 — %s" % (r["path"], r["line"]))
+    return r
+
+
 # ----------------------------------------------------------------- 셋째 묶음 뒷부분(11-26) — ④ diff · ⑤⑥ 따로 해 보기 · P4 옆 질문 · P7 한도 · P10 남은 프로세스
 
 def job_read(jid):
@@ -1924,6 +1990,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self._send(200, thread_gitinfo((parse_qs(u.query).get("key") or [""])[0]))
         if u.path == "/api/folders":                                                # ⚙ 작업 폴더(게이트웨이 설정을 따를 때)
             return self._send(200, folders_info())
+        if u.path == "/api/more":                                                   # 넷째 묶음 — 절전 막기 상태 · 규칙 제안
+            return self._send(200, dict(rules_info(), awake=AWAKE.info()))
         if u.path == "/api/setup":
             cfg, src = load_cfg()
             # 암호 단어는 비밀번호처럼 — 있는지만(토큰 없는 GET 이라 이 PC 의 아무 프로그램이나 읽을 수 있다)
@@ -1959,6 +2027,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self._send(200, side_ask(data))
             if u.path == "/api/leftover":                                           # P10 남은 프로세스 {key} · {key, pids, kill}
                 return self._send(200, thread_leftovers(data, bool(data.get("kill"))))
+            if u.path == "/api/awake":                                              # 절전 막기 {hours} · {auto}
+                return self._send(200, AWAKE.configure(data))
+            if u.path == "/api/rules":                                              # 규칙 제안 {id, dismiss} · {id, folder, text}
+                return self._send(200, rules_action(data))
             if u.path == "/api/held":                                               # 맡아 둔 이어 말하기 취소 {key, id}
                 return self._send(200, hold_cancel(data.get("key"), data.get("id")))
             if u.path == "/api/urgent":                                             # 🔥 급건 표시 {key, on}
@@ -2061,6 +2133,7 @@ def main():
     srv = Server(("127.0.0.1", PORT), Handler)
     threading.Thread(target=BOX.loop, daemon=True).start()
     threading.Thread(target=hold_loop, daemon=True, name="hold").start()   # 맡아 둔 이어 말하기 — 그 대화의 일이 끝나면 보낸다
+    threading.Thread(target=AWAKE.loop, daemon=True, name="awake").start()   # 일하는 동안 절전 막기(스레드 하나에서만 켜고 끈다)
     RUNNER.start()                                   # 꺼져 있으면 아무것도 하지 않는다(설정만 가끔 본다)
     log("D&C 메신저 시작 — http://127.0.0.1:%d/" % PORT)
     if not serve_only:

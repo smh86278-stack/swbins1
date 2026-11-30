@@ -422,6 +422,22 @@ button.worked:hover{color:var(--text);text-decoration:underline}
 .usage ul.ses .tk{font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
 .usage ul.ses a{color:var(--spine);cursor:pointer;text-decoration:underline;text-underline-offset:2px}
 
+/* 11-30 넷째 묶음 — 계획 리뷰 · 규칙 제안 · 절전 막기 */
+.choice.plan .steps{display:flex;flex-direction:column;gap:4px;margin:2px 0 8px}
+.choice.plan .step{display:grid;grid-template-columns:1.6em minmax(0,1fr) auto;gap:6px;align-items:center}
+.choice.plan .step .n{color:var(--muted);text-align:right;font-variant-numeric:tabular-nums}
+.choice.plan .step input{min-width:0}
+.choice.plan .step.warn input{border-color:var(--bad)}
+.choice.plan textarea{width:100%;box-sizing:border-box;margin-top:4px}
+.choice.plan .hint{margin:0 0 6px}
+.usage .awk{display:flex;gap:6px;align-items:center;font-size:11px;color:var(--muted);padding:3px 0 1px}
+.usage .awk.on b{color:var(--spine)}
+.usage .awk button{margin-left:auto;border:1px solid var(--line);background:none;font:inherit;font-size:11px;color:var(--text);padding:0 6px;cursor:pointer}
+.usage ul.rules li{grid-template-columns:minmax(0,1fr);gap:2px}
+.usage ul.rules .acts3{display:flex;gap:6px;margin-top:2px}
+.usage ul.rules .acts3 button{border:1px solid var(--line);background:none;font:inherit;font-size:11px;color:var(--text);padding:0 6px;cursor:pointer}
+.usage ul.rules .acts3 button.ok{border-color:var(--spine);color:var(--spine)}
+
 /* 11-26 — 칸반 · 명령 팔레트 · 태그 · 대화 잇기 · 답 개요 · 맡아 둔 말 · 되돌리기 (책등 변수·클래스 그대로) */
 #boardPane{flex:1;min-height:0;flex-direction:column}
 #boardCols{flex:1;min-height:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));overflow:auto}
@@ -619,6 +635,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--spine)}
       <label class="lookchk"><input type="checkbox" id="tokMood"> 컨디션 — 사용 속도·한도에 따라 바쁨·지침·탈진</label>
       <label class="lookchk"><input type="checkbox" id="tokBuddy"> 기다리는 세션을 ✋ 로 알려 줘요</label>
       <div class="lt">윈도우 알림</div>
+      <label class="lookchk"><input type="checkbox" id="awakeAuto"> 맡긴 일이 도는 동안 이 PC 절전 막기</label>
       <label class="lookchk"><input type="checkbox" id="osNote"> 창을 안 볼 때 질문·실행 확인·작업 끝을 알려 줘요</label>
     </div>
     <div class="lookpop costpop" id="costBox" hidden></div>
@@ -651,6 +668,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--spine)}
         <button class="chip on" data-mode="read" title="조회·분석만">읽기</button>
         <button class="chip wr" data-mode="write" title="파일 수정·명령 실행까지 — PC 가 실행 전에 확인 메일을 한 번 보냅니다">수정 허용</button>
         <button class="chip" id="doneChip" title="다 됐다고 볼 조건 — 끝낼 때 하나씩 ✅/❌ 로 점검해 답합니다">완료 기준</button>
+        <button class="chip" id="planChip" title="계획 먼저 — 고치기 전에 계획(단계 목록)만 받아, 단계를 고치거나 지운 뒤 승인하면 그대로 진행합니다. 폰은 「이대로 진행」 선택지로 승인">계획 먼저</button>
         <button class="chip" id="askChip" title="바로 고치지 말고 먼저 필요한 확인 질문부터 하게 합니다">먼저 질문</button>
         <button class="chip" id="wtChip" title="따로 해 보기 — 원래 폴더 옆의 떨어진 작업 공간(git worktree, dnc/ 브랜치)에서 고치고, 끝나면 [합치기]·[버리기]. 지금 폴더가 덜 커밋됐어도 괜찮아요(마지막 커밋에서 시작)">따로 해 보기</button>
         <button class="chip" id="twoChip" title="두 번 해 보기 — 같은 지시를 따로 떨어진 작업 공간 둘에서 돌려(시도 A·B) 나란히 보고 하나만 합칩니다. 비용 두 배">두 번 해 보기</button>
@@ -930,14 +948,15 @@ function drawInfo(t) {
 $('#infoBtn').onclick = () => { infoOn = !infoOn; try { localStorage.setItem('dnc-info', infoOn ? '1' : '0'); } catch (e) {} infoShow(); if (infoOn && cur) drawInfo(cur); };
 function drawUsage(v) {
   const box = $('#usage'), lim = (v && v.limits) || {}, rows = [['오늘', lim.dayState], ['이번 달', lim.monthState]].filter(r => r[1] && r[1].pct != null);
-  const ses = sesBlock(v);
-  if (!rows.length && !ses) { box.hidden = true; return; }
+  const ses = sesBlock(v), mo = moreBlock();
+  if (!rows.length && !ses && !mo) { box.hidden = true; return; }
   box.replaceChildren();
   for (const [k, s] of rows) {
     const pct = Math.max(0, Math.min(100, Math.round(s.pct))), r = el('div', 'ur'), bar = el('span', 'bar'), b = el('b', pct >= 85 ? 'hi' : '');
     b.style.width = pct + '%'; bar.append(b); r.append(el('span', '', k), bar, el('span', '', pct + '%')); r.title = '허브에 정한 Claude Code 토큰 한도 대비 사용량'; box.append(r);
   }
   if (ses) box.append(ses);
+  if (mo) box.append(mo);
   box.hidden = false;
 }
 
@@ -1524,6 +1543,7 @@ function drawThread(scroll) {
     row.append(b);
     row.append(el('div', 'meta', (m.pending ? '보내는 중 · ' : '') + pad(d.getHours()) + ':' + pad(d.getMinutes())));
     box.append(row);
+    if (m.bot && i === t.msgs.length - 1) { const pc = planCard(t, m); if (pc) box.append(pc); }
     if (m.bot && m.ask && i === t.msgs.length - 1) box.append(choiceCard(m.ask, m.kind === 'confirm'));
   });
   if (t.status === 'done' && t.no && t.msgs.length && t.msgs[t.msgs.length - 1].bot) box.append(reviewBar(t));
@@ -1735,13 +1755,108 @@ async function sendNew(body, after) {
 }
 $('#newSend').onclick = async () => { let files; try { files = await fileData('newText'); } catch (e) { return toast(e.message); }
   const two = $('#twoChip').classList.contains('on'), wt = two || $('#wtChip').classList.contains('on');
-  const reset = () => { $('#newText').value = ''; $('#doneText').value = ''; for (const c of ['#askChip', '#wtChip', '#twoChip']) $(c).classList.remove('on'); fileClear('newText'); };
-  const base = withCrit(askFirst($('#newText').value.trim()));
+  const reset = () => { $('#newText').value = ''; $('#doneText').value = ''; for (const c of ['#askChip', '#planChip', '#wtChip', '#twoChip']) $(c).classList.remove('on'); fileClear('newText'); };
+  const base = withCrit(planFirst(askFirst($('#newText').value.trim())));
   if (!two) return sendNew(Object.assign({ text: wt ? wtMark(base) : base, mode: wt ? 'write' : newMode, folder }, files), reset);
   if (!confirm('같은 지시를 따로 두 번(시도 A · B) 돌려 나란히 비교합니다.\n\n· 비용이 두 배로 듭니다.\n· 각각 떨어진 작업 공간(git worktree)에서 돌고, 끝나면 상세 패널에서 하나만 「이걸로 합치기」 — 다른 시도는 버립니다.')) return;
   const tag = '#시도' + Math.random().toString(16).slice(2, 6), i = base.indexOf('\n'), title = i < 0 ? base : base.slice(0, i), rest = i < 0 ? '' : base.slice(i);
   await sendNew(Object.assign({ text: wtMark(title + ' · 시도 A ' + tag + rest), mode: 'write', folder }, files), () => {});
   sendNew(Object.assign({ text: wtMark(title + ' · 시도 B ' + tag + rest), mode: 'write', folder }, files), reset); };
+
+
+/* 11-30 넷째 묶음 — A1 계획 리뷰(「계획 먼저」 칩 → 「## 계획」 단계 카드 → 고쳐서 승인) · A2 규칙 제안 · A3 절전 막기 */
+const PLAN_ASK = '계획 먼저: 파일은 고치지 말고 조사만 한 뒤 「## 계획」 단계 목록으로 답하고 멈춰 주세요 — 제가 단계를 고쳐 승인하면 그대로 진행합니다.';
+const PLAN_RE = /(?:^|\n)[ \t]*#{1,3}[ \t]*계획[ \t]*\n+((?:[ \t]*\d+[.)][^\n]*(?:\n|$))+)/;
+function planFirst(text) { return text && $('#planChip').classList.contains('on') ? text + '\n\n' + PLAN_ASK : text; }
+$('#planChip').onclick = () => {
+  const on = $('#planChip').classList.toggle('on');
+  if (on && newMode !== 'write') { const w = document.querySelector('#newChips [data-mode=write]'); if (w) w.click(); toast('계획 먼저 — 승인 뒤 고칠 수 있게 「수정 허용」도 켰어요(계획 단계에선 고치지 않습니다)'); }
+};
+function planSteps(text) {
+  const m = PLAN_RE.exec(String(text || ''));
+  return m ? m[1].split('\n').map(l => l.replace(/^[ \t]*\d+[.)][ \t]*/, '').trim()).filter(Boolean) : null;
+}
+const planEdit = {};                                         // 대화 key → 고치는 중인 단계(다시 그려도 남게)
+function planCard(t, m) {
+  const first = t.msgs.find(x => !x.bot);
+  if (!first || String(first.text || '').indexOf('계획 먼저:') < 0 || ['sent', 'queued', 'running'].includes(t.status)) return null;
+  const orig = planSteps(m.text); if (!orig || !orig.length) return null;
+  const st = planEdit[t.key] && planEdit[t.key].id === m.id ? planEdit[t.key] : (planEdit[t.key] = { id: m.id, steps: orig.slice(), memo: '' });
+  const c = el('div', 'choice plan');
+  c.append(el('div', 'q', '계획 리뷰 — 단계를 고치거나 지운 뒤 승인하면 그대로 진행합니다'));
+  const list = el('div', 'steps');
+  const draw = () => {
+    list.replaceChildren();
+    st.steps.forEach((s, i) => {
+      const r = el('div', 'step' + (/\(주의\)/.test(s) ? ' warn' : '')), inp = el('input'), x = el('button', 'ghost', '✕');
+      inp.type = 'text'; inp.value = s; inp.oninput = () => { st.steps[i] = inp.value; };
+      x.title = '이 단계 빼기'; x.onclick = () => { st.steps.splice(i, 1); draw(); };
+      r.append(el('span', 'n', (i + 1) + '.'), inp, x); list.append(r);
+    });
+  };
+  draw();
+  const memo = el('textarea'); memo.rows = 2; memo.placeholder = '덧붙일 말 (없어도 됨) — 예: 시험부터 돌려 보고 시작'; memo.value = st.memo; memo.oninput = () => { st.memo = memo.value; };
+  const acts = el('div', 'acts'), add = el('button', 'ghost', '단계 더하기'), reset = el('button', 'ghost', '처음대로'), go = el('button', 'send', '승인하고 진행');
+  add.onclick = () => { st.steps.push(''); draw(); const ins = list.querySelectorAll('input'); if (ins.length) ins[ins.length - 1].focus(); };
+  reset.onclick = () => { st.steps = orig.slice(); st.memo = ''; memo.value = ''; draw(); };
+  go.onclick = () => {
+    const steps = st.steps.map(s => s.trim()).filter(Boolean);
+    if (!steps.length) return toast('단계가 하나도 없어요');
+    const changed = steps.join('\n') !== orig.join('\n');
+    sendSay({ text: '계획 승인 — 아래 단계대로 진행해 주세요' + (changed ? '(제가 고친 계획입니다)' : '') + '.\n' + steps.map((s, i) => (i + 1) + '. ' + s).join('\n') + (st.memo.trim() ? '\n\n덧붙인 말: ' + st.memo.trim() : '') });
+    delete planEdit[t.key];
+  };
+  acts.append(add, reset, go);
+  c.append(list, memo, acts);
+  return c;
+}
+
+let moreV = null, rulesOpen = false;
+try { rulesOpen = localStorage.getItem('dnc-rules') === '1'; } catch (e) {}
+function moreBlock() {
+  const v = moreV; if (!v) return null;
+  const wrap = el('div', ''), aw = v.awake, rules = v.rules || [];
+  if (aw && aw.supported && (aw.on || aw.left)) {
+    const r = el('div', 'awk' + (aw.on ? ' on' : '')), b = el('button', '', aw.left ? '그만' : '4시간 깨어 있기');
+    r.append(el('b', '', '●'), el('span', '', aw.reason === 'manual' ? '깨어 있기 · ' + Math.ceil(aw.left / 60) + '분 남음' : '일하는 중 — 절전 막는 중'), b);
+    r.title = '맡긴 일이 도는 동안 이 PC 가 잠들지 않게 합니다(화면은 꺼져도 됨). 끝나면 저절로 풀려요 — 끄기는 「화면」 칸';
+    b.onclick = async () => { try { moreV.awake = await api('/api/awake', { hours: aw.left ? 0 : 4 }); pollTokens(); } catch (e) { toast(e.message); } };
+    wrap.append(r);
+  } else if (aw && aw.supported) {
+    const r = el('div', 'awk'), b = el('button', '', '4시간 깨어 있기');
+    r.append(el('span', '', aw.auto ? '절전 막기: 일할 때만' : '절전 막기 꺼짐'), b);
+    r.title = '맡긴 일이 도는 동안 이 PC 가 잠들지 않게 합니다 — 끄기·켜기는 「화면」 칸';
+    b.onclick = async () => { try { moreV.awake = await api('/api/awake', { hours: 4 }); pollTokens(); } catch (e) { toast(e.message); } };
+    wrap.append(r);
+  }
+  if (rules.length) {
+    const b = el('button', 'sesbtn');
+    b.append(el('b', '', '규칙 제안 ' + rules.length), el('span', '', '되풀이한 지적'), el('span', 'go', rulesOpen ? '▾' : '›'));
+    b.title = '이어 말하기에서 여러 번 한 지적 — 넣으면 그 폴더 CLAUDE.md 에 한 줄 더해 다음부터 처음부터 지킵니다';
+    b.onclick = () => { rulesOpen = !rulesOpen; try { localStorage.setItem('dnc-rules', rulesOpen ? '1' : '0'); } catch (e) {} pollTokens(); };
+    wrap.append(b);
+    if (rulesOpen) {
+      const ul = el('ul', 'ses rules');
+      for (const x of rules) {
+        const li = el('li', ''), acts = el('div', 'acts3'), ok = el('button', 'ok', x.workdir ? 'CLAUDE.md 에 넣기' : '복사'), no = el('button', '', '아니요');
+        li.append(el('div', 'nm', x.text), el('small', '', x.count + '번 · ' + (x.threads || []).map(n => 'T' + n).join(' ') + (x.folder ? ' · @' + x.folder : ' · 기본 폴더')));
+        li.title = '비슷한 말:\n' + (x.samples || []).join('\n');
+        ok.title = x.workdir ? x.workdir + '\\CLAUDE.md 끝 「D&C 에서 모은 규칙」 절에 한 줄' : '이 PC 에서 돈 일이 아니라 폴더를 못 찾았어요 — 글만 복사';
+        ok.onclick = async () => {
+          if (!x.workdir) { try { await navigator.clipboard.writeText(x.text); toast('복사했어요'); } catch (e) { toast(e.message); } return; }
+          const text = prompt('이 줄을 ' + x.workdir + '\\CLAUDE.md 에 더합니다. 고칠 게 있으면 고치세요.', x.text);
+          if (!text || !text.trim()) return;
+          try { const r = await api('/api/rules', { id: x.id, folder: x.folder, text: text.trim() }); toast('넣었어요 — ' + r.path); pollTokens(); } catch (e) { toast(e.message); }
+        };
+        no.title = '이 제안은 다시 보이지 않게';
+        no.onclick = async () => { try { await api('/api/rules', { id: x.id, dismiss: true }); pollTokens(); } catch (e) { toast(e.message); } };
+        acts.append(ok, no); li.append(acts); ul.append(li);
+      }
+      wrap.append(ul);
+    }
+  }
+  return wrap.childNodes.length ? wrap : null;
+}
 
 /* 11-26 셋째 묶음 뒷부분 — ③ 위험 작업(서버·워커) · ④ diff + 줄 코멘트 · ⑤ 따로 해 보기 · ⑥ 두 번 해 보기 · P4 옆 질문 · P7 한도 · P10 남은 프로세스 · O10 그래프 */
 var WT_RE = /^[ \t]*\[dnc:wt\][ \t]*$/m;
@@ -2549,6 +2664,8 @@ let noteSeen = null;                                       // 대화 key → 마
 function noteOn() { try { return localStorage.getItem(NOTE_KEY) !== '0'; } catch (e) { return true; } }
 function noteAsk() { if (noteOn() && window.Notification && Notification.permission === 'default') try { Notification.requestPermission(); } catch (e) {} }
 $('#osNote').checked = noteOn();
+api('/api/more').then(v => { moreV = v; $('#awakeAuto').checked = !!(v.awake && v.awake.auto); $('#awakeAuto').closest('label').hidden = !(v.awake && v.awake.supported); }).catch(() => {});
+$('#awakeAuto').onchange = async e => { try { moreV.awake = await api('/api/awake', { auto: e.target.checked }); pollTokens(); } catch (err) { toast(err.message); } };
 $('#osNote').onchange = e => { try { localStorage.setItem(NOTE_KEY, e.target.checked ? '1' : '0'); } catch (err) {} if (e.target.checked) noteAsk(); };
 document.addEventListener('pointerdown', noteAsk, {once: true});   // 권한은 한 번 누른 뒤에 묻는다(손짓 없이 물으면 조용히 막는 브라우저가 있다)
 function osNotify(s) {
@@ -2599,6 +2716,7 @@ for (const k of ['mood', 'buddy']) $('#tok' + k[0].toUpperCase() + k.slice(1)).o
 async function pollTokens() {
   let v = null;
   try { v = await api('/api/tokens'); } catch (e) {}
+  try { moreV = await api('/api/more'); } catch (e) {}
   drawUsage(v);
   if (!(window.PetTok && (tok.mood || tok.buddy))) v = null;
   applyTok(v);
