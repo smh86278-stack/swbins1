@@ -274,3 +274,130 @@ def now_line(todos):
         return ""
     done = sum(1 for t in todos if t.get("status") == "completed")
     return "%s (%d/%d)" % (cur.get("active") or cur.get("content"), done + 1, len(todos))
+
+
+# ----------------------------------------------------------------- C7 결과물 미리 보기 · C19 바깥 Claude 세션 찾기
+
+ART_TYPES = {"html": "text/html; charset=utf-8", "htm": "text/html; charset=utf-8", "png": "image/png", "jpg": "image/jpeg",
+             "jpeg": "image/jpeg", "gif": "image/gif", "webp": "image/webp", "svg": "image/svg+xml", "pdf": "application/pdf"}
+ART_MAX = 20 * 1048576
+
+
+def safe_file(workdir, path):
+    """작업 폴더 안의 결과물 파일만 → (전체 경로, 형식) 또는 None. 폴더 밖(..·다른 드라이브·링크로 빠져나감)은 막는다."""
+    if not workdir or not path or not os.path.isdir(workdir):
+        return None
+    p = str(path).strip().strip("`'\"")
+    full = os.path.realpath(p if os.path.isabs(p) else os.path.join(workdir, p))
+    root = os.path.realpath(workdir)
+    if os.path.normcase(full) != os.path.normcase(root) and not os.path.normcase(full).startswith(os.path.normcase(root) + os.sep):
+        return None
+    ext = full.rsplit(".", 1)[-1].lower() if "." in os.path.basename(full) else ""
+    if ext not in ART_TYPES or not os.path.isfile(full):
+        return None
+    try:
+        if os.path.getsize(full) > ART_MAX:
+            return None
+    except OSError:
+        return None
+    return full, ART_TYPES[ext]
+
+
+SID_RE = re.compile(r"[0-9A-Za-z\-]{8,80}")
+_SESS = {}                                             # 경로 → (mtime, 정보)
+
+
+def _head_info(path):
+    """세션 기록 앞부분 → 첫 사람 말·폴더·브랜치·실행 방식."""
+    info = {"first": "", "cwd": "", "branch": "", "entry": ""}
+    try:
+        with open(path, "rb") as f:
+            head = f.read(262144).decode("utf-8", "replace").splitlines()
+    except OSError:
+        return info
+    for ln in head[:400]:
+        try:
+            ev = json.loads(ln)
+        except ValueError:
+            continue
+        if not isinstance(ev, dict):
+            continue
+        info["cwd"] = info["cwd"] or str(ev.get("cwd") or "")
+        info["branch"] = info["branch"] or str(ev.get("gitBranch") or "")
+        info["entry"] = info["entry"] or str(ev.get("entrypoint") or "")
+        if not info["first"] and ev.get("type") == "user" and not ev.get("isMeta") and not ev.get("isSidechain"):
+            c = (ev.get("message") or {}).get("content")
+            if isinstance(c, list):
+                c = "".join(x.get("text", "") for x in c if isinstance(x, dict) and x.get("type") == "text")
+            c = str(c or "").strip()
+            if c and not c.startswith("<") and not c.startswith("Caveat:"):
+                info["first"] = c[:600]
+        if info["first"] and info["cwd"]:
+            break
+    return info
+
+
+def sessions_list(root, q="", limit=40, scan=400):
+    """~/.claude/projects 의 세션 기록(최근 scan 개) — 찾는 말(빈칸으로 나눠 모두 들어 있어야)로 거른다. 하위 에이전트 기록은 뺀다."""
+    files = []
+    try:
+        for d in os.listdir(root):
+            dp = os.path.join(root, d)
+            if not os.path.isdir(dp):
+                continue
+            for fn in os.listdir(dp):
+                if fn.endswith(".jsonl") and not fn.startswith("agent-"):
+                    p = os.path.join(dp, fn)
+                    try:
+                        files.append((os.path.getmtime(p), p))
+                    except OSError:
+                        pass
+    except OSError:
+        return []
+    files.sort(reverse=True)
+    words = [w for w in str(q or "").lower().split() if w]
+    out = []
+    for mt, p in files[:scan]:
+        hit = _SESS.get(p)
+        if not hit or hit[0] != mt:
+            hit = _SESS[p] = (mt, _head_info(p))
+        info = hit[1]
+        if not info["first"]:
+            continue
+        hay = ("%s %s %s" % (info["first"], info["cwd"], info["branch"])).lower()
+        if words and not all(w in hay for w in words):
+            continue
+        out.append({"id": os.path.basename(p)[:-6], "mtime": mt, "first": info["first"][:300],
+                    "folder": os.path.basename(info["cwd"].rstrip("\/")) or "", "cwd": info["cwd"], "branch": info["branch"],
+                    "mine": info["entry"] == "sdk-cli"})
+        if len(out) >= limit:
+            break
+    return out
+
+
+def session_tail(root, sid, n=3000):
+    """세션 하나의 마지막 Claude 말(끝 n 자)과 첫 사람 말 — 「여기서 이어 하기」 머리말용."""
+    if not SID_RE.fullmatch(str(sid or "")):
+        raise ValueError("세션 번호가 이상합니다")
+    path = next((os.path.join(root, d, sid + ".jsonl") for d in os.listdir(root)
+                 if os.path.isfile(os.path.join(root, d, sid + ".jsonl"))), "")
+    if not path:
+        raise ValueError("그 세션 기록을 찾지 못했습니다")
+    with open(path, "rb") as f:
+        f.seek(max(0, os.path.getsize(path) - 1048576))
+        tail = f.read().decode("utf-8", "replace").splitlines()
+    last = ""
+    for ln in reversed(tail):
+        if '"assistant"' not in ln:
+            continue
+        try:
+            ev = json.loads(ln)
+        except ValueError:
+            continue
+        c = (ev.get("message") or {}).get("content") if isinstance(ev, dict) and not ev.get("isSidechain") else None
+        txt = "".join(x.get("text", "") for x in c if isinstance(x, dict) and x.get("type") == "text") if isinstance(c, list) else ""
+        if txt.strip():
+            last = txt.strip()
+            break
+    info = _head_info(path)
+    return {"id": sid, "first": info["first"], "cwd": info["cwd"], "branch": info["branch"], "last": last[-n:]}

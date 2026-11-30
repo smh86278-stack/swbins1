@@ -1157,6 +1157,43 @@ def job_now(t):
     return v
 
 
+def worktrees_list():
+    """C22 작업 공간 정리 — 이 PC 작업 기록 중 아직 남아 있는 따로 해 보기 worktree(합칠 커밋·안 커밋 파일 수)."""
+    out, seen = [], set()
+    for d in {jobs_dir(), getattr(RUNNER, "jobs_dir", "")}:
+        try:
+            names = sorted(os.listdir(d), reverse=True)[:400] if d else []
+        except OSError:
+            continue
+        for fn in names:
+            j = read_json(os.path.join(d, fn)) if fn.endswith(".json") else None
+            wt = (j or {}).get("wt")
+            if not isinstance(wt, dict) or not wt.get("path") or wt["path"] in seen:
+                continue
+            seen.add(wt["path"])
+            st = dnc_extra.wt_state(wt)
+            if not st.get("exists"):
+                continue
+            out.append({"job": j.get("id"), "thread": j.get("thread"), "prompt": str(j.get("prompt") or "")[:90], "status": j.get("status"),
+                        "branch": wt.get("branch"), "path": wt.get("path"), "repo": os.path.basename(str(wt.get("repo") or "")),
+                        "ahead": st.get("ahead", 0), "dirty": st.get("dirty", 0), "at": j.get("finished_at") or j.get("created_at") or ""})
+    return {"list": out}
+
+
+def worktree_cleanup(data):
+    """{job, force} — 그 작업의 worktree 를 지운다. 안 합친 커밋·안 커밋 파일이 있으면 force 일 때만."""
+    j = job_read(data.get("job"))
+    wt = (j or {}).get("wt")
+    if not isinstance(wt, dict):
+        raise ValueError("따로 해 본 작업이 아닙니다")
+    st = dnc_extra.wt_state(wt)
+    if (st.get("ahead") or st.get("dirty")) and not data.get("force"):
+        raise ValueError("안 합친 커밋 %d개 · 안 커밋 파일 %d개가 있어요 — 정말 버릴 때만 「그래도 버리기」" % (st.get("ahead", 0), st.get("dirty", 0)))
+    r = dnc_extra.wt_drop(wt)
+    log("[정리] 따로 해 보기 작업 공간을 지웠습니다 — %s (%s)" % (wt.get("path"), wt.get("branch")))
+    return r
+
+
 def thread_commits(key):
     """커밋에 T번호(11-26) — 그 대화의 작업 폴더에서 메시지에 「D&C: T<번호>」가 든 커밋 최근 10개."""
     t = next((x for x in BOX.threads() if x["key"] == key), None)
@@ -2030,6 +2067,30 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if tokenlocal.project_snapshot() is None:
                 return self._send(200, {"scanning": True})
             return self._send(200, tokenlocal.stats_view(int((parse_qs(u.query).get("days") or ["7"])[0] or 7)))
+        if u.path == "/api/file":                                                   # C7 결과물 — 그 작업 폴더 안의 html·그림·pdf 만
+            q = parse_qs(u.query)
+            job = job_read((q.get("job") or [""])[0])
+            got = dnc_more.safe_file((job or {}).get("workdir") or "", (q.get("path") or [""])[0]) if job else None
+            if not got:
+                return self._send(404, {"error": "열 수 없는 파일"})
+            with open(got[0], "rb") as f:
+                data = f.read()
+            self.send_response(200)
+            self.send_header("Content-Type", got[1])
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            # 만든 html·svg 는 따로 떨어진 출처로(sandbox) — 메신저 화면의 토큰·API 에 손대지 못하게
+            self.send_header("Content-Security-Policy", "sandbox allow-scripts allow-popups; frame-ancestors 'self'")
+            self.end_headers()
+            self.wfile.write(data)
+            return
+        if u.path == "/api/sessions":                                               # C19 다른 Claude 세션 찾기
+            return self._send(200, {"list": dnc_more.sessions_list(CLAUDE_PROJECTS, (parse_qs(u.query).get("q") or [""])[0])})
+        if u.path == "/api/session-tail":                                           # C19 그 세션의 첫 지시·마지막 답
+            return self._send(200, dnc_more.session_tail(CLAUDE_PROJECTS, (parse_qs(u.query).get("id") or [""])[0]))
+        if u.path == "/api/worktrees":                                              # C22 남은 작업 공간
+            return self._send(200, worktrees_list())
         if u.path == "/api/more":                                                   # 넷째 묶음 — 절전 막기 상태 · 규칙 제안
             return self._send(200, dict(rules_info(), awake=AWAKE.info()))
         if u.path == "/api/setup":
@@ -2067,6 +2128,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self._send(200, side_ask(data))
             if u.path == "/api/leftover":                                           # P10 남은 프로세스 {key} · {key, pids, kill}
                 return self._send(200, thread_leftovers(data, bool(data.get("kill"))))
+            if u.path == "/api/worktrees":                                          # C22 작업 공간 지우기 {job, force}
+                return self._send(200, worktree_cleanup(data))
             if u.path == "/api/awake":                                              # 절전 막기 {hours} · {auto}
                 return self._send(200, AWAKE.configure(data))
             if u.path == "/api/rules":                                              # 규칙 제안 {id, dismiss} · {id, folder, text}

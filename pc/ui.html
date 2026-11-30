@@ -463,6 +463,34 @@ button.worked:hover{color:var(--text);text-decoration:underline}
 .lookrow input[type=text]{flex:1;min-width:0}
 .lookrow span{white-space:nowrap}
 
+/* 11-30 넷째 묶음 3 — 결과물 · 역할 · 갈래 · 모달 · 그리기 */
+.arts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;align-items:flex-start}
+.arts button{border:1px solid var(--line);background:var(--solid);font:inherit;font-size:12px;padding:2px 8px;cursor:pointer;color:var(--text);display:flex;gap:6px;align-items:center;max-width:260px}
+.arts button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.arts img{max-width:240px;max-height:160px;display:block;border:1px solid var(--line);cursor:zoom-in}
+.mmd{margin-top:8px;background:#fff;padding:8px;border:1px solid var(--line);overflow:auto}
+.row.me .bubble{position:relative}
+.row.me .bubble .forkb{position:absolute;left:-30px;top:2px;display:none;border:1px solid var(--line);background:var(--solid);font:inherit;font-size:11px;padding:0 4px;cursor:pointer;color:var(--muted)}
+.row.me:hover .bubble .forkb{display:block}
+#roleSel{font:inherit;font-size:12px;border:1px solid var(--line);background:none;color:var(--text);padding:1px 4px;width:auto;flex:none;max-width:130px}
+.dmodal{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center}
+.dmodal .dbox{background:var(--solid);border-top:2px solid var(--rule);width:min(760px,94vw);max-height:86vh;display:flex;flex-direction:column;padding:14px;gap:8px}
+.dmodal .dbox h3{margin:0;font-family:var(--serif);font-size:15px}
+.dmodal .dlist{overflow:auto;display:flex;flex-direction:column;gap:2px;min-height:60px}
+.dmodal .drow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;padding:6px 4px;border-bottom:1px dotted var(--line);font-size:12px}
+.dmodal .drow b{display:block;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dmodal .drow small{color:var(--muted)}
+.dmodal .drow .acts{display:flex;gap:4px}
+.dmodal button{border:1px solid var(--line);background:none;font:inherit;font-size:12px;padding:2px 8px;cursor:pointer;color:var(--text)}
+.dmodal button.ok{border-color:var(--spine);color:var(--spine)}
+.dmodal button.bad{border-color:var(--bad);color:var(--bad)}
+.dmodal canvas{max-width:100%;max-height:62vh;border:1px solid var(--line);cursor:crosshair;align-self:center;background:#fff}
+.dmodal .dtools{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.dmodal .dtools button.on{border-color:var(--spine);color:var(--spine);font-weight:700}
+.filechips .drawb{border:0;background:none;color:var(--spine);cursor:pointer;font:inherit;font-size:12px}
+.pausebar{margin:4px 0;padding:4px 8px;border:1px dashed var(--bad);font-size:12px;display:flex;gap:6px;align-items:center}
+.pausebar button{margin-left:auto;border:1px solid var(--line);background:none;font:inherit;font-size:11px;padding:0 6px;cursor:pointer;color:var(--text)}
+
 /* 11-26 — 칸반 · 명령 팔레트 · 태그 · 대화 잇기 · 답 개요 · 맡아 둔 말 · 되돌리기 (책등 변수·클래스 그대로) */
 #boardPane{flex:1;min-height:0;flex-direction:column}
 #boardCols{flex:1;min-height:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));overflow:auto}
@@ -1199,6 +1227,11 @@ function palCmds() {
     ['이 대화 지우기', '열린 대화 — 메일은 그대로', () => $('#delBtn').click(), () => !!cur],
     ['검토 받기', '다른 세션이 마지막 답을 비판적으로', () => reviewSend(cur), () => !!cur && cur.status === 'done' && !!cur.no],
     ['인계문으로 새 대화', '요약·남은 일로 정리해 이어 가기', () => handoffSend(cur), () => !!cur && !!cur.no],
+    ['모두 멈춤', '일하는 중인 대화 전부 — 나중에 모두 다시', pauseAll],
+    ['멈춘 일 모두 다시', '모두 멈춤으로 멈춘 대화에 이어 하기', resumeAll, () => pausedList().length > 0],
+    ['다음 할 일 제안 받기', '지금 폴더를 읽기 전용으로 둘러보기', nextAsk],
+    ['다른 Claude 세션 찾기', '터미널·IDE 세션까지 — 여기서 이어 하기', sessFind],
+    ['작업 공간 정리', '따로 해 보기 worktree', wtClean, () => !!state.local],
     ['비우기 — 대화 전체 지우기', '메일은 그대로', () => $('#clearBtn').click()],
     ['비우기 되돌리기', '지우기 전으로', async () => { if (!confirm('지운 대화를 되돌릴까요?')) return; try { await api('/api/clear', { undo: true }); toast('되돌렸습니다'); poll(true); } catch (e) { toast(e.message); } }],
     ['메일함 다시 읽기', '↻', () => $('#refreshBtn').click()],
@@ -1565,6 +1598,7 @@ function drawThread(scroll) {
     if (m.bot) { const w = el('div', 'who'); w.append(el('i'), document.createTextNode(m.kind === 'confirm' ? '게이트웨이' : 'Claude')); row.append(w); }
     const b = el('div', 'bubble'); richInto(b, m.text || (m.bot ? '' : '(빈 메시지)'), m.bot ? i : -1);
     if (m.bot && m.foot) b.append(el('div', 'foot', m.foot));
+    if (m.bot) artifactsInto(b, t, m); else if (!m.pending && t.no) forkInto(b, t, i);
     row.append(b);
     row.append(el('div', 'meta', (m.pending ? '보내는 중 · ' : '') + pad(d.getHours()) + ':' + pad(d.getMinutes())));
     box.append(row);
@@ -1572,6 +1606,7 @@ function drawThread(scroll) {
     if (m.bot && m.ask && i === t.msgs.length - 1) box.append(choiceCard(m.ask, m.kind === 'confirm'));
   });
   if (t.status === 'done' && t.no && t.msgs.length && t.msgs[t.msgs.length - 1].bot) box.append(reviewBar(t));
+  if (t.no && t.msgs.length && t.msgs[t.msgs.length - 1].bot && !['sent', 'queued', 'running'].includes(t.status)) fixInto(t, box);
   for (const h of t.held || []) box.append(heldRow(t, h));
   if (t.status === 'error' && t.no) box.append(failCard(t));
   const card = t.status === 'running' && prog && progKey === t.key;
@@ -1663,7 +1698,9 @@ const FILE_MAX = 5, FILE_BYTES = 10 * 1048576, FILE_TOTAL = 20 * 1048576, pend =
 function fileDraw(id) {
   const box = $('#' + id + 'Files'); box.replaceChildren();
   pend[id].forEach((f, i) => { const c = el('span'); c.title = f.name + ' · ' + Math.max(1, Math.round(f.size / 1024)) + 'KB'; const x = el('button', '', '✕'); x.type = 'button'; x.title = '빼기';
-    x.onclick = () => { pend[id].splice(i, 1); fileDraw(id); }; c.append(el('b', '', '📎 ' + f.name), x); box.append(c); });
+    x.onclick = () => { pend[id].splice(i, 1); fileDraw(id); }; c.append(el('b', '', '📎 ' + f.name), x);
+    if (/^image\//.test(f.type) || /\.(png|jpe?g|webp|gif)$/i.test(f.name)) { const d = el('button', 'drawb', '그리기'); d.type = 'button'; d.title = '이 그림 위에 펜·화살표·네모·글자로 표시'; d.onclick = () => drawOn(id, i); c.append(d); }
+    box.append(c); });
 }
 function fileClear(id) { pend[id] = []; fileDraw(id); }
 function fileAdd(id, list) {
@@ -1780,9 +1817,9 @@ async function sendNew(body, after) {
 }
 $('#newSend').onclick = async () => { let files; try { files = await fileData('newText'); } catch (e) { return toast(e.message); }
   const two = $('#twoChip').classList.contains('on'), wt = two || $('#wtChip').classList.contains('on');
-  const reset = () => { $('#newText').value = ''; $('#doneText').value = ''; for (const c of ['#askChip', '#planChip', '#wtChip', '#twoChip']) $(c).classList.remove('on'); fileClear('newText'); };
+  const reset = () => { $('#newText').value = ''; $('#doneText').value = ''; for (const c of ['#askChip', '#planChip', '#wtChip', '#twoChip']) $(c).classList.remove('on'); $('#roleSel').value = ''; fileClear('newText'); };
   newHistAdd($('#newText').value.trim());
-  const base = withCrit(planFirst(askFirst($('#newText').value.trim())));
+  const base = withCrit(roleAdd(planFirst(askFirst($('#newText').value.trim()))));
   if (!two) return sendNew(Object.assign({ text: wt ? wtMark(base) : base, mode: wt ? 'write' : newMode, folder }, files), reset);
   if (!confirm('같은 지시를 따로 두 번(시도 A · B) 돌려 나란히 비교합니다.\n\n· 비용이 두 배로 듭니다.\n· 각각 떨어진 작업 공간(git worktree)에서 돌고, 끝나면 상세 패널에서 하나만 「이걸로 합치기」 — 다른 시도는 버립니다.')) return;
   const tag = '#시도' + Math.random().toString(16).slice(2, 6), i = base.indexOf('\n'), title = i < 0 ? base : base.slice(0, i), rest = i < 0 ? '' : base.slice(i);
@@ -2023,6 +2060,249 @@ function noteSound(kind) {
   host.after(r1); r1.after(r2);
 })();
 
+
+/* 11-30 넷째 묶음 3 — C7 결과물·Mermaid · C8 역할 · C9 다음 할 일 · C10 모두 멈춤 · C12 붙여 넣기·그리기 · C19 다른 세션 · C20 갈래 · C21 고쳐 줘 · C22 작업 공간 정리 */
+function dModal(title) {
+  const m = el('div', 'dmodal'), b = el('div', 'dbox'), head = el('div', 'dtools'), x = el('button', '', '닫기');
+  head.append(el('h3', '', title), x); head.lastChild.style.marginLeft = 'auto';
+  b.append(head); m.append(b); document.body.append(m);
+  const close = () => { m.remove(); document.removeEventListener('keydown', esc, true); };
+  const esc = e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+  x.onclick = close; m.onclick = e => { if (e.target === m) close(); }; document.addEventListener('keydown', esc, true);
+  return { box: b, close };
+}
+
+/* C7 — 답에 나온 결과물(html·그림·pdf) 경로 → 단추·그림 미리 보기, ```mermaid → 「그림으로 보기」 */
+const ART_RE = /(?:[A-Za-z]:[\\/][^\s`'"<>|*?()\[\]]+|(?:\.{1,2}[\\/])?[\w.\-]+(?:[\\/][\w.\-]+)*)\.(?:html?|png|jpe?g|gif|webp|svg|pdf)(?![\w])/gi;
+function artifactsInto(b, t, m) {
+  const text = String(m.text || '');
+  if (t.job && state.local) {
+    const seen = new Set(), list = [];
+    for (const p of text.match(ART_RE) || []) { const k = p.replace(/\\/g, '/'); if (!seen.has(k) && !/^https?:/i.test(p)) { seen.add(k); list.push(p); } if (list.length >= 6) break; }
+    if (list.length) {
+      const box = el('div', 'arts');
+      for (const p of list) {
+        const url = '/api/file?job=' + encodeURIComponent(t.job) + '&path=' + encodeURIComponent(p), name = p.split(/[\\/]/).pop();
+        if (/\.(png|jpe?g|gif|webp)$/i.test(p)) {
+          const im = el('img'); im.src = url; im.alt = name; im.title = p + ' — 누르면 크게'; im.onerror = () => im.remove(); im.onclick = () => window.open(url, '_blank'); box.append(im);
+        } else {
+          const bt = el('button'); bt.type = 'button'; bt.title = p + ' — 새 창으로 열기(작업 폴더 안의 파일만)';
+          bt.append(el('b', '', /\.pdf$/i.test(p) ? 'PDF' : /\.svg$/i.test(p) ? 'SVG' : 'HTML'), el('span', '', name));
+          bt.onclick = () => window.open(url, '_blank');
+          box.append(bt);
+        }
+      }
+      b.append(box);
+    }
+  }
+  const mm = /```mermaid\s*\n([\s\S]*?)```/.exec(text);
+  if (mm) {
+    const bt = el('button', 'ghost', '그림으로 보기'), out = el('div', 'mmd'); out.hidden = true;
+    bt.title = 'mermaid 그림을 그립니다(처음 한 번 그림 도구를 인터넷에서 받아요)';
+    bt.onclick = async () => {
+      try {
+        if (!window.mermaid) await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js'; s.onload = ok; s.onerror = () => bad(new Error('그림 도구를 못 받았어요(인터넷 확인)')); document.head.append(s); });
+        window.mermaid.initialize({ startOnLoad: false, securityLevel: 'strict' });
+        const { svg } = await window.mermaid.render('mmd' + Math.random().toString(16).slice(2), mm[1]);
+        out.innerHTML = svg; out.hidden = false; bt.remove();
+      } catch (e) { toast(e.message || '그림을 그리지 못했어요'); }
+    };
+    b.append(bt, out);
+  }
+}
+
+/* C8 — 역할(에이전트 프로필): 지시 끝에 역할 한 줄 */
+const ROLES = {
+  review: ['리뷰어', '역할: 리뷰어 — 고치기보다 문제·위험·빠진 점을 찾아 심각한 것부터 짧게 보고합니다. 고칠 땐 묻고 고칩니다.'],
+  qa: ['QA', '역할: QA — 시험을 직접 돌리고, 재현 절차·기대/실제 결과·깨지는 경계 값을 찾아 보고합니다. 시험이 없으면 먼저 만듭니다.'],
+  doc: ['문서', '역할: 문서 담당 — 코드는 바꾸지 않고 README·주석·사용 안내를 읽는 사람 기준으로 씁니다.'],
+  research: ['조사', '역할: 조사 — 파일은 고치지 않고 근거(파일:줄·문서 링크)를 붙여 선택지와 추천을 정리합니다.'],
+};
+function roleAdd(text) { const v = $('#roleSel') && $('#roleSel').value; return text && ROLES[v] ? text + '\n\n' + ROLES[v][1] : text; }
+(function roleSelect() {
+  const s = el('select'); s.id = 'roleSel'; s.title = '역할 — 지시 끝에 역할 한 줄을 붙여 그 관점으로 일하게 합니다';
+  const o0 = el('option', '', '역할 없음'); o0.value = ''; s.append(o0);
+  for (const [k, [n]] of Object.entries(ROLES)) { const o = el('option', '', '역할: ' + n); o.value = k; s.append(o); }
+  $('#twoChip').after(s);
+})();
+
+/* C9 — 다음 할 일 제안(읽기 전용 둘러보기) */
+const NEXT_ASK = '다음 할 일 제안 — 읽기만 하세요(파일은 고치지 말 것).\n이 폴더의 git 상태(안 커밋·최근 커밋), TODO/FIXME, 최근 실패한 시험이나 로그, 인계 메모(HANDOFF*.md · CLAUDE.md 의 남은 일)를 훑고 지금 할 만한 일 3~5개를 근거 한 줄씩 붙여 choices 로 제안해 주세요.';
+function nextAsk() {
+  if (!confirm('지금 폴더(' + (folder || '기본 폴더') + ')를 읽기 전용으로 둘러보고 다음 할 일을 제안받을까요?\n(정기적으로 받으려면 허브 /ops ⏰ 예약 작업 아래 「정기 예약 지시」에 같은 글을 넣으세요)')) return;
+  sendNew({ text: NEXT_ASK, mode: 'read', folder }, () => {});
+}
+
+/* C10 — 모두 멈춤 · 멈춘 일 모두 다시 */
+const PAUSE_KEY = 'dnc-paused';
+function pausedList() { try { return JSON.parse(localStorage.getItem(PAUSE_KEY) || '[]'); } catch (e) { return []; } }
+async function pauseAll() {
+  const run = state.threads.filter(t => ['queued', 'running'].includes(t.status) && t.no);
+  if (!run.length) return toast('일하는 중인 대화가 없어요');
+  if (!confirm('일하는 중인 대화 ' + run.length + '개를 모두 멈출까요?\n(지금까지 한 것은 남고, 「멈춘 일 모두 다시」로 이어서 시킬 수 있어요)')) return;
+  const list = pausedList();
+  for (const t of run) { try { await api('/api/send', { key: t.key, stop: true }); list.push({ key: t.key, no: t.no, title: t.title, ts: Date.now() }); } catch (e) { toast('T' + t.no + ' — ' + e.message); } }
+  try { localStorage.setItem(PAUSE_KEY, JSON.stringify(list.slice(-30))); } catch (e) {}
+  toast(run.length + '개 멈춤을 보냈어요'); poll(true);
+}
+async function resumeAll() {
+  const list = pausedList(); if (!list.length) return toast('멈춰 둔 일이 없어요');
+  if (!confirm('멈춰 둔 ' + list.length + '개 대화에 「이어서 마저 해 주세요」를 보낼까요?')) return;
+  for (const x of list) { try { await api('/api/send', { key: x.key, text: '모두 멈춤으로 멈췄던 일입니다. 하던 일을 이어서 마저 해 주세요.' }); } catch (e) { toast('T' + x.no + ' — ' + e.message); } }
+  try { localStorage.removeItem(PAUSE_KEY); } catch (e) {}
+  toast('이어 하기를 보냈어요'); poll(true);
+}
+function pauseBar() {
+  const list = pausedList(), old = $('#pauseBar'); if (old) old.remove();
+  if (!list.length) return;
+  const b = el('div', 'pausebar'), go = el('button', '', '모두 다시'), x = el('button', '', '잊기'); b.id = 'pauseBar';
+  b.append(el('span', '', '⏸ 모두 멈춤으로 멈춘 일 ' + list.length + '개 · ' + list.map(t => 'T' + t.no).join(' ')), go, x);
+  go.onclick = resumeAll; x.onclick = () => { try { localStorage.removeItem(PAUSE_KEY); } catch (e) {} pauseBar(); };
+  $('#filters').after(b);
+}
+setInterval(pauseBar, 5000); setTimeout(pauseBar, 1500);
+
+/* C12 — 스크린샷 붙여 넣기(Ctrl+V) · 붙인 그림 위에 그리기(펜·화살표·네모·글자) */
+for (const id of ['newText', 'sayText']) {
+  $('#' + id).addEventListener('paste', e => {
+    const fs = [...(e.clipboardData && e.clipboardData.files) || []].filter(f => /^image\//.test(f.type));
+    if (!fs.length) return;
+    e.preventDefault();
+    const d = new Date(), stamp = pad(d.getHours()) + pad(d.getMinutes()) + pad(d.getSeconds());
+    fileAdd(id, fs.map((f, i) => new File([f], 'screenshot-' + stamp + (i ? '-' + i : '') + '.png', { type: f.type })));
+    toast('그림을 붙였어요 — 📎 옆 「그리기」로 표시할 수 있어요');
+  });
+}
+function drawOn(id, idx) {
+  const f = pend[id][idx]; if (!f) return;
+  const md = dModal('그리기 — ' + f.name), tools = el('div', 'dtools'), cv = el('canvas'), ctx = cv.getContext('2d'), img = new Image(), url = URL.createObjectURL(f);
+  let tool = 'pen', color = '#e11d48', hist = [], drag = null;
+  const mk = (k, l) => { const b = el('button', k === tool ? 'on' : '', l); b.onclick = () => { tool = k; for (const x of tools.querySelectorAll('[data-t]')) x.classList.toggle('on', x.dataset.t === k); }; b.dataset.t = k; return b; };
+  const col = el('input'); col.type = 'color'; col.value = color; col.oninput = () => { color = col.value; };
+  const undo = el('button', '', '되돌리기'), save = el('button', 'ok', '저장');
+  tools.append(mk('pen', '펜'), mk('arrow', '화살표'), mk('box', '네모'), mk('text', '글자'), col, undo, save);
+  md.box.append(tools, cv);
+  const snap = () => { hist.push(ctx.getImageData(0, 0, cv.width, cv.height)); if (hist.length > 30) hist.shift(); };
+  img.onload = () => { cv.width = img.naturalWidth; cv.height = img.naturalHeight; ctx.drawImage(img, 0, 0); URL.revokeObjectURL(url); };
+  img.src = url;
+  const pt = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * cv.width / r.width, (e.clientY - r.top) * cv.height / r.height]; };
+  const lw = () => Math.max(3, Math.round(cv.width / 300));
+  cv.onpointerdown = e => {
+    const [x, y] = pt(e); snap();
+    if (tool === 'text') { const s = prompt('넣을 글자'); if (s) { ctx.fillStyle = color; ctx.font = 'bold ' + lw() * 7 + 'px sans-serif'; ctx.fillText(s, x, y); } else hist.pop(); return; }
+    drag = { x, y, base: ctx.getImageData(0, 0, cv.width, cv.height) }; cv.setPointerCapture(e.pointerId);
+    ctx.strokeStyle = color; ctx.lineWidth = lw(); ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.beginPath(); ctx.moveTo(x, y);
+  };
+  cv.onpointermove = e => {
+    if (!drag) return; const [x, y] = pt(e);
+    if (tool === 'pen') { ctx.lineTo(x, y); ctx.stroke(); return; }
+    ctx.putImageData(drag.base, 0, 0); ctx.beginPath();
+    if (tool === 'box') ctx.strokeRect(drag.x, drag.y, x - drag.x, y - drag.y);
+    else { const a = Math.atan2(y - drag.y, x - drag.x), h = lw() * 5; ctx.moveTo(drag.x, drag.y); ctx.lineTo(x, y); ctx.moveTo(x, y); ctx.lineTo(x - h * Math.cos(a - .4), y - h * Math.sin(a - .4)); ctx.moveTo(x, y); ctx.lineTo(x - h * Math.cos(a + .4), y - h * Math.sin(a + .4)); ctx.stroke(); }
+    if (tool === 'box') ctx.stroke();
+  };
+  cv.onpointerup = () => { drag = null; };
+  undo.onclick = () => { const h = hist.pop(); if (h) ctx.putImageData(h, 0, 0); };
+  save.onclick = () => cv.toBlob(bl => { if (!bl) return toast('저장하지 못했어요'); pend[id][idx] = new File([bl], f.name.replace(/\.\w+$/, '') + '.png', { type: 'image/png' }); fileDraw(id); md.close(); toast('그린 그림으로 바꿨어요'); }, 'image/png');
+}
+
+/* C19 — 다른 Claude 세션 찾기(터미널·IDE 에서 쓴 것까지) → 첫 지시 복사 · 여기서 이어 하기 */
+async function sessFind() {
+  const md = dModal('다른 Claude 세션 찾기'), q = el('input'), list = el('div', 'dlist');
+  q.type = 'search'; q.placeholder = '첫 지시 · 폴더 · 브랜치로 찾기 (빈칸으로 나눠 모두 들어간 것)'; md.box.append(q, list);
+  let timer = 0;
+  const load = async () => {
+    list.replaceChildren(el('small', '', '읽는 중…'));
+    let r; try { r = await api('/api/sessions?q=' + encodeURIComponent(q.value)); } catch (e) { list.replaceChildren(el('small', '', e.message)); return; }
+    list.replaceChildren();
+    if (!r.list.length) list.append(el('small', '', '찾는 세션이 없어요'));
+    for (const s of r.list) {
+      const row = el('div', 'drow'), tx = el('div'), acts = el('div', 'acts'), cp = el('button', '', '첫 지시 복사'), go = el('button', 'ok', '여기서 이어 하기');
+      const d = new Date(s.mtime * 1000);
+      tx.append(el('b', '', s.first.split('\n')[0]), el('small', '', (s.folder || '?') + (s.branch ? ' · ⎇ ' + s.branch : '') + ' · ' + (d.getMonth() + 1) + '/' + d.getDate() + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + (s.mine ? ' · 메신저가 맡긴 일' : '')));
+      tx.title = s.cwd + '\n\n' + s.first;
+      cp.onclick = async () => { try { await navigator.clipboard.writeText(s.first); toast('복사했어요'); } catch (e) { toast(e.message); } };
+      go.onclick = async () => {
+        let t; try { t = await api('/api/session-tail?id=' + encodeURIComponent(s.id)); } catch (e) { return toast(e.message); }
+        md.close(); showNew();
+        const key = (state.folders || []).find(k => s.folder && k.toLowerCase() === s.folder.toLowerCase());
+        if (key) { folder = key; drawFolders(); }
+        $('#newText').value = '다른 세션 이어 하기 — ' + (s.folder || '') + ' ' + (d.getMonth() + 1) + '/' + d.getDate() + '\n' +
+          '아래는 다른 Claude 세션(' + t.cwd + (t.branch ? ', 브랜치 ' + t.branch : '') + ')의 첫 지시와 마지막 답입니다. 이어서 할 일을 아래에 적었습니다.\n\n[첫 지시]\n' + clipText(t.first, 1500) +
+          '\n\n[마지막 답 끝]\n' + clipText(t.last, 3000) + '\n\n[이어서 할 일]\n';
+        grow($('#newText')); $('#newText').focus(); $('#newText').selectionStart = $('#newText').value.length; refreshBtns();
+        if (!key && s.folder) toast('작업 폴더 「' + s.folder + '」가 메신저 폴더 목록에 없어요 — 폴더를 골라 주세요');
+      };
+      acts.append(cp, go); row.append(tx, acts); list.append(row);
+    }
+  };
+  q.oninput = () => { clearTimeout(timer); timer = setTimeout(load, 300); };
+  q.focus(); load();
+}
+
+/* C20 — 내 말에서 「여기서 고쳐 보내기」: 그 앞까지의 대화를 붙여 고친 말로 새 대화(원래 대화는 그대로) */
+function forkInto(b, t, i) {
+  const bt = el('button', 'forkb', '⑂'); bt.type = 'button'; bt.title = '여기서 고쳐 보내기 — 이 말을 고쳐 새 갈래 대화로(원래 대화는 그대로)';
+  bt.onclick = e => {
+    e.stopPropagation();
+    const m = t.msgs[i], md = dModal('여기서 고쳐 보내기 — T' + t.no + ' 의 갈래'), ta = el('textarea'), acts = el('div', 'dtools'), go = el('button', 'ok', '새 대화로 보내기');
+    ta.rows = 6; ta.value = (i === 0 ? String(m.text || '').replace(/^@[\w.\-]+\s*/, '') : m.text) || ''; ta.style.width = '100%';
+    md.box.append(el('small', '', '앞의 대화(' + i + '개 말)를 붙이고, 이 말 대신 아래 글을 보냅니다. ' + (t.mode === 'write' ? '수정 허용' : '읽기') + ' · 같은 폴더.'), ta, acts);
+    acts.append(go);
+    go.onclick = () => {
+      const edited = ta.value.trim(); if (!edited) return;
+      const before = t.msgs.slice(0, i).map(x => (x.bot ? '[Claude] ' : '[나] ') + clipText(x.text, 1200)).join('\n\n');
+      const title = edited.split('\n')[0].slice(0, 80);
+      md.close();
+      sendNew({ text: title + ' · T' + t.no + ' 갈래\n' + (before ? 'T' + t.no + ' 대화의 앞부분입니다(이 말 전까지):\n' + before + '\n\n그 다음 말을 이렇게 바꿔 보냅니다:\n' : '') + edited,
+        mode: t.mode === 'write' ? 'write' : 'read', folder: threadFolder(t) }, () => {});
+    };
+    ta.focus();
+  };
+  b.append(bt);
+}
+
+/* C21 — 충돌·커밋 훅 실패 → 「고쳐 줘」 */
+const FIX_RE = /(CONFLICT|merge conflict|충돌|pre-commit|commit-msg|husky|lint-staged|hook)[^\n]{0,80}(fail|실패|error|오류|막)/i;
+const FIX_RULE = '훅을 끄거나 건너뛰지 말고(--no-verify·HUSKY=0·강제 push 금지) 원인을 고친 뒤 다시 커밋해 주세요. 충돌은 양쪽 변경을 살려 풀고, 판단이 필요하면 choices 로 물어 주세요.';
+function fixInto(t, wrap) {
+  const last = [...t.msgs].reverse().find(m => m.bot);
+  if (!last || !FIX_RE.test(last.text || '')) return;
+  const b = el('button', 'worked', '↳ 고쳐 줘 — 커밋 훅 실패·충돌을 이 대화에서 고치게');
+  b.title = FIX_RULE; b.onclick = () => { if (confirm('이 대화에 「실패한 커밋 훅·충돌을 고쳐 달라」고 보낼까요?')) sendSay({ text: '방금 난 커밋 훅 실패·충돌을 고쳐 주세요. ' + FIX_RULE }); };
+  wrap.append(b);
+}
+function wtFail(t, action, msg) {
+  if (action === 'merge' && t && t.no && confirm(msg + '\n\n이 대화에서 충돌을 풀고 다시 합칠 수 있게 고쳐 달라고 할까요?'))
+    api('/api/send', { key: t.key, text: '따로 해 보기 합치기가 실패했어요 — 지금 폴더와 겹치는 고침(충돌)을 작업 공간 브랜치에서 풀어 주세요. ' + FIX_RULE + '\n\n[오류]\n' + clipText(msg, 1500) }).then(() => { toast('보냈어요'); poll(true); }, e => toast(e.message));
+  else if (action !== 'merge') alert(msg);
+}
+
+/* C22 — 남은 작업 공간(따로 해 보기 worktree) 정리 */
+async function wtClean() {
+  const md = dModal('작업 공간 정리 — 따로 해 보기 worktree'), list = el('div', 'dlist'), note = el('small', '', '합칠 것 없는 것(커밋 0·안 커밋 0)은 바로 지우고, 남은 것은 「검토」 — 대화를 열어 합치거나 그래도 버립니다.');
+  md.box.append(note, list);
+  const load = async () => {
+    list.replaceChildren(el('small', '', '읽는 중…'));
+    let r; try { r = await api('/api/worktrees'); } catch (e) { list.replaceChildren(el('small', '', e.message)); return; }
+    list.replaceChildren();
+    if (!r.list.length) { list.append(el('small', '', '남은 작업 공간이 없어요')); return; }
+    const clean = r.list.filter(w => !w.ahead && !w.dirty);
+    if (clean.length) { const all = el('button', 'ok', '합칠 것 없는 ' + clean.length + '개 모두 지우기'); all.onclick = async () => { for (const w of clean) { try { await api('/api/worktrees', { job: w.job }); } catch (e) { toast(e.message); } } load(); }; list.append(all); }
+    for (const w of r.list) {
+      const row = el('div', 'drow'), tx = el('div'), acts = el('div', 'acts'), safe = !w.ahead && !w.dirty;
+      tx.append(el('b', '', (w.thread ? 'T' + w.thread + ' ' : '') + (w.prompt || w.branch)), el('small', '', w.repo + ' · ' + w.branch + ' · ' + (safe ? '합칠 것 없음' : '검토 — 안 합친 커밋 ' + w.ahead + ' · 안 커밋 ' + w.dirty) + (w.at ? ' · ' + w.at.slice(5, 16) : '')));
+      tx.title = w.path;
+      const t = w.thread && state.threads.find(x => x.no === w.thread);
+      if (t) { const o = el('button', '', '대화 열기'); o.onclick = () => { md.close(); openThread(t.key); }; acts.append(o); }
+      const d = el('button', safe ? '' : 'bad', safe ? '지우기' : '그래도 버리기');
+      d.onclick = async () => { if (!safe && !confirm('안 합친 커밋 ' + w.ahead + '개 · 안 커밋 파일 ' + w.dirty + '개가 사라집니다. 버릴까요?')) return; try { await api('/api/worktrees', { job: w.job, force: !safe }); toast('지웠어요'); load(); } catch (e) { toast(e.message); } };
+      acts.append(d); row.append(tx, acts); list.append(row);
+    }
+  };
+  load();
+}
+
 /* 11-26 셋째 묶음 뒷부분 — ③ 위험 작업(서버·워커) · ④ diff + 줄 코멘트 · ⑤ 따로 해 보기 · ⑥ 두 번 해 보기 · P4 옆 질문 · P7 한도 · P10 남은 프로세스 · O10 그래프 */
 var WT_RE = /^[ \t]*\[dnc:wt\][ \t]*$/m;
 function wtShow(s) { return String(s || '').replace(WT_RE, '⑂ 따로 해 보기 — 떨어진 작업 공간(git worktree)에서'); }
@@ -2103,7 +2383,7 @@ async function wtAct(t, action, quiet) {
     const r = await api('/api/worktree', { key: t.key, action });
     if (!quiet) toast(action === 'merge' ? (r.merged ? '합쳤습니다 — ' + (r.into || '') + ' ' + (r.commit || '') : r.note || '합칠 것이 없었습니다') : '버렸습니다');
     delete jobxCache[t.key]; return r;
-  } catch (e) { alert(e.message); return null; }
+  } catch (e) { wtFail(t, action, e.message); return null; }
 }
 function infoMore3(box, t) {
   if (!t.job || !state.local) return;

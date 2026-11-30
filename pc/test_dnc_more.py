@@ -136,3 +136,20 @@ class Stats(unittest.TestCase):
         self.assertEqual(len(v["daily"]), 7)
         self.assertEqual(v["daily"][-1]["total"], 112)
         self.assertAlmostEqual(v["cache_hit"], round(90 / 101, 3))
+
+
+class SafeFile(unittest.TestCase):
+    def test_inside_only(self):
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(os.path.join(d, "w", "out"))
+            open(os.path.join(d, "w", "out", "a.html"), "w").write("<p>")
+            open(os.path.join(d, "w", "b.py"), "w").write("x")
+            open(os.path.join(d, "secret.png"), "w").write("x")
+            w = os.path.join(d, "w")
+            self.assertEqual(M.safe_file(w, "out/a.html")[1], "text/html; charset=utf-8")
+            self.assertIsNotNone(M.safe_file(w, os.path.join(w, "out", "a.html")))
+            self.assertIsNone(M.safe_file(w, "b.py"))                       # 형식 밖
+            self.assertIsNone(M.safe_file(w, "../secret.png"))              # 폴더 밖
+            self.assertIsNone(M.safe_file(w, os.path.join(d, "secret.png")))
+            self.assertIsNone(M.safe_file(w, "out/none.png"))
+            self.assertIsNone(M.safe_file("", "out/a.html"))
