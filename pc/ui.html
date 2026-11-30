@@ -775,6 +775,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--spine)}
         <textarea id="sayText" rows="1" placeholder="이어서 말하기 · Ctrl+Enter 보내기"></textarea>
         <button class="ghost filebtn" data-for="sayText" title="이 PC 파일 붙이기 — 사진·pdf·문서·표(xlsx·csv)·텍스트, 5개·하나 10MB 까지">파일</button>
         <span class="snipwrap"><button class="ghost snipbtn" data-for="sayText" title="저장해 두는 답 — 자주 쓰는 말을 넣습니다">답 모음</button><div class="snip"></div></span>
+        <span class="snipwrap"><button class="ghost" id="tplBtn2" title="지시 템플릿 — 저장해 둔 지시를 빈칸({{날짜}}·{{입력:…}})을 채워 이 대화에 이어서 넣습니다">템플릿</button><div class="snip tplpop" id="tplBox2"></div></span>
         <button class="ghost" id="stopBtn" title="하던 일을 정리하고 멈추게 합니다">멈춤</button>
         <button class="send" id="saySend" disabled>보내기</button>
       </div>
@@ -1538,14 +1539,15 @@ function tplFill(body) {
   for (const q of asks) { const v = prompt(q); if (v === null) return null; s = s.split('{{입력:' + q + '}}').join(v); }
   return s;
 }
-function tplApply(x) {
+function tplApply(x, tid) {   // tid — 'sayText' 면 지금 대화에 이어서 말하는 칸, 아니면 새 대화 칸
   for (const p of document.querySelectorAll('.snip.open')) p.classList.remove('open');
   const s = tplFill(x.body); if (s == null) return;
-  if ($('#newPane').style.display !== 'flex') showNew();
-  const ta = $('#newText'); ta.value = ta.value.trim() ? ta.value.replace(/\s+$/, '') + '\n' + s : s; grow(ta); refreshBtns(); ta.focus();
+  if (tid !== 'sayText' && $('#newPane').style.display !== 'flex') showNew();
+  const ta = $('#' + (tid === 'sayText' ? 'sayText' : 'newText')); ta.value = ta.value.trim() ? ta.value.replace(/\s+$/, '') + '\n' + s : s; grow(ta); refreshBtns(); ta.focus();
 }
-async function tplOpen() {
-  const box = $('#tplBox'), was = box.classList.contains('open');
+async function tplOpen(tid) {
+  tid = tid === 'sayText' ? 'sayText' : 'newText';
+  const box = $(tid === 'sayText' ? '#tplBox2' : '#tplBox'), was = box.classList.contains('open');
   for (const p of document.querySelectorAll('.snip.open')) p.classList.remove('open');
   if (was) return;
   await tplLoad();
@@ -1556,12 +1558,12 @@ async function tplOpen() {
       const it = el('div', 'it'), tx = el('span', '', x.title), del = el('button', '', '×');
       tx.append(el('small', '', x.body.split('\n')[0])); del.title = '이 템플릿 지우기';
       del.onclick = async e => { e.stopPropagation(); if (!confirm('「' + x.title + '」 템플릿을 지울까요?')) return; try { templates = (await api('/api/templates', { remove: x.title })).templates; draw(); } catch (err) { toast(err.message); } };
-      it.title = x.body; it.onclick = () => tplApply(x); it.append(tx, del); box.append(it);
+      it.title = x.body; it.onclick = () => tplApply(x, tid); it.append(tx, del); box.append(it);
     }
-    const add = el('button', 'add', '지금 쓴 지시를 템플릿으로 저장'); add.disabled = !$('#newText').value.trim();
+    const add = el('button', 'add', tid === 'sayText' ? '지금 쓴 말을 템플릿으로 저장' : '지금 쓴 지시를 템플릿으로 저장'); add.disabled = !$('#' + tid).value.trim();
     add.title = '빈칸으로 쓸 수 있는 말: {{날짜}} {{오늘}} {{폴더}} {{입력:설명}}';
     add.onclick = async e => {
-      e.preventDefault(); const body = $('#newText').value.trim(); if (!body) return;
+      e.preventDefault(); const body = $('#' + tid).value.trim(); if (!body) return;
       const title = prompt('템플릿 이름 — 빈칸: {{날짜}} {{오늘}} {{폴더}} {{입력:설명}}', body.split('\n')[0].slice(0, 30)); if (!title || !title.trim()) return;
       try { templates = (await api('/api/templates', { add: { title: title.trim(), body } })).templates; draw(); toast('템플릿으로 저장했습니다'); } catch (err) { toast(err.message); }
     };
@@ -1570,6 +1572,7 @@ async function tplOpen() {
   draw(); box.classList.add('open');
 }
 $('#tplBtn').onclick = e => { e.preventDefault(); tplOpen(); };
+$('#tplBtn2').onclick = e => { e.preventDefault(); tplOpen('sayText'); };
 
 /* P8 대화별 브랜치·안 커밋 — 작업 폴더가 git 저장소일 때(30초 캐시) */
 var gitCache = {};
