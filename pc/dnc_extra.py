@@ -123,7 +123,88 @@ def wt_add(folder, job_id):
         return None
     rel = os.path.relpath(os.path.normpath(folder), root)
     wd = path if rel in (".", "") or rel.startswith("..") else os.path.join(path, rel)
-    return {"repo": root, "path": path, "branch": branch, "workdir": wd if os.path.isdir(wd) else path}
+    inc = wt_include(root, path)
+    return {"repo": root, "path": path, "branch": branch, "workdir": wd if os.path.isdir(wd) else path,
+            "links": inc["links"], "copied": len(inc["copied"])}
+
+
+WTI_FILES, WTI_BYTES = 300, 50 * 1024 * 1024        # .worktreeinclude — 파일은 300개·하나 50MB 까지만 복사
+
+
+def _wti_patterns(root):
+    try:
+        with open(os.path.join(root, ".worktreeinclude"), encoding="utf-8-sig") as f:
+            lines = f.read().splitlines()
+    except OSError:
+        return []
+    out = []
+    for ln in lines:
+        p = ln.strip().replace("\\", "/").strip("/")
+        if not p or p.startswith("#") or os.path.isabs(p) or ".." in p.split("/") or p.split("/")[0] == ".git":
+            continue
+        out.append(p)
+    return out
+
+
+def _link_dir(src, dst):
+    """폴더 연결 — 윈도는 정션(관리자 권한 없이 됨), 그 밖은 심볼릭 링크."""
+    if IS_WIN:
+        import _winapi
+        _winapi.CreateJunction(src, dst)
+    else:
+        os.symlink(src, dst, target_is_directory=True)
+
+
+def wt_include(root, path):
+    """저장소 맨 위 .worktreeinclude(한 줄에 하나, glob — 예: .env · config/*.local.json · node_modules) 에 적힌 것 중
+    git 이 무시하는 것만 새 worktree 로 — 파일은 복사, 폴더는 연결(node_modules 처럼 큰 폴더를 다시 깔지 않게).
+    추적하는 파일은 worktree 에 이미 있으니 건너뛴다. → {copied:[상대 경로], links:[상대 경로]}"""
+    import glob
+    import shutil
+    copied, links, cand = [], [], []
+    for pat in _wti_patterns(root):
+        for src in sorted(glob.glob(os.path.join(root, pat), recursive=True)):
+            rel = os.path.relpath(src, root).replace("\\", "/")
+            if rel.startswith("..") or rel.split("/")[0] == ".git" or rel in cand:
+                continue
+            cand.append(rel)
+    if not cand:
+        return {"copied": copied, "links": links}
+    _c, out, _e = _run(["git", "-C", root, "check-ignore", "--stdin"], timeout=60, data="\n".join(cand).encode("utf-8"))
+    ignored = {x.strip().replace("\\", "/") for x in out.splitlines()}
+    for rel in cand:
+        if rel not in ignored or any(rel.startswith(l + "/") for l in links):
+            continue
+        src, dst = os.path.join(root, rel), os.path.join(path, rel)
+        if os.path.lexists(dst):
+            continue
+        try:
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            if os.path.isdir(src):
+                _link_dir(src, dst)
+                links.append(rel)
+            elif len(copied) < WTI_FILES and os.path.getsize(src) <= WTI_BYTES:
+                shutil.copy2(src, dst)
+                copied.append(rel)
+        except OSError:
+            continue
+    return {"copied": copied, "links": links}
+
+
+def _wt_unlink(wt):
+    """wt_include 가 만든 폴더 연결만 끊는다 — 원본 폴더(node_modules 등)는 그대로. 진짜 폴더면 rmdir 이 실패해 건드리지 않는다."""
+    base = os.path.normcase(os.path.normpath(wt["path"]))
+    for rel in wt.get("links") or []:
+        p = os.path.normpath(os.path.join(wt["path"], str(rel)))
+        if not os.path.normcase(p).startswith(base + os.sep):
+            continue
+        try:
+            if os.path.islink(p):
+                os.unlink(p)
+            elif os.path.isdir(p):
+                os.rmdir(p)                              # 정션은 연결만 지워진다(속은 원본 그대로)
+        except OSError:
+            pass
 
 
 def _wt_ok(wt):
@@ -177,6 +258,7 @@ def wt_drop(wt):
         raise ValueError("따로 해 본 작업 공간이 아닙니다")
     repo, path, br = wt["repo"], wt["path"], wt["branch"]
     if os.path.isdir(path):
+        _wt_unlink(wt)                                   # 먼저 연결을 끊어 원본 폴더 속이 같이 지워지는 일을 막는다
         _run(["git", "-C", repo, "worktree", "remove", "--force", path], timeout=300)
     _run(["git", "-C", repo, "worktree", "prune"], timeout=60)
     _run(["git", "-C", repo, "branch", "-D", br], timeout=60)

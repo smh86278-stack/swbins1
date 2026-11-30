@@ -1181,11 +1181,17 @@ function infoExtra(box, t) {
   infoMore3(box, t);
 }
 /* ② 일하는 중에 보낸 말 — 메신저가 맡아 뒀다가 지금 일이 끝나면 같은 대화로 보낸다 */
-function heldRow(t, h) {
-  const row = el('div', 'row me held'), b = el('div', 'bubble', h.text || '(빈 메시지)'), meta = el('div', 'meta', h.until ? '한도 풀리면 보냄 ' + hm(h.until) + ' — 사용 한도에 닿아 쉬는 중' : '대기 중 — 지금 일 끝나면 이어서');
-  const x = el('button', '', '취소'); x.title = '맡아 둔 이 말을 보내지 않습니다';
-  x.onclick = async () => { try { await api('/api/held', { key: t.key, id: h.id }); toast('대기 중인 말을 지웠습니다'); poll(true); } catch (e) { toast(e.message); } };
-  meta.append(x); row.append(b, meta); return row;
+function heldRow(t, h, i, n) {
+  const paused = i === 0 && t.held_paused;
+  const row = el('div', 'row me held'), b = el('div', 'bubble', h.text || '(빈 메시지)'),
+    meta = el('div', 'meta', (n > 1 ? (i + 1) + '/' + n + ' · ' : '') + (paused ? '멈춤 — 지난 일이 오류로 끝나 대기열을 세웠습니다' : h.until ? '한도 풀리면 보냄 ' + hm(h.until) + ' — 사용 한도에 닿아 쉬는 중' : h.go && i === 0 ? '다음 차례 — 지금 일이 멈추면 바로 보냄' : '대기 중 — 지금 일 끝나면 이어서'));
+  const act = (label, title, body, msg) => { const x = el('button', '', label); x.title = title; x.onclick = async () => { try { const r = await api('/api/held', Object.assign({ key: t.key, id: h.id }, body)); if (msg) toast(typeof msg === 'function' ? msg(r) : msg); poll(true); } catch (e) { toast(e.message); } }; meta.append(x); };
+  if (paused) act('이어서 보내기', '오류는 확인했습니다 — 맡아 둔 말을 차례로 다시 보냅니다', { resume: true }, '대기열을 다시 움직입니다');
+  if (i > 0) act('↑', '한 칸 앞으로', { move: -1 });
+  if (i < n - 1) act('↓', '한 칸 뒤로', { move: 1 });
+  if (!(i === 0 && h.go)) act('지금 끼워 넣기', '맨 앞으로 옮기고, 하던 일이 있으면 멈추게 한 뒤 이 말을 먼저 보냅니다', { jump: true }, r => r.stopped ? '하던 일을 멈추게 했습니다 — 멈추면 이 말을 먼저 보냅니다' : '맨 앞으로 옮겼습니다');
+  act('취소', '맡아 둔 이 말을 보내지 않습니다', {}, '대기 중인 말을 지웠습니다');
+  row.append(b, meta); return row;
 }
 /* ① 이 작업 전으로 되돌리기 — 그 작업이 바꾼 파일만(작업 뒤 또 고친 파일은 건너뜀), 커밋·브랜치는 그대로 */
 function revertBtn(t, pf) {
@@ -1643,7 +1649,7 @@ function drawThread(scroll) {
   { const kb = kidsBox(t); if (kb) box.append(kb); }
   if (t.status === 'done' && t.no && t.msgs.length && t.msgs[t.msgs.length - 1].bot) box.append(reviewBar(t));
   if (t.no && t.msgs.length && t.msgs[t.msgs.length - 1].bot && !['sent', 'queued', 'running'].includes(t.status)) fixInto(t, box);
-  for (const h of t.held || []) box.append(heldRow(t, h));
+  (t.held || []).forEach((h, i, a) => box.append(heldRow(t, h, i, a.length)));
   if (t.status === 'error' && t.no) box.append(failCard(t));
   const card = t.status === 'running' && prog && progKey === t.key;
   if (card) box.append(progCard());

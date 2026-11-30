@@ -1042,6 +1042,46 @@ def hold_cancel(key, hid):
     return {"ok": True, "held": n}
 
 
+def held_paused(t, items):
+    """오류로 끝난 대화의 대기열은 멈춘다 — 실패한 일 위에 다음 지시를 쌓지 않게. 한도 재전송·「이어서 보내기」·「지금 끼워 넣기」 한 것은 통과."""
+    return bool(items) and (t or {}).get("status") == "error" and not (items[0].get("limit") or items[0].get("go"))
+
+
+def hold_action(data):
+    """맡아 둔 말 다루기 — {key,id} 취소 · {key,id,move:-1|1} 순서 · {key,id,jump} 맨 앞으로 + 지금 일 멈춤 · {key,resume} 멈춘 대기열 이어서."""
+    key, hid = str(data.get("key") or ""), data.get("id")
+    if not (data.get("move") or data.get("jump") or data.get("resume")):
+        return hold_cancel(key, hid)
+    stop = False
+    with HELD_LOCK:
+        h = load_held()
+        items = h.get(key, [])
+        i = next((n for n, x in enumerate(items) if x.get("id") == hid), -1)
+        if data.get("resume"):
+            if not items:
+                raise ValueError("맡아 둔 말이 없습니다")
+            items[0]["go"] = True
+        elif i < 0:
+            raise ValueError("이미 보냈거나 지운 말입니다")
+        elif data.get("jump"):
+            x = items.pop(i)
+            x["go"] = True
+            x.pop("until", None)
+            x.pop("limit", None)
+            items.insert(0, x)
+            t = next((y for y in BOX.threads() if y["key"] == key), None)
+            stop = bool(t and t.get("no") and t.get("status") in HOLD_STATUSES)
+        else:
+            j = max(0, min(len(items) - 1, i + (1 if int(data.get("move")) > 0 else -1)))
+            items[i], items[j] = items[j], items[i]
+        h[key] = items
+        save_held(h)
+    if stop:                                         # 지금 하던 일을 멈추게 하고, 멈추면 hold_loop 가 이 말을 먼저 보낸다
+        send({"key": key, "stop": True})
+    BOX.version += 1
+    return {"ok": True, "held": len(items), "stopped": stop}
+
+
 def hold_flush():
     """맡아 둔 말 — 그 대화의 일이 끝났으면 맨 앞 하나를 보낸다(보내면 다시 '보냄' 이라 다음 것은 또 기다린다)."""
     h = load_held()
@@ -1058,7 +1098,7 @@ def hold_flush():
             if time.time() - float(item.get("ts") or 0) > 86400:     # 대화가 사라지고 하루 — 버린다
                 hold_cancel(key, item.get("id"))
             continue
-        if t.get("status") in HOLD_STATUSES:
+        if t.get("status") in HOLD_STATUSES or held_paused(t, items):
             continue
         try:
             send(dict(item.get("data") or {}, key=key, now=True))
@@ -1336,11 +1376,12 @@ def thread_extra(t, held):
                     tags.append(g)
         refs.update(int(x) for x in TREF_RE.findall(text))
     refs.discard(t.get("no"))
-    hl = [{"id": x.get("id"), "ts": x.get("ts"), "until": x.get("until"), "text": str((x.get("data") or {}).get("text") or "")[:400]}
-          for x in held.get(t["key"], [])]
+    items = held.get(t["key"], [])
+    hl = [{"id": x.get("id"), "ts": x.get("ts"), "until": x.get("until"), "go": bool(x.get("go")), "text": str((x.get("data") or {}).get("text") or "")[:400]}
+          for x in items]
     first = next((m for m in t.get("msgs") or [] if not m.get("bot")), None)
     fm = re.match(r"^@([\w.\-]+)", str((first or {}).get("text") or ""))
-    return {"tags": tags[:8], "refs": sorted(refs)[:30], "held": hl, "folder": fm.group(1) if fm else ""}
+    return {"tags": tags[:8], "refs": sorted(refs)[:30], "held": hl, "held_paused": held_paused(t, items), "folder": fm.group(1) if fm else ""}
 
 
 
@@ -2209,8 +2250,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self._send(200, AWAKE.configure(data))
             if u.path == "/api/rules":                                              # 규칙 제안 {id, dismiss} · {id, folder, text}
                 return self._send(200, rules_action(data))
-            if u.path == "/api/held":                                               # 맡아 둔 이어 말하기 취소 {key, id}
-                return self._send(200, hold_cancel(data.get("key"), data.get("id")))
+            if u.path == "/api/held":                                               # 맡아 둔 이어 말하기 {key,id} 취소 · move · jump · resume
+                return self._send(200, hold_action(data))
             if u.path == "/api/urgent":                                             # 🔥 급건 표시 {key, on}
                 return self._send(200, set_urgent(data.get("key"), bool(data.get("on"))))
             if u.path == "/api/snippets":                                           # 📝 저장해 두는 답 {add} · {remove}
