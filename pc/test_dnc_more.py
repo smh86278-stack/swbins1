@@ -153,3 +153,30 @@ class SafeFile(unittest.TestCase):
             self.assertIsNone(M.safe_file(w, os.path.join(d, "secret.png")))
             self.assertIsNone(M.safe_file(w, "out/none.png"))
             self.assertIsNone(M.safe_file("", "out/a.html"))
+
+
+class PrWatch(unittest.TestCase):
+    def raw(self, comments=0, ci="SUCCESS", state="OPEN"):
+        return {"state": state, "url": "u", "title": "t",
+                "comments": [{"author": {"login": "kim"}, "body": "여기 고쳐 주세요 %d" % i} for i in range(comments)],
+                "reviews": [], "statusCheckRollup": [{"name": "test", "conclusion": ci}]}
+
+    def test_events(self):
+        a = M.pr_fetch("o/r#1", run=lambda args: self.raw())
+        self.assertEqual((a["ci"], a["comments"]), ("SUCCESS", []))
+        seen = {"comments": 0, "reviews": 0, "ci": "SUCCESS", "state": "OPEN"}
+        b = M.pr_fetch("https://github.com/o/r/pull/1", run=lambda args: self.raw(2, "FAILURE"))
+        ev = M.pr_events(seen, b)
+        self.assertEqual([e["kind"] for e in ev], ["코멘트", "코멘트", "CI"])
+        self.assertIn("kim: 여기 고쳐 주세요 1", ev[1]["text"])
+        seen2 = {"comments": 2, "reviews": 0, "ci": "FAILURE", "state": "OPEN"}
+        self.assertEqual(M.pr_events(seen2, b), [])
+        self.assertEqual(M.pr_events(seen2, M.pr_fetch("o/r#1", run=lambda a: self.raw(2, "FAILURE", "MERGED")))[0]["kind"], "상태")
+        with self.assertRaises(ValueError):
+            M.pr_fetch("nope", run=lambda a: {})
+
+    def test_opts(self):
+        with tempfile.TemporaryDirectory() as d:
+            t, o = M.opts_strip("제목\n[dnc:dir a, b]\n[dnc:model Opus]\n본문", {"a": d, "b": os.path.join(d, "x")})
+            self.assertEqual((t, o), ("제목\n본문", {"add_dirs": [os.path.normpath(d)], "model": "opus"}))
+            self.assertEqual(M.opts_strip("이어서", {}, {"add_dirs": [d], "model": "haiku"})[1], {"add_dirs": [d], "model": "haiku"})

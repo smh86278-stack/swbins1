@@ -46,6 +46,7 @@ from html import escape as html_escape
 from urllib.parse import quote
 
 import checkpoint                    # ↶ 수정 작업 전후 스냅샷(refs/dnc/<id>/before|after)
+import dnc_more                      # 11-30 폴더 더하기 · 모델 표식 줄
 import dnc_extra                     # ③ 위험 작업 이름 · ⑤ 따로 해 보기(worktree)
 
 import jira_watch
@@ -1465,6 +1466,8 @@ class Runner:
         elif rolled_thread is not None:
             job["thread"] = rolled_thread
         job["prompt"], want_wt = dnc_extra.wt_strip(job["prompt"])
+        job["prompt"], opts = dnc_more.opts_strip(job["prompt"], cfg.get("run_dirs"), prev if (resume_id or rolled_thread is not None) else None)
+        job.update(opts)
         if want_wt and mode == "write" and not resume_id and os.path.isdir(workdir or ""):
             w = dnc_extra.wt_add(workdir, jid)      # ⑤ 따로 해 보기 — 저장소 옆 .dnc-wt/<작업> 에서 dnc/<작업> 브랜치로
             if w:
@@ -1821,6 +1824,11 @@ class Runner:
             args += ["--resume", str(job["resume_id"])]
         if job.get("attach_dir") and os.path.isdir(job["attach_dir"]):
             args += ["--add-dir", job["attach_dir"]]
+        for ad in job.get("add_dirs") or []:          # 11-30 대화에 폴더 더하기
+            if isinstance(ad, str) and os.path.isdir(ad):
+                args += ["--add-dir", ad]
+        if job.get("model") in dnc_more.MODELS:        # 11-30 모델 고르기
+            args += ["--model", job["model"]]
         tools = guard_tools(tools, C)               # 안전장치 훅을 못 붙이면(node·훅 파일 없음) 그 도구는 뺀다
         # rtk 훅이 Bash 명령을 'rtk <명령>' 으로 다시 쓰므로 Bash(…) 허용 규칙마다 rtk 접두 짝을 더한다
         tools = tools + ["Bash(rtk %s" % t[5:] for t in tools if t.startswith("Bash(") and not t.startswith("Bash(rtk ")]

@@ -491,6 +491,20 @@ button.worked:hover{color:var(--text);text-decoration:underline}
 .pausebar{margin:4px 0;padding:4px 8px;border:1px dashed var(--bad);font-size:12px;display:flex;gap:6px;align-items:center}
 .pausebar button{margin-left:auto;border:1px solid var(--line);background:none;font:inherit;font-size:11px;padding:0 6px;cursor:pointer;color:var(--text)}
 
+/* 11-30 넷째 묶음 4 — 모델·폴더 더하기 · 나눠 맡기기 · PR */
+#modelSel,#dirSel{font:inherit;font-size:12px;border:1px solid var(--line);background:none;color:var(--text);padding:1px 4px;width:auto;flex:none;max-width:130px}
+.dirchip{font-size:12px;border:1px solid var(--spine);color:var(--spine);padding:0 4px;display:inline-flex;gap:2px;align-items:center}
+.dirchip button{border:0;background:none;color:inherit;cursor:pointer;font:inherit;padding:0}
+.choice.split .task{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px;align-items:start;padding:4px 0;border-bottom:1px dotted var(--line)}
+.choice.split .task small{display:block;color:var(--muted);white-space:pre-wrap}
+.kids{align-self:stretch;margin:6px 0;padding:6px 8px;border:1px dashed var(--line);font-size:12px;display:flex;flex-direction:column;gap:3px}
+.kids .kh{color:var(--muted)}
+.kids a{color:var(--spine);cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+#infoPane .prw input{width:100%;box-sizing:border-box}
+#infoPane .prw .ev{font-size:12px;border-left:2px solid var(--bad);padding-left:6px;margin:3px 0}
+#infoPane .prw .acts2{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
+.item .prn{font-size:11px;border:1px solid var(--bad);color:var(--bad);padding:0 4px}
+
 /* 11-26 — 칸반 · 명령 팔레트 · 태그 · 대화 잇기 · 답 개요 · 맡아 둔 말 · 되돌리기 (책등 변수·클래스 그대로) */
 #boardPane{flex:1;min-height:0;flex-direction:column}
 #boardCols{flex:1;min-height:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));overflow:auto}
@@ -900,6 +914,7 @@ function itemBtn(t) {                                       // 목록 줄 — �
   if (t.mode === 'write') top.append(el('span', 'badge w', '수정'));
   if ((t.held || []).length) top.append(el('span', 'held', '대기 ' + t.held.length));
   if (['sent', 'queued', 'running'].includes(t.status) && t.job) { const g = gitGet(t, drawList); if (g && g.branch) { const br = el('span', 'br', '⎇ ' + g.branch); br.title = '작업 폴더의 지금 브랜치' + (g.dirty ? ' · 안 커밋 ' + g.dirty + '개' : ''); top.append(br); } }
+  if (prCounts[t.key]) { const pr = el('span', 'prn', 'PR ' + prCounts[t.key]); pr.title = '지켜보는 PR 에 새 코멘트·리뷰·CI 실패'; top.append(pr); }
   if (t.stall) { const sp = el('span', 'held stall', '⏸ 멈춘 듯 ' + t.stall + '분'); sp.title = '일하는 중인데 ' + t.stall + '분째 활동 기록이 없습니다'; top.append(sp); }
   top.append(['ask', 'confirm'].includes(t.status) ? el('span', 'needs', t.status === 'confirm' ? '확인 필요' : '답 필요') : badge(t.status), el('span', 'time', when(t.ts)));
   b.append(top, t.now && t.status === 'running' ? el('div', 'last now', '▶ ' + t.now) : el('div', 'last', (t.last_bot ? '' : '나: ') + (t.last || '')));
@@ -1111,7 +1126,7 @@ function tagFind(tag) { $('#findQ').value = '#' + tag; document.body.classList.a
 /* 말풍선 글 — 다른 대화 번호(T12)는 그 대화로, #태그는 태그 찾기로, 답의 제목 줄엔 개요가 찾아갈 자리 표시 */
 function richInto(node, text, mi) {
   let k = 0;
-  text = wtShow(text);
+  text = optShow(wtShow(text));
   String(text).split('\n').forEach((line, li) => {
     if (li) node.append('\n');
     let host = node;
@@ -1359,6 +1374,7 @@ function hashesOf(t) {
 const commitCache = {};                                    // 대화 key → {at, list}
 function infoMore(box, t) {
   if (!t.no) return;
+  prWatchInto(box, t);
   const c = commitCache[t.key], fresh = c && Date.now() - c.at < 60000;
   if (!fresh && state.local && t.job) {
     commitCache[t.key] = { at: Date.now(), list: c ? c.list : [] };
@@ -1602,9 +1618,10 @@ function drawThread(scroll) {
     row.append(b);
     row.append(el('div', 'meta', (m.pending ? '보내는 중 · ' : '') + pad(d.getHours()) + ':' + pad(d.getMinutes())));
     box.append(row);
-    if (m.bot && i === t.msgs.length - 1) { const pc = planCard(t, m); if (pc) box.append(pc); }
+    if (m.bot && i === t.msgs.length - 1) { const pc = planCard(t, m) || splitCard(t, m); if (pc) box.append(pc); }
     if (m.bot && m.ask && i === t.msgs.length - 1) box.append(choiceCard(m.ask, m.kind === 'confirm'));
   });
+  { const kb = kidsBox(t); if (kb) box.append(kb); }
   if (t.status === 'done' && t.no && t.msgs.length && t.msgs[t.msgs.length - 1].bot) box.append(reviewBar(t));
   if (t.no && t.msgs.length && t.msgs[t.msgs.length - 1].bot && !['sent', 'queued', 'running'].includes(t.status)) fixInto(t, box);
   for (const h of t.held || []) box.append(heldRow(t, h));
@@ -1817,9 +1834,9 @@ async function sendNew(body, after) {
 }
 $('#newSend').onclick = async () => { let files; try { files = await fileData('newText'); } catch (e) { return toast(e.message); }
   const two = $('#twoChip').classList.contains('on'), wt = two || $('#wtChip').classList.contains('on');
-  const reset = () => { $('#newText').value = ''; $('#doneText').value = ''; for (const c of ['#askChip', '#planChip', '#wtChip', '#twoChip']) $(c).classList.remove('on'); $('#roleSel').value = ''; fileClear('newText'); };
+  const reset = () => { $('#newText').value = ''; $('#doneText').value = ''; for (const c of ['#askChip', '#planChip', '#splitChip', '#wtChip', '#twoChip']) $(c).classList.remove('on'); $('#roleSel').value = ''; $('#modelSel').value = ''; addDirs = []; window.__dirDraw(); fileClear('newText'); };
   newHistAdd($('#newText').value.trim());
-  const base = withCrit(roleAdd(planFirst(askFirst($('#newText').value.trim()))));
+  const base = optMark(withCrit(roleAdd(splitFirst(planFirst(askFirst($('#newText').value.trim()))))));
   if (!two) return sendNew(Object.assign({ text: wt ? wtMark(base) : base, mode: wt ? 'write' : newMode, folder }, files), reset);
   if (!confirm('같은 지시를 따로 두 번(시도 A · B) 돌려 나란히 비교합니다.\n\n· 비용이 두 배로 듭니다.\n· 각각 떨어진 작업 공간(git worktree)에서 돌고, 끝나면 상세 패널에서 하나만 「이걸로 합치기」 — 다른 시도는 버립니다.')) return;
   const tag = '#시도' + Math.random().toString(16).slice(2, 6), i = base.indexOf('\n'), title = i < 0 ? base : base.slice(0, i), rest = i < 0 ? '' : base.slice(i);
@@ -2301,6 +2318,125 @@ async function wtClean() {
     }
   };
   load();
+}
+
+
+/* 11-30 넷째 묶음 4 — D8 모델 · D13 폴더 더하기 · D15 나눠 맡기기 · D14 PR 지켜보기 */
+let addDirs = [];
+function optMark(s) {
+  const m = $('#modelSel') ? $('#modelSel').value : '', lines = [];
+  if (addDirs.length) lines.push('[dnc:dir ' + addDirs.join(',') + ']');
+  if (m) lines.push('[dnc:model ' + m + ']');
+  if (!s || !lines.length) return s;
+  const i = s.indexOf('\n'); return i < 0 ? s + '\n' + lines.join('\n') : s.slice(0, i) + '\n' + lines.join('\n') + s.slice(i);
+}
+function optShow(s) { return String(s || '').replace(/^[ \t]*\[dnc:dir ([^\]\n]+)\][ \t]*$/mg, (_, k) => '＋ 폴더 더함: ' + k.split(',').map(x => '@' + x.trim()).join(' ')).replace(/^[ \t]*\[dnc:model ([^\]\n]+)\][ \t]*$/mg, (_, k) => '모델: ' + k); }
+(function optSelects() {
+  const ms = el('select'); ms.id = 'modelSel'; ms.title = '모델 — 기본은 Claude Code 설정 그대로. 가벼운 조회·요약은 Sonnet·Haiku 로 한도를 아낄 수 있어요';
+  for (const [v, l] of [['', '모델: 기본'], ['sonnet', '모델: Sonnet'], ['opus', '모델: Opus'], ['haiku', '모델: Haiku']]) { const o = el('option', '', l); o.value = v; ms.append(o); }
+  const ds = el('select'); ds.id = 'dirSel'; ds.title = '폴더 더하기 — 작업 폴더 말고도 이 폴더를 읽고 고칠 수 있게(--add-dir). 여러 저장소에 걸친 일에';
+  const chips = el('span'); chips.id = 'dirChips';
+  const draw = () => {
+    ds.replaceChildren(); const o0 = el('option', '', '＋ 폴더 더하기'); o0.value = ''; ds.append(o0);
+    for (const k of state.folders || []) if (k !== folder && !addDirs.includes(k)) { const o = el('option', '', '@' + k); o.value = k; ds.append(o); }
+    ds.hidden = ds.options.length < 2 && !addDirs.length;
+    chips.replaceChildren(...addDirs.map(k => { const c = el('span', 'dirchip', '+@' + k), x = el('button', '', '✕'); x.type = 'button'; x.onclick = () => { addDirs = addDirs.filter(y => y !== k); draw(); }; c.append(x); return c; }));
+  };
+  ds.onchange = () => { if (ds.value) { addDirs.push(ds.value); addDirs = addDirs.slice(0, 4); } draw(); };
+  ds.onfocus = draw;
+  $('#roleSel').after(ms, ds, chips); setTimeout(draw, 2000);
+  window.__dirDraw = draw;
+})();
+
+/* D15 나눠 맡기기 — 「나눠 맡기기」 칩 → ```split 블록 → 하위 대화로 보내기 → 다 끝나면 결과 모아 부모로 */
+const SPLIT_ASK = '나눠 맡기기: 이 일을 서로 겹치지 않는 하위 일 2~5개로 나눠, chat-protocol 「나눠 맡기기」 대로 ```split 블록으로만 답하고 멈춰 주세요(직접 하지 말 것).';
+function splitFirst(text) { return text && $('#splitChip') && $('#splitChip').classList.contains('on') ? text + '\n\n' + SPLIT_ASK : text; }
+(function splitChip() {
+  const b = el('button', 'chip', '나눠 맡기기'); b.id = 'splitChip'; b.type = 'button';
+  b.title = '나눠 맡기기 — 먼저 하위 일 목록만 받아, 고른 것을 하위 대화(각각 따로 해 보기 가능)로 보내고, 다 끝나면 결과를 모아 이 대화로 돌려받습니다';
+  b.onclick = () => b.classList.toggle('on');
+  $('#planChip').after(b);
+})();
+function splitTasks(text) {
+  const m = /```split\s*\n([\s\S]*?)```/.exec(String(text || '')); if (!m) return null;
+  try { const j = JSON.parse(m[1]); const a = Array.isArray(j) ? j : j.tasks; return Array.isArray(a) ? a.filter(x => x && x.title && x.prompt).slice(0, 8) : null; } catch (e) { return null; }
+}
+const KIDS_KEY = 'dnc-kids';
+function kidsOf(t) { return t.no ? state.threads.filter(x => x.key !== t.key && (x.title || '').includes('· T' + t.no + ' 하위')) : []; }
+function splitCard(t, m) {
+  const tasks = splitTasks(m.text); if (!tasks || !tasks.length || kidsOf(t).length) return null;
+  const c = el('div', 'choice split'), picked = tasks.map(() => true);
+  c.append(el('div', 'q', '나눠 맡기기 — 고른 하위 일을 각각 새 대화로 보냅니다'));
+  tasks.forEach((x, i) => {
+    const r = el('label', 'task'), ck = el('input'), tx = el('div'); ck.type = 'checkbox'; ck.checked = true; ck.onchange = () => { picked[i] = ck.checked; };
+    tx.append(el('b', '', x.title), el('small', '', clipText(x.prompt, 400)));
+    r.append(ck, tx, el('span', 'badge ' + (x.mode === 'write' ? 'w' : 'b-sent'), x.mode === 'write' ? '수정' : '읽기')); c.append(r);
+  });
+  const acts = el('div', 'acts'), wt = el('label', 'lookchk'), wck = el('input'), go = el('button', 'send', '하위 대화로 보내기');
+  wck.type = 'checkbox'; wck.checked = true; wt.append(wck, document.createTextNode(' 수정하는 일은 따로 해 보기(worktree)로'));
+  go.onclick = async () => {
+    const list = tasks.filter((_, i) => picked[i]); if (!list.length) return toast('고른 일이 없어요');
+    if (!confirm(list.length + '개 하위 대화를 보낼까요?' + (list.some(x => x.mode === 'write') ? '\n(수정 허용 일은 PC 가 실행 전에 확인 메일을 한 번씩 보냅니다)' : ''))) return;
+    go.disabled = true;
+    for (const x of list) {
+      const w = x.mode === 'write', body = x.title.slice(0, 80) + ' · T' + t.no + ' 하위\n' + x.prompt + '\n\n이 일은 T' + t.no + ' 의 하위 일입니다. 맡은 것만 하고, 끝나면 결과를 3~5줄로 요약해 주세요.';
+      try { await api('/api/send', { text: w && wck.checked ? wtMark(body) : body, mode: w ? 'write' : 'read', folder: threadFolder(t) }); } catch (e) { toast(x.title + ' — ' + e.message); }
+    }
+    toast('하위 대화를 보냈어요 — 다 끝나면 이 대화에서 「결과 모아 보내기」'); poll(true);
+  };
+  acts.append(wt, go); c.append(acts);
+  return c;
+}
+function kidsBox(t) {
+  const kids = kidsOf(t); if (!kids.length) return null;
+  const box = el('div', 'kids'), done = kids.filter(k => ['done', 'error', 'ask'].includes(k.status)).length;
+  box.append(el('span', 'kh', '하위 대화 ' + kids.length + ' · 끝남 ' + done));
+  for (const k of kids) { const a = el('a', '', 'T' + (k.no || '?') + ' ' + k.title.replace(/ · T\d+ 하위$/, '')); a.onclick = () => openThread(k.key); const r = el('div'); r.append(badge(k.status), document.createTextNode(' '), a); box.append(r); }
+  const go = el('button', 'ghost', done === kids.length ? '결과 모아 보내기' : '지금까지 결과 모아 보내기');
+  go.title = '하위 대화들의 마지막 답을 모아 이 대화에 보내 정리·검토하게 합니다';
+  go.onclick = async () => {
+    const parts = [];
+    for (const k of kids) {
+      let full = k; try { full = await api('/api/thread?key=' + encodeURIComponent(k.key)); } catch (e) {}
+      const last = [...(full.msgs || [])].reverse().find(x => x.bot && x.text);
+      parts.push('[T' + (k.no || '?') + ' ' + k.title.replace(/ · T\d+ 하위$/, '') + ' — ' + (k.status === 'done' ? '끝남' : k.status) + ']\n' + (last ? clipText(last.text, 1500) : '(아직 답 없음)'));
+    }
+    if (!confirm(kids.length + '개 하위 대화의 결과를 이 대화로 보낼까요?')) return;
+    sendSay({ text: '하위 대화 결과입니다. 모아서 정리하고, 빠지거나 서로 어긋난 것이 있으면 알려 주세요.\n\n' + parts.join('\n\n') });
+  };
+  box.append(go); return box;
+}
+
+/* D14 PR 지켜보기 — 상세 패널 */
+let prCounts = {};
+async function prPoll() { try { prCounts = (await api('/api/pr')).counts || {}; } catch (e) {} }
+setInterval(prPoll, 60000); setTimeout(prPoll, 3000);
+async function prWatchInto(box, t) {
+  const sec = el('div', 'prw'); box.append(el('div', 'sec', 'PR 지켜보기 (GitHub)'), sec);
+  let w = null; try { w = (await api('/api/pr?key=' + encodeURIComponent(t.key))).watch; } catch (e) {}
+  const draw = () => {
+    sec.replaceChildren();
+    if (!w) {
+      const inp = el('input'), go = el('button', 'ghost', '지켜보기'); inp.placeholder = 'owner/repo#12 또는 PR 주소';
+      go.onclick = async () => { try { w = (await api('/api/pr', { key: t.key, ref: inp.value })).watch; draw(); } catch (e) { toast(e.message); } };
+      sec.append(inp, el('small', '', '5분마다 새 코멘트·리뷰·CI 실패를 확인해 여기와 목록에 표시합니다(gh 로그인 필요). 보낼지는 직접 고릅니다.'), go); return;
+    }
+    const head = el('div', ''); head.append(el('b', '', w.ref), document.createTextNode(' · ' + (w.ci ? 'CI ' + w.ci : 'CI 없음') + (w.at ? ' · ' + agoMs(w.at * 1000) + ' 확인' : '')));
+    sec.append(head);
+    if (w.err) sec.append(el('div', 'ev', w.err));
+    for (const e of w.events || []) sec.append(el('div', 'ev', e.kind + ' — ' + e.text));
+    const acts = el('div', 'acts2'), send = el('button', 'ghost', '이어 지시로 보내기'), ack = el('button', 'ghost', '확인함'), now = el('button', 'ghost', '지금 확인'), stop = el('button', 'ghost', '그만 보기');
+    send.disabled = !(w.events || []).length;
+    send.onclick = async () => {
+      const txt = 'PR ' + w.ref + ' 에 새 일이 있어요. 확인하고 필요한 것을 고쳐 주세요(강제 push·훅 끄기 금지, 판단이 필요하면 choices 로).\n\n' + w.events.map(e => '- ' + e.kind + ': ' + e.text).join('\n');
+      await sendSay({ text: txt }); try { w = (await api('/api/pr', { key: t.key, ack: true })).watch; } catch (e) {} draw(); prPoll();
+    };
+    ack.onclick = async () => { try { w = (await api('/api/pr', { key: t.key, ack: true })).watch; draw(); prPoll(); } catch (e) { toast(e.message); } };
+    now.onclick = async () => { try { w = (await api('/api/pr', { key: t.key, now: true })).watch; draw(); } catch (e) { toast(e.message); } };
+    stop.onclick = async () => { try { await api('/api/pr', { key: t.key, clear: true }); w = null; draw(); prPoll(); } catch (e) { toast(e.message); } };
+    acts.append(send, ack, now, stop); sec.append(acts);
+  };
+  draw();
 }
 
 /* 11-26 셋째 묶음 뒷부분 — ③ 위험 작업(서버·워커) · ④ diff + 줄 코멘트 · ⑤ 따로 해 보기 · ⑥ 두 번 해 보기 · P4 옆 질문 · P7 한도 · P10 남은 프로세스 · O10 그래프 */

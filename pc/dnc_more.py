@@ -401,3 +401,91 @@ def session_tail(root, sid, n=3000):
             break
     info = _head_info(path)
     return {"id": sid, "first": info["first"], "cwd": info["cwd"], "branch": info["branch"], "last": last[-n:]}
+
+
+# ----------------------------------------------------------------- D13 폴더 더하기 · D8 모델 고르기 (지시 글의 표식 줄)
+
+OPT_RE = re.compile(r"^[ \t]*\[dnc:(dir|model)[ \t]+([^\]\r\n]{1,200})\][ \t]*(?:\r?\n|$)", re.M)
+MODELS = ("sonnet", "opus", "haiku", "fable")
+
+
+def opts_strip(text, keys=None, carry=None):
+    """지시 글의 [dnc:dir a,b] · [dnc:model sonnet] 줄 → (뗀 글, {add_dirs: [경로], model}).
+    폴더는 설정에 등록된 키만(keys: 키 → 경로, 있는 폴더만, 4개까지). 이어 말하기는 carry(앞 작업)의 값을 잇는다."""
+    out = {}
+    if isinstance(carry, dict):
+        dirs = [d for d in carry.get("add_dirs") or [] if isinstance(d, str) and os.path.isdir(d)]
+        if dirs:
+            out["add_dirs"] = dirs
+        if carry.get("model") in MODELS:
+            out["model"] = carry["model"]
+    s = str(text or "")
+    for kind, val in OPT_RE.findall(s):
+        if kind == "model":
+            v = val.strip().lower()
+            if v in MODELS:
+                out["model"] = v
+            continue
+        dirs = list(out.get("add_dirs") or [])
+        for k in re.split(r"[,\s]+", val):
+            p = (keys or {}).get(k.strip().lstrip("@")) if isinstance(keys, dict) else None
+            p = os.path.normpath(str(p)) if p else ""
+            if p and os.path.isdir(p) and '"' not in p and p not in dirs:
+                dirs.append(p)
+        if dirs:
+            out["add_dirs"] = dirs[:4]
+    return OPT_RE.sub("", s).strip(), out
+
+
+# ----------------------------------------------------------------- D14 PR 지켜보기 (GitHub — gh 명령)
+
+PR_RE = re.compile(r"^(?:https://github\.com/)?([\w.\-]+)/([\w.\-]+)(?:/pull/|#)(\d{1,7})/?$")
+CI_BAD = {"FAILURE", "ERROR", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE"}
+
+
+def pr_parse(ref):
+    """「owner/repo#12」·PR 주소 → (owner/repo, 번호) 또는 None."""
+    m = PR_RE.match(str(ref or "").strip())
+    return ("%s/%s" % (m.group(1), m.group(2)), int(m.group(3))) if m else None
+
+
+def pr_fetch(ref, run=None):
+    """gh pr view → {state, url, comments:[{who,text,at}], reviews:[...], ci}. gh 가 없거나 로그인 전이면 RuntimeError."""
+    p = pr_parse(ref)
+    if not p:
+        raise ValueError("PR 은 owner/repo#12 또는 https://github.com/owner/repo/pull/12 로 적어 주세요")
+    args = ["gh", "pr", "view", str(p[1]), "--repo", p[0], "--json", "state,url,title,comments,reviews,statusCheckRollup"]
+    if run is None:
+        try:
+            r = subprocess.run(args, capture_output=True, timeout=40, creationflags=0x08000000 if IS_WIN else 0)
+        except (OSError, subprocess.SubprocessError) as e:
+            raise RuntimeError("gh 명령을 실행하지 못했습니다(GitHub CLI 설치·gh auth login 필요): %s" % e)
+        if r.returncode != 0:
+            raise RuntimeError((r.stderr or r.stdout).decode("utf-8", "replace").strip()[:300] or "gh 실패")
+        raw = json.loads(r.stdout.decode("utf-8", "replace"))
+    else:
+        raw = run(args)
+    who = lambda x: str(((x or {}).get("author") or {}).get("login") or "?")        # noqa: E731
+    items = lambda k: [{"who": who(c), "text": re.sub(r"\s+", " ", str(c.get("body") or ""))[:300],
+                        "at": str(c.get("createdAt") or c.get("submittedAt") or ""), "state": str(c.get("state") or "")}
+                       for c in raw.get(k) or [] if isinstance(c, dict)]
+    checks = [c for c in raw.get("statusCheckRollup") or [] if isinstance(c, dict)]
+    concl = [str(c.get("conclusion") or c.get("state") or "").upper() for c in checks]
+    bad = [str(c.get("name") or c.get("context") or "?") for c, x in zip(checks, concl) if x in CI_BAD]
+    pend = any(x in ("", "PENDING", "QUEUED", "IN_PROGRESS", "EXPECTED") for x in concl)
+    return {"state": raw.get("state"), "url": raw.get("url"), "title": raw.get("title"), "comments": items("comments"),
+            "reviews": [r for r in items("reviews") if r["text"] or r["state"] in ("CHANGES_REQUESTED", "APPROVED")],
+            "ci": "FAILURE" if bad else "PENDING" if pend else ("SUCCESS" if checks else ""), "ci_bad": bad[:8]}
+
+
+def pr_events(old, new):
+    """지난번 본 것(old: {comments, reviews, ci}) 과 비교한 새 일 — 새 코멘트·리뷰, CI 가 실패로 바뀜, 닫힘/합쳐짐."""
+    ev, old = [], old or {}
+    for k, name in (("comments", "코멘트"), ("reviews", "리뷰")):
+        for c in new[k][int(old.get(k) or 0):]:
+            ev.append({"kind": name, "text": "%s%s: %s" % (c["who"], " (%s)" % c["state"] if c.get("state") and k == "reviews" else "", c["text"])})
+    if new["ci"] == "FAILURE" and old.get("ci") != "FAILURE":
+        ev.append({"kind": "CI", "text": "실패: " + ", ".join(new["ci_bad"])})
+    if new["state"] in ("MERGED", "CLOSED") and old.get("state") not in ("MERGED", "CLOSED", None):
+        ev.append({"kind": "상태", "text": "PR 이 %s" % ("합쳐졌습니다" if new["state"] == "MERGED" else "닫혔습니다")})
+    return ev

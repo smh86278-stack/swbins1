@@ -1194,6 +1194,75 @@ def worktree_cleanup(data):
     return r
 
 
+PR_PATH = os.path.join(LOCALDATA, "pr-watch.json")   # 대화 key → {ref, seen{comments,reviews,ci,state}, events[], err, at}
+PR_LOCK = threading.Lock()
+PR_EVERY = 300                                      # 5분마다
+
+
+def pr_load():
+    d = _read_local(PR_PATH, {})
+    return d if isinstance(d, dict) else {}
+
+
+def pr_check(key, w):
+    """한 대화의 PR 을 gh 로 보고 새 일(코멘트·리뷰·CI 실패·닫힘)을 events 에 쌓는다. 처음 볼 땐 지금 것을 본 것으로."""
+    try:
+        cur = dnc_more.pr_fetch(w["ref"])
+    except Exception as e:
+        w.update(err=str(e)[:300], at=time.time())
+        return w
+    first = not w.get("seen")
+    ev = [] if first else dnc_more.pr_events(w.get("seen"), cur)
+    for e in ev:
+        e["at"] = time.time()
+    w.update(seen={"comments": len(cur["comments"]), "reviews": len(cur["reviews"]), "ci": cur["ci"], "state": cur["state"]},
+             events=(w.get("events") or []) + ev, err="", at=time.time(), url=cur.get("url"), title=cur.get("title"), ci=cur["ci"])
+    if ev:
+        log("[PR] %s 새 일 %d개 — %s" % (w["ref"], len(ev), ev[0]["text"][:80]))
+    return w
+
+
+def pr_loop():
+    time.sleep(30)
+    while True:
+        try:
+            for key in list(pr_load()):
+                with PR_LOCK:
+                    d = pr_load()
+                    if key not in d:
+                        continue
+                w = pr_check(key, dict(d[key]))
+                with PR_LOCK:
+                    d = pr_load()
+                    if key in d and d[key].get("ref") == w.get("ref"):
+                        d[key] = w
+                        _write_local(PR_PATH, d)
+        except Exception:
+            log("PR 확인 실패 — %s" % traceback.format_exc(limit=2))
+        time.sleep(PR_EVERY)
+
+
+def pr_action(data):
+    """{key, ref} 지켜보기 시작 · {key, clear} 그만 · {key, ack} 쌓인 일 지우기 · {key, now} 지금 확인."""
+    key = str(data.get("key") or "")
+    if not key:
+        raise ValueError("대화가 없습니다")
+    with PR_LOCK:
+        d = pr_load()
+        if data.get("clear"):
+            d.pop(key, None)
+        elif data.get("ack") and key in d:
+            d[key]["events"] = []
+        elif data.get("ref"):
+            if not dnc_more.pr_parse(data["ref"]):
+                raise ValueError("PR 은 owner/repo#12 또는 https://github.com/owner/repo/pull/12 로 적어 주세요")
+            d[key] = pr_check(key, {"ref": str(data["ref"]).strip()})
+        elif data.get("now") and key in d:
+            d[key] = pr_check(key, d[key])
+        _write_local(PR_PATH, d)
+        return {"watch": d.get(key)}
+
+
 def thread_commits(key):
     """커밋에 T번호(11-26) — 그 대화의 작업 폴더에서 메시지에 「D&C: T<번호>」가 든 커밋 최근 10개."""
     t = next((x for x in BOX.threads() if x["key"] == key), None)
@@ -2091,6 +2160,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self._send(200, dnc_more.session_tail(CLAUDE_PROJECTS, (parse_qs(u.query).get("id") or [""])[0]))
         if u.path == "/api/worktrees":                                              # C22 남은 작업 공간
             return self._send(200, worktrees_list())
+        if u.path == "/api/pr":                                                     # D14 PR 지켜보기 — 대화 하나 · 전체(새 일 수)
+            key = (parse_qs(u.query).get("key") or [""])[0]
+            d = pr_load()
+            return self._send(200, {"watch": d.get(key)} if key else {"counts": {k: len(v.get("events") or []) for k, v in d.items()}})
         if u.path == "/api/more":                                                   # 넷째 묶음 — 절전 막기 상태 · 규칙 제안
             return self._send(200, dict(rules_info(), awake=AWAKE.info()))
         if u.path == "/api/setup":
@@ -2130,6 +2203,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self._send(200, thread_leftovers(data, bool(data.get("kill"))))
             if u.path == "/api/worktrees":                                          # C22 작업 공간 지우기 {job, force}
                 return self._send(200, worktree_cleanup(data))
+            if u.path == "/api/pr":                                                 # D14 {key, ref} · {key, clear} · {key, ack} · {key, now}
+                return self._send(200, pr_action(data))
             if u.path == "/api/awake":                                              # 절전 막기 {hours} · {auto}
                 return self._send(200, AWAKE.configure(data))
             if u.path == "/api/rules":                                              # 규칙 제안 {id, dismiss} · {id, folder, text}
@@ -2236,7 +2311,8 @@ def main():
     srv = Server(("127.0.0.1", PORT), Handler)
     threading.Thread(target=BOX.loop, daemon=True).start()
     threading.Thread(target=hold_loop, daemon=True, name="hold").start()   # 맡아 둔 이어 말하기 — 그 대화의 일이 끝나면 보낸다
-    threading.Thread(target=AWAKE.loop, daemon=True, name="awake").start()   # 일하는 동안 절전 막기(스레드 하나에서만 켜고 끈다)
+    threading.Thread(target=AWAKE.loop, daemon=True, name="awake").start()
+    threading.Thread(target=pr_loop, daemon=True, name="pr").start()        # PR 지켜보기 — 걸어 둔 대화가 없으면 할 일 없음   # 일하는 동안 절전 막기(스레드 하나에서만 켜고 끈다)
     RUNNER.start()                                   # 꺼져 있으면 아무것도 하지 않는다(설정만 가끔 본다)
     log("D&C 메신저 시작 — http://127.0.0.1:%d/" % PORT)
     if not serve_only:
