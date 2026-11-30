@@ -472,6 +472,11 @@ button.worked:hover{color:var(--text);text-decoration:underline}
 .row.me .bubble{position:relative}
 .row.me .bubble .forkb{position:absolute;left:-30px;top:2px;display:none;border:1px solid var(--line);background:var(--solid);font:inherit;font-size:11px;padding:0 4px;cursor:pointer;color:var(--muted)}
 .row.me:hover .bubble .forkb{display:block}
+.bubble.clip{max-height:360px;overflow-x:visible;overflow-y:clip;position:relative}
+.bubble.clip::after{content:'';position:absolute;left:0;right:0;bottom:0;height:56px;background:linear-gradient(transparent,var(--solid));pointer-events:none}
+.row.me .bubble.clip::after{background:linear-gradient(transparent,var(--face))}
+.bubmore{align-self:flex-start;border:0;background:none;padding:3px 2px 0;font:inherit;font-size:12px;color:var(--muted);text-decoration:underline;cursor:pointer}
+.row.me .bubmore{align-self:flex-end}
 #roleSel{font:inherit;font-size:12px;border:1px solid var(--line);background:none;color:var(--text);padding:1px 4px;width:auto;flex:none;max-width:130px}
 .dmodal{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center}
 .dmodal .dbox{background:var(--solid);border-top:2px solid var(--rule);width:min(760px,94vw);max-height:86vh;display:flex;flex-direction:column;padding:14px;gap:8px}
@@ -1168,7 +1173,7 @@ function infoExtra(box, t) {
   if (ol) {
     box.append(el('div', 'sec', '답 개요 · ' + ol.hs.length));
     const o = el('ol', 'outline');
-    ol.hs.forEach((h, k) => { const li = el('li'), a = el('a', '', h); a.onclick = () => { const e = document.getElementById('oh-' + ol.i + '-' + k); if (!e) return; e.scrollIntoView({ block: 'center', behavior: 'smooth' }); e.classList.add('flash'); setTimeout(() => e.classList.remove('flash'), 1400); }; li.append(a); o.append(li); });
+    ol.hs.forEach((h, k) => { const li = el('li'), a = el('a', '', h); a.onclick = () => { const e = document.getElementById('oh-' + ol.i + '-' + k); if (!e) return; bubUnclip(e); e.scrollIntoView({ block: 'center', behavior: 'smooth' }); e.classList.add('flash'); setTimeout(() => e.classList.remove('flash'), 1400); }; li.append(a); o.append(li); });
     box.append(o);
   }
   infoMore(box, t);
@@ -1514,7 +1519,7 @@ function sideDraw(t) {
   for (const m of t.msgs) {
     const row = el('div', 'row ' + (m.bot ? 'bot' : 'me') + (m.bot && m.status === 'error' ? ' err' : '')), b = el('div', 'bubble');
     richInto(b, m.text || (m.bot ? '' : '(빈 메시지)'), -1); if (m.bot && m.foot) b.append(el('div', 'foot', m.foot));
-    row.append(b, el('div', 'meta', hm(m.ts))); ms.append(row);
+    row.append(b, el('div', 'meta', hm(m.ts))); ms.append(row); bubClip(b, 'side:' + t.key + ':' + m.ts);
   }
   if (!t.msgs.length) ms.append(el('div', 'hint', '주고받은 말이 없습니다'));
   box.append(ms); box.hidden = false; $('#threadPane').classList.add('side'); box.scrollTop = box.scrollHeight;
@@ -1580,6 +1585,16 @@ function gitGet(t, after) {
   return c && c.r;
 }
 
+/* 긴 말풍선 접기 — 화면 높이 440px 넘으면 360px 에서 자르고 「펼치기」. 펼친 것은 다시 그려도 기억 */
+var bubOpen = new Set();
+function bubClip(b, id) {
+  if (b.scrollHeight <= 440) return;
+  const mb = el('button', 'bubmore'), set = open => { b.classList.toggle('clip', !open); mb.textContent = open ? '접기 ▴' : '펼치기 ▾'; };
+  mb.onclick = () => { const open = !bubOpen.has(id); open ? bubOpen.add(id) : bubOpen.delete(id); set(open); if (!open) b.scrollIntoView({ block: 'nearest' }); };
+  set(bubOpen.has(id)); b.after(mb);
+}
+function bubUnclip(e) { const b = e.closest('.bubble.clip'); if (b && b.nextElementSibling && b.nextElementSibling.classList.contains('bubmore')) b.nextElementSibling.click(); }
+
 /* ---------- 대화 ---------- */
 async function openThread(key) {
   recentPush(key); if (sideKey === key) sideClose();
@@ -1618,6 +1633,7 @@ function drawThread(scroll) {
     row.append(b);
     row.append(el('div', 'meta', (m.pending ? '보내는 중 · ' : '') + pad(d.getHours()) + ':' + pad(d.getMinutes())));
     box.append(row);
+    if (i < t.msgs.length - 1) bubClip(b, t.key + ':' + m.ts);   // 맨 끝 말(방금 온 답)은 접지 않는다
     if (m.bot && i === t.msgs.length - 1) { const pc = planCard(t, m) || splitCard(t, m); if (pc) box.append(pc); }
     if (m.bot && m.ask && i === t.msgs.length - 1) box.append(choiceCard(m.ask, m.kind === 'confirm'));
   });
