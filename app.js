@@ -922,9 +922,9 @@ function md(src) {
   return out.join('');
 }
 const opened = new Set();                              // '더 보기' 로 펼친 답(다시 그려도 펼친 채로)
-function mdBubble(b, text, id) {                       // 봇 말풍선 — 길면 접고 '더 보기'
-  b.classList.add('md');
-  const body = el('div', 'mdbody'); body.innerHTML = md(text); b.append(body);
+function mdBubble(b, text, id, plain) {                // 말풍선 — 길면 접고 '더 보기'(plain: 내 말, 마크다운 없이 글 그대로)
+  if (!plain) b.classList.add('md');
+  const body = el('div', 'mdbody'); if (plain) body.textContent = text; else body.innerHTML = md(text); b.append(body);
   if (text.length > 700 || text.split('\n').length > 16) {
     const f0 = !opened.has(id);
     body.classList.toggle('fold', f0);
@@ -1140,7 +1140,7 @@ function drawRoom(box, r) {
     if (m.bot && pv && !pv.bot && m.ts - pv.ts >= 5000) add(m.ts, el('div', 'worked', '↳ ' + dur(m.ts - pv.ts) + ' 만에 답'));
     const w = el('div', 'msg' + (m.bot ? ' bot' : '')), b = el('div', 'bubble' + (m.bot ? ' bot' : ''));
     if (m.bot) mdBubble(b, m.text || '(빈 회신)', m.id || m.ts);
-    else b.textContent = (m.text || m.rest || '(빈 메일)') + (m.photos ? '\n📷 사진 ' + m.photos + '장' : '');
+    else mdBubble(b, (m.text || m.rest || '(빈 메일)') + (m.photos ? '\n📷 사진 ' + m.photos + '장' : ''), 'me:' + (m.id || m.ts), true);
     const meta = el('div', 'meta');
     const st = !m.bot ? '' : m.kind === 'confirm' ? '실행 확인' : m.status === 'error' ? '오류' : m.ask ? '질문' : '';
     if (st) meta.append(el('span', 'tagchip' + (m.mode === 'write' ? ' w' : ''), st));
