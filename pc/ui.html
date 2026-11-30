@@ -609,6 +609,9 @@ button.worked:hover{color:var(--text);text-decoration:underline}
 .diffpop .dl:hover .cm{visibility:visible}
 .diffpop .note{margin:2px 10px 4px 60px;padding:4px 8px;border-left:3px solid var(--spine);background:color-mix(in srgb,var(--spine) 7%,transparent);font:12px/1.5 var(--sans,inherit);white-space:pre-wrap}
 .diffpop .note button{border:0;background:none;color:var(--muted);cursor:pointer;font-size:11px;margin-left:6px}
+.diffpop .note.sent{border-left-style:dashed}
+.diffpop .note.done{opacity:.55;border-left-color:var(--muted);text-decoration:line-through;text-decoration-color:var(--muted)}
+.diffpop .note.done button{text-decoration:none}
 .diffpop .df{display:flex;gap:8px;align-items:center;padding:10px 12px;border-top:1px solid var(--line)}
 .diffpop .df span{color:var(--muted);font-size:12px;margin-right:auto}
 .sidebox textarea{width:100%;box-sizing:border-box;min-height:52px;font:inherit;font-size:13px;resize:vertical}
@@ -2483,17 +2486,23 @@ function diffable(box, t, pf, live) {
   box.append(el('div', 'difhint', '파일을 누르면 바뀐 줄 · 줄마다 코멘트를 달아 「이대로 고쳐」'));
   return box;
 }
-var diffNotes = [];
+/* 줄 코멘트 — 이 PC 에 기억(창을 닫거나 새로고침해도 남음). 보낸 것은 「보냄」, 고쳐졌으면 「해결」로 접는다 */
+var diffNotes = (() => { try { const a = JSON.parse(localStorage.getItem('dnc.diffNotes') || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } })();
+var diffShowDone = false;
+function diffNotesSave() { diffNotes = diffNotes.slice(-300); try { localStorage.setItem('dnc.diffNotes', JSON.stringify(diffNotes)); } catch (e) {} }
 async function diffOpen(t, pf, path) {
   let r;
   try { r = await api('/api/diff', { job: pf.id, path }); } catch (e) { return toast(e.message); }
   let pop = $('#diffPop');
   if (!pop) { pop = el('div', 'lookpop diffpop'); pop.id = 'diffPop'; pop.setAttribute('role', 'dialog'); document.body.append(pop); }
-  diffNotes = diffNotes.filter(n => n.key === t.key);
   const draw = () => {
+    diffNotesSave();
     pop.replaceChildren();
     const h = el('div', 'dh'), x = el('button', 'ghost', '닫기');
-    h.append(el('b', '', r.path), el('small', '', (r.status === 'A' ? '새 파일' : r.status === 'D' ? '지운 파일' : '고침') + (r.truncated ? ' · 길어서 앞부분만' : '')), x);
+    h.append(el('b', '', r.path), el('small', '', (r.status === 'A' ? '새 파일' : r.status === 'D' ? '지운 파일' : '고침') + (r.truncated ? ' · 길어서 앞부분만' : '')));
+    const nDone = diffNotes.filter(n => n.key === t.key && n.path === r.path && n.done).length;
+    if (nDone) { const tg = el('button', 'ghost', (diffShowDone ? '해결된 코멘트 숨기기' : '해결된 코멘트 ' + nDone + '개 보기')); tg.onclick = () => { diffShowDone = !diffShowDone; draw(); }; h.append(tg); }
+    h.append(x);
     x.onclick = () => { pop.hidden = true; };
     const body = el('div', 'db');
     if (r.binary || !r.diff) body.append(el('div', 'hint', r.binary ? '그림·이진 파일이라 차이를 글로 보여 줄 수 없습니다' : '차이가 없습니다'));
@@ -2508,17 +2517,22 @@ async function diffOpen(t, pf, path) {
       const at = k === 'del' ? Math.max(1, nl) : nl, code = line.slice(1).trim().slice(0, 80);
       cm.onclick = () => { const s = prompt(r.path + ' ' + at + '번째 줄 — 무엇을 고칠까요?', ''); if (s && s.trim()) { diffNotes.push({ key: t.key, path: r.path, line: at, code, text: s.trim() }); draw(); } };
       body.append(row);
-      for (const n of diffNotes.filter(n => n.path === r.path && n.line === at && n.code === code)) {
-        const nb = el('div', 'note', '💬 ' + n.text), rm = el('button', '', '지우기'); rm.onclick = () => { diffNotes = diffNotes.filter(z => z !== n); draw(); }; nb.append(rm); body.append(nb);
+      for (const n of diffNotes.filter(n => n.key === t.key && n.path === r.path && n.line === at && n.code === code)) {
+        if (n.done && !diffShowDone) continue;
+        const nb = el('div', 'note' + (n.done ? ' done' : n.sent ? ' sent' : ''), (n.done ? '✓ 해결 · ' : n.sent ? '📨 보냄 · ' : '💬 ') + n.text);
+        if (n.sent && !n.done) { const ok = el('button', '', '해결로 접기'); ok.title = '고쳐진 걸 확인했으면 — 접어 둡니다(위 「해결된 코멘트 보기」로 다시 봄)'; ok.onclick = () => { n.done = Date.now(); draw(); }; nb.append(ok); }
+        if (n.done) { const back = el('button', '', '다시 열기'); back.onclick = () => { delete n.done; draw(); }; nb.append(back); }
+        const rm = el('button', '', '지우기'); rm.onclick = () => { diffNotes = diffNotes.filter(z => z !== n); draw(); }; nb.append(rm); body.append(nb);
       }
       if (k !== 'del') nl++;
     }
-    const f = el('div', 'df'), mine = diffNotes.filter(n => n.key === t.key), go = el('button', 'send', '이 코멘트대로 고쳐 달라고 보내기');
-    f.append(el('span', '', mine.length ? '코멘트 ' + mine.length + '개(다른 파일 것도 같이)' : '줄에 마우스를 올려 「코멘트」'), go);
+    const f = el('div', 'df'), mine = diffNotes.filter(n => n.key === t.key && !n.sent), go = el('button', 'send', '이 코멘트대로 고쳐 달라고 보내기');
+    const waiting = diffNotes.filter(n => n.key === t.key && n.sent && !n.done).length;
+    f.append(el('span', '', (mine.length ? '새 코멘트 ' + mine.length + '개(다른 파일 것도 같이)' : '줄에 마우스를 올려 「코멘트」') + (waiting ? ' · 보내고 해결 기다리는 것 ' + waiting + '개' : '')), go);
     go.disabled = !mine.length || !t.no;
     go.onclick = async () => {
       const text = '아래 줄 코멘트대로 고쳐 주세요(파일을 직접 열어 지금 내용을 확인한 뒤):\n' + mine.map(n => '- ' + n.path + ':' + n.line + ' — ' + n.text + (n.code ? '  (그 줄: ' + n.code + ')' : '')).join('\n');
-      try { const res = await api('/api/send', { key: t.key, text }); diffNotes = diffNotes.filter(n => n.key !== t.key); pop.hidden = true; toast(res.held ? '맡아 뒀습니다 — 지금 일 끝나면 보냅니다' : '보냈습니다'); poll(true); } catch (e) { toast(e.message); }
+      try { const res = await api('/api/send', { key: t.key, text }); const now = Date.now(); for (const n of mine) n.sent = now; diffNotesSave(); pop.hidden = true; toast((res.held ? '맡아 뒀습니다 — 지금 일 끝나면 보냅니다' : '보냈습니다') + ' · 고쳐지면 코멘트를 「해결로 접기」'); poll(true); } catch (e) { toast(e.message); }
     };
     pop.append(h, body, f);
   };
