@@ -2067,7 +2067,7 @@ function noteSound(kind) {
 }
 (function lookNoteExtras() {
   const host = $('#osNote').closest('label'), r1 = el('div', 'lookrow'), r2 = el('div', 'lookrow');
-  const mu = el('input'); mu.type = 'text'; mu.placeholder = '알림 끌 폴더 — 예: swbins2, web (기본 폴더는 「기본」)'; mu.value = lsGet(MUTE_KEY, '');
+  const mu = el('input'); mu.type = 'text'; mu.placeholder = '알림 끌 폴더 — 예: web, api (기본 폴더는 「기본」)'; mu.value = lsGet(MUTE_KEY, '');
   mu.title = '이 폴더 대화는 윈도우 알림·소리를 내지 않아요(목록의 표시는 그대로)'; mu.onchange = () => { try { localStorage.setItem(MUTE_KEY, mu.value); } catch (e) {} };
   const sel = el('select'); for (const [v, l] of [['none', '소리 없음'], ['ding', '딩동'], ['tok', '톡'], ['bell', '종']]) { const o = el('option', '', l); o.value = v; sel.append(o); }
   sel.value = lsGet(SND_KEY, 'none'); sel.onchange = () => { try { localStorage.setItem(SND_KEY, sel.value); } catch (e) {} noteSound(sel.value); };
