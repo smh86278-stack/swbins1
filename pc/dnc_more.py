@@ -449,6 +449,24 @@ def pr_parse(ref):
     return ("%s/%s" % (m.group(1), m.group(2)), int(m.group(3))) if m else None
 
 
+def gh_path():
+    """gh 위치 — PATH 에 없으면(메신저가 gh 설치 전에 켜진 허브 환경을 물려받은 경우) 기본 설치 폴더에서 찾는다."""
+    import shutil
+    found = shutil.which("gh")
+    if found:
+        return found
+    if IS_WIN:
+        for base in (os.environ.get("ProgramFiles"), os.environ.get("ProgramFiles(x86)"), os.path.join(os.environ.get("LOCALAPPDATA", ""), "Programs")):
+            p = os.path.join(base or "", "GitHub CLI", "gh.exe")
+            if base and os.path.isfile(p):
+                return p
+    else:
+        for p in ("/opt/homebrew/bin/gh", "/usr/local/bin/gh"):
+            if os.path.isfile(p):
+                return p
+    return "gh"
+
+
 def pr_fetch(ref, run=None):
     """gh pr view → {state, url, comments:[{who,text,at}], reviews:[...], ci}. gh 가 없거나 로그인 전이면 RuntimeError."""
     p = pr_parse(ref)
@@ -456,6 +474,7 @@ def pr_fetch(ref, run=None):
         raise ValueError("PR 은 owner/repo#12 또는 https://github.com/owner/repo/pull/12 로 적어 주세요")
     args = ["gh", "pr", "view", str(p[1]), "--repo", p[0], "--json", "state,url,title,comments,reviews,statusCheckRollup"]
     if run is None:
+        args[0] = gh_path()
         try:
             r = subprocess.run(args, capture_output=True, timeout=40, creationflags=0x08000000 if IS_WIN else 0)
         except (OSError, subprocess.SubprocessError) as e:
