@@ -438,6 +438,31 @@ button.worked:hover{color:var(--text);text-decoration:underline}
 .usage ul.rules .acts3 button{border:1px solid var(--line);background:none;font:inherit;font-size:11px;color:var(--text);padding:0 6px;cursor:pointer}
 .usage ul.rules .acts3 button.ok{border-color:var(--spine);color:var(--spine)}
 
+/* 11-30 넷째 묶음 2 — 백그라운드 · 할 일 · 통계 · 예측 · 인용 */
+.prog .todos{list-style:none;margin:6px 0 8px;padding:6px 8px;border:1px dashed var(--line);display:flex;flex-direction:column;gap:2px;font-size:12px}
+.prog .todos li{display:flex;gap:6px}
+.prog .todos li.done{color:var(--muted);text-decoration:line-through}
+.prog .todos li.now{font-weight:700;color:var(--spine)}
+.prog .bgs{display:flex;flex-direction:column;gap:2px;margin:0 0 8px;font-size:12px}
+.prog .bgs .bh{color:var(--muted)}
+.prog .bgs div{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;gap:6px;align-items:baseline}
+.prog .bgs .k{border:1px solid var(--line);padding:0 4px;font-size:11px}
+.prog .bgs .r{color:var(--spine)}.prog .bgs .e{color:var(--bad)}
+.prog .bgs .tx{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.item .last.now{color:var(--spine)}
+.usage .ur .eta{grid-column:1/-1;font-size:11px;color:var(--muted)}
+.usage .ur .eta.hi{color:var(--bad)}
+.ustat .tabs{display:flex;gap:4px;margin:4px 0}
+.ustat .tabs button{border:1px solid var(--line);background:none;font:inherit;font-size:11px;padding:0 6px;cursor:pointer;color:var(--text)}
+.ustat .tabs button.on{border-color:var(--spine);color:var(--spine)}
+.ustat .kv{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:2px 8px;font-size:12px;margin:2px 0 6px}
+.ustat .kv span:nth-child(3n+1){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ustat .kv span:nth-child(3n+2),.ustat .kv span:nth-child(3n){text-align:right;font-variant-numeric:tabular-nums;color:var(--muted)}
+#quoteBtn{position:fixed;z-index:50;display:none;border:1px solid var(--spine);background:var(--solid);color:var(--spine);font:inherit;font-size:12px;padding:2px 8px;cursor:pointer}
+.lookrow{display:flex;gap:6px;align-items:center;font-size:12px;margin:2px 0}
+.lookrow input[type=text]{flex:1;min-width:0}
+.lookrow span{white-space:nowrap}
+
 /* 11-26 — 칸반 · 명령 팔레트 · 태그 · 대화 잇기 · 답 개요 · 맡아 둔 말 · 되돌리기 (책등 변수·클래스 그대로) */
 #boardPane{flex:1;min-height:0;flex-direction:column}
 #boardCols{flex:1;min-height:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));overflow:auto}
@@ -849,7 +874,7 @@ function itemBtn(t) {                                       // 목록 줄 — �
   if (['sent', 'queued', 'running'].includes(t.status) && t.job) { const g = gitGet(t, drawList); if (g && g.branch) { const br = el('span', 'br', '⎇ ' + g.branch); br.title = '작업 폴더의 지금 브랜치' + (g.dirty ? ' · 안 커밋 ' + g.dirty + '개' : ''); top.append(br); } }
   if (t.stall) { const sp = el('span', 'held stall', '⏸ 멈춘 듯 ' + t.stall + '분'); sp.title = '일하는 중인데 ' + t.stall + '분째 활동 기록이 없습니다'; top.append(sp); }
   top.append(['ask', 'confirm'].includes(t.status) ? el('span', 'needs', t.status === 'confirm' ? '확인 필요' : '답 필요') : badge(t.status), el('span', 'time', when(t.ts)));
-  b.append(top, el('div', 'last', (t.last_bot ? '' : '나: ') + (t.last || '')));
+  b.append(top, t.now && t.status === 'running' ? el('div', 'last now', '▶ ' + t.now) : el('div', 'last', (t.last_bot ? '' : '나: ') + (t.last || '')));
   if ((t.tags || []).length) {
     const tg = el('div', 'tags');
     for (const g of t.tags) { const c = el('span', 'tagc', '#' + g); c.title = '이 태그가 붙은 대화 찾기'; c.onclick = e => { e.stopPropagation(); tagFind(g); }; tg.append(c); }
@@ -953,7 +978,7 @@ function drawUsage(v) {
   box.replaceChildren();
   for (const [k, s] of rows) {
     const pct = Math.max(0, Math.min(100, Math.round(s.pct))), r = el('div', 'ur'), bar = el('span', 'bar'), b = el('b', pct >= 85 ? 'hi' : '');
-    b.style.width = pct + '%'; bar.append(b); r.append(el('span', '', k), bar, el('span', '', pct + '%')); r.title = '허브에 정한 Claude Code 토큰 한도 대비 사용량'; box.append(r);
+    b.style.width = pct + '%'; bar.append(b); r.append(el('span', '', k), bar, el('span', '', pct + '%')); r.title = '허브에 정한 Claude Code 토큰 한도 대비 사용량'; limWatch(k, s.pct, r); box.append(r);
   }
   if (ses) box.append(ses);
   if (mo) box.append(mo);
@@ -1554,7 +1579,7 @@ function drawThread(scroll) {
   if (['sent', 'queued', 'running'].includes(t.status)) {
     // 진행 메일(오래 걸리는 일의 중간 한 줄)은 말풍선이 아니라 이 회색 줄에 — 진행 카드가 있으면 카드가 더 자세하니 뺀다
     const ty = el('div', 'typing'); ty.append(el('span'), el('span'), el('span'), document.createTextNode(
-      (t.status === 'running' ? ' 작업 중' : ' 답을 기다리는 중') + (t.msgs.length && !t.msgs[t.msgs.length - 1].bot ? ' · ' + dur(Date.now() / 1000 - t.msgs[t.msgs.length - 1].ts) + '째' : '') + (t.progress && !card ? ' · ' + t.progress : '') + (t.stall ? ' · ⏸ ' + t.stall + '분째 조용함' : '')));
+      (t.status === 'running' ? ' 작업 중' : ' 답을 기다리는 중') + (t.msgs.length && !t.msgs[t.msgs.length - 1].bot ? ' · ' + dur(Date.now() / 1000 - t.msgs[t.msgs.length - 1].ts) + '째' : '') + (t.now && !card ? ' · ▶ ' + t.now : t.progress && !card ? ' · ' + t.progress : '') + (t.stall ? ' · ⏸ ' + t.stall + '분째 조용함' : '')));
     box.append(ty);
   }
   if (scroll || near) box.scrollTop = box.scrollHeight;
@@ -1756,6 +1781,7 @@ async function sendNew(body, after) {
 $('#newSend').onclick = async () => { let files; try { files = await fileData('newText'); } catch (e) { return toast(e.message); }
   const two = $('#twoChip').classList.contains('on'), wt = two || $('#wtChip').classList.contains('on');
   const reset = () => { $('#newText').value = ''; $('#doneText').value = ''; for (const c of ['#askChip', '#planChip', '#wtChip', '#twoChip']) $(c).classList.remove('on'); fileClear('newText'); };
+  newHistAdd($('#newText').value.trim());
   const base = withCrit(planFirst(askFirst($('#newText').value.trim())));
   if (!two) return sendNew(Object.assign({ text: wt ? wtMark(base) : base, mode: wt ? 'write' : newMode, folder }, files), reset);
   if (!confirm('같은 지시를 따로 두 번(시도 A · B) 돌려 나란히 비교합니다.\n\n· 비용이 두 배로 듭니다.\n· 각각 떨어진 작업 공간(git worktree)에서 돌고, 끝나면 상세 패널에서 하나만 「이걸로 합치기」 — 다른 시도는 버립니다.')) return;
@@ -1857,6 +1883,145 @@ function moreBlock() {
   }
   return wrap.childNodes.length ? wrap : null;
 }
+
+
+/* 11-30 넷째 묶음 2 — B4 백그라운드 · B5 사용량 통계 · B6 한도 예측·알림 · B11 인용·↑ 이전 지시 · B17 할 일 · B18 지금 상태 · B23 폴더별 알림·소리 */
+function progExtras(c, prog) {
+  const todos = prog.todos || [], bg = prog.bg || [];
+  if (todos.length) {
+    const ul = el('ul', 'todos');
+    for (const x of todos) ul.append(el('li', x.status === 'completed' ? 'done' : x.status === 'in_progress' ? 'now' : '',
+      (x.status === 'completed' ? '✓ ' : x.status === 'in_progress' ? '▶ ' : '· ') + (x.status === 'in_progress' && x.active ? x.active : x.content)));
+    ul.title = 'Claude 가 세운 할 일 목록(TodoWrite) — 진행에 따라 바뀝니다'; c.append(ul);
+  }
+  if (bg.length) {
+    const box = el('div', 'bgs'), run = bg.filter(b => !b.end).length, ended = !['queued', 'running'].includes(prog.status);
+    box.append(el('span', 'bh', '하위 작업 ' + bg.length + (run && !ended ? ' · 도는 중 ' + run : '') + ' — 하나만 멈추기는 안 돼요(멈춤은 이 일 전체)'));
+    for (const b of bg) {
+      const r = el('div', ''), on = !b.end && !ended, secs = ((b.end || (ended ? 0 : Date.now() / 1000)) - b.start);
+      r.append(el('span', 'k', b.kind === 'agent' ? '에이전트' : '셸'), el('span', b.err ? 'e' : on ? 'r' : '', b.err ? '✕' : on ? '●' : '✓'),
+        el('span', 'tx', (b.kind === 'agent' ? b.name + ' · ' : '') + b.text), el('span', '', secs > 0 ? dur(secs) : ''));
+      r.title = b.text; box.append(r);
+    }
+    c.append(box);
+  }
+}
+
+/* B6 — 한도 소진 예측(최근 2시간 기울기)·75%/90% 알림(기간마다 한 번) */
+const LIM_KEY = 'dnc-limhist', LIM_NOTE = 'dnc-limnote';
+function limWatch(k, pct, row) {
+  let h = {}; try { h = JSON.parse(localStorage.getItem(LIM_KEY) || '{}'); } catch (e) {}
+  const now = Date.now(), per = k === '오늘' ? new Date().toDateString() : new Date().getFullYear() + '-' + new Date().getMonth();
+  let a = (h[k] && h[k].per === per ? h[k].s : []).filter(x => now - x[0] < 2 * 3600e3);
+  if (!a.length || now - a[a.length - 1][0] > 60e3) a.push([now, pct]);
+  h[k] = { per, s: a.slice(-150) }; try { localStorage.setItem(LIM_KEY, JSON.stringify(h)); } catch (e) {}
+  const f = a[0], span = (now - f[0]) / 3600e3, rate = span >= 0.25 ? (pct - f[1]) / span : 0;   // %/시간
+  if (rate > 0.05 && pct < 100) {
+    const eta = new Date(now + (100 - pct) / rate * 3600e3), end = k === '오늘' ? new Date(new Date().setHours(24, 0, 0, 0)) : new Date(new Date().getFullYear(), new Date().getMonth() + 1, 1);
+    if (eta < end) row.append(el('span', 'eta' + (eta - now < 3 * 3600e3 ? ' hi' : ''), '이 속도면 ' + (k === '오늘' ? pad(eta.getHours()) + ':' + pad(eta.getMinutes()) : (eta.getMonth() + 1) + '/' + eta.getDate()) + ' 소진'));
+  }
+  let sent = {}; try { sent = JSON.parse(localStorage.getItem(LIM_NOTE) || '{}'); } catch (e) {}
+  for (const th of [90, 75]) {
+    const key = k + '|' + per + '|' + th;
+    if (pct >= th && !sent[key]) {
+      sent[key] = 1; try { localStorage.setItem(LIM_NOTE, JSON.stringify(sent)); } catch (e) {}
+      const msg = k + ' 토큰 한도 ' + Math.round(pct) + '% — ' + (th >= 90 ? '곧 막혀요' : '절반을 훌쩍 넘었어요');
+      toast(msg);
+      if (window.Notification && Notification.permission === 'granted' && noteOn()) try { new Notification('D&C 메신저 · 한도 ' + th + '%', { body: msg, tag: 'dnc-lim-' + k }); } catch (e) {}
+      break;
+    }
+  }
+}
+
+/* B5 — 사용량 통계(비용 칸 아래) */
+let ustatDays = 7;
+async function usageStatsInto(box) {
+  box.className = 'ustat'; box.replaceChildren(el('div', 'lt', '사용량 통계 (이 PC 의 Claude Code 기록)'));
+  const tabs = el('div', 'tabs');
+  for (const d of [7, 30]) { const b = el('button', d === ustatDays ? 'on' : '', '최근 ' + d + '일'); b.type = 'button'; b.onclick = () => { ustatDays = d; usageStatsInto(box); }; tabs.append(b); }
+  box.append(tabs);
+  let r; try { r = await api('/api/usage-stats?days=' + ustatDays); } catch (e) { box.append(el('div', 'cnote', e.message)); return; }
+  if (r.scanning) { box.append(el('div', 'cnote', '기록을 읽는 중이에요 — 잠시 뒤 다시 열어 보세요.')); return; }
+  box.append(el('div', 'cnote', '합계 ' + tokShort(r.total) + ' 토큰 · 출력 ' + tokShort(r.output) + ' · 캐시 적중 ' + Math.round((r.cache_hit || 0) * 100) + '%'));
+  const max = Math.max(...r.daily.map(d => d.total), 1), bars = el('div', 'bars');
+  for (const d of r.daily) { const i = el('i', d.total ? '' : 'z'); i.style.height = (d.total ? Math.max(4, d.total / max * 100) : 2) + '%'; i.title = d.day.slice(5).replace('-', '/') + ' · ' + tokShort(d.total) + ' · 응답 ' + d.n; bars.append(i); }
+  box.append(bars);
+  const kv = (title, list) => { if (!list.length) return; box.append(el('div', 'lt', title)); const g = el('div', 'kv'); for (const x of list) g.append(el('span', '', x.name), el('span', '', tokShort(x.total)), el('span', '', x.total && r.total ? Math.round(x.total / r.total * 100) + '%' : '')); box.append(g); };
+  kv('모델별', r.models); kv('폴더별', r.folders);
+}
+
+/* B11 — 답의 글을 골라 「인용」 · 빈 입력 칸에서 ↑/↓ 로 보낸 지시 다시 불러오기 */
+const quoteBtn = document.body.appendChild(el('button', '', '인용')); quoteBtn.id = 'quoteBtn'; quoteBtn.type = 'button';
+quoteBtn.title = '고른 글을 > 인용으로 입력 칸에 넣습니다';
+document.addEventListener('mouseup', e => {
+  if (e.target === quoteBtn) return;
+  setTimeout(() => {
+    const s = window.getSelection(), txt = s ? String(s).trim() : '';
+    const inMsgs = s && s.rangeCount && $('#msgs').contains(s.getRangeAt(0).commonAncestorContainer);
+    if (!txt || !inMsgs || !cur) { quoteBtn.style.display = 'none'; return; }
+    const rc = s.getRangeAt(0).getBoundingClientRect();
+    quoteBtn.style.left = Math.min(window.innerWidth - 80, rc.right) + 'px'; quoteBtn.style.top = Math.max(4, rc.top - 30) + 'px'; quoteBtn.style.display = 'block';
+    quoteBtn.dataset.q = txt.slice(0, 1500);
+  }, 0);
+});
+quoteBtn.onclick = () => {
+  const ta = $('#sayText'), q = quoteBtn.dataset.q.split('\n').map(l => '> ' + l).join('\n') + '\n';
+  ta.value = (ta.value && !ta.value.endsWith('\n') ? ta.value + '\n' : ta.value) + q; grow(ta); ta.focus(); ta.selectionStart = ta.selectionEnd = ta.value.length;
+  quoteBtn.style.display = 'none'; window.getSelection().removeAllRanges(); refreshBtns();
+};
+const NEWHIST = 'dnc-newhist', recall = { say: -1, new: -1 };
+function histList(which) {
+  if (which === 'say') return cur ? cur.msgs.filter(m => !m.bot && m.text && !/^☑|^멈춤$/.test(m.text)).map(m => m.text).reverse() : [];
+  try { return JSON.parse(localStorage.getItem(NEWHIST) || '[]'); } catch (e) { return []; }
+}
+function recallKeys(id, which) {
+  $(id).addEventListener('keydown', e => {
+    if (!['ArrowUp', 'ArrowDown'].includes(e.key) || e.isComposing || e.shiftKey || e.ctrlKey || e.altKey) return;
+    const ta = $(id), list = histList(which);
+    if (!list.length || (ta.value && recall[which] < 0)) return;              // 쓰는 중인 글은 건드리지 않는다
+    const lines = ta.value.slice(0, ta.selectionStart).split('\n').length, last = ta.value.split('\n').length;
+    if ((e.key === 'ArrowUp' && lines > 1) || (e.key === 'ArrowDown' && lines < last)) return;   // 여러 줄 글 안에서는 커서 이동
+    e.preventDefault();
+    recall[which] = Math.max(-1, Math.min(list.length - 1, recall[which] + (e.key === 'ArrowUp' ? 1 : -1)));
+    ta.value = recall[which] < 0 ? '' : list[recall[which]]; grow(ta); refreshBtns();
+  });
+  $(id).addEventListener('input', () => { if (!$(id).value) recall[which] = -1; });
+}
+recallKeys('#sayText', 'say'); recallKeys('#newText', 'new');
+function newHistAdd(text) {
+  if (!text) return; let a = histList('new').filter(x => x !== text); a.unshift(text.slice(0, 4000));
+  try { localStorage.setItem(NEWHIST, JSON.stringify(a.slice(0, 20))); } catch (e) {} recall.new = -1;
+}
+
+/* B23 — 알림 끈 폴더(@키, 쉼표로) · 알림 소리(없음·딩·톡·종) · 음량 */
+const MUTE_KEY = 'dnc-mute-folders', SND_KEY = 'dnc-note-sound', VOL_KEY = 'dnc-note-vol';
+function lsGet(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } }
+function mutedFolders() { return lsGet(MUTE_KEY, '').split(/[,\s]+/).map(x => x.replace(/^@/, '').trim().toLowerCase()).filter(Boolean); }
+function noteMuted(t) { const f = (t.folder || '').toLowerCase(); return mutedFolders().includes(f || '기본'); }
+const SOUNDS = { ding: [[880, 0, .18], [1320, .12, .3]], tok: [[520, 0, .07]], bell: [[660, 0, .6], [990, 0, .6], [1320, .05, .5]] };
+function noteSound(kind) {
+  kind = kind || lsGet(SND_KEY, 'none'); if (!SOUNDS[kind]) return;
+  try {
+    const ac = new (window.AudioContext || window.webkitAudioContext)(), vol = Number(lsGet(VOL_KEY, '0.5')) || 0.5;
+    for (const [f, at, len] of SOUNDS[kind]) {
+      const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = f; o.type = 'sine';
+      g.gain.setValueAtTime(0.0001, ac.currentTime + at); g.gain.exponentialRampToValueAtTime(0.25 * vol, ac.currentTime + at + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + at + len); o.connect(g).connect(ac.destination); o.start(ac.currentTime + at); o.stop(ac.currentTime + at + len + 0.05);
+    }
+    setTimeout(() => ac.close(), 1500);
+  } catch (e) {}
+}
+(function lookNoteExtras() {
+  const host = $('#osNote').closest('label'), r1 = el('div', 'lookrow'), r2 = el('div', 'lookrow');
+  const mu = el('input'); mu.type = 'text'; mu.placeholder = '알림 끌 폴더 — 예: swbins2, web (기본 폴더는 「기본」)'; mu.value = lsGet(MUTE_KEY, '');
+  mu.title = '이 폴더 대화는 윈도우 알림·소리를 내지 않아요(목록의 표시는 그대로)'; mu.onchange = () => { try { localStorage.setItem(MUTE_KEY, mu.value); } catch (e) {} };
+  const sel = el('select'); for (const [v, l] of [['none', '소리 없음'], ['ding', '딩동'], ['tok', '톡'], ['bell', '종']]) { const o = el('option', '', l); o.value = v; sel.append(o); }
+  sel.value = lsGet(SND_KEY, 'none'); sel.onchange = () => { try { localStorage.setItem(SND_KEY, sel.value); } catch (e) {} noteSound(sel.value); };
+  const vol = el('input'); vol.type = 'range'; vol.min = '0.1'; vol.max = '1'; vol.step = '0.1'; vol.value = lsGet(VOL_KEY, '0.5'); vol.title = '음량';
+  vol.onchange = () => { try { localStorage.setItem(VOL_KEY, vol.value); } catch (e) {} noteSound(); };
+  r1.append(mu); r2.append(el('span', '', '알림 소리'), sel, vol);
+  host.after(r1); r1.after(r2);
+})();
 
 /* 11-26 셋째 묶음 뒷부분 — ③ 위험 작업(서버·워커) · ④ diff + 줄 코멘트 · ⑤ 따로 해 보기 · ⑥ 두 번 해 보기 · P4 옆 질문 · P7 한도 · P10 남은 프로세스 · O10 그래프 */
 var WT_RE = /^[ \t]*\[dnc:wt\][ \t]*$/m;
@@ -2114,6 +2279,7 @@ function progCard(done) {
   if (live) h.lastChild.id = 'progTime';
   h.append(el('small', '', '단계를 누르면 자세히'));
   c.append(h);
+  progExtras(c, prog);
   const base = prog.count - prog.steps.length;
   const ol = el('ol');
   if (prog.count > prog.steps.length) ol.append(el('li', 'say', '… 앞의 ' + (prog.count - prog.steps.length) + '단계는 줄였습니다'));
@@ -2515,7 +2681,7 @@ async function costLoad() {
   if (!box.childElementCount) box.append(el('div', 'cnote', '읽는 중…'));
   let r; try { r = await api('/api/costs'); } catch (e) { box.replaceChildren(el('div', 'cnote', e.message)); return; }
   box.replaceChildren();
-  if (!r.local) { box.append(el('div', 'lt', '비용 내역'), el('div', 'cnote', '이 PC 에는 작업 기록이 없어요 — 게이트웨이 PC 이거나 「이 PC 에서 직접 실행」을 켠 PC 에서만 보여요.')); tokProjLoad(box.appendChild(el('div', 'tokproj'))); return; }
+  if (!r.local) { box.append(el('div', 'lt', '비용 내역'), el('div', 'cnote', '이 PC 에는 작업 기록이 없어요 — 게이트웨이 PC 이거나 「이 PC 에서 직접 실행」을 켠 PC 에서만 보여요.')); tokProjLoad(box.appendChild(el('div', 'tokproj'))); usageStatsInto(box.appendChild(el('div'))); return; }
   const sum = el('div', 'sum');
   for (const [v, l] of [[r.today, '오늘' + (r.limit ? ' / 한도 ' + usd(r.limit) : '')], [r.month, '이번 달'], [r.d30, '최근 30일']]) { const d = el('div'); d.append(el('b', '', usd(v)), el('span', '', l)); sum.append(d); }
   box.append(el('div', 'lt', '비용 내역'), sum,
@@ -2524,7 +2690,7 @@ async function costLoad() {
   for (const d of r.days) { const i = el('i', d.usd ? (d.day === today ? 'td' : '') : 'z'); i.style.height = (d.usd ? Math.max(4, d.usd / max * 100) : 2) + '%'; i.title = d.day.slice(5).replace('-', '/') + ' · ' + usd(d.usd) + ' · ' + d.n + '건'; bars.append(i); }
   const ax = el('div', 'axis'); ax.append(el('span', '', r.days.length ? r.days[0].day.slice(5).replace('-', '/') : ''), el('span', '', '최근 ' + r.days.length + '일 (막대에 마우스)'), el('span', '', '오늘'));
   box.append(bars, ax);
-  tokProjLoad(box.appendChild(el('div', 'tokproj')));             // 대화별 목록이 길어도 보이게 막대 바로 아래
+  tokProjLoad(box.appendChild(el('div', 'tokproj'))); usageStatsInto(box.appendChild(el('div')));             // 대화별 목록이 길어도 보이게 막대 바로 아래
   const row = (no, title, meta, v) => {
     const t = costThread(no), b = el(t ? 'button' : 'div', 'crow');
     b.append(el('span', 'm', no != null ? 'T' + no : '—'), el('span', 't', title || '(제목 없음)'), el('span', 'm', meta), el('span', 'u', usd(v)));
@@ -2675,7 +2841,9 @@ function osNotify(s) {
   for (const t of s.threads || []) {
     const sig = t.status + '|' + (t.ts || 0), was = noteSeen[t.key];
     noteSeen[t.key] = sig;
-    if (first || was === sig || !NOTE_ST[t.status] || !away || !can) continue;
+    if (first || was === sig || !NOTE_ST[t.status] || noteMuted(t)) continue;
+    if (away) noteSound();
+    if (!away || !can) continue;
     try {
       const n = new Notification('D&C 메신저 · ' + NOTE_ST[t.status], {body: (t.no ? 'T' + t.no + ' ' : '') + t.title + (t.last ? '\n' + t.last : ''), tag: 'dnc-' + t.key});
       n.onclick = () => {

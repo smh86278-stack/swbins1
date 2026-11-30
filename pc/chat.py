@@ -968,15 +968,18 @@ def job_progress(job_id):
         since = datetime.strptime(job.get("started_at") or "", "%Y-%m-%d %H:%M:%S").timestamp() - 5
     except ValueError:
         return None
-    path, steps, mtime = find_transcript(job, since), [], 0
+    path, steps, mtime, extras = find_transcript(job, since), [], 0, {}
     if path:
         try:
-            steps, mtime = parse_progress(_read_lines(path), since), os.path.getmtime(path)
+            lines = _read_lines(path)
+            steps, mtime = parse_progress(lines, since), os.path.getmtime(path)
+            extras = dnc_more.progress_extras(lines, since)                 # 할 일 목록 · 하위 에이전트·백그라운드 셸(11-30)
         except OSError:
             pass
     return {"id": job["id"], "status": job.get("status"), "started_at": job.get("started_at") or "",
             "finished_at": job.get("finished_at") or "",
             "count": len(steps), "steps": steps[-40:], "files": changed_files(steps), "updated": mtime, "now": time.time(),
+            "todos": extras.get("todos") or [], "bg": extras.get("bg") or [],
             "checkpoint": checkpoint.info(job.get("workdir"), job["id"]) if job.get("status") in ("done", "error") else None}
 
 
@@ -1120,6 +1123,38 @@ def stall_minutes(t):
         lim = STALL_MIN
     mins = int((time.time() - ref) / 60)
     return mins if mins >= lim else 0
+
+
+_NOW_CACHE = {}                                     # 세션 기록 경로 → (mtime, 지금 하는 일 한 줄)
+
+
+def job_now(t):
+    """B18 지금 상태 한 줄 — 일하는 중인 대화의 할 일 목록에서 진행 중 항목. 이 PC 에서 도는 일만, 기록이 바뀔 때만 다시 읽는다."""
+    if t.get("status") != "running" or not t.get("job"):
+        return ""
+    jd = jobs_dir()
+    if not jd or not re.fullmatch(r"[\w\-]{1,80}", str(t["job"])):
+        return ""
+    job = read_json(os.path.join(jd, "%s.json" % t["job"]))
+    if not isinstance(job, dict) or not job.get("id"):
+        return ""
+    try:
+        since = datetime.strptime(job.get("started_at") or "", "%Y-%m-%d %H:%M:%S").timestamp() - 5
+        path = find_transcript(job, since)
+        mt = os.path.getmtime(path) if path else 0
+    except (ValueError, OSError):
+        return ""
+    if not path:
+        return ""
+    hit = _NOW_CACHE.get(path)
+    if hit and hit[0] == mt:
+        return hit[1]
+    try:
+        v = dnc_more.now_line(dnc_more.progress_extras(_read_lines(path), since)["todos"])
+    except OSError:
+        v = ""
+    _NOW_CACHE[path] = (mt, v)
+    return v
 
 
 def thread_commits(key):
@@ -1575,6 +1610,7 @@ class Box:
             t["urgent"] = t["key"] in urgent
             t.update(thread_extra(t, held))
             t["stall"] = stall_minutes(t)
+            t["now"] = job_now(t)
             out.append(t)
         return out
 
@@ -1948,7 +1984,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 "jira_prefix": cfg.get("jira_prefix") or "",
                 "support_email": str(COMPANY.get("support_email") or "").strip(),    # 실패 카드의 ✉ 문의 — 없으면 기록 복사만
                 "threads": [{k: t.get(k) for k in ("key", "no", "title", "mode", "status", "ts", "last", "last_bot", "progress", "urgent",
-                                                    "job", "tags", "refs", "held", "stall", "folder")} for t in BOX.threads()],
+                                                    "job", "tags", "refs", "held", "stall", "folder", "now")} for t in BOX.threads()],
             })
         if u.path == "/api/thread":
             key = (parse_qs(u.query).get("key") or [""])[0]
@@ -1990,6 +2026,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self._send(200, thread_gitinfo((parse_qs(u.query).get("key") or [""])[0]))
         if u.path == "/api/folders":                                                # ⚙ 작업 폴더(게이트웨이 설정을 따를 때)
             return self._send(200, folders_info())
+        if u.path == "/api/usage-stats":                                            # 사용량 통계 — 최근 N일 모델·폴더·날짜별(이 PC 기록)
+            if tokenlocal.project_snapshot() is None:
+                return self._send(200, {"scanning": True})
+            return self._send(200, tokenlocal.stats_view(int((parse_qs(u.query).get("days") or ["7"])[0] or 7)))
         if u.path == "/api/more":                                                   # 넷째 묶음 — 절전 막기 상태 · 규칙 제안
             return self._send(200, dict(rules_info(), awake=AWAKE.info()))
         if u.path == "/api/setup":

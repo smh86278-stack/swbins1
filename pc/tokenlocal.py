@@ -299,7 +299,7 @@ def _p_line(fr, raw, rel):
         key = "u|%s" % o.get("uuid")
     if _p_owner.setdefault(key, rel) != rel:
         return
-    fr["recs"][key] = [time.strftime("%Y-%m-%d", time.localtime(ts))] + u     # 같은 응답의 다음 줄이면 덮어쓴다(마지막 값)
+    fr["recs"][key] = [time.strftime("%Y-%m-%d", time.localtime(ts))] + u + [str(m.get("model") or "")]   # 같은 응답의 다음 줄이면 덮어쓴다(마지막 값) · 끝은 모델(사용량 통계)
     if o.get("cwd"):
         fr["cwd"] = str(o["cwd"])
 
@@ -384,6 +384,39 @@ def project_view():
                 "cache_read": u[3], "total": sum(u), "used": sum(u)} for p, u in pp.items() if any(u)]
         return sorted(out, key=lambda x: -x["used"])
     return {"projects": plist(per), "projectsAll": plist(per_all), "projectsAllFrom": first}
+
+
+def stats_view(days=7):
+    """사용량 통계(11-30) — 최근 N일 모델별·폴더별·날짜별 토큰과 캐시 적중률. 이 PC 기록만, 경로 대신 폴더 이름."""
+    days = max(1, min(int(days or 7), 90))
+    day0 = time.strftime("%Y-%m-%d", time.localtime(time.time() - (days - 1) * 86400))
+    models, folders, daily, tot, cwd = {}, {}, {}, [0, 0, 0, 0], {}
+    with _p_lock:
+        for fr in _p_files.values():
+            p = fr["proj"]
+            if fr["cwd"] and (p not in cwd or len(fr["cwd"]) < len(cwd[p])):
+                cwd[p] = fr["cwd"]
+            for r in fr["recs"].values():
+                if r[0] < day0:
+                    continue
+                mdl = (r[5] if len(r) > 5 else "") or "?"
+                for tgt, k in ((models, mdl), (folders, p), (daily, r[0])):
+                    a = tgt.setdefault(k, [0, 0, 0, 0, 0])
+                    for i in range(4):
+                        a[i] += r[1 + i]
+                    a[4] += 1
+                for i in range(4):
+                    tot[i] += r[1 + i]
+
+    def rows(d, name=lambda k: k):
+        out = [{"name": name(k), "input": u[0], "output": u[1], "cache_write": u[2], "cache_read": u[3], "total": sum(u[:4]), "n": u[4]}
+               for k, u in d.items()]
+        return sorted(out, key=lambda x: -x["total"])
+    seen = tot[0] + tot[2] + tot[3]
+    day_list = [time.strftime("%Y-%m-%d", time.localtime(time.time() - i * 86400)) for i in range(days - 1, -1, -1)]
+    return {"days": days, "from": day0, "total": sum(tot), "output": tot[1], "cache_hit": round(tot[3] / seen, 3) if seen else 0,
+            "models": rows(models)[:8], "folders": rows(folders, lambda p: folder_name(cwd.get(p)) or p)[:8],
+            "daily": [{"day": d, "total": sum((daily.get(d) or [0] * 5)[:4]), "n": (daily.get(d) or [0] * 5)[4]} for d in day_list]}
 
 
 def _p_work():

@@ -218,3 +218,59 @@ def append_rule(workdir, text):
         f.write((b"\xef\xbb\xbf" if bom else b"") + body.encode("utf-8"))
     os.replace(tmp, p)
     return {"ok": True, "path": p, "line": line}
+
+
+# ----------------------------------------------------------------- B4 서브에이전트·백그라운드 · B17 진행 체크리스트 · B18 지금 상태 한 줄
+
+def _ts(iso):
+    try:
+        return datetime.fromisoformat(str(iso).replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return 0.0
+
+
+def progress_extras(lines, since=0.0):
+    """세션 기록 → {todos: 마지막 TodoWrite 목록, bg: 하위 에이전트(Task/Agent)·백그라운드 셸}. 본 흐름만(하위 에이전트 안쪽 말은 뺀다)."""
+    todos, bg, by = None, [], {}
+    for ln in lines:
+        if '"tool_use"' not in ln and '"tool_result"' not in ln:
+            continue
+        try:
+            ev = json.loads(ln)
+        except ValueError:
+            continue
+        if not isinstance(ev, dict) or ev.get("isSidechain") or ev.get("parent_tool_use_id"):
+            continue
+        ts = _ts(ev.get("timestamp"))
+        if since and ts < since:
+            continue
+        content = (ev.get("message") or {}).get("content")
+        for c in content if isinstance(content, list) else []:
+            if not isinstance(c, dict):
+                continue
+            if c.get("type") == "tool_use":
+                name, inp = c.get("name"), c.get("input") if isinstance(c.get("input"), dict) else {}
+                if name == "TodoWrite":
+                    todos = [{"content": str(t.get("content") or "")[:200], "status": t.get("status") or "pending",
+                              "active": str(t.get("activeForm") or "")[:200]} for t in inp.get("todos") or [] if isinstance(t, dict)]
+                elif name in ("Task", "Agent"):
+                    by[c.get("id")] = len(bg)
+                    bg.append({"kind": "agent", "name": str(inp.get("subagent_type") or "에이전트")[:40],
+                               "text": re.sub(r"\s+", " ", str(inp.get("description") or inp.get("prompt") or ""))[:120],
+                               "start": ts, "end": 0, "err": False})
+                elif name == "Bash" and inp.get("run_in_background"):
+                    bg.append({"kind": "shell", "name": "셸", "text": re.sub(r"\s+", " ", str(inp.get("description") or inp.get("command") or ""))[:120],
+                               "start": ts, "end": 0, "err": False})
+            elif c.get("type") == "tool_result" and c.get("tool_use_id") in by:
+                b = bg[by[c["tool_use_id"]]]
+                b["end"], b["err"] = ts or time.time(), bool(c.get("is_error"))
+    return {"todos": todos or [], "bg": bg[-12:]}
+
+
+def now_line(todos):
+    """지금 하는 일 한 줄 — 할 일 목록의 진행 중 항목(n/m 붙여)."""
+    cur = next((t for t in todos if t.get("status") == "in_progress"), None)
+    if not cur:
+        return ""
+    done = sum(1 for t in todos if t.get("status") == "completed")
+    return "%s (%d/%d)" % (cur.get("active") or cur.get("content"), done + 1, len(todos))

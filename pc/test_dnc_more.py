@@ -91,3 +91,48 @@ class AwakeT(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Extras(unittest.TestCase):
+    def test_todos_bg_now(self):
+        import json as J
+        ev = lambda typ, content, ts="2026-11-30T01:00:00Z", **kw: J.dumps(dict({"type": typ, "timestamp": ts, "message": {"content": content}}, **kw))
+        lines = [
+            ev("assistant", [{"type": "tool_use", "id": "t1", "name": "TodoWrite", "input": {"todos": [
+                {"content": "재현", "status": "completed", "activeForm": "재현하는 중"},
+                {"content": "고치기", "status": "in_progress", "activeForm": "고치는 중"},
+                {"content": "시험", "status": "pending", "activeForm": "시험하는 중"}]}}]),
+            ev("assistant", [{"type": "tool_use", "id": "a1", "name": "Task", "input": {"subagent_type": "Explore", "description": "파일 찾기"}}]),
+            ev("assistant", [{"type": "tool_use", "id": "b1", "name": "Bash", "input": {"command": "npm run dev", "run_in_background": True}}]),
+            ev("assistant", [{"type": "tool_use", "id": "x", "name": "Task", "input": {"description": "옆길"}}], isSidechain=True),
+            ev("user", [{"type": "tool_result", "tool_use_id": "a1", "content": "ok"}], ts="2026-11-30T01:02:00Z"),
+        ]
+        x = M.progress_extras(lines)
+        self.assertEqual([t["status"] for t in x["todos"]], ["completed", "in_progress", "pending"])
+        self.assertEqual([(b["kind"], bool(b["end"])) for b in x["bg"]], [("agent", True), ("shell", False)])
+        self.assertEqual(M.now_line(x["todos"]), "고치는 중 (2/3)")
+        self.assertEqual(M.now_line([]), "")
+
+
+class Stats(unittest.TestCase):
+    def test_stats_view(self):
+        import time as T
+        import tokenlocal as TL
+        today = T.strftime("%Y-%m-%d")
+        old = T.strftime("%Y-%m-%d", T.localtime(T.time() - 40 * 86400))
+        with TL._p_lock:
+            saved = dict(TL._p_files)
+            TL._p_files.clear()
+            TL._p_files["p/a.jsonl"] = {"proj": "C--w", "cwd": r"C:\w", "recs": {
+                "1": [today, 10, 5, 0, 90, "claude-opus"], "2": [today, 0, 5, 0, 0, "claude-haiku"], "3": [old, 999, 0, 0, 0, "claude-opus"], "4": [today, 1, 1, 0, 0]}}
+        try:
+            v = TL.stats_view(7)
+        finally:
+            with TL._p_lock:
+                TL._p_files.clear(); TL._p_files.update(saved)
+        self.assertEqual(v["total"], 112)
+        self.assertEqual(v["models"][0]["name"], "claude-opus")
+        self.assertEqual({m["name"] for m in v["models"]}, {"claude-opus", "claude-haiku", "?"})
+        self.assertEqual(len(v["daily"]), 7)
+        self.assertEqual(v["daily"][-1]["total"], 112)
+        self.assertAlmostEqual(v["cache_hit"], round(90 / 101, 3))
