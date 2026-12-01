@@ -4,6 +4,7 @@
 보안: 메신저 서버는 127.0.0.1 만 받고(Host 검사), 작업대 API 는 화면 토큰(X-Token)과 설정 「작업대」 켜짐일 때만 chat.py 가 부른다.
 여기서는 **등록된 작업 폴더(root) 밖은 못 보게** 경로를 실제 경로(realpath)로 풀어 검사하고, .git 안은 숨긴다.
 """
+import hashlib
 import os
 import subprocess
 import time
@@ -29,7 +30,8 @@ def roots(sources):
         if n in seen:
             continue
         seen.add(n)
-        out.append({"key": "r%d" % len(out), "name": str(name or os.path.basename(path.rstrip("\\/")) or path),
+        # key 는 경로로 만든다 — 작업이 생기고 없어져도 다른 폴더의 key 가 밀리지 않게
+        out.append({"key": "r" + hashlib.sha1(n.encode("utf-8")).hexdigest()[:10], "name": str(name or os.path.basename(path.rstrip("\\/")) or path),
                     "path": os.path.abspath(path), "kind": kind})
     return out
 
@@ -268,6 +270,64 @@ def changes(root_path):
     """바뀐 파일 [{path, git}] — git 저장소가 아니면 []."""
     _GIT.pop(root_path, None)
     return [{"path": p, "git": g} for p, g in sorted(git_status(root_path).items())]
+
+
+def _g(root_path, *args, timeout=30):
+    try:
+        p = subprocess.run(["git", "-C", root_path, *args], capture_output=True, timeout=timeout, creationflags=_NOWIN)
+    except (OSError, subprocess.SubprocessError) as e:
+        return 1, "", str(e)
+    return p.returncode, p.stdout.decode("utf-8", "replace").strip(), p.stderr.decode("utf-8", "replace").strip()
+
+
+def git_info(root_path):
+    """왼쪽 목록·커밋 창용 — {git, branch, upstream, ahead, behind, dirty, files[:50]} · git 저장소가 아니면 {git: False}."""
+    code, br, _ = _g(root_path, "rev-parse", "--abbrev-ref", "HEAD")
+    if code != 0:
+        return {"git": False}
+    _c, up, _ = _g(root_path, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}")
+    ahead = behind = 0
+    if _c == 0 and up:
+        c2, lr, _ = _g(root_path, "rev-list", "--left-right", "--count", "HEAD...@{u}")
+        if c2 == 0 and len(lr.split()) == 2:
+            ahead, behind = (int(x) for x in lr.split())
+    else:
+        up = ""
+    _GIT.pop(root_path, None)
+    st = git_status(root_path)
+    return {"git": True, "branch": br, "upstream": up, "ahead": ahead, "behind": behind, "dirty": len(st),
+            "files": [{"path": p, "git": g} for p, g in sorted(st.items())[:50]]}
+
+
+def git_commit(root_path, message):
+    """바뀐 것 전부 add -A → commit. 작업대의 「커밋」 단추(확인 창 뒤)만 부른다."""
+    message = str(message or "").strip()
+    if not message:
+        raise ValueError("커밋 메시지를 적어 주세요")
+    code, _o, err = _g(root_path, "add", "-A", timeout=300)
+    if code != 0:
+        raise ValueError("git add 실패: %s" % err[-300:])
+    if _g(root_path, "diff", "--cached", "--quiet")[0] == 0:
+        raise ValueError("커밋할 바뀐 것이 없습니다")
+    code, out, err = _g(root_path, "commit", "-m", message, timeout=300)   # 훅은 그대로 돈다(--no-verify 안 씀)
+    _GIT.pop(root_path, None)
+    if code != 0:
+        raise ValueError("커밋하지 못했습니다: %s" % (err or out)[-400:])
+    _c, head, _ = _g(root_path, "rev-parse", "--short", "HEAD")
+    return {"ok": True, "commit": head}
+
+
+def git_push(root_path):
+    """지금 브랜치를 올린다 — upstream 이 있으면 거기로, 없으면 origin 에 같은 이름으로(-u). pre-push 훅은 그대로 돈다."""
+    code, br, _ = _g(root_path, "rev-parse", "--abbrev-ref", "HEAD")
+    if code != 0 or not br or br == "HEAD":
+        raise ValueError("브랜치가 아닌 상태(HEAD 분리)라 올릴 수 없습니다")
+    c_up, up, _ = _g(root_path, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}")
+    args = ["push"] if c_up == 0 and up else ["push", "-u", "origin", br]
+    code, out, err = _g(root_path, *args, timeout=600)
+    if code != 0:
+        raise ValueError("올리지 못했습니다: %s" % (err or out)[-500:])
+    return {"ok": True, "branch": br, "to": up or "origin/" + br, "log": (err or out)[-300:]}
 
 
 def head_text(root_path, rel):

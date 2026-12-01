@@ -66,7 +66,8 @@ class Ide(unittest.TestCase):
 
     def test_roots_dedupe_and_missing(self):
         r = ide.roots([("기본", self.root, "folder"), ("@같은", self.root + os.sep, "folder"), ("없음", os.path.join(self.tmp, "nope"), "folder")])
-        self.assertEqual([(x["key"], x["name"]) for x in r], [("r0", "기본")])
+        self.assertEqual([x["name"] for x in r], ["기본"])
+        self.assertEqual(r[0]["key"], ide.roots([("다른 이름", self.root, "task")])[0]["key"])   # key 는 경로로만 정해진다
 
     @unittest.skipUnless(shutil.which("git"), "git 없음")
     def test_git_status(self):
@@ -82,6 +83,36 @@ class Ide(unittest.TestCase):
         self.assertEqual({x["path"]: x["git"] for x in ide.changes(self.root)}.get("a.py"), "M")   # 3단계 — 바뀐 파일 · HEAD 내용
         self.assertEqual(ide.head_text(self.root, "a.py")["text"], "print('안녕')\n")
         self.assertTrue(ide.head_text(self.root, "src/b.php")["new"])
+
+    # ---- 4단계: 브랜치 정보 · 커밋 · 올리기(임시 bare 원격) ----
+    @unittest.skipUnless(shutil.which("git"), "git 없음")
+    def test_info_commit_push(self):
+        shutil.rmtree(os.path.join(self.root, ".git"))
+        g = lambda *a, cwd=self.root: subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *a], cwd=cwd, check=True, capture_output=True)  # noqa: E731
+        bare = os.path.join(self.tmp, "remote.git")
+        g("init", "-q", "--bare", bare, cwd=self.tmp)
+        g("init", "-q", "-b", "main")
+        g("config", "user.name", "t")
+        g("config", "user.email", "t@t")
+        g("add", "a.py")
+        g("commit", "-q", "-m", "x")
+        g("remote", "add", "origin", bare)
+        self.assertFalse(ide.git_info(self.tmp)["git"])                                                   # 저장소 밖
+        i = ide.git_info(self.root)
+        self.assertEqual((i["git"], i["branch"], i["upstream"], i["dirty"]), (True, "main", "", 2))     # src/ · img.png
+        with self.assertRaises(ValueError):
+            ide.git_commit(self.root, "  ")
+        self.assertTrue(ide.git_commit(self.root, "둘 더")["commit"])
+        with self.assertRaises(ValueError):
+            ide.git_commit(self.root, "빈 커밋")
+        r = ide.git_push(self.root)                                                                       # upstream 없으면 -u origin main
+        self.assertEqual(r["to"], "origin/main")
+        i = ide.git_info(self.root)
+        self.assertEqual((i["upstream"], i["ahead"], i["dirty"]), ("origin/main", 0, 0))
+        put(os.path.join(self.root, "a.py"), "print(3)\n")
+        ide.git_commit(self.root, "셋")
+        self.assertEqual(ide.git_info(self.root)["ahead"], 1)
+        self.assertEqual(ide.git_push(self.root)["to"], "origin/main")
 
     # ---- 3단계: 저장 · 찾기 ----
     def test_write_keeps_encoding_eol_and_backs_up(self):

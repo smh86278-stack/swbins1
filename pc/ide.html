@@ -69,6 +69,16 @@ a.ib{text-decoration:none}
 .root{display:block;width:100%;text-align:left;border:0;background:transparent;padding:6px 12px 6px 14px;border-left:3px solid transparent}
 .root b{display:block;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .root small{display:block;color:var(--muted);font:11px/1.4 var(--mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:rtl;text-align:left}
+.root .rinfo{display:block;font:normal 11px/1.4 var(--sans);color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.root .rinfo .up{color:var(--gmod)}
+.root .rinfo .run{color:var(--gadd)}
+.sec{display:flex;align-items:center;gap:6px}
+.sec .newtask{margin-left:auto;padding:0 4px;font-size:11px}
+.hint{color:var(--muted);font-size:11px;padding:2px 12px 6px 14px}
+#acts{display:flex;gap:2px}
+#acts .ib.warn{color:var(--bad)}
+#tbody.split .tv{right:50%}
+#tbody.split .tv.pin{left:50%;right:0;border-left:1px solid var(--line);padding-left:8px}
 .root:hover{background:var(--soft)}
 .root.on{background:var(--face);border-left-color:var(--edge)}
 
@@ -123,6 +133,7 @@ main{grid-row:2;display:grid;grid-template-rows:32px minmax(0,1fr) auto;min-widt
 .ttab button:hover{color:var(--text)}
 .tbar .grow{flex:1}
 .tbar .ib{align-self:center}
+.tbar .ib.on{color:var(--text);border-color:var(--field)}
 #tbody{position:relative;min-height:0;background:var(--solid)}
 .tv{position:absolute;inset:4px 0 0 8px}
 .tv .xterm{height:100%}
@@ -161,6 +172,7 @@ footer .grow{flex:1}
   <h1>작업대</h1>
   <div class="where" id="where">작업 폴더를 고르세요</div>
   <div class="grow"></div>
+  <span id="acts"></span>
   <button class="ib" id="reload" title="폴더 목록·트리 다시 읽기">다시 읽기</button>
   <a class="ib" href="/" title="D&amp;C 메신저로">메신저</a>
 </header>
@@ -175,6 +187,7 @@ footer .grow{flex:1}
     <div class="tbar"><b id="tTitle" title="터미널 열기·접기 (Ctrl+`)">터미널</b><div id="ttabs" role="tablist"></div><span class="grow"></span>
       <button class="ib" id="tNew" title="지금 작업 폴더에서 새 터미널">＋ 터미널</button>
       <button class="ib" id="tClaude" title="지금 작업 폴더에서 터미널을 열고 claude 실행">claude 열기</button>
+      <button class="ib" id="tSplit" title="터미널 둘을 나란히 — 지금 보는 것이 오른쪽에 고정, 왼쪽은 탭으로 바꿈">나눠 보기</button>
       <button class="ib" id="tFold" title="접기·펼치기 (Ctrl+`)">펼치기</button></div>
     <div id="tbody"><div class="thint" id="thint"><div><p><b>＋ 터미널</b> 이나 <b>claude 열기</b> — 왼쪽에서 고른 작업 폴더에서 열립니다.</p><p>창을 닫아도 30분은 살려 두고, 다시 열면 이어 붙습니다. 한 번에 8개까지.</p><p>직접 친 명령은 막지 않습니다 — 일반 터미널과 같아요(위험 명령 가드는 메신저가 맡긴 Claude 에만).</p></div></div></div>
   </section>
@@ -224,14 +237,19 @@ async function loadRoots() {
   roots = v.roots || [];
   const box = $('#roots'); box.replaceChildren();
   if (!roots.length) box.append(el('div', 'sec', '작업 폴더가 없습니다 — 메신저 설정의 작업 폴더를 정해 주세요'));
-  for (const [kind, title] of [['folder', '작업 폴더'], ['worktree', '따로 해 보기']]) {
-    const list = roots.filter(r => r.kind === kind); if (!list.length) continue;
-    box.append(el('div', 'sec', title));
+  for (const [kind, title] of [['folder', '작업 폴더'], ['task', '작업'], ['worktree', '따로 해 보기(메신저)']]) {
+    const list = roots.filter(r => r.kind === kind);
+    if (!list.length && kind !== 'task') continue;
+    const sec = el('div', 'sec', title);
+    if (kind === 'task') { const nb = el('button', 'ib newtask', '＋ 새 작업'); nb.title = '고른 작업 폴더에서 따로 브랜치·폴더(git worktree)를 만들고 claude 를 엽니다'; nb.onclick = newTask; sec.append(nb); }
+    box.append(sec);
+    if (!list.length) box.append(el('div', 'hint', '작업 폴더를 고르고 「＋ 새 작업」 — 따로 떨어진 폴더에서 claude 를 돌리고, 끝나면 합치거나 버립니다'));
     for (const r of list) {
-      const b = el('button', 'root' + (root && root.path === r.path ? ' on' : '')); b.title = r.path;
-      b.append(el('b', '', r.name), el('small', '', r.path)); b.onclick = () => pickRoot(r); box.append(b);
+      const b = el('button', 'root' + (root && root.path === r.path ? ' on' : '')); b.title = r.path; b.dataset.key = r.key;
+      b.append(el('b', '', r.name), el('small', '', r.path), el('i', 'rinfo', '')); b.onclick = () => pickRoot(r); box.append(b);
     }
   }
+  loadInfo();
   const want = root ? roots.find(r => r.path === root.path) : roots.find(r => r.path === store.get('root', '')) || roots[0];
   if (want) pickRoot(want, true); else { root = null; $('#tree').replaceChildren(); }
 }
@@ -240,6 +258,7 @@ function pickRoot(r, keepTabs) {
   root = r; store.set('root', r.path);
   for (const b of document.querySelectorAll('.root')) b.classList.toggle('on', b.title === r.path);
   $('#where').replaceChildren(el('b', '', r.name), document.createTextNode('  ' + r.path));
+  drawActs();
   $('#treeName').textContent = r.path.split(/[\\/]/).filter(Boolean).pop() || r.path;
   if (changed || !keepTabs) { openDirs = new Set(store.get('open.' + r.path, [])); }
   drawTree();
@@ -597,11 +616,14 @@ function connect(t) {
   };
 }
 function showT(t) {
+  if (pinT && (t === pinT || !terms.includes(pinT))) {    // 고정한 쪽을 누르거나 고정한 것이 닫히면 나눠 보기를 끈다
+    pinT = null; $('#tbody').classList.remove('split'); $('#tSplit').classList.remove('on');
+  }
   curT = t; store.set('tcur', t ? t.id : '');
-  for (const x of terms) x.box.hidden = x !== t;
+  for (const x of terms) { x.box.hidden = x !== t && x !== pinT; x.box.classList.toggle('pin', x === pinT); }
   $('#thint').hidden = !!t;
   drawTTabs();
-  if (t) { requestAnimationFrame(() => { fitT(t); t.x.focus(); }); }
+  if (t) { requestAnimationFrame(() => { fitT(t); if (pinT) fitT(pinT); t.x.focus(); }); }
 }
 function drawTTabs() {
   const box = $('#ttabs'); box.replaceChildren();
@@ -614,6 +636,8 @@ function drawTTabs() {
     box.append(d);
   }
   $('#tTitle').textContent = '터미널' + (terms.length ? ' ' + terms.filter(t => t.alive).length : '');
+  for (const [i, t] of terms.entries()) if (t === pinT) box.children[i].classList.add('on');
+  if (typeof drawInfo === 'function') drawInfo();
 }
 async function closeT(t) {
   if (t.alive && !confirm('「' + t.title + '」 터미널을 닫을까요? 그 안에서 돌던 것(claude 등)도 끝납니다.')) return;
@@ -646,6 +670,7 @@ async function restoreTerms() {
 $('#tNew').onclick = () => openHere('shell');
 $('#tClaude').onclick = () => openHere('claude');
 $('#tFold').onclick = () => fold(!$('#term').classList.contains('fold'));
+$('#tSplit').onclick = () => { fold(false); split(!pinT); };
 $('#tTitle').onclick = () => fold(!$('#term').classList.contains('fold'));
 (function grip() {                                         // 위 가장자리를 끌어 높이 바꾸기 — 기억한다
   const g = $('#tgrip'), box = $('#term');
@@ -660,6 +685,102 @@ $('#tTitle').onclick = () => fold(!$('#term').classList.contains('fold'));
 if (window.ResizeObserver) new ResizeObserver(() => fitT(curT)).observe($('#tbody'));
 window.addEventListener('resize', () => fitT(curT));
 
+/* ---------- 작업 중심 (4단계) — 왼쪽 상태 · 새 작업 · 커밋·올리기 · 합치기·버리기 · 나눠 보기 ---------- */
+let info4 = {};
+const under = (p, base) => { const a = String(p || '').toLowerCase().replace(/[\\/]+$/, ''), b = String(base || '').toLowerCase().replace(/[\\/]+$/, ''); return a === b || a.startsWith(b + '\\') || a.startsWith(b + '/'); };
+async function loadInfo() {
+  if (!roots.length) return;
+  try { info4 = await get('/api/ide/info', { roots: roots.map(r => r.key).join(',') }); } catch (e) { return; }
+  drawInfo(); drawActs();
+}
+function drawInfo() {
+  for (const b of document.querySelectorAll('.root')) {
+    const r = roots.find(x => x.key === b.dataset.key), g = info4[b.dataset.key] || {}, box = b.querySelector('.rinfo'); if (!r || !box) continue;
+    const bits = [];
+    if (g.git) {
+      bits.push('⎇ ' + g.branch);
+      if (g.wt && g.wt.exists) bits.push('합칠 커밋 ' + (g.wt.ahead || 0));
+      if (g.dirty) bits.push('바뀜 ' + g.dirty);
+      if (g.ahead) bits.push('<span class="up">↑' + g.ahead + '</span>');
+      if (g.behind) bits.push('↓' + g.behind);
+    } else if (g.git === false) bits.push('git 아님');
+    const n = (typeof terms !== 'undefined' ? terms : []).filter(t => t.alive && under(t.cwd, r.path)).length;
+    if (n) bits.push('<span class="run">터미널 ' + n + '</span>');
+    box.innerHTML = bits.map(x => x.replace(/&(?!amp;)/g, '&amp;')).join(' · ');
+  }
+}
+function drawActs() {
+  const box = $('#acts'); box.replaceChildren(); if (!root) return;
+  const g = info4[root.key] || {};
+  if (!g.git) return;
+  const add = (label, tip, fn, cls) => { const b = el('button', 'ib' + (cls ? ' ' + cls : ''), label); b.title = tip; b.onclick = fn; box.append(b); };
+  add('커밋' + (g.dirty ? ' ' + g.dirty : ''), '바뀐 파일을 모두 커밋(git add -A → commit) — 메시지를 묻고, 훅은 그대로 돕니다', doCommit);
+  add('올리기' + (g.ahead ? ' ↑' + g.ahead : ''), (g.upstream ? g.upstream : 'origin/' + g.branch + '(처음 올림)') + ' 로 push — 확인 창을 거칩니다', doPush);
+  if (root.kind === 'task' || root.kind === 'worktree') {
+    add('합치기', '이 작업의 변경을 커밋하고 원래 폴더의 지금 브랜치에 --no-ff 로 합친 뒤 작업 공간을 지웁니다', () => doWt('merge'));
+    add('버리기', '이 작업 공간과 브랜치를 지웁니다(원래 폴더는 그대로)', () => doWt('drop'), 'warn');
+  }
+}
+async function task(body) { return post('/api/ide/task', body); }
+async function newTask() {
+  const base = root && root.kind === 'folder' ? root : roots.find(r => r.kind === 'folder' && r.path === store.get('root', ''));
+  if (!base) { toast('왼쪽 「작업 폴더」에서 바탕이 될 폴더를 먼저 고르세요'); return; }
+  const title = prompt('새 작업 이름 — ' + base.path + ' 의 지금 커밋에서 따로 브랜치(dnc/ide-…)·폴더를 만들고 거기서 claude 를 엽니다', '');
+  if (title == null) return;
+  let r; try { toast('작업 공간을 만드는 중…'); r = await task({ act: 'new', root: base.key, title }); } catch (e) { toast(e.message); return; }
+  dirCache = {}; await loadRoots();
+  const nr = roots.find(x => under(r.path, x.path) && x.kind === 'task'); if (nr) pickRoot(nr);
+  toast('만들었습니다 — ' + r.branch + (r.copied || r.links ? ' (무시 파일 ' + r.copied + '개 복사·' + r.links + '개 연결)' : ''));
+  if (nr && termOk && hasClaude) await openT({ root: nr.key, cmd: 'claude' });
+}
+async function doCommit() {
+  const g = info4[root.key] || {};
+  if (!g.dirty) { toast('커밋할 바뀐 것이 없습니다'); return; }
+  const list = (g.files || []).slice(0, 12).map(f => '  ' + (f.git === '?' ? 'U' : f.git) + ' ' + f.path).join('\n') + (g.dirty > 12 ? '\n  … ' + (g.dirty - 12) + '개 더' : '');
+  const msg = prompt('「' + g.branch + '」 에 파일 ' + g.dirty + '개를 커밋합니다(git add -A):\n' + list + '\n\n커밋 메시지:', '');
+  if (!msg || !msg.trim()) return;
+  try { const r = await task({ act: 'commit', root: root.key, message: msg }); toast('커밋했습니다 — ' + r.commit); } catch (e) { alert(e.message); }
+  dirCache = {}; drawTree(); if (sidePane === 'chg') loadChanges(); loadInfo();
+}
+async function doPush() {
+  await loadInfo();
+  const g = info4[root.key] || {};
+  if (g.upstream && !g.ahead) { toast('올릴 커밋이 없습니다'); return; }
+  if (!confirm('「' + g.branch + '」 을(를) ' + (g.upstream || 'origin/' + g.branch + ' (새로 만들어 올림)') + ' 로 올릴까요?\n\n' + root.path + (g.ahead ? '\n올릴 커밋 ' + g.ahead + '개' : '') + (g.dirty ? '\n※ 커밋 안 한 파일 ' + g.dirty + '개는 올라가지 않습니다' : '') + '\n\n밖(원격 저장소)으로 나가는 일이라 되돌리기 어렵습니다.')) return;
+  try { toast('올리는 중…'); const r = await task({ act: 'push', root: root.key }); toast('올렸습니다 — ' + r.branch + ' → ' + r.to); } catch (e) { alert(e.message); }
+  loadInfo();
+}
+async function doWt(act) {
+  const g = info4[root.key] || {}, w = g.wt || {}, n = terms.filter(t => t.alive && under(t.cwd, root.path)).length;
+  const unsaved = Object.values(files).filter(f => f.rootPath === root.path && isDirty(f));
+  if (unsaved.length) { alert('저장 안 한 파일이 있습니다 — 먼저 저장하거나 닫아 주세요:\n' + unsaved.map(f => '  ' + f.path).join('\n')); return; }
+  const warnT = n ? '\n· 이 작업 폴더에서 열린 터미널 ' + n + '개를 닫습니다(그 안의 claude 도 끝남).' : '';
+  if (act === 'merge') {
+    if (!confirm('「' + root.name + '」 을(를) 원래 폴더의 지금 브랜치에 합칠까요?\n\n· 커밋 안 한 파일 ' + (w.dirty || 0) + '개는 먼저 커밋합니다. 합칠 커밋 ' + (w.ahead || 0) + '개.\n· --no-ff 로 합치고, 충돌하면 아무것도 바꾸지 않고 알립니다.\n· 합친 뒤 작업 공간·브랜치를 지웁니다.' + warnT)) return;
+  } else if (!confirm('「' + root.name + '」 을(를) 버릴까요? 작업 공간과 ' + (w.branch || '브랜치') + ' 를 지웁니다(원래 폴더는 그대로).' + warnT)) return;
+  const was = root, run = async force => task({ act, root: was.key, force, message: act === 'merge' ? '작업대: ' + was.name : '' });
+  let r;
+  try { r = await run(false); }
+  catch (e) {
+    if (act === 'drop' && /정말 버릴 때만/.test(e.message) && confirm(e.message + '\n\n그래도 버릴까요? 되돌릴 수 없습니다.')) { try { r = await run(true); } catch (e2) { alert(e2.message); return; } }
+    else { alert(e.message); return; }
+  }
+  toast(act === 'merge' ? (r.merged ? '합쳤습니다 — ' + r.into + ' ' + r.commit : r.note || '정리했습니다') : '버렸습니다');
+  for (const t of terms.filter(t => under(t.cwd, was.path))) { t.alive = false; t.gone = true; try { t.ws && t.ws.close(); } catch (e) {} t.x.dispose(); t.box.remove(); terms.splice(terms.indexOf(t), 1); }
+  if (curT && !terms.includes(curT)) showT(terms[terms.length - 1] || null); else drawTTabs();
+  for (const t of tabs.filter(t => t.rootPath === was.path)) { const f = files[t.id]; if (f) f.saved = f.model ? f.model.getAlternativeVersionId() : 0; close(t); }
+  root = null; dirCache = {}; await loadRoots();
+}
+/* 나눠 보기 — 터미널 둘을 나란히(오른쪽은 켤 때 보던 것으로 고정, 왼쪽은 탭을 눌러 바꾼다) */
+let pinT = null;
+function split(on) {
+  if (on && terms.length < 2) { toast('터미널이 둘 이상일 때 나눠 볼 수 있습니다'); on = false; }
+  pinT = on ? curT : null;
+  if (on) { const other = terms.find(t => t !== pinT); if (other) curT = other; }
+  $('#tbody').classList.toggle('split', !!pinT); $('#tSplit').classList.toggle('on', !!pinT);
+  showT(curT);
+}
+
 /* ---------- 이것저것 ---------- */
 $('#reload').onclick = async () => { dirCache = {}; await loadRoots(); toast('다시 읽었습니다'); };
 $('#filter').oninput = filterTree;
@@ -669,7 +790,7 @@ document.addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); if (cur) save(files[cur.id]); return; }   // 편집기 밖에 초점이 있을 때도
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'w' && cur) { e.preventDefault(); close(cur); }
 });
-setInterval(() => { if (root && document.visibilityState === 'visible') { dirCache = {}; drawTree(); if (sidePane === 'chg') loadChanges(); } }, 15000);   // git 상태·새 파일 — 15초마다(보고 있을 때만)
+setInterval(() => { if (root && document.visibilityState === 'visible') { dirCache = {}; drawTree(); loadInfo(); if (sidePane === 'chg') loadChanges(); } }, 15000);   // git 상태·새 파일 — 15초마다(보고 있을 때만)
 window.dncLook = l => {                                   // D&C 창이 허브 꾸미기를 건넨다(메신저와 같은 이름)
   if (!l) return;
   window.dncBright && window.dncBright(['auto', 'light', 'dark'].includes(l.mode) ? l.mode : 'auto');

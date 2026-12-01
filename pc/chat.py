@@ -1266,9 +1266,89 @@ def ide_roots():
         src.append(("기본 폴더(직접 실행)", own["run_workdir"], "folder"))
     for k, p in (own.get("run_dirs") or {}).items() if isinstance(own.get("run_dirs"), dict) else []:
         src.append(("@" + k, p, "folder"))
+    for tk in ide_tasks():
+        src.append((tk.get("title") or tk["wt"].get("branch"), tk["wt"].get("path"), "task"))
     for w in worktrees_list().get("list", []):
         src.append(("따로 해 보기 · %s" % (w.get("branch") or ""), w.get("path"), "worktree"))
     return ide.roots(src)
+
+
+IDE_TASKS = os.path.join(LOCALDATA, "ide-tasks.json")     # 작업대 「새 작업」 [{id, title, base, wt{repo,path,branch,links}, at}]
+IDE_LOCK = threading.Lock()
+
+
+def ide_tasks():
+    """남아 있는 작업대 작업만(폴더가 지워졌으면 뺀다)."""
+    v = read_json(IDE_TASKS)
+    return [t for t in (v if isinstance(v, list) else []) if isinstance(t, dict) and isinstance(t.get("wt"), dict)
+            and os.path.isdir(str(t["wt"].get("path") or ""))]
+
+
+def ide_wt_of(path):
+    """작업 폴더 경로 → (worktree dict, 작업대 작업 id 또는 None). 작업대 작업 · 메신저 따로 해 보기 둘 다."""
+    n = ide._norm(path or "")
+    for tk in ide_tasks():
+        if ide._norm(tk["wt"]["path"]) == n:
+            return tk["wt"], tk["id"]
+    for w in worktrees_list().get("list", []):
+        if ide._norm(w.get("path") or "") == n:
+            wt = (job_read(w.get("job")) or {}).get("wt")
+            if isinstance(wt, dict):
+                return wt, None
+    raise ValueError("작업(worktree) 폴더가 아닙니다")
+
+
+def ide_terms_close(path):
+    """그 폴더 안에서 열린 터미널을 닫는다 — 윈도는 쓰는 중인 폴더를 못 지운다."""
+    n = ide._norm(path)
+    for t in TERMS.list():
+        c = ide._norm(t["cwd"])
+        if c == n or c.startswith(n.rstrip("\\/") + os.sep):
+            TERMS.close(t["id"])
+
+
+def ide_task_action(data):
+    """🧰 작업 {act: new, root, title} · {act: merge|drop, root, message, force} · {act: commit, root, message} · {act: push, root}."""
+    act = data.get("act")
+    if act == "new":
+        r = next((x for x in ide_roots() if x["key"] == data.get("root")), None)
+        if not r:
+            raise ValueError("작업 폴더 목록에 없는 폴더입니다")
+        title = re.sub(r"\s+", " ", str(data.get("title") or "")).strip()[:60]
+        tid = "ide-" + time.strftime("%m%d-%H%M%S")
+        wt = dnc_extra.wt_add(r["path"], tid)
+        if not wt:
+            raise ValueError("작업 공간(git worktree)을 만들지 못했습니다 — git 저장소인지, 커밋이 하나라도 있는지 봐 주세요")
+        with IDE_LOCK:
+            v = ide_tasks()
+            v.append({"id": tid, "title": title or wt["branch"], "base": r["path"], "wt": wt, "at": time.strftime("%Y-%m-%d %H:%M")})
+            write_json(IDE_TASKS, v)
+        log("[작업대] 새 작업 %s · %s" % (wt["branch"], wt["path"]))
+        return {"ok": True, "path": wt["workdir"], "branch": wt["branch"], "copied": wt.get("copied", 0), "links": len(wt.get("links") or [])}
+    root = ide_root(data.get("root"))
+    if act == "commit":
+        r = ide.git_commit(root, data.get("message"))
+        log("[작업대] 커밋 %s · %s" % (r["commit"], root))
+        return r
+    if act == "push":
+        r = ide.git_push(root)
+        log("[작업대] 올림 %s → %s" % (r["branch"], r["to"]))
+        return r
+    if act in ("merge", "drop"):
+        wt, tid = ide_wt_of(root)
+        if act == "drop":
+            st = dnc_extra.wt_state(wt)
+            if (st.get("ahead") or st.get("dirty")) and not data.get("force"):
+                raise ValueError("안 합친 커밋 %d개 · 안 커밋 파일 %d개가 있어요 — 정말 버릴 때만" % (st.get("ahead", 0), st.get("dirty", 0)))
+        ide_terms_close(wt["path"])
+        time.sleep(0.5)                                   # 터미널 프로세스가 폴더를 놓을 틈
+        r = dnc_extra.wt_merge(wt, str(data.get("message") or "").strip() or "작업대: %s" % wt["branch"]) if act == "merge" else dnc_extra.wt_drop(wt)
+        if tid:
+            with IDE_LOCK:
+                write_json(IDE_TASKS, [t for t in ide_tasks() if t["id"] != tid])
+        log("[작업대] %s %s" % ("합침" if act == "merge" else "버림", wt["branch"]))
+        return r
+    raise ValueError("모르는 요청입니다")
 
 
 def ide_root(key):
@@ -2252,6 +2332,24 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     return self._send(200, ide.find(ide_root(arg("root")), arg("q"), "text" if arg("mode") == "text" else "name"))
                 if u.path == "/api/ide/changes":                                     # 바뀐 파일(git)
                     return self._send(200, {"list": ide.changes(ide_root(arg("root")))})
+                if u.path == "/api/ide/info":                                        # 왼쪽 목록 — 폴더마다 브랜치·바뀜·올릴 것 {roots: "k1,k2"}
+                    keys = [k for k in arg("roots").split(",") if k][:30]
+                    by = {r["key"]: r for r in ide_roots()}
+                    tasks = {ide._norm(t["wt"]["path"]): t for t in ide_tasks()}
+                    out = {}
+                    for k in keys:
+                        if k in by:
+                            gi = ide.git_info(by[k]["path"])
+                            tk = tasks.get(ide._norm(by[k]["path"]))
+                            if by[k]["kind"] in ("task", "worktree"):
+                                try:
+                                    gi["wt"] = dnc_extra.wt_state(ide_wt_of(by[k]["path"])[0])
+                                except ValueError:
+                                    pass
+                            if tk:
+                                gi["task"] = {"at": tk.get("at"), "base": tk.get("base")}
+                            out[k] = gi
+                    return self._send(200, out)
                 if u.path == "/api/ide/base":                                        # diff 왼쪽 — HEAD 의 내용
                     return self._send(200, ide.head_text(ide_root(arg("root")), arg("path")))
             except ValueError as e:
@@ -2423,6 +2521,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 if not ide_on():
                     return self._send(403, {"error": "작업대가 꺼져 있습니다 — 메신저 설정에서 켜 주세요"})
                 return self._send(200, term_action(data))
+            if u.path == "/api/ide/task":                                           # 🧰 작업 새로·합치기·버리기·커밋·올리기 — 화면의 확인 창 뒤에만
+                if not ide_on():
+                    return self._send(403, {"error": "작업대가 꺼져 있습니다 — 메신저 설정에서 켜 주세요"})
+                return self._send(200, ide_task_action(data))
             if u.path == "/api/ide/write":                                          # 🧰 저장 {root, path, text, mtime_ns, encoding, bom, eol, force}
                 if not ide_on():
                     return self._send(403, {"error": "작업대가 꺼져 있습니다 — 메신저 설정에서 켜 주세요"})
