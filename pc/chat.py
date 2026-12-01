@@ -2248,6 +2248,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 if u.path == "/api/ide/read":
                     r = ide.read_file(ide_root(arg("root")), arg("path"))
                     return self._send(200, dict(r, lang=ide.lang_of(arg("path").split("/")[-1])))
+                if u.path == "/api/ide/find":                                        # 이름·내용 찾기 {root, q, mode: name|text}
+                    return self._send(200, ide.find(ide_root(arg("root")), arg("q"), "text" if arg("mode") == "text" else "name"))
+                if u.path == "/api/ide/changes":                                     # 바뀐 파일(git)
+                    return self._send(200, {"list": ide.changes(ide_root(arg("root")))})
+                if u.path == "/api/ide/base":                                        # diff 왼쪽 — HEAD 의 내용
+                    return self._send(200, ide.head_text(ide_root(arg("root")), arg("path")))
             except ValueError as e:
                 return self._send(400, {"error": str(e)})
             return self._send(404, {"error": "없는 작업대 API"})
@@ -2417,6 +2423,17 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 if not ide_on():
                     return self._send(403, {"error": "작업대가 꺼져 있습니다 — 메신저 설정에서 켜 주세요"})
                 return self._send(200, term_action(data))
+            if u.path == "/api/ide/write":                                          # 🧰 저장 {root, path, text, mtime_ns, encoding, bom, eol, force}
+                if not ide_on():
+                    return self._send(403, {"error": "작업대가 꺼져 있습니다 — 메신저 설정에서 켜 주세요"})
+                try:
+                    r = ide.write_file(ide_root(data.get("root")), data.get("path"), data.get("text"), data.get("mtime_ns"),
+                                       data.get("encoding") or "utf-8", bool(data.get("bom")), data.get("eol") or "lf",
+                                       os.path.join(LOCALDATA, "ide-backup"), bool(data.get("force")))
+                except ide.Conflict as e:
+                    return self._send(409, {"error": str(e), "conflict": True})
+                log("[작업대] 저장 %s" % data.get("path"))
+                return self._send(200, r)
             if u.path == "/api/awake":                                              # 절전 막기 {hours} · {auto}
                 return self._send(200, AWAKE.configure(data))
             if u.path == "/api/rules":                                              # 규칙 제안 {id, dismiss} · {id, folder, text}

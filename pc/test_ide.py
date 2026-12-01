@@ -79,6 +79,47 @@ class Ide(unittest.TestCase):
         ide._GIT.clear()
         items = {x["name"]: x["git"] for x in ide.list_dir(self.root, "")["items"]}
         self.assertEqual((items["a.py"], items["img.png"], items["src"]), ("M", "?", "•"))
+        self.assertEqual({x["path"]: x["git"] for x in ide.changes(self.root)}.get("a.py"), "M")   # 3단계 — 바뀐 파일 · HEAD 내용
+        self.assertEqual(ide.head_text(self.root, "a.py")["text"], "print('안녕')\n")
+        self.assertTrue(ide.head_text(self.root, "src/b.php")["new"])
+
+    # ---- 3단계: 저장 · 찾기 ----
+    def test_write_keeps_encoding_eol_and_backs_up(self):
+        put(os.path.join(self.root, "w.php"), "<?php\r\n// 한글\r\n".encode("cp949"))
+        r = ide.read_file(self.root, "w.php")
+        self.assertEqual((r["encoding"], r["eol"]), ("cp949", "crlf"))
+        bk = os.path.join(self.tmp, "bk")
+        w = ide.write_file(self.root, "w.php", r["text"].replace("\r\n", "\n") + "// 두번째\n", r["mtime_ns"], r["encoding"], r["bom"], r["eol"], bk)
+        with open(os.path.join(self.root, "w.php"), "rb") as f:
+            self.assertEqual(f.read(), "<?php\r\n// 한글\r\n// 두번째\r\n".encode("cp949"))
+        self.assertEqual(len(os.listdir(bk)), 1)
+        self.assertNotEqual(w["mtime_ns"], r["mtime_ns"])
+
+    def test_write_conflict_and_force(self):
+        r = ide.read_file(self.root, "a.py")
+        put(os.path.join(self.root, "a.py"), "print('claude 가 고침')\n")
+        os.utime(os.path.join(self.root, "a.py"), ns=(1, int(r["mtime_ns"]) + 5_000_000_000))
+        with self.assertRaises(ide.Conflict):
+            ide.write_file(self.root, "a.py", "x\n", r["mtime_ns"])
+        ide.write_file(self.root, "a.py", "x\n", r["mtime_ns"], force=True)
+        self.assertEqual(ide.read_file(self.root, "a.py")["text"], "x\n")
+
+    def test_write_cp949_unencodable_and_outside(self):
+        r = ide.read_file(self.root, "src/b.php")
+        with self.assertRaises(ValueError):
+            ide.write_file(self.root, "src/b.php", "🙂", r["mtime_ns"], "cp949")
+        with self.assertRaises(ValueError):
+            ide.write_file(self.root, "../secret.txt", "x", "0", force=True)
+        with self.assertRaises(ValueError):
+            ide.write_file(self.root, "new.txt", "x", "0", force=True)
+
+    def test_find_name_and_text(self):
+        put(os.path.join(self.root, "node_modules", "a.py"), "안녕")
+        self.assertEqual([x["path"] for x in ide.find(self.root, "a.py")["items"]], ["a.py"])          # node_modules·.git 빼기
+        hits = ide.find(self.root, "한글", "text")["items"]
+        self.assertEqual([(x["path"], x["line"]) for x in hits], [("src/b.php", 1)])                      # CP949 파일 안도
+        self.assertEqual([x["path"] for x in ide.find(self.root, "PRINT", "text")["items"]], ["a.py"])   # 대소문자 무시
+        self.assertEqual(ide.find(self.root, "x", "text")["items"], [])                                  # 한 글자 내용 찾기는 안 함
 
 
 if __name__ == "__main__":

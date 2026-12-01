@@ -120,19 +120,169 @@ def read_file(root_path, rel):
     if not os.path.isfile(full):
         raise ValueError("파일이 아닙니다")
     st = os.stat(full)
-    base = {"path": str(rel or "").replace("\\", "/").strip("/"), "size": st.st_size, "mtime": int(st.st_mtime)}
+    base = {"path": str(rel or "").replace("\\", "/").strip("/"), "size": st.st_size, "mtime": int(st.st_mtime), "mtime_ns": str(st.st_mtime_ns)}
     if st.st_size > READ_MAX:
         raise ValueError("파일이 너무 큽니다(%dKB — 2MB 까지)" % (st.st_size // 1024))
     with open(full, "rb") as f:
         raw = f.read()
+    return dict(base, **decode(raw))
+
+
+def decode(raw):
+    """바이트 → {text, encoding, bom, eol} · 이진이면 {binary: True}."""
     if b"\0" in raw[:8192]:
-        return dict(base, binary=True)
+        return {"binary": True}
+    eol = "crlf" if b"\r\n" in raw[:65536] else "lf"
     for enc in ("utf-8-sig", "cp949"):
         try:
-            return dict(base, text=raw.decode(enc), encoding="utf-8" if enc == "utf-8-sig" else enc)
+            return {"text": raw.decode(enc), "encoding": "utf-8" if enc == "utf-8-sig" else enc,
+                    "bom": raw.startswith(b"\xef\xbb\xbf"), "eol": eol}
         except UnicodeDecodeError:
             continue
-    return dict(base, text=raw.decode("utf-8", "replace"), encoding="utf-8?")
+    return {"text": raw.decode("utf-8", "replace"), "encoding": "utf-8?", "bom": False, "eol": eol}
+
+
+class Conflict(ValueError):
+    """읽은 뒤 다른 곳(claude·다른 편집기)에서 파일이 바뀜."""
+
+
+BACKUP_KEEP = 300
+
+
+def write_file(root_path, rel, text, base_mtime_ns, encoding="utf-8", bom=False, eol="lf", backup_dir="", force=False):
+    """저장 — 읽을 때 받은 mtime_ns 와 지금이 다르면 Conflict(force 면 덮어씀). 덮기 전 원래 바이트를 backup_dir 에 남긴다.
+    인코딩·BOM·줄바꿈은 읽을 때 것을 그대로 지킨다(CP949 PHP 를 UTF-8 로 바꿔 버리지 않게). 새 파일 만들기는 아직 안 한다."""
+    full = resolve(root_path, rel)
+    if not os.path.isfile(full):
+        raise ValueError("없는 파일입니다(새 파일 만들기는 아직 안 됩니다)")
+    st = os.stat(full)
+    if not force and str(st.st_mtime_ns) != str(base_mtime_ns or ""):
+        raise Conflict("읽은 뒤 다른 곳에서 이 파일이 바뀌었습니다")
+    text = str(text or "").replace("\r\n", "\n")
+    if eol == "crlf":
+        text = text.replace("\n", "\r\n")
+    if encoding == "cp949":
+        try:
+            data = text.encode("cp949")
+        except UnicodeEncodeError as e:
+            raise ValueError("CP949 로 저장할 수 없는 글자가 있습니다: %r" % text[e.start:e.end])
+    else:
+        data = (b"\xef\xbb\xbf" if bom else b"") + text.encode("utf-8")
+    if len(data) > READ_MAX:
+        raise ValueError("2MB 넘게는 저장하지 않습니다")
+    with open(full, "rb") as f:
+        old = f.read()
+    if old == data:
+        return {"mtime_ns": str(st.st_mtime_ns), "mtime": int(st.st_mtime), "size": st.st_size, "same": True}
+    if backup_dir:
+        os.makedirs(backup_dir, exist_ok=True)
+        name = "%s-%s" % (time.strftime("%Y%m%d-%H%M%S"), os.path.basename(full))
+        with open(os.path.join(backup_dir, name), "wb") as f:
+            f.write(old)
+        _prune(backup_dir)
+    tmp = full + ".dnc-save"
+    with open(tmp, "wb") as f:
+        f.write(data)
+    try:
+        os.chmod(tmp, os.stat(full).st_mode)
+    except OSError:
+        pass
+    os.replace(tmp, full)
+    st = os.stat(full)
+    _GIT.pop(root_path, None)
+    return {"mtime_ns": str(st.st_mtime_ns), "mtime": int(st.st_mtime), "size": st.st_size}
+
+
+def _prune(d):
+    try:
+        fs = sorted((os.path.join(d, x) for x in os.listdir(d)), key=os.path.getmtime)
+        for p in fs[:-BACKUP_KEEP]:
+            os.remove(p)
+    except OSError:
+        pass
+
+
+SKIP = {".git", "node_modules", "__pycache__", ".venv", "venv", ".idea", ".vs", "dist", "build", ".next", "target"}
+FIND_MAX = 200
+SCAN_MAX = 60000                          # 이만큼 파일을 보면 멈춘다(아주 큰 저장소)
+TEXT_FILE_MAX = 1024 * 1024
+TIME_MAX = 6.0
+
+
+def _walk(root_path):
+    """(상대 경로, 절대 경로) — SKIP 폴더·링크 폴더는 들어가지 않는다."""
+    n = 0
+    for d, dirs, files in os.walk(root_path):
+        dirs[:] = sorted(x for x in dirs if x not in SKIP and not os.path.islink(os.path.join(d, x)))
+        rel_d = os.path.relpath(d, root_path).replace("\\", "/")
+        for fn in sorted(files):
+            n += 1
+            if n > SCAN_MAX:
+                return
+            yield (fn if rel_d == "." else rel_d + "/" + fn), os.path.join(d, fn)
+
+
+def find(root_path, q, mode="name"):
+    """이름 찾기(경로에 q, 이름에 들어 있으면 앞으로) · 내용 찾기(줄마다, 대소문자 무시) → {items, more, cut}."""
+    q = str(q or "").strip()
+    if len(q) < (1 if mode == "name" else 2):
+        return {"items": [], "more": False}
+    ql, t0, items, more, cut = q.lower(), time.time(), [], False, False
+    for rp, full in _walk(root_path):
+        if time.time() - t0 > TIME_MAX:
+            cut = True
+            break
+        if mode == "name":
+            if ql in rp.lower():
+                items.append({"path": rp, "hit": ql in rp.rsplit("/", 1)[-1].lower()})
+            continue
+        try:
+            if os.path.getsize(full) > TEXT_FILE_MAX:
+                continue
+            with open(full, "rb") as f:
+                raw = f.read()
+        except OSError:
+            continue
+        if q.isascii() and ql.encode("ascii") not in raw.lower():   # 영문 찾기는 바이트로 먼저 거른다(UTF-8·CP949 모두 ASCII 는 같다)
+            continue
+        dec = decode(raw)
+        if dec.get("binary") or ql not in dec["text"].lower():
+            continue
+        for i, line in enumerate(dec["text"].splitlines(), 1):
+            c = line.lower().find(ql)
+            if c >= 0:
+                items.append({"path": rp, "line": i, "col": c + 1, "text": line.strip()[:200]})
+                if len(items) >= FIND_MAX:
+                    break
+        if len(items) >= FIND_MAX:
+            more = True
+            break
+    if mode == "name":
+        items.sort(key=lambda x: (not x["hit"], len(x["path"])))
+        more = more or len(items) > FIND_MAX
+        items = items[:FIND_MAX]
+    return {"items": items, "more": more, "cut": cut}
+
+
+def changes(root_path):
+    """바뀐 파일 [{path, git}] — git 저장소가 아니면 []."""
+    _GIT.pop(root_path, None)
+    return [{"path": p, "git": g} for p, g in sorted(git_status(root_path).items())]
+
+
+def head_text(root_path, rel):
+    """HEAD 의 그 파일 내용(diff 왼쪽) → {text, new} · 이진이면 {binary}. 새 파일(HEAD 에 없음)은 new."""
+    resolve(root_path, rel)                              # 밖·.git 막기
+    rel = str(rel or "").replace("\\", "/").strip("/")
+    try:
+        p = subprocess.run(["git", "-C", root_path, "show", "HEAD:./" + rel], capture_output=True, timeout=20, creationflags=_NOWIN)
+    except (OSError, subprocess.SubprocessError):
+        return {"text": "", "new": True}
+    if p.returncode != 0:
+        return {"text": "", "new": True}
+    if len(p.stdout) > READ_MAX:
+        raise ValueError("원래 파일이 너무 큽니다(2MB 까지)")
+    return dict(decode(p.stdout), new=False)
 
 
 LANG = {".py": "python", ".js": "javascript", ".mjs": "javascript", ".cjs": "javascript", ".ts": "typescript", ".tsx": "typescript",
