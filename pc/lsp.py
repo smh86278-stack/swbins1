@@ -1,0 +1,234 @@
+# -*- coding: utf-8 -*-
+"""D&C 작업대 ⓓ 코드 똑똑하게 — 언어 서버(LSP) 다리 (설계 IDE-DESIGN.md).
+
+이 PC 에 깔린 언어 서버(pyright·intelephense 등)를 작업 폴더에서 띄우고, 작업대 화면과 WebSocket 으로 JSON-RPC 를 그대로 주고받는다.
+화면이 자동 완성·정의로 가기·설명·인자 힌트·오류 밑줄을 그린다. 언어 서버는 같이 싣지 않는다(무료 도구를 「설치」 단추로 깔게).
+
+보안: 띄우는 명령은 아래 SERVERS 에 적힌 것뿐(화면이 명령을 보낼 수 없다) · cwd 는 작업 폴더만 · WebSocket 은 chat.py 가
+Host·Origin·토큰·작업대 켜짐을 다 본 뒤에만 넘긴다 · 한 번에 MAX_SESS 개까지 · 연결이 끊기면 언어 서버도 끈다.
+"""
+import os
+import shutil
+import subprocess
+import sys
+import threading
+
+import term
+
+IS_WIN = os.name == "nt"
+_NOWIN = 0x08000000 if IS_WIN else 0
+MAX_SESS = 6
+MSG_MAX = 32 * 1024 * 1024               # 언어 서버가 보내는 한 통의 한도
+
+# 회사 PC 는 npm 이 사내 저장소를 보게 돼 있기도 하다(밖에선 안 닿음) — 무료 공개 저장소에서 받는다
+NPM_REG = "https://registry.npmjs.org"
+# 언어 묶음 → 찾아볼 언어 서버(앞의 것부터). 모두 무료. install 은 「설치」 단추가 터미널에서 돌릴 명령.
+SERVERS = {
+    "python": [
+        {"name": "pyright", "cmd": ["pyright-langserver", "--stdio"], "install": ["npm", "install", "-g", "pyright", "--registry", NPM_REG]},
+        {"name": "basedpyright", "cmd": ["basedpyright-langserver", "--stdio"], "install": ["pip", "install", "basedpyright"]},
+        {"name": "pylsp", "cmd": ["pylsp"], "install": ["pip", "install", "python-lsp-server"]},
+        {"name": "jedi-language-server", "cmd": ["jedi-language-server"], "install": ["pip", "install", "jedi-language-server"]},
+    ],
+    "php": [
+        {"name": "intelephense", "cmd": ["intelephense", "--stdio"], "install": ["npm", "install", "-g", "intelephense", "--registry", NPM_REG]},
+        {"name": "phpactor", "cmd": ["phpactor", "language-server"], "install": None},
+    ],
+}
+NEEDS = {"npm": "Node.js(무료, nodejs.org)", "pip": "Python"}
+
+
+def _search_path():
+    """PATH + 흔히 깔리는 곳(메신저를 허브·exe 로 띄우면 PATH 가 짧을 수 있다)."""
+    dirs = os.environ.get("PATH", "").split(os.pathsep)
+    home = os.path.expanduser("~")
+    if IS_WIN:
+        ap = os.environ.get("APPDATA") or os.path.join(home, "AppData", "Roaming")
+        dirs += [os.path.join(ap, "npm"), os.path.join(os.path.dirname(sys.executable), "Scripts")]
+        loc = os.environ.get("LOCALAPPDATA") or ""
+        if loc:
+            base = os.path.join(loc, "Programs", "Python")
+            try:
+                dirs += [os.path.join(base, d, "Scripts") for d in os.listdir(base)]
+            except OSError:
+                pass
+            try:
+                dirs += [os.path.join(ap, "Python", d, "Scripts") for d in os.listdir(os.path.join(ap, "Python"))]
+            except OSError:
+                pass
+    else:
+        dirs += ["/opt/homebrew/bin", "/usr/local/bin", os.path.join(home, ".npm-global", "bin"), os.path.join(home, ".local", "bin")]
+    seen, out = set(), []
+    for d in dirs:
+        if d and d not in seen:
+            seen.add(d)
+            out.append(d)
+    return os.pathsep.join(out)
+
+
+def find(group):
+    """그 묶음에서 이 PC 에 있는 첫 언어 서버 → {name, cmd, install, path} · 없으면 None."""
+    sp = _search_path()
+    for s in SERVERS.get(group) or []:
+        p = shutil.which(s["cmd"][0], path=sp)
+        if p:
+            return dict(s, path=p)
+    return None
+
+
+def status():
+    """화면용 — {묶음: {ok, name, install(글), need}}. 설치 단추가 무엇을 돌릴지 미리 보여 준다."""
+    out = {}
+    for g, lst in SERVERS.items():
+        s = find(g)
+        first = next((x for x in lst if x["install"]), None)
+        if s:
+            out[g] = {"ok": True, "name": s["name"]}
+        else:
+            tool = first["install"][0] if first else ""
+            out[g] = {"ok": False, "name": first["name"] if first else "", "install": " ".join(first["install"]) if first else "",
+                      "need": NEEDS.get(tool, "") if tool and not shutil.which(tool, path=_search_path()) else ""}
+    return out
+
+
+def install_cmd(group):
+    """「설치」 단추 — 그 묶음 첫 언어 서버의 설치 명령(목록). 화면은 묶음 이름만 보내고 명령은 여기서 정한다."""
+    first = next((x for x in SERVERS.get(group) or [] if x["install"]), None)
+    if not first:
+        raise ValueError("설치할 언어 서버가 없는 언어입니다")
+    cmd = list(first["install"])
+    p = shutil.which(cmd[0], path=_search_path())
+    if not p:
+        raise ValueError("%s 이(가) 없어 설치할 수 없습니다 — 먼저 %s 를 깔아 주세요" % (cmd[0], NEEDS.get(cmd[0], cmd[0])))
+    return [p] + cmd[1:], first["name"]
+
+
+_LOCK = threading.Lock()
+_LIVE = set()
+
+
+class Session:
+    """언어 서버 프로세스 하나 — WebSocket 연결 하나에 붙고, 끊기면 끈다."""
+
+    def __init__(self, root_path, group):
+        s = find(group)
+        if not s:
+            raise ValueError("이 PC 에 %s 언어 서버가 없습니다" % group)
+        with _LOCK:
+            if len(_LIVE) >= MAX_SESS:
+                raise ValueError("언어 서버가 이미 %d개 돌고 있습니다 — 작업대 창을 몇 개 닫아 주세요" % MAX_SESS)
+            _LIVE.add(self)
+        self.name, self.group, self.root = s["name"], group, root_path
+        env = dict(os.environ)
+        env["PATH"] = _search_path()
+        for k in ("CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_SSE_PORT"):
+            env.pop(k, None)
+        try:
+            self.p = subprocess.Popen([s["path"]] + s["cmd"][1:], cwd=root_path, env=env, stdin=subprocess.PIPE,
+                                      stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, creationflags=_NOWIN)
+        except OSError as e:
+            with _LOCK:
+                _LIVE.discard(self)
+            raise ValueError("언어 서버를 띄우지 못했습니다: %s" % e)
+        self.wlock = threading.Lock()
+
+    def write(self, text):
+        data = text.encode("utf-8")
+        with self.wlock:
+            self.p.stdin.write(b"Content-Length: %d\r\n\r\n" % len(data) + data)
+            self.p.stdin.flush()
+
+    def read_loop(self, send):
+        """언어 서버 → 화면. 머리(Content-Length)를 읽고 본문을 글 프레임 하나로."""
+        f = self.p.stdout
+        try:
+            while True:
+                n = None
+                while True:
+                    line = f.readline()
+                    if not line:
+                        return
+                    line = line.strip()
+                    if not line:
+                        break
+                    k, _, v = line.partition(b":")
+                    if k.strip().lower() == b"content-length":
+                        n = int(v.strip())
+                if n is None or n < 0 or n > MSG_MAX:
+                    return
+                body = f.read(n)
+                if len(body) < n:
+                    return
+                send(body.decode("utf-8", "replace"))
+        except (OSError, ValueError):
+            return
+
+    def close(self):
+        with _LOCK:
+            _LIVE.discard(self)
+        try:
+            self.p.stdin.close()
+        except OSError:
+            pass
+        if self.p.poll() is None:
+            if IS_WIN:                                   # npm 의 .cmd → node 로 이어지니 그 아래까지(이 언어 서버만)
+                subprocess.run(["taskkill", "/T", "/F", "/PID", str(self.p.pid)], capture_output=True, creationflags=_NOWIN)
+            else:
+                self.p.kill()
+        try:
+            self.p.wait(5)
+        except subprocess.TimeoutExpired:
+            pass
+        try:
+            self.p.stdout.close()
+        except OSError:
+            pass
+
+
+def ws_serve(h, sess):
+    """연결 하나를 언어 서버 하나에 붙여 끊길 때까지 돈다(요청 스레드 안에서)."""
+    wlock = threading.Lock()
+
+    def send(msg, op=0x1):
+        data = msg.encode("utf-8") if isinstance(msg, str) else msg
+        with wlock:
+            h.wfile.write(term._frame(op, data))
+            h.wfile.flush()
+
+    def pump():
+        sess.read_loop(send)
+        try:
+            send(b"", 0x8)                               # 언어 서버가 죽으면 화면에 알린다(닫기)
+        except OSError:
+            pass
+
+    threading.Thread(target=pump, daemon=True).start()
+    parts = []
+    try:
+        while True:
+            fin, op, data = term._read_frame(h.rfile)
+            if op == 0x8:
+                break
+            if op == 0x9:
+                send(data, 0xA)
+                continue
+            if op == 0xA:
+                continue
+            if op in (0x1, 0x2):
+                parts = [data]
+            elif op == 0x0:
+                parts.append(data)
+            if not fin:
+                continue
+            msg = b"".join(parts).decode("utf-8", "replace")
+            parts = []
+            if msg:
+                sess.write(msg)
+    except (EOFError, OSError, ValueError):
+        pass
+    finally:
+        sess.close()
+        try:
+            send(b"", 0x8)
+        except OSError:
+            pass

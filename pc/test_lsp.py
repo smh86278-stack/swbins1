@@ -1,0 +1,101 @@
+# -*- coding: utf-8 -*-
+"""작업대 ⓓ 언어 서버 다리 — 찾기·상태·설치 명령·프로세스 주고받기(가짜 언어 서버로)."""
+import os
+import shutil
+import sys
+import tempfile
+import threading
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import lsp  # noqa: E402
+
+# 받은 JSON-RPC 한 통을 그대로 되돌려 보내는 가짜 언어 서버
+ECHO = r'''
+import sys
+i, o = sys.stdin.buffer, sys.stdout.buffer
+while True:
+    n = None
+    while True:
+        line = i.readline()
+        if not line:
+            sys.exit(0)
+        line = line.strip()
+        if not line:
+            break
+        k, _, v = line.partition(b":")
+        if k.lower() == b"content-length":
+            n = int(v)
+    body = i.read(n)
+    o.write(b"Content-Length: %d\r\n\r\n" % len(body) + body)
+    o.flush()
+'''
+
+
+class LspTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.script = os.path.join(self.tmp, "echo_ls.py")
+        with open(self.script, "w", encoding="utf-8") as f:
+            f.write(ECHO)
+        self.saved = dict(lsp.SERVERS)
+        lsp.SERVERS["test"] = [{"name": "echo", "cmd": [sys.executable, "-I", self.script], "install": None}]
+        lsp.SERVERS["none"] = [{"name": "없는서버", "cmd": ["dnc-no-such-ls-zz"], "install": ["dnc-no-such-tool-zz", "i"]}]
+
+    def tearDown(self):
+        lsp.SERVERS.clear()
+        lsp.SERVERS.update(self.saved)
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_find_and_status(self):
+        self.assertEqual(lsp.find("test")["name"], "echo")
+        self.assertIsNone(lsp.find("none"))
+        self.assertIsNone(lsp.find("모르는 언어"))
+        st = lsp.status()
+        self.assertTrue(st["test"]["ok"])
+        self.assertEqual((st["none"]["ok"], st["none"]["install"]), (False, "dnc-no-such-tool-zz i"))
+        self.assertIn("python", st)
+        self.assertIn("php", st)
+
+    def test_install_cmd(self):
+        with self.assertRaises(ValueError):
+            lsp.install_cmd("test")                       # 설치 명령이 없는 묶음
+        with self.assertRaises(ValueError):
+            lsp.install_cmd("none")                       # 설치 도구(npm 등)가 없으면 거절
+        with self.assertRaises(ValueError):
+            lsp.install_cmd("화면이 지어낸 언어")
+        self.assertIn("--registry", lsp.SERVERS["python"][0]["install"])   # 사내 npm 저장소 대신 공개 저장소
+
+    def test_session_roundtrip(self):
+        s = lsp.Session(self.tmp, "test")
+        got, done = [], threading.Event()
+
+        def send(m):
+            got.append(m)
+            done.set()
+        threading.Thread(target=s.read_loop, args=(send,), daemon=True).start()
+        s.write('{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"한글":"그대로"}}')
+        self.assertTrue(done.wait(10))
+        self.assertIn('"한글":"그대로"', got[0])
+        s.close()
+        s.p.wait(10)
+        self.assertIsNotNone(s.p.poll())
+        self.assertNotIn(s, lsp._LIVE)
+
+    def test_limit(self):
+        with self.assertRaises(ValueError):
+            lsp.Session(self.tmp, "none")
+        old = lsp.MAX_SESS
+        lsp.MAX_SESS = 1
+        try:
+            a = lsp.Session(self.tmp, "test")
+            with self.assertRaises(ValueError):
+                lsp.Session(self.tmp, "test")
+            a.close()
+            lsp.Session(self.tmp, "test").close()         # 닫으면 다시 열 수 있다
+        finally:
+            lsp.MAX_SESS = old
+
+
+if __name__ == "__main__":
+    unittest.main()

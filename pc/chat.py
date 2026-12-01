@@ -61,6 +61,7 @@ import dnc_more                                           # 넷째 묶음(11-30)
 import dnc_extra                                          # 셋째 묶음 뒷부분(11-26) — diff · 따로 해 보기 · 옆 질문 · 한도 · 남은 프로세스
 import ide                                                # 작업대(IDE, 12-01) — 작업 폴더 파일 트리·읽기
 import term                                               # 작업대 2단계 — 터미널(PTY + WebSocket)
+import lsp                                                # 작업대 ⓓ — 언어 서버 다리(자동 완성·정의로 가기)
 
 if len(sys.argv) > 2 and sys.argv[1] == "--term-hook":     # exe 판 — 작업대 터미널 claude 의 훅(ⓑ 상태)만 하고 바로 끝(창·서버 없음)
     sys.exit(term.hook_main(sys.argv[2:]))
@@ -1404,6 +1405,12 @@ def term_action(data):
         if not r:
             raise ValueError("그 일의 폴더가 작업대 작업 폴더 목록에 없습니다: %s" % (job.get("workdir") or "?"))
         cwd, title = job["workdir"], "T%s 이어 하기" % (t.get("no") or "?")
+    elif kind == "install":                                 # ⓓ 언어 서버 설치 — 명령은 lsp.SERVERS 에 적힌 것만
+        r = next((x for x in ide_roots() if x["key"] == data.get("root")), None) or (ide_roots() or [None])[0]
+        if not r:
+            raise ValueError("작업 폴더가 없습니다")
+        inst, name = lsp.install_cmd(data.get("lang"))
+        cwd, title = r["path"], "설치 " + name
     elif kind in ("shell", "claude"):
         r = next((x for x in ide_roots() if x["key"] == data.get("root")), None)
         if not r:
@@ -1417,6 +1424,8 @@ def term_action(data):
     tid, state_file = term.new_id(), ""
     if kind == "shell":
         argv = term.default_shell()
+    elif kind == "install":
+        argv = term.shell_running(inst)
     else:
         claude = RUNNER.claude_cmd()
         if not claude:
@@ -2317,6 +2326,22 @@ class Handler(http.server.BaseHTTPRequestHandler):
             term.ws_handshake(self, want)
             term.ws_serve(self, tm)
             return
+        if u.path == "/ws/lsp":                                                      # 🧰 ⓓ 언어 서버 WebSocket — 터미널과 같은 넷 검사
+            origin = self.headers.get("Origin", "")
+            protos = [p.strip() for p in self.headers.get("Sec-WebSocket-Protocol", "").split(",")]
+            want = "dnc." + TOKEN
+            if (origin not in ("http://127.0.0.1:%d" % PORT, "http://localhost:%d" % PORT) or want not in protos or not ide_on()
+                    or self.headers.get("Upgrade", "").lower() != "websocket"):
+                return self._send(403, {"error": "forbidden"})
+            q = parse_qs(u.query)
+            try:
+                sess = lsp.Session(ide_root((q.get("root") or [""])[0]), (q.get("lang") or [""])[0])
+            except ValueError as e:
+                return self._send(400, {"error": str(e)})
+            log("[작업대] 언어 서버 %s · %s" % (sess.name, sess.root))
+            term.ws_handshake(self, want)
+            lsp.ws_serve(self, sess)
+            return
         if u.path.startswith("/api/ide"):                                            # 🧰 작업대 API — 토큰 · 켜짐일 때만
             if self.headers.get("X-Token") != TOKEN:
                 return self._send(403, {"error": "forbidden"})
@@ -2324,7 +2349,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             arg = lambda k: (q.get(k) or [""])[0]                                # noqa: E731
             if u.path == "/api/ide":
                 return self._send(200, {"on": ide_on(), "roots": ide_roots() if ide_on() else [],
-                                        "term": term.HAVE, "term_why": term.WHY, "claude": bool(RUNNER.claude_cmd())})
+                                        "term": term.HAVE, "term_why": term.WHY, "claude": bool(RUNNER.claude_cmd()),
+                                        "lsp": lsp.status() if ide_on() else {}})
             if not ide_on():
                 return self._send(403, {"error": "작업대가 꺼져 있습니다 — 메신저 설정에서 켜 주세요"})
             if u.path == "/api/ide/term":

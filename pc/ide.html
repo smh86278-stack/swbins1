@@ -188,6 +188,8 @@ main{grid-row:2;display:grid;grid-template-rows:32px minmax(0,1fr) auto;min-widt
 
 footer{grid-column:1/4;grid-row:3;display:flex;gap:14px;align-items:center;padding:0 12px;border-top:1px solid var(--line);background:var(--bg);color:var(--muted);font-size:11px;white-space:nowrap;overflow:hidden}
 footer .grow{flex:1}
+#fLsp{font-size:11px;padding:0 6px}
+#fLsp.need{color:var(--gmod)}
 /* 좁은 창(D&C 창을 줄였을 때) — 왼쪽 목록·오른쪽 파일 칸을 위 단추로 여닫는 서랍으로, 가운데가 폭을 다 쓴다 */
 header .ib,header a.ib,.tbar .ib,#hunkBar .ib{white-space:nowrap;flex:none}
 #hunkBar{overflow-x:auto;scrollbar-width:none}
@@ -279,7 +281,7 @@ header .ib,header a.ib,.tbar .ib,#hunkBar .ib{white-space:nowrap;flex:none}
   </div>
 </section>
 <div id="off" hidden><div><h2>작업대가 꺼져 있습니다</h2><p>메신저 → 위 「화면」 → <b>작업대 켜기</b> 를 누르면 이 PC 의 작업 폴더를 여기서 볼 수 있습니다.</p><p>이 화면은 이 PC 에서만 열립니다(폰·메일로는 닿지 않음).</p><p><a href="/">메신저로 가기</a></p></div></div>
-<footer><span id="fStat"></span><span class="grow"></span><span id="fInfo">—</span><span id="fGit"></span><span id="fSave"></span></footer>
+<footer><span id="fStat"></span><span class="grow"></span><span id="fInfo">—</span><span id="fGit"></span><span id="fSave"></span><button class="ib" id="fLsp" hidden></button></footer>
 <div class="spine" aria-hidden="true"><span>작업대</span></div>
 <div id="qo" class="modal" hidden><div class="mbox" role="dialog" aria-label="파일 빨리 열기">
   <input id="qoIn" type="search" placeholder="파일 이름 — 지금 작업 폴더에서 (Enter 열기 · ↑↓ 고르기 · Esc 닫기)" autocomplete="off">
@@ -298,6 +300,8 @@ header .ib,header a.ib,.tbar .ib,#hunkBar .ib{white-space:nowrap;flex:none}
     <tr><td><kbd>Ctrl</kbd>+<kbd>W</kbd></td><td>탭 닫기</td></tr><tr><td><kbd>Ctrl</kbd>+<kbd>`</kbd></td><td>터미널 열기·접기</td></tr>
     <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>K</kbd></td><td>고른 줄을 claude 입력 칸에(보내기는 직접 Enter)</td></tr>
     <tr><td><kbd>Alt</kbd>+<kbd>Y</kbd> · <kbd>Alt</kbd>+<kbd>N</kbd></td><td>diff 에서 이 덩어리 받기 · 버리기 (<kbd>Alt</kbd>+<kbd>↑</kbd><kbd>↓</kbd> 덩어리 옮기기)</td></tr>
+    <tr><td><kbd>F12</kbd> · <kbd>Ctrl</kbd>+클릭</td><td>정의로 가기 (Python·PHP 는 언어 서버가 있을 때, 다른 파일이면 탭으로 열림)</td></tr>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>Space</kbd></td><td>자동 완성 띄우기</td></tr>
     <tr><td><kbd>Ctrl</kbd>+<kbd>F</kbd></td><td>파일 안 찾기 — 폴더 전체는 오른쪽 「찾기」</td></tr>
     <tr><td>터미널 <kbd>Ctrl</kbd>+<kbd>C</kbd></td><td>글을 고르고 있으면 복사, 아니면 멈춤(^C)</td></tr></table>
   <h3>알아 둘 것</h3>
@@ -305,6 +309,7 @@ header .ib,header a.ib,.tbar .ib,#hunkBar .ib{white-space:nowrap;flex:none}
     <li>터미널에 직접 친 명령은 막지 않습니다(일반 터미널과 같음). 위험 명령 가드는 메신저가 맡긴 claude 에만 걸립니다.</li>
     <li>저장할 때 그사이 다른 곳에서 바뀌었으면 묻습니다. 덮기 전 원본은 이 PC 에 300개까지 남깁니다(윈도 %LOCALAPPDATA%\DispatchChat\ide-backup · 맥 ~/Library/Application Support/DispatchChat/ide-backup).</li>
     <li>파일은 읽은 인코딩(UTF-8·CP949)·줄바꿈 그대로 저장합니다.</li>
+    <li><b>자동 완성·정의로 가기·설명·오류 밑줄</b>은 Python(pyright)·PHP(intelephense) 언어 서버가 이 PC 에 있을 때 켜집니다. 없으면 아래 상태 줄 오른쪽 <b>「자동 완성 켜기」</b>로 터미널에서 무료로 설치합니다(Node.js 필요). JS·TS 는 처음부터 됩니다. 작업 폴더 밖 파일(표준 라이브러리 등)의 정의는 열지 않습니다.</li>
     <li>diff 의 <b>받기</b>는 그 덩어리를 git 에 올려 두는 것(stage)입니다 — 파일은 그대로이고, 왼쪽이 「받은 것까지」로 바뀌어 남은 덩어리만 보입니다. 커밋 단추는 받기와 상관없이 바뀐 것을 모두 담습니다. <b>버리기</b>는 왼쪽 내용으로 되돌리고 바로 저장합니다(원본은 위 백업에, Ctrl+Z 로도 되살림).</li></ul>
   <p class="r"><button class="ib" id="helpX">닫기</button></p></div></div>
 <div id="toast"></div>
@@ -337,6 +342,7 @@ async function loadRoots() {
   termOk = !!v.term && typeof Terminal === 'function'; termWhy = v.term_why || (v.term ? '터미널 화면 파일(xterm)을 읽지 못했습니다' : ''); hasClaude = !!v.claude;
   $('#tNew').disabled = $('#tClaude').disabled = !termOk; $('#tNew').title = termOk ? '지금 작업 폴더에서 새 터미널' : termWhy;
   roots = v.roots || [];
+  lspInfo = v.lsp || {}; lspDraw();
   const box = $('#rootList'); box.replaceChildren();
   if (!roots.length) box.append(el('div', 'sec', '작업 폴더가 없습니다 — 메신저 설정의 작업 폴더를 정해 주세요'));
   for (const [kind, title] of [['folder', '작업 폴더'], ['task', '작업'], ['worktree', '따로 해 보기(메신저)']]) {
@@ -423,6 +429,7 @@ function loadMonaco() {
         diffEd = monaco.editor.createDiffEditor($('#diffEd'), Object.assign({ originalEditable: false, renderSideBySide: true, ignoreTrimWhitespace: false, renderMarginRevertIcon: false }, common));
         for (const ed of [editor, diffEd.getModifiedEditor()]) addActions(ed);
         hunkSetup();
+        lspSetup();
         ok();
       }, bad);
     }, bad);
@@ -462,22 +469,25 @@ async function loadFile(r, path, quiet) {                  // 파일 하나를 �
     let raf = 0; f.model.onDidChangeContent(() => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; drawTabs(); info(); }); });
   }
   files[id] = f;
+  if (f.model) lspOpen(f);                                 // ⓓ 언어 서버가 있으면 알려 준다(기다리지 않음)
   return f;
 }
 function dropFile(id) {                                    // 어느 탭도 안 쓰면 model 을 버린다
   if (tabs.some(t => t.id === id)) return;
   const f = files[id]; if (!f) return;
+  lspClose(f);
   if (f.model) f.model.dispose();
   delete files[id];
 }
-async function openFile(path, quiet, line) {
-  if (!root) return;
+async function openFile(path, quiet, line, r0) {
+  const R = r0 || root;
+  if (!R) return;
   if (!quiet) drawer(null);
-  const id = fid(root.path, path);
+  const id = fid(R.path, path);
   let t = tabs.find(x => x.kind === 'file' && x.id === id);
   if (!t) {
-    const f = await loadFile(root, path, quiet); if (!f) return;
-    t = { kind: 'file', id, root: root.key, rootPath: root.path, path }; tabs.push(t);
+    const f = await loadFile(R, path, quiet); if (!f) return;
+    t = { kind: 'file', id, root: R.key, rootPath: R.path, path }; tabs.push(t);
   }
   await show(t); saveTabs();
   if (line && editor && cur === t) { editor.revealLineInCenter(line); editor.setPosition({ lineNumber: line, column: 1 }); editor.focus(); }
@@ -585,6 +595,219 @@ $('#hkPrev').onclick = () => hunkGo(-1); $('#hkNext').onclick = () => hunkGo(1);
 $('#hkOk').onclick = () => hunkOk(false); $('#hkNo').onclick = () => hunkNo(false);
 $('#hkOkAll').onclick = () => hunkOk(true); $('#hkNoAll').onclick = () => hunkNo(true);
 $('#hkReset').onclick = () => hunkReset();
+/* ---------- ⓓ 코드 똑똑하게 — 언어 서버(LSP) ----------
+   메신저 서버가 이 PC 에 깔린 언어 서버(pyright·intelephense …)를 작업 폴더마다 하나 띄우고 /ws/lsp 로 JSON-RPC 를 그대로 넘긴다.
+   여기서는 열린 파일을 알려 주고(didOpen·didChange·didSave·didClose) Monaco 에 자동 완성·정의로 가기·설명·인자 힌트·오류 밑줄을 붙인다.
+   JS·TS 는 Monaco 에 들어 있는 것을 그대로 쓴다. 언어 서버가 없으면 아래 상태 줄의 「설치」로 터미널에서 깐다. */
+const LSP_GROUP = { python: 'python', php: 'php' };
+const LSP_TRIG = { python: ['.'], php: ['$', '>', ':', '\\'] };
+let lspInfo = {};
+const lspSess = {};                                                         // rootPath|묶음 → 세션
+const lspKey = u => { let s = String(u || ''); try { s = decodeURIComponent(s); } catch (_) {} return s.replace(/\\/g, '/').replace(/^file:\/*/i, '').replace(/\/+$/, '').toLowerCase(); };
+const lspUriOf = (rootPath, path) => monaco.Uri.file(rootPath.replace(/\\/g, '/') + (path ? '/' + path : '')).toString();
+const lspPos = p => ({ line: p.lineNumber - 1, character: p.column - 1 });
+const lspRange = r => new monaco.Range(r.start.line + 1, r.start.character + 1, r.end.line + 1, r.end.character + 1);
+const lspMd = d => d == null ? undefined : typeof d === 'string' ? d : d.kind === 'markdown' ? { value: d.value } : d.kind === 'plaintext' ? d.value : d.language ? { value: '```' + d.language + '\n' + d.value + '\n```' } : String(d.value || '');
+const fileOfModel = m => Object.values(files).find(x => x.model === m);
+function lspSend(s, msg) { if (s.ws && s.ws.readyState === 1) s.ws.send(JSON.stringify(Object.assign({ jsonrpc: '2.0' }, msg))); }
+function lspReq(s, method, params, ms) {
+  const id = ++s.seq;
+  return new Promise((ok, bad) => {
+    const h = setTimeout(() => { delete s.wait[id]; lspSend(s, { method: '$/cancelRequest', params: { id } }); bad(new Error('언어 서버가 답하지 않습니다')); }, ms || 8000);
+    s.wait[id] = { ok: v => { clearTimeout(h); ok(v); }, bad: e => { clearTimeout(h); bad(e); } };
+    lspSend(s, { id, method, params });
+  });
+}
+function lspOn(s, txt) {
+  let m; try { m = JSON.parse(txt); } catch (_) { return; }
+  if (m.id != null && !m.method) {                                          // 내 요청의 답
+    const w = s.wait[m.id]; if (!w) return; delete s.wait[m.id];
+    m.error ? w.bad(new Error(m.error.message || '언어 서버 오류')) : w.ok(m.result);
+    return;
+  }
+  if (m.id != null && m.method) {                                           // 언어 서버가 묻는 것 — 설정은 비워서(기본값), 나머지는 null
+    const result = m.method === 'workspace/configuration' ? ((m.params && m.params.items) || []).map(() => null)
+      : m.method === 'workspace/workspaceFolders' ? [{ uri: lspUriOf(s.rootPath), name: s.rootPath.split(/[\\/]/).pop() }] : null;
+    lspSend(s, { id: m.id, result });
+    return;
+  }
+  if (m.method === 'textDocument/publishDiagnostics' && m.params) {
+    const f = s.docs[lspKey(m.params.uri)]; if (!f || !f.model || f.model.isDisposed()) return;
+    const SEV = [0, monaco.MarkerSeverity.Error, monaco.MarkerSeverity.Warning, monaco.MarkerSeverity.Info, monaco.MarkerSeverity.Hint];
+    f.lspDiag = m.params.diagnostics || [];
+    monaco.editor.setModelMarkers(f.model, 'lsp', f.lspDiag.slice(0, 500).map(d => ({ severity: SEV[d.severity || 1] || SEV[1],
+      message: d.message, source: d.source || s.name, code: d.code == null ? undefined : String(typeof d.code === 'object' ? d.code.value : d.code),
+      startLineNumber: d.range.start.line + 1, startColumn: d.range.start.character + 1, endLineNumber: d.range.end.line + 1, endColumn: d.range.end.character + 1 })));
+    if (cur && files[cur.id] === f) lspDraw();
+  }
+}
+function lspGet(f) {
+  const g = LSP_GROUP[f.r.lang]; if (!g || !lspInfo[g] || !lspInfo[g].ok) return null;
+  const k = f.rootPath + '|' + g; if (lspSess[k]) return lspSess[k];
+  const s = { k, g, name: lspInfo[g].name, root: f.root, rootPath: f.rootPath, seq: 0, wait: {}, docs: {}, caps: {}, state: 'start' };
+  lspSess[k] = s;
+  s.ready = new Promise((ok, bad) => {
+    const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws/lsp?root=' + encodeURIComponent(f.root) + '&lang=' + g, ['dnc.' + TOKEN]);
+    s.ws = ws;
+    ws.onopen = async () => {
+      const rootUri = lspUriOf(f.rootPath);
+      try {
+        const r = await lspReq(s, 'initialize', { processId: null, clientInfo: { name: 'D&C 작업대' }, locale: 'ko', rootUri, rootPath: f.rootPath,
+          workspaceFolders: [{ uri: rootUri, name: f.rootPath.split(/[\\/]/).pop() }],
+          capabilities: { general: { positionEncodings: ['utf-16'] },
+            textDocument: { synchronization: { didSave: true }, publishDiagnostics: {},
+              completion: { completionItem: { snippetSupport: true, documentationFormat: ['markdown', 'plaintext'], labelDetailsSupport: true, resolveSupport: { properties: ['documentation', 'detail'] } }, contextSupport: true },
+              hover: { contentFormat: ['markdown', 'plaintext'] }, definition: { linkSupport: true },
+              signatureHelp: { signatureInformation: { documentationFormat: ['markdown', 'plaintext'], parameterInformation: { labelOffsetSupport: true } } } },
+            workspace: { workspaceFolders: true, configuration: true } } }, 60000);
+        s.caps = (r && r.capabilities) || {};
+        lspSend(s, { method: 'initialized', params: {} });
+        s.state = 'on'; lspDraw(); ok(s);
+      } catch (e) { s.state = 'err'; s.err = e.message; lspDraw(); bad(e); try { ws.close(); } catch (_) {} }
+    };
+    ws.onmessage = e => lspOn(s, e.data);
+    ws.onclose = () => {
+      const was = s.state; s.state = 'err'; s.err = s.err || '언어 서버가 끊겼습니다'; delete lspSess[k];
+      for (const w of Object.values(s.wait)) w.bad(new Error(s.err)); s.wait = {};
+      for (const d of Object.values(s.docs)) { d.lsp = null; if (d.model && !d.model.isDisposed()) monaco.editor.setModelMarkers(d.model, 'lsp', []); }
+      bad(new Error(s.err)); lspDraw();
+      if (was === 'on') toast(s.name + ' 언어 서버가 끊겼습니다 — 파일을 다시 열면 다시 붙습니다');
+    };
+  });
+  s.ready.catch(() => {});
+  lspDraw();
+  return s;
+}
+async function lspOpen(f) {
+  if (!f.model || f.lsp) return;
+  const s = lspGet(f); if (!s) return;
+  f.lsp = s; f.lspUri = lspUriOf(f.rootPath, f.path); f.lspVer = 1;
+  try { await s.ready; } catch (_) { return; }
+  if (s.state !== 'on' || !f.model || f.model.isDisposed() || f.lsp !== s) return;
+  s.docs[lspKey(f.lspUri)] = f;
+  f.lspSent = f.model.getVersionId();
+  lspSend(s, { method: 'textDocument/didOpen', params: { textDocument: { uri: f.lspUri, languageId: s.g, version: f.lspVer, text: f.model.getValue() } } });
+  if (!f.lspHook) f.lspHook = f.model.onDidChangeContent(() => { clearTimeout(f.lspT); f.lspT = setTimeout(() => lspFlush(f), 250); });
+}
+function lspFlush(f) {                                                     // 바뀐 것을 언어 서버에 — 자동 완성 같은 요청 바로 앞에도 부른다
+  clearTimeout(f.lspT);
+  const s = f.lsp; if (!s || s.state !== 'on' || !s.docs[lspKey(f.lspUri)] || !f.model || f.model.isDisposed()) return;
+  const v = f.model.getVersionId(); if (v === f.lspSent) return;
+  f.lspSent = v;
+  lspSend(s, { method: 'textDocument/didChange', params: { textDocument: { uri: f.lspUri, version: ++f.lspVer }, contentChanges: [{ text: f.model.getValue() }] } });
+}
+function lspSaved(f) { const s = f && f.lsp; if (s && s.state === 'on' && s.docs[lspKey(f.lspUri)]) { lspFlush(f); lspSend(s, { method: 'textDocument/didSave', params: { textDocument: { uri: f.lspUri } } }); } }
+function lspClose(f) {
+  const s = f.lsp; if (f.lspHook) { f.lspHook.dispose(); f.lspHook = null; }
+  clearTimeout(f.lspT); f.lsp = null;
+  if (!s || !s.docs[lspKey(f.lspUri)]) return;
+  delete s.docs[lspKey(f.lspUri)];
+  if (s.state === 'on') lspSend(s, { method: 'textDocument/didClose', params: { textDocument: { uri: f.lspUri } } });
+}
+async function lspReady(model) {                                            // provider 공통 — 그 파일의 세션(준비된 것)과 file
+  const f = fileOfModel(model); if (!f || !f.lsp) return null;
+  try { await f.lsp.ready; } catch (_) { return null; }
+  if (f.lsp.state !== 'on') return null;
+  lspFlush(f);
+  return f;
+}
+function lspTarget(f, uri) {                                                // 언어 서버가 준 file:// → 작업 폴더 안이면 작업대 model 의 주소로
+  const base = lspKey(lspUriOf(f.rootPath)), k = lspKey(uri);
+  if (k.startsWith(base + '/')) return { rel: decodeURIComponent(String(uri)).replace(/\\/g, '/').replace(/^file:\/*/i, '').slice(base.length + 1) };
+  return null;
+}
+function lspSetup() {
+  const L = monaco.languages, K = L.CompletionItemKind;
+  const KN = [null, 'Text', 'Method', 'Function', 'Constructor', 'Field', 'Variable', 'Class', 'Interface', 'Module', 'Property', 'Unit', 'Value', 'Enum', 'Keyword',
+    'Snippet', 'Color', 'File', 'Reference', 'Folder', 'EnumMember', 'Constant', 'Struct', 'Event', 'Operator', 'TypeParameter'];
+  for (const lang of Object.keys(LSP_GROUP)) {
+    L.registerCompletionItemProvider(lang, {
+      triggerCharacters: LSP_TRIG[lang],
+      async provideCompletionItems(model, pos, ctx) {
+        const f = await lspReady(model); if (!f) return { suggestions: [] };
+        let r; try {
+          r = await lspReq(f.lsp, 'textDocument/completion', { textDocument: { uri: f.lspUri }, position: lspPos(pos),
+            context: Object.assign({ triggerKind: ctx.triggerKind + 1 }, ctx.triggerKind === 1 ? { triggerCharacter: ctx.triggerCharacter } : {}) });
+        } catch (_) { return { suggestions: [] }; }
+        const items = Array.isArray(r) ? r : (r && r.items) || [], w = model.getWordUntilPosition(pos);
+        const def = new monaco.Range(pos.lineNumber, w.startColumn, pos.lineNumber, w.endColumn), s = f.lsp;
+        return { incomplete: !!(r && r.isIncomplete), suggestions: items.slice(0, 1000).map(it => {
+          const te = it.textEdit, rg = te ? lspRange(te.range || te.insert) : def;
+          return { label: it.labelDetails ? { label: it.label, detail: it.labelDetails.detail, description: it.labelDetails.description } : it.label,
+            kind: K[KN[it.kind] || 'Text'], detail: it.detail, documentation: lspMd(it.documentation), sortText: it.sortText, filterText: it.filterText, preselect: it.preselect,
+            insertText: te ? te.newText : (it.insertText || it.label), range: rg.startLineNumber === pos.lineNumber && rg.endLineNumber === pos.lineNumber ? rg : def,
+            insertTextRules: it.insertTextFormat === 2 ? L.CompletionItemInsertTextRule.InsertAsSnippet : 0,
+            additionalTextEdits: (it.additionalTextEdits || []).map(e => ({ range: lspRange(e.range), text: e.newText })), _lsp: it, _s: s };
+        }) };
+      },
+      async resolveCompletionItem(item) {
+        const s = item._s; if (!s || s.state !== 'on' || !(s.caps.completionProvider || {}).resolveProvider || item.documentation) return item;
+        try { const r = await lspReq(s, 'completionItem/resolve', item._lsp, 3000); if (r) { item.documentation = lspMd(r.documentation); item.detail = r.detail || item.detail; } } catch (_) {}
+        return item;
+      },
+    });
+    L.registerHoverProvider(lang, { async provideHover(model, pos) {
+      const f = await lspReady(model); if (!f) return null;
+      let r; try { r = await lspReq(f.lsp, 'textDocument/hover', { textDocument: { uri: f.lspUri }, position: lspPos(pos) }); } catch (_) { return null; }
+      if (!r || !r.contents) return null;
+      const list = (Array.isArray(r.contents) ? r.contents : [r.contents]).map(c => { const v = lspMd(c); return typeof v === 'string' ? { value: v } : v; }).filter(c => c && c.value);
+      return list.length ? { contents: list, range: r.range ? lspRange(r.range) : undefined } : null;
+    } });
+    L.registerSignatureHelpProvider(lang, { signatureHelpTriggerCharacters: ['(', ','], signatureHelpRetriggerCharacters: [','],
+      async provideSignatureHelp(model, pos) {
+        const f = await lspReady(model); if (!f) return null;
+        let r; try { r = await lspReq(f.lsp, 'textDocument/signatureHelp', { textDocument: { uri: f.lspUri }, position: lspPos(pos) }); } catch (_) { return null; }
+        if (!r || !r.signatures || !r.signatures.length) return null;
+        const as = Math.min(r.activeSignature || 0, r.signatures.length - 1);
+        return { value: { signatures: r.signatures.map(sg => ({ label: sg.label, documentation: lspMd(sg.documentation),
+          parameters: (sg.parameters || []).map(p => ({ label: p.label, documentation: lspMd(p.documentation) })) })),
+          activeSignature: as, activeParameter: r.activeParameter != null ? r.activeParameter : (r.signatures[as].activeParameter || 0) }, dispose() {} };
+      } });
+    L.registerDefinitionProvider(lang, { async provideDefinition(model, pos) {
+      const f = await lspReady(model); if (!f) return null;
+      let r; try { r = await lspReq(f.lsp, 'textDocument/definition', { textDocument: { uri: f.lspUri }, position: lspPos(pos) }); } catch (_) { return null; }
+      const out = [], rootObj = roots.find(x => x.path === f.rootPath) || { key: f.root, path: f.rootPath };
+      for (const l of r ? (Array.isArray(r) ? r : [r]) : []) {
+        const uri = l.targetUri || l.uri, rg = l.targetSelectionRange || l.range; if (!uri || !rg) continue;
+        const tg = lspTarget(f, uri);
+        if (tg) { const g = await loadFile(rootObj, tg.rel, true); if (g && g.model) { out.push({ uri: g.model.uri, range: lspRange(rg) }); continue; } }
+        out.push({ uri: monaco.Uri.parse(uri), range: lspRange(rg) });       // 작업 폴더 밖(표준 라이브러리 등) — 열기는 못 하고 알려 준다
+      }
+      return out;
+    } });
+  }
+  monaco.editor.registerEditorOpener({ openCodeEditor(src, resource, sel) {   // 다른 파일의 정의 → 작업대 파일 탭으로
+    const f = Object.values(files).find(x => x.model && x.model.uri.toString() === resource.toString());
+    if (!f) { toast('작업 폴더 밖 파일이라 열지 않습니다 — ' + (resource.fsPath || resource.toString())); return true; }
+    const r = roots.find(x => x.path === f.rootPath); if (!r) return false;
+    const line = sel ? (sel.startLineNumber || sel.lineNumber || 0) : 0;
+    openFile(f.path, true, line, r);
+    return true;
+  } });
+}
+function lspDraw() {                                                        // 아래 상태 줄 — 지금 파일의 언어 서버
+  const b = $('#fLsp'); if (!b) return;
+  const f = cur && cur.kind !== 'chat' ? files[cur.id] : null, g = f && f.r && LSP_GROUP[f.r.lang];
+  b.hidden = !g; if (!g) return;
+  const info = lspInfo[g] || {}, s = lspSess[f.rootPath + '|' + g] || f.lsp;
+  b.classList.toggle('need', !info.ok);
+  if (!info.ok) { b.textContent = '자동 완성 켜기'; b.title = (info.name || '언어 서버') + ' 가 이 PC 에 없습니다 — 눌러서 터미널에서 설치' + (info.install ? ' (' + info.install + ')' : '') + (info.need ? '\n먼저 ' + info.need + ' 가 있어야 합니다' : ''); return; }
+  const n = f.lspDiag ? f.lspDiag.filter(d => (d.severity || 1) === 1).length : 0;
+  b.textContent = !s ? info.name : s.state === 'on' ? info.name + (n ? ' · 오류 ' + n : ' ✓') : s.state === 'start' ? info.name + ' 켜는 중…' : info.name + ' 끊김';
+  b.title = s && s.state === 'err' ? (s.err || '') + ' — 눌러서 다시 붙기' : '자동 완성·정의로 가기(F12·Ctrl+클릭)·설명·인자 힌트·오류 밑줄 — ' + info.name;
+}
+$('#fLsp').onclick = async () => {
+  const f = cur ? files[cur.id] : null, g = f && f.r && LSP_GROUP[f.r.lang]; if (!g) return;
+  const info = lspInfo[g] || {};
+  if (!info.ok) {
+    if (info.need) { toast('먼저 ' + info.need + ' 를 깔아 주세요'); return; }
+    if (!confirm((info.name || '언어 서버') + ' 를 설치할까요?\n\n아래 터미널에서 「' + info.install + '」 를 돌립니다(무료). 끝나면 위 「다시 읽기」를 누르세요.')) return;
+    openT({ root: f.root, cmd: 'install', lang: g });
+    return;
+  }
+  if (!f.lsp || f.lsp.state === 'err') { f.lsp = null; lspOpen(f); return; }
+  if (f.lspDiag && f.lspDiag.length && editor && cur.kind === 'file') editor.trigger('dnc', 'editor.action.marker.next', {});
+};
 async function langOf(path) { const n = path.split('/').pop().toLowerCase(); const ext = n.includes('.') ? n.slice(n.lastIndexOf('.')) : n; const l = monaco.languages.getLanguages().find(x => (x.extensions || []).includes(ext)); return l ? l.id : 'plaintext'; }
 async function show(t) {
   if (cur && cur !== t) { if (cur.kind === 'file' && editor) cur.view = editor.saveViewState(); }
@@ -652,7 +875,7 @@ async function save(f, force) {
   try {
     const r = await post('/api/ide/write', { root: f.root, path: f.path, text: f.model.getValue(monaco.editor.EndOfLinePreference.LF), mtime_ns: f.r.mtime_ns,
       encoding: f.r.encoding, bom: f.r.bom, eol: f.r.eol, force: !!force });
-    Object.assign(f.r, { mtime_ns: r.mtime_ns, mtime: r.mtime, size: r.size }); f.saved = ver;
+    Object.assign(f.r, { mtime_ns: r.mtime_ns, mtime: r.mtime, size: r.size }); f.saved = ver; lspSaved(f);
     toast(r.same ? '내용이 같아 그대로 두었습니다' : '저장했습니다 — ' + f.path.split('/').pop());
     dirCache = {}; drawTree(); if (sidePane === 'chg') loadChanges();
   } catch (e) {
@@ -667,6 +890,7 @@ async function reloadFile(f) {
   f.r = res; f.model.setValue(res.text); f.saved = f.model.getAlternativeVersionId(); drawTabs(); info();
 }
 function info() {
+  lspDraw();
   if (!cur) { $('#fInfo').textContent = '—'; $('#fGit').textContent = ''; $('#fSave').textContent = ''; return; }
   if (cur.kind === 'chat') { $('#fInfo').textContent = '대화 · ' + cur.title; $('#fGit').textContent = ''; $('#fSave').textContent = ''; return; }
   const f = files[cur.id];
