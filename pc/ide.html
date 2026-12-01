@@ -1,0 +1,328 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>D&amp;C 작업대</title>
+<script>
+// 화면 밝기 — 메신저(ui.html)와 같은 기억 칸(dnc-chat-theme)을 쓴다. D&C 창이면 window.dncLook 으로 허브 꾸미기를 따라간다
+(function(){var KEY='dnc-chat-theme',mode='auto';try{mode=localStorage.getItem(KEY)||'auto'}catch(e){}
+if(['auto','light','dark'].indexOf(mode)<0)mode='auto';
+var mq=window.matchMedia?matchMedia('(prefers-color-scheme: dark)'):null;
+function apply(){var d;if(mode==='auto'){var h=new Date().getHours();d=(h>=19||h<7)||(mq&&mq.matches);}else d=(mode==='dark');
+var was=document.documentElement.getAttribute('data-theme');document.documentElement.setAttribute('data-theme',d?'dark':'light');
+if(was&&was!==(d?'dark':'light')&&window.ideRetheme)window.ideRetheme();}
+window.dncBright=function(m){mode=m;apply();};
+apply();setInterval(apply,60000);if(mq&&mq.addEventListener)mq.addEventListener('change',apply);})();
+</script>
+<style>
+/* 작업대 — 메신저와 같은 「책등」 색(ui.html 의 :root 값을 옮김). 오른쪽 세로 책등에 「작업대」 */
+@font-face{font-family:"Sunflower";src:url(/sunflower-medium-ks.woff2) format("woff2");font-display:swap}
+:root{color-scheme:light;
+  --bg:light-dark(#EEF3EA,#1B2018);--solid:light-dark(#FAFBF7,#151A13);--soft:light-dark(#E2E8D8,#2C3527);
+  --text:light-dark(#2A3324,#DEE5D3);--muted:light-dark(#5A6650,#A4AE97);--line:light-dark(#D6DCCB,#2F382A);
+  --rule:light-dark(#2A3324,#DEE5D3);--field:light-dark(#5A6650,#A4AE97);
+  --spine:light-dark(#2F3A3A,#5A6D69);--onspine:light-dark(#E9EEE2,#EEF2E8);--face:light-dark(#E2E8D8,#2C3527);--b3:light-dark(#CDD5C0,#3A4433);
+  --edge:light-dark(#2F3A3A,#A4AE97);--spine-w:40px;
+  --accent:light-dark(#2F3A3A,#DEE5D3);--bad:light-dark(#8A4A3A,#C98A78);
+  --gadd:light-dark(#2F6B4F,#7FB596);--gmod:light-dark(#7D5A12,#D2AE62);--gdel:light-dark(#8A4A3A,#C98A78);
+  --sans:"Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",sans-serif;
+  --mono:Consolas,"D2Coding","Malgun Gothic",monospace;
+  --display:"Sunflower","Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",sans-serif;
+}
+:root[data-theme=dark]{color-scheme:dark}
+:root[data-base=kraft]{--bg:light-dark(#E9DEC9,#221D16);--solid:light-dark(#F5ECDC,#2A241B);--soft:light-dark(#DED1B9,#302920);--face:light-dark(#DED1B9,#302920);
+  --text:light-dark(#2E2418,#EFE4CF);--rule:light-dark(#2E2418,#EFE4CF);--muted:light-dark(#6B5C47,#B6A68B);--field:light-dark(#6B5C47,#B6A68B);
+  --line:light-dark(#CFBFA3,#3E3527);--b3:light-dark(#D5C6AA,#3A3226)}
+:root[data-accent=ink]{--spine:light-dark(#2F5283,#4D6C98);--edge:light-dark(#2F5283,var(--muted))}
+:root[data-accent=pine]{--spine:light-dark(#2F6B4F,#45745E);--edge:light-dark(#2F6B4F,var(--muted))}
+:root[data-accent=plum]{--spine:light-dark(#7B3A6B,#905784);--edge:light-dark(#7B3A6B,var(--muted))}
+:root[data-accent=ochre]{--spine:light-dark(#7D5A12,#83652D);--edge:light-dark(#7D5A12,var(--muted))}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{color:var(--text);font:400 13px/1.5 var(--sans);background:var(--bg);display:grid;
+  grid-template-columns:230px minmax(0,1fr) 290px var(--spine-w);grid-template-rows:40px minmax(0,1fr) 24px;overflow:hidden}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-thumb{background:var(--line);border:2px solid transparent;background-clip:padding-box}
+
+header{grid-column:1/4;display:flex;align-items:center;gap:10px;padding:0 12px;border-bottom:2px solid var(--rule);background:var(--bg);min-width:0}
+header h1{font:400 18px/1 var(--display);margin:0;flex:none}
+header .where{color:var(--muted);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+header .where b{color:var(--text);font-weight:700}
+header .grow{flex:1}
+.ib{border:1px solid transparent;background:transparent;padding:2px 8px;font-size:12px;color:var(--muted)}
+.ib:hover{color:var(--text);border-color:var(--field)}
+a.ib{text-decoration:none}
+
+.spine{grid-column:4;grid-row:1/4;background:var(--spine);color:var(--onspine);display:flex;align-items:flex-start;justify-content:center;padding-top:14px}
+.spine span{writing-mode:vertical-rl;font:400 15px/1 var(--display);letter-spacing:.2em}
+
+/* 왼쪽 — 작업 폴더 */
+#roots{grid-row:2;border-right:1px solid var(--line);overflow:auto;padding:8px 0;background:var(--bg)}
+.sec{font-size:11px;color:var(--muted);padding:10px 12px 4px;letter-spacing:.04em}
+.root{display:block;width:100%;text-align:left;border:0;background:transparent;padding:6px 12px 6px 14px;border-left:3px solid transparent}
+.root b{display:block;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.root small{display:block;color:var(--muted);font:11px/1.4 var(--mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:rtl;text-align:left}
+.root:hover{background:var(--soft)}
+.root.on{background:var(--face);border-left-color:var(--edge)}
+
+/* 가운데 — 파일 탭 + 편집기 */
+main{grid-row:2;display:grid;grid-template-rows:32px minmax(0,1fr);min-width:0;min-height:0;background:var(--solid)}
+#tabs{display:flex;overflow-x:auto;overflow-y:hidden;border-bottom:1px solid var(--line);background:var(--bg)}
+.tab{display:flex;align-items:center;gap:6px;padding:0 6px 0 12px;border-right:1px solid var(--line);white-space:nowrap;cursor:pointer;color:var(--muted);font-size:12px;max-width:220px}
+.tab span{overflow:hidden;text-overflow:ellipsis}
+.tab.on{background:var(--solid);color:var(--text);box-shadow:inset 0 -2px 0 var(--edge)}
+.tab button{border:0;background:transparent;color:var(--muted);padding:0 4px;font-size:13px;line-height:1}
+.tab button:hover{color:var(--text)}
+#ed{position:relative;min-height:0}
+#editor{position:absolute;inset:0}
+.empty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:var(--muted);padding:24px}
+.empty h2{font:400 22px/1.3 var(--display);color:var(--text);margin:0 0 8px}
+.empty p{margin:4px 0}
+.empty kbd{font:11px var(--mono);border:1px solid var(--line);padding:0 4px}
+
+/* 오른쪽 — 파일 트리 */
+#side{grid-row:2;border-left:1px solid var(--line);display:grid;grid-template-rows:auto minmax(0,1fr);min-height:0;background:var(--bg)}
+#side .top{display:flex;flex-direction:column;gap:4px;padding:8px 10px;border-bottom:1px solid var(--line)}
+#side .top b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#filter{width:100%;border:0;border-bottom:1px solid var(--field);background:transparent;padding:4px 2px;outline:none;font-size:12px}
+#tree{overflow:auto;padding:4px 0 20px;font-size:12.5px}
+.node{display:flex;align-items:center;gap:4px;padding:2px 8px;cursor:pointer;white-space:nowrap}
+.node:hover{background:var(--soft)}
+.node.on{background:var(--face)}
+.node .tw{width:12px;flex:none;color:var(--muted);font-size:10px;text-align:center}
+.node .nm{overflow:hidden;text-overflow:ellipsis}
+.node .g{margin-left:auto;font:700 10px var(--mono);padding-left:6px}
+.node.gM .nm,.node .g.M{color:var(--gmod)}
+.node.gA .nm,.node.gq .nm,.node .g.A,.node .g.q{color:var(--gadd)}
+.node.gD .nm,.node .g.D,.node .g.U{color:var(--gdel)}
+.node .g.dot{color:var(--gmod)}
+.more{color:var(--muted);padding:4px 8px 4px 28px;font-size:11px}
+
+footer{grid-column:1/4;grid-row:3;display:flex;gap:14px;align-items:center;padding:0 12px;border-top:1px solid var(--line);background:var(--bg);color:var(--muted);font-size:11px;white-space:nowrap;overflow:hidden}
+footer .grow{flex:1}
+
+#off{grid-column:1/4;grid-row:2;display:grid;place-items:center;text-align:center;padding:30px}
+#off h2{font:400 24px/1.3 var(--display);margin:0 0 10px}
+#off p{color:var(--muted);margin:4px 0}
+#toast{position:fixed;left:50%;bottom:36px;transform:translateX(-50%);background:var(--spine);color:var(--onspine);padding:7px 14px;font-size:12px;display:none;z-index:9}
+</style>
+</head>
+<body>
+<header>
+  <h1>작업대</h1>
+  <div class="where" id="where">작업 폴더를 고르세요</div>
+  <div class="grow"></div>
+  <button class="ib" id="reload" title="폴더 목록·트리 다시 읽기">다시 읽기</button>
+  <a class="ib" href="/" title="D&amp;C 메신저로">메신저</a>
+</header>
+<nav id="roots" aria-label="작업 폴더"></nav>
+<main>
+  <div id="tabs" role="tablist"></div>
+  <div id="ed"><div id="editor"></div>
+    <div class="empty" id="empty"><div><h2>파일을 골라 보세요</h2><p>왼쪽에서 작업 폴더, 오른쪽 트리에서 파일을 누르면 여기 열립니다.</p><p>지금은 <b>읽기 전용</b>입니다 — 고치기·터미널은 다음 단계에서.</p><p><kbd>Ctrl</kbd>+<kbd>W</kbd> 탭 닫기 · <kbd>Ctrl</kbd>+<kbd>F</kbd> 파일 안 찾기</p></div></div>
+  </div>
+</main>
+<section id="side" aria-label="파일 트리">
+  <div class="top"><b id="treeName">파일</b><input id="filter" type="search" placeholder="펼친 트리에서 이름 거르기" autocomplete="off"></div>
+  <div id="tree"></div>
+</section>
+<div id="off" hidden><div><h2>작업대가 꺼져 있습니다</h2><p>메신저 → 위 「화면」 → <b>작업대 켜기</b> 를 누르면 이 PC 의 작업 폴더를 여기서 볼 수 있습니다.</p><p>이 화면은 이 PC 에서만 열립니다(폰·메일로는 닿지 않음).</p><p><a href="/">메신저로 가기</a></p></div></div>
+<footer><span id="fInfo">—</span><span class="grow"></span><span id="fGit"></span><span>읽기 전용</span></footer>
+<div class="spine" aria-hidden="true"><span>작업대</span></div>
+<div id="toast"></div>
+<script>
+const TOKEN = '__TOKEN__';
+let tok = TOKEN;
+const $ = s => document.querySelector(s);
+const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
+function toast(s) { const t = $('#toast'); t.textContent = s; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => { t.style.display = 'none'; }, 2600); }
+async function get(path, params) {
+  const qs = params ? '?' + new URLSearchParams(params) : '';
+  let r = await fetch(path + qs, { headers: { 'X-Token': tok } });
+  if (r.status === 403) {                                 // 메신저를 다시 띄우면 토큰이 바뀐다 — 새로 받아 한 번 더
+    try { const m = /const TOKEN = '([^']+)'/.exec(await (await fetch('/ide', { cache: 'no-store' })).text()); if (m && m[1] !== tok) { tok = m[1]; r = await fetch(path + qs, { headers: { 'X-Token': tok } }); } } catch (e) {}
+  }
+  let j = {}; try { j = await r.json(); } catch (e) {}
+  if (!r.ok) throw new Error(j.error || ('오류 ' + r.status));
+  return j;
+}
+const store = { get(k, d) { try { const v = JSON.parse(localStorage.getItem('dnc-ide.' + k)); return v == null ? d : v; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('dnc-ide.' + k, JSON.stringify(v)); } catch (e) {} } };
+
+/* ---------- 작업 폴더 ---------- */
+let roots = [], root = null;
+async function loadRoots() {
+  let v; try { v = await get('/api/ide'); } catch (e) { toast(e.message); return; }
+  $('#off').hidden = !!v.on;
+  for (const s of ['#roots', 'main', '#side', 'footer']) $(s).style.display = v.on ? '' : 'none';
+  if (!v.on) return;
+  roots = v.roots || [];
+  const box = $('#roots'); box.replaceChildren();
+  if (!roots.length) box.append(el('div', 'sec', '작업 폴더가 없습니다 — 메신저 설정의 작업 폴더를 정해 주세요'));
+  for (const [kind, title] of [['folder', '작업 폴더'], ['worktree', '따로 해 보기']]) {
+    const list = roots.filter(r => r.kind === kind); if (!list.length) continue;
+    box.append(el('div', 'sec', title));
+    for (const r of list) {
+      const b = el('button', 'root' + (root && root.path === r.path ? ' on' : '')); b.title = r.path;
+      b.append(el('b', '', r.name), el('small', '', r.path)); b.onclick = () => pickRoot(r); box.append(b);
+    }
+  }
+  const want = root ? roots.find(r => r.path === root.path) : roots.find(r => r.path === store.get('root', '')) || roots[0];
+  if (want) pickRoot(want, true); else { root = null; $('#tree').replaceChildren(); }
+}
+function pickRoot(r, keepTabs) {
+  const changed = !root || root.path !== r.path;
+  root = r; store.set('root', r.path);
+  for (const b of document.querySelectorAll('.root')) b.classList.toggle('on', b.title === r.path);
+  $('#where').replaceChildren(el('b', '', r.name), document.createTextNode('  ' + r.path));
+  $('#treeName').textContent = r.path.split(/[\\/]/).filter(Boolean).pop() || r.path;
+  if (changed || !keepTabs) { openDirs = new Set(store.get('open.' + r.path, [])); }
+  drawTree();
+}
+
+/* ---------- 파일 트리 — 펼친 폴더만 읽는다(한 단계씩) ---------- */
+let openDirs = new Set(), dirCache = {}, curFile = '';
+async function listDir(path) {
+  const k = root.key + '|' + path;
+  if (!dirCache[k]) dirCache[k] = get('/api/ide/list', { root: root.key, path }).catch(e => { delete dirCache[k]; throw e; });
+  return dirCache[k];
+}
+async function drawTree() {
+  if (!root) return;
+  const box = $('#tree'), at = box.scrollTop, frag = document.createDocumentFragment();
+  async function walk(path, depth) {
+    let d; try { d = await listDir(path); } catch (e) { frag.append(el('div', 'more', '읽지 못함 — ' + e.message)); return; }
+    for (const it of d.items) {
+      const rp = path ? path + '/' + it.name : it.name;
+      const n = el('div', 'node' + (it.git && it.git !== '•' ? ' g' + (it.git === '?' ? 'q' : it.git) : '') + (rp === curFile ? ' on' : ''));
+      n.style.paddingLeft = (8 + depth * 14) + 'px'; n.title = rp;
+      n.append(el('span', 'tw', it.dir ? (openDirs.has(rp) ? '▾' : '▸') : ''), el('span', 'nm', it.name));
+      if (it.git) n.append(el('span', 'g ' + (it.git === '•' ? 'dot' : it.git === '?' ? 'q' : it.git), it.git === '?' ? 'U' : it.git));
+      n.onclick = () => { if (it.dir) { openDirs.has(rp) ? openDirs.delete(rp) : openDirs.add(rp); store.set('open.' + root.path, [...openDirs]); drawTree(); } else openFile(rp); };
+      frag.append(n);
+      if (it.dir && openDirs.has(rp)) await walk(rp, depth + 1);
+    }
+    if (d.more) frag.append(el('div', 'more', '… ' + d.more + '개 더(너무 많아 줄임)'));
+  }
+  await walk('', 0);
+  box.replaceChildren(frag); box.scrollTop = at;
+  filterTree();
+}
+function filterTree() {
+  const q = ($('#filter') && $('#filter').value || '').trim().toLowerCase();
+  for (const n of document.querySelectorAll('#tree .node')) n.hidden = !!q && !n.title.toLowerCase().includes(q);
+}
+
+/* ---------- 파일 탭 + Monaco ---------- */
+let tabs = [], cur = null, editor = null, monacoReady = null;
+const models = {};
+function loadMonaco() {
+  if (monacoReady) return monacoReady;
+  const script = src => new Promise((ok, bad) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => bad(new Error('편집기 파일을 읽지 못했습니다')); document.head.append(s); });
+  monacoReady = new Promise((ok, bad) => {
+    // 한국어 문구(nls/lang/ko.js)는 AMD 모듈이 아니라 전역을 채우는 스크립트 — 로더보다 먼저 읽고, 로더엔 언어를 주지 않는다(주면 끝없이 기다림)
+    script('/vendor/monaco/vs/nls/lang/ko.js').catch(() => {}).then(() => script('/vendor/monaco/vs/loader.js')).then(() => {
+      require.config({ paths: { vs: '/vendor/monaco/vs' } });
+      require(['vs/editor/editor.main'], () => {
+        defineThemes();
+        editor = monaco.editor.create($('#editor'), { readOnly: true, automaticLayout: true, minimap: { enabled: true }, fontFamily: 'Consolas, D2Coding, "Malgun Gothic", monospace',
+          fontSize: 13, renderWhitespace: 'selection', scrollBeyondLastLine: false, theme: themeName(), unicodeHighlight: { ambiguousCharacters: false } });
+        editor.onDidChangeCursorPosition(e => { if (cur) { cur.pos = e.position; info(); } });
+        ok();
+      }, bad);
+    }, bad);
+  });
+  return monacoReady;
+}
+function cssv(n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
+function hex(c) { const x = document.createElement('i'); x.style.color = c; document.body.append(x); const m = getComputedStyle(x).color.match(/\d+/g) || [0, 0, 0]; x.remove(); return '#' + m.slice(0, 3).map(v => (+v).toString(16).padStart(2, '0')).join(''); }
+function themeName() { return document.documentElement.dataset.theme === 'dark' ? 'dnc-dark' : 'dnc-light'; }
+function defineThemes() {
+  if (!window.monaco) return;
+  const dark = document.documentElement.dataset.theme === 'dark';
+  monaco.editor.defineTheme(dark ? 'dnc-dark' : 'dnc-light', { base: dark ? 'vs-dark' : 'vs', inherit: true, rules: [],
+    colors: { 'editor.background': hex(cssv('--solid')), 'editorGutter.background': hex(cssv('--solid')), 'editor.lineHighlightBackground': hex(cssv('--bg')),
+      'editorLineNumber.foreground': hex(cssv('--muted')), 'minimap.background': hex(cssv('--solid')) } });
+}
+window.ideRetheme = () => { if (window.monaco) { defineThemes(); monaco.editor.setTheme(themeName()); } };
+async function openFile(path, quiet) {
+  if (!root) return;
+  let t = tabs.find(x => x.root === root.key && x.path === path && x.rootPath === root.path);
+  if (!t) {
+    let r; try { r = await get('/api/ide/read', { root: root.key, path }); } catch (e) { if (!quiet) toast(e.message); return; }
+    t = { root: root.key, rootPath: root.path, path, r }; tabs.push(t);
+  }
+  show(t); saveTabs();
+}
+async function show(t) {
+  cur = t; curFile = t.path;
+  for (const n of document.querySelectorAll('#tree .node')) n.classList.toggle('on', n.title === t.path);
+  drawTabs();
+  $('#empty').hidden = true;
+  if (t.r.binary) { $('#empty').hidden = false; $('#empty').firstElementChild.replaceChildren(el('h2', '', t.path.split('/').pop()), el('p', '', '그림·이진 파일이라 글로 보여 줄 수 없습니다')); info(); return; }
+  try { await loadMonaco(); } catch (e) { toast(e.message); return; }
+  const id = t.rootPath + '::' + t.path;
+  if (!models[id]) models[id] = monaco.editor.createModel(t.r.text, t.r.lang || 'plaintext', monaco.Uri.from({ scheme: 'dnc', path: '/' + encodeURIComponent(t.rootPath) + '/' + t.path }));
+  editor.setModel(models[id]);
+  if (t.view) editor.restoreViewState(t.view);
+  editor.focus(); info();
+}
+function drawTabs() {
+  const box = $('#tabs'); box.replaceChildren();
+  for (const t of tabs) {
+    const d = el('div', 'tab' + (t === cur ? ' on' : '')), x = el('button', '', '×'); d.title = t.rootPath + ' · ' + t.path; d.setAttribute('role', 'tab');
+    d.append(el('span', '', t.path.split('/').pop()), x);
+    d.onclick = () => { if (cur && editor && cur !== t) cur.view = editor.saveViewState(); show(t); };
+    d.onauxclick = e => { if (e.button === 1) close(t); };
+    x.onclick = e => { e.stopPropagation(); close(t); };
+    box.append(d);
+  }
+}
+function close(t) {
+  const i = tabs.indexOf(t); if (i < 0) return;
+  tabs.splice(i, 1);
+  const id = t.rootPath + '::' + t.path; if (models[id] && !tabs.some(x => x.rootPath + '::' + x.path === id)) { models[id].dispose(); delete models[id]; }
+  if (cur === t) { cur = tabs[i] || tabs[i - 1] || null; if (cur) show(cur); else { curFile = ''; editor && editor.setModel(null); $('#empty').hidden = false; drawTabs(); info(); } }
+  else drawTabs();
+  saveTabs();
+}
+function saveTabs() { store.set('tabs', tabs.map(t => ({ rootPath: t.rootPath, path: t.path })).slice(-20)); store.set('cur', cur ? { rootPath: cur.rootPath, path: cur.path } : null); }
+function info() {
+  if (!cur) { $('#fInfo').textContent = '—'; $('#fGit').textContent = ''; return; }
+  const r = cur.r, kb = r.size >= 1024 ? Math.round(r.size / 1024) + 'KB' : r.size + 'B', p = cur.pos;
+  $('#fInfo').textContent = cur.path + ' · ' + (r.binary ? '이진' : (r.lang || 'plaintext') + ' · ' + (r.encoding || '').toUpperCase()) + ' · ' + kb + (p ? ' · 줄 ' + p.lineNumber + ', 칸 ' + p.column : '');
+  $('#fGit').textContent = '바뀜 ' + new Date(r.mtime * 1000).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+async function restoreTabs() {
+  const saved = store.get('tabs', []), c = store.get('cur', null);
+  for (const s of saved) {
+    const r = roots.find(x => x.path === s.rootPath); if (!r) continue;
+    let res; try { res = await get('/api/ide/read', { root: r.key, path: s.path }); } catch (e) { continue; }
+    tabs.push({ root: r.key, rootPath: r.path, path: s.path, r: res });
+  }
+  const t = c && tabs.find(x => x.rootPath === c.rootPath && x.path === c.path) || tabs[tabs.length - 1];
+  if (t) show(t); else drawTabs();
+}
+
+/* ---------- 이것저것 ---------- */
+$('#reload').onclick = async () => { dirCache = {}; await loadRoots(); toast('다시 읽었습니다'); };
+$('#filter').oninput = filterTree;
+document.addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'w' && cur) { e.preventDefault(); close(cur); }
+});
+setInterval(() => { if (root && document.visibilityState === 'visible') { dirCache = {}; drawTree(); } }, 15000);   // git 상태·새 파일 — 15초마다(보고 있을 때만)
+window.dncLook = l => {                                   // D&C 창이 허브 꾸미기를 건넨다(메신저와 같은 이름)
+  if (!l) return;
+  window.dncBright && window.dncBright(['auto', 'light', 'dark'].includes(l.mode) ? l.mode : 'auto');
+  const d = document.documentElement.dataset;
+  if (l.theme === 'kraft') d.base = 'kraft'; else delete d.base;
+  if (['ink', 'pine', 'plum', 'ochre'].includes(l.accent)) d.accent = l.accent; else delete d.accent;
+  window.ideRetheme();
+};
+loadRoots().then(() => { if (roots.length) restoreTabs(); });
+</script>
+</body>
+</html>

@@ -59,6 +59,7 @@ import chat_runner
 import checkpoint                                         # ↶ 이 작업 전으로 되돌리기(11-26)
 import dnc_more                                           # 넷째 묶음(11-30) — 규칙 제안 · 절전 막기
 import dnc_extra                                          # 셋째 묶음 뒷부분(11-26) — diff · 따로 해 보기 · 옆 질문 · 한도 · 남은 프로세스
+import ide                                                # 작업대(IDE, 12-01) — 작업 폴더 파일 트리·읽기
 import tokenlocal                                          # 허브 없는 PC 의 화면 펫 × 토큰 사용량(이 PC 기록을 읽기만)
 
 IS_WIN = sys.platform == "win32"
@@ -1234,6 +1235,46 @@ def worktree_cleanup(data):
     return r
 
 
+def ide_on():
+    """설정 「작업대」 — 이 PC 앱 설정(config.json)의 ide_on. 기본 꺼짐(배포판도 같은 코드)."""
+    return bool((read_json(OWN_CFG) or {}).get("ide_on"))
+
+
+def ide_set(on):
+    own = read_json(OWN_CFG) or {}
+    own["ide_on"] = bool(on)
+    write_json(OWN_CFG, own)
+    log("[작업대] %s" % ("켬" if on else "끔"))
+    return {"ok": True, "on": bool(on)}
+
+
+def ide_roots():
+    """작업대 왼쪽 폴더 목록 — 게이트웨이 기본 폴더·키=폴더 · 직접 실행 기본 폴더·키=폴더 · 남아 있는 따로 해 보기 worktree."""
+    src = []
+    gw = read_json(GATEWAY_CFG) if GATEWAY_CFG else None
+    if isinstance(gw, dict):
+        cfg = load_cfg()[0]
+        if gw.get("default_workdir"):
+            src.append((cfg.get("default_label") or "기본 폴더", gw["default_workdir"], "folder"))
+        for k, p in (gw.get("workdir_keys") or {}).items() if isinstance(gw.get("workdir_keys"), dict) else []:
+            src.append(("@" + k, p, "folder"))
+    own = read_json(OWN_CFG) or {}
+    if own.get("run_workdir"):
+        src.append(("기본 폴더(직접 실행)", own["run_workdir"], "folder"))
+    for k, p in (own.get("run_dirs") or {}).items() if isinstance(own.get("run_dirs"), dict) else []:
+        src.append(("@" + k, p, "folder"))
+    for w in worktrees_list().get("list", []):
+        src.append(("따로 해 보기 · %s" % (w.get("branch") or ""), w.get("path"), "worktree"))
+    return ide.roots(src)
+
+
+def ide_root(key):
+    r = next((x for x in ide_roots() if x["key"] == key), None)
+    if not r:
+        raise ValueError("작업 폴더 목록에 없는 폴더입니다 — 목록을 다시 불러 주세요")
+    return r["path"]
+
+
 PR_PATH = os.path.join(LOCALDATA, "pr-watch.json")   # 대화 key → {ref, seen{comments,reviews,ci,state}, events[], err, at}
 PR_LOCK = threading.Lock()
 PR_EVERY = 300                                      # 5분마다
@@ -2086,6 +2127,46 @@ class Handler(http.server.BaseHTTPRequestHandler):
             with open(os.path.join(RES, "ui.html"), encoding="utf-8") as f:
                 html = f.read().replace("__TOKEN__", TOKEN)
             return self._send(200, html.encode("utf-8"), "text/html; charset=utf-8")
+        if u.path == "/ide":                                                         # 🧰 작업대 화면(켜짐 여부는 화면이 /api/ide 로 묻는다)
+            with open(os.path.join(RES, "ide.html"), encoding="utf-8") as f:
+                html = f.read().replace("__TOKEN__", TOKEN)
+            return self._send(200, html.encode("utf-8"), "text/html; charset=utf-8")
+        if u.path.startswith("/vendor/"):                                            # 작업대 라이브러리(Monaco 등, MIT) — vendor 폴더 밖은 못 나감
+            base = os.path.realpath(os.path.join(RES, "vendor"))
+            p = os.path.realpath(os.path.join(base, *[x for x in u.path[8:].split("/") if x]))
+            if not p.startswith(base + os.sep) or not os.path.isfile(p):
+                return self._send(404, {"error": "없는 파일"})
+            ext = os.path.splitext(p)[1].lower()
+            ctype = {".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".ttf": "font/ttf",
+                     ".json": "application/json", ".map": "application/json"}.get(ext, "application/octet-stream")
+            with open(p, "rb") as f:
+                data = f.read()
+            self.send_response(200)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Cache-Control", "max-age=86400")
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
+            self.wfile.write(data)
+            return
+        if u.path.startswith("/api/ide"):                                            # 🧰 작업대 API — 토큰 · 켜짐일 때만
+            if self.headers.get("X-Token") != TOKEN:
+                return self._send(403, {"error": "forbidden"})
+            q = parse_qs(u.query)
+            arg = lambda k: (q.get(k) or [""])[0]                                # noqa: E731
+            if u.path == "/api/ide":
+                return self._send(200, {"on": ide_on(), "roots": ide_roots() if ide_on() else []})
+            if not ide_on():
+                return self._send(403, {"error": "작업대가 꺼져 있습니다 — 메신저 설정에서 켜 주세요"})
+            try:
+                if u.path == "/api/ide/list":
+                    return self._send(200, ide.list_dir(ide_root(arg("root")), arg("path")))
+                if u.path == "/api/ide/read":
+                    r = ide.read_file(ide_root(arg("root")), arg("path"))
+                    return self._send(200, dict(r, lang=ide.lang_of(arg("path").split("/")[-1])))
+            except ValueError as e:
+                return self._send(400, {"error": str(e)})
+            return self._send(404, {"error": "없는 작업대 API"})
         if u.path == "/favicon.ico":
             return self._send(204, b"", "image/x-icon")
         if u.path == "/sunflower-medium-ks.woff2":                                          # 화면 글꼴 Sunflower Medium(OFL) — exe 안에도 묶는다(build.py)
@@ -2246,6 +2327,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self._send(200, worktree_cleanup(data))
             if u.path == "/api/pr":                                                 # D14 {key, ref} · {key, clear} · {key, ack} · {key, now}
                 return self._send(200, pr_action(data))
+            if u.path == "/api/ide":                                                # 🧰 작업대 켜기·끄기 {on}
+                return self._send(200, ide_set(data.get("on")))
             if u.path == "/api/awake":                                              # 절전 막기 {hours} · {auto}
                 return self._send(200, AWAKE.configure(data))
             if u.path == "/api/rules":                                              # 규칙 제안 {id, dismiss} · {id, folder, text}

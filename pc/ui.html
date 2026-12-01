@@ -712,6 +712,8 @@ input[type=checkbox],input[type=radio]{accent-color:var(--spine)}
       <div class="lt">윈도우 알림</div>
       <label class="lookchk"><input type="checkbox" id="awakeAuto"> 맡긴 일이 도는 동안 이 PC 절전 막기</label>
       <label class="lookchk"><input type="checkbox" id="osNote"> 창을 안 볼 때 질문·실행 확인·작업 끝을 알려 줘요</label>
+      <div class="lt">작업대 (IDE)</div>
+      <label class="lookchk" title="작업 폴더의 파일 트리·파일 보기 — 이 PC 화면에서만(폰·메일로는 닿지 않음)"><input type="checkbox" id="ideOn"> 작업대 켜기 · <a id="ideOpen" href="/ide">열기</a></label>
     </div>
     <div class="lookpop costpop" id="costBox" hidden></div>
   </div>
@@ -3286,6 +3288,8 @@ function noteOn() { try { return localStorage.getItem(NOTE_KEY) !== '0'; } catch
 function noteAsk() { if (noteOn() && window.Notification && Notification.permission === 'default') try { Notification.requestPermission(); } catch (e) {} }
 $('#osNote').checked = noteOn();
 api('/api/more').then(v => { moreV = v; $('#awakeAuto').checked = !!(v.awake && v.awake.auto); $('#awakeAuto').closest('label').hidden = !(v.awake && v.awake.supported); }).catch(() => {});
+fetch('/api/ide', { headers: { 'X-Token': apiTok } }).then(r => r.json()).then(v => { $('#ideOn').checked = !!v.on; $('#ideOpen').hidden = !v.on; }).catch(() => {});
+$('#ideOn').onchange = async e => { try { const v = await api('/api/ide', { on: e.target.checked }); $('#ideOpen').hidden = !v.on; toast(v.on ? '작업대를 켰습니다 — 「열기」 또는 D&C 창 🧰' : '작업대를 껐습니다'); } catch (err) { e.target.checked = !e.target.checked; toast(err.message); } };
 $('#awakeAuto').onchange = async e => { try { moreV.awake = await api('/api/awake', { auto: e.target.checked }); pollTokens(); } catch (err) { toast(err.message); } };
 $('#osNote').onchange = e => { try { localStorage.setItem(NOTE_KEY, e.target.checked ? '1' : '0'); } catch (err) {} if (e.target.checked) noteAsk(); };
 document.addEventListener('pointerdown', noteAsk, {once: true});   // 권한은 한 번 누른 뒤에 묻는다(손짓 없이 물으면 조용히 막는 브라우저가 있다)

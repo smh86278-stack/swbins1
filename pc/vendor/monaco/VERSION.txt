@@ -1,0 +1,1 @@
+monaco-editor 0.58.0 (MIT) — npm min/vs 그대로, nls/lang 은 ko 만 남김. 받은 날 2026-12-01
