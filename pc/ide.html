@@ -188,6 +188,29 @@ main{grid-row:2;display:grid;grid-template-rows:32px minmax(0,1fr) auto;min-widt
 
 footer{grid-column:1/4;grid-row:3;display:flex;gap:14px;align-items:center;padding:0 12px;border-top:1px solid var(--line);background:var(--bg);color:var(--muted);font-size:11px;white-space:nowrap;overflow:hidden}
 footer .grow{flex:1}
+/* 좁은 창(D&C 창을 줄였을 때) — 왼쪽 목록·오른쪽 파일 칸을 위 단추로 여닫는 서랍으로, 가운데가 폭을 다 쓴다 */
+header .ib,header a.ib,.tbar .ib,#hunkBar .ib{white-space:nowrap;flex:none}
+#hunkBar{overflow-x:auto;scrollbar-width:none}
+.drawerBtn{display:none}
+@media (max-width:1100px){body{grid-template-columns:200px minmax(0,1fr) 240px var(--spine-w)}}
+@media (max-width:860px){
+  body{grid-template-columns:minmax(0,1fr)}
+  header,footer{grid-column:1/-1}
+  main{grid-column:1}
+  .spine{display:none}
+  .drawerBtn{display:inline-block}
+  header{gap:4px;padding:0 6px}
+  header h1{font-size:16px}
+  #roots,#side{position:fixed;top:40px;bottom:24px;z-index:20;width:min(300px,86vw);box-shadow:0 8px 28px rgba(0,0,0,.28);transition:transform .15s ease-out;visibility:hidden}
+  #roots{left:0;transform:translateX(-102%)}
+  #side{right:0;transform:translateX(102%)}
+  body.navOpen #roots,body.sideOpen #side{transform:none;visibility:visible}
+}
+@media (max-width:640px){
+  #reload,header a.ib[href="/"],#tSplit{display:none}
+  header .where{display:none}
+}
+@media (prefers-reduced-motion:reduce){#roots,#side{transition:none}}
 
 #off{grid-column:1/4;grid-row:2;display:grid;place-items:center;text-align:center;padding:30px}
 #off h2{font:400 24px/1.3 var(--display);margin:0 0 10px}
@@ -216,6 +239,7 @@ footer .grow{flex:1}
 </head>
 <body>
 <header>
+  <button class="ib drawerBtn" id="navBtn" title="작업 폴더·작업·대화 목록" aria-controls="roots">☰ 폴더</button>
   <h1>작업대</h1>
   <div class="where" id="where">작업 폴더를 고르세요</div>
   <div class="grow"></div>
@@ -223,6 +247,7 @@ footer .grow{flex:1}
   <button class="ib" id="reload" title="폴더 목록·트리 다시 읽기">다시 읽기</button>
   <button class="ib" id="helpBtn" title="작업대 쓰는 법·단축키">도움말</button>
   <a class="ib" href="/" title="D&amp;C 메신저로">메신저</a>
+  <button class="ib drawerBtn" id="sideBtn" title="파일 트리·찾기·바뀐 파일" aria-controls="side">파일 ▸</button>
 </header>
 <nav id="roots" aria-label="작업 폴더"><div id="rootList"></div><div id="chatList"></div></nav>
 <main>
@@ -447,6 +472,7 @@ function dropFile(id) {                                    // 어느 탭도 안 
 }
 async function openFile(path, quiet, line) {
   if (!root) return;
+  if (!quiet) drawer(null);
   const id = fid(root.path, path);
   let t = tabs.find(x => x.kind === 'file' && x.id === id);
   if (!t) {
@@ -458,6 +484,7 @@ async function openFile(path, quiet, line) {
 }
 async function openDiff(path, git) {
   if (!root) return;
+  drawer(null);
   const id = fid(root.path, path);
   let t = tabs.find(x => x.kind === 'diff' && x.id === id);
   if (!t) {
@@ -687,6 +714,17 @@ function pane(p) {
   if (p === 'find') setTimeout(() => $('#fq').focus(), 0);
   if (p === 'chg') loadChanges();
 }
+/* 좁은 창 서랍 — 「☰ 폴더」(왼쪽)·「파일 ▸」(오른쪽). 하나만 열리고, 고르면 닫힌다. 넓은 창에선 단추가 숨고 아무 일도 안 한다 */
+function drawer(w) {
+  const b = document.body.classList, on = !!w && !b.contains(w + 'Open');
+  b.remove('navOpen', 'sideOpen'); if (on) b.add(w + 'Open');
+  $('#navBtn').setAttribute('aria-expanded', b.contains('navOpen')); $('#sideBtn').setAttribute('aria-expanded', b.contains('sideOpen'));
+}
+$('#navBtn').onclick = () => drawer('nav');
+$('#sideBtn').onclick = () => drawer('side');
+$('main').addEventListener('pointerdown', () => drawer(null), true);                 // 편집기·터미널을 누르면 닫힘
+$('#roots').addEventListener('click', e => { if (e.target.closest('.root,.chat1')) drawer(null); });
+matchMedia('(max-width:860px)').addEventListener('change', () => drawer(null));     // 창을 넓히면 서랍 상태를 비운다
 let findSeq = 0;
 async function runFind() {
   const q = $('#fq').value.trim(), mode = $('#fmode').value, box = $('#fres'), seq = ++findSeq;
@@ -1106,6 +1144,7 @@ $('#filter').oninput = filterTree;
 document.addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && e.key === '`') { e.preventDefault(); fold(!$('#term').classList.contains('fold')); return; }
   if (e.key === 'Escape' && !$('#help').hidden) { $('#help').hidden = true; return; }
+  if (e.key === 'Escape' && /navOpen|sideOpen/.test(document.body.className)) { drawer(null); return; }
   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'p' && !$('#term').contains(document.activeElement)) { e.preventDefault(); quickOpen(); return; }   // 터미널 안 Ctrl+P 는 셸 것(이전 명령)
   if ($('#term').contains(document.activeElement)) return;                    // 터미널 안의 키는 터미널 것
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); if (cur) save(files[cur.id]); return; }   // 편집기 밖에 초점이 있을 때도
