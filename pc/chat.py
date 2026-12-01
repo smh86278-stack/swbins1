@@ -2322,6 +2322,16 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self._send(403, {"error": "작업대가 꺼져 있습니다 — 메신저 설정에서 켜 주세요"})
             if u.path == "/api/ide/term":
                 return self._send(200, {"list": TERMS.list()})
+            if u.path == "/api/ide/status":                                          # 아래 상태 줄 — 일하는 대화 · 맡아 둔 말 · 한도 · 절전
+                ts = BOX.threads()
+                lim = (pet_tokens_cached() or {}).get("limits") or {}
+                pick = lambda s: round(s["pct"]) if isinstance(s, dict) and s.get("pct") is not None else None   # noqa: E731
+                return self._send(200, {
+                    "running": [{"no": t.get("no"), "title": str(t.get("title") or "")[:40]} for t in ts if t.get("status") == "running"],
+                    "waiting": sum(1 for t in ts if t.get("status") in ("sent", "queued")),
+                    "held": sum(len(t.get("held") or []) for t in ts),
+                    "day": pick(lim.get("dayState")), "month": pick(lim.get("monthState")),
+                    "awake": AWAKE.info(), "runner": RUNNER.summary().get("active")})
             try:
                 if u.path == "/api/ide/list":
                     return self._send(200, ide.list_dir(ide_root(arg("root")), arg("path")))
