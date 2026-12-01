@@ -194,16 +194,16 @@ header .ib,header a.ib,.tbar .ib,#hunkBar .ib{white-space:nowrap;flex:none}
 .drawerBtn{display:none}
 @media (max-width:1100px){body{grid-template-columns:200px minmax(0,1fr) 240px var(--spine-w)}}
 @media (max-width:860px){
-  body{grid-template-columns:minmax(0,1fr)}
-  header,footer{grid-column:1/-1}
+  body{grid-template-columns:minmax(0,1fr) var(--spine-w)}
+  header,footer{grid-column:1}
   main{grid-column:1}
-  .spine{display:none}
+  .spine{grid-column:2}
   .drawerBtn{display:inline-block}
   header{gap:4px;padding:0 6px}
   header h1{font-size:16px}
   #roots,#side{position:fixed;top:40px;bottom:24px;z-index:20;width:min(300px,86vw);box-shadow:0 8px 28px rgba(0,0,0,.28);transition:transform .15s ease-out;visibility:hidden}
   #roots{left:0;transform:translateX(-102%)}
-  #side{right:0;transform:translateX(102%)}
+  #side{right:var(--spine-w);transform:translateX(calc(100% + var(--spine-w) + 8px))}
   body.navOpen #roots,body.sideOpen #side{transform:none;visibility:visible}
 }
 @media (max-width:640px){
