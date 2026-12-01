@@ -60,6 +60,7 @@ import checkpoint                                         # ↶ 이 작업 전�
 import dnc_more                                           # 넷째 묶음(11-30) — 규칙 제안 · 절전 막기
 import dnc_extra                                          # 셋째 묶음 뒷부분(11-26) — diff · 따로 해 보기 · 옆 질문 · 한도 · 남은 프로세스
 import ide                                                # 작업대(IDE, 12-01) — 작업 폴더 파일 트리·읽기
+import term                                               # 작업대 2단계 — 터미널(PTY + WebSocket)
 import tokenlocal                                          # 허브 없는 PC 의 화면 펫 × 토큰 사용량(이 PC 기록을 읽기만)
 
 IS_WIN = sys.platform == "win32"
@@ -1244,6 +1245,8 @@ def ide_set(on):
     own = read_json(OWN_CFG) or {}
     own["ide_on"] = bool(on)
     write_json(OWN_CFG, own)
+    if not on:
+        TERMS.close_all()                                      # 끄면 열린 터미널도 모두 닫는다
     log("[작업대] %s" % ("켬" if on else "끔"))
     return {"ok": True, "on": bool(on)}
 
@@ -1273,6 +1276,70 @@ def ide_root(key):
     if not r:
         raise ValueError("작업 폴더 목록에 없는 폴더입니다 — 목록을 다시 불러 주세요")
     return r["path"]
+
+
+TERMS = term.Manager()                                      # 작업대 터미널(2단계) — 창을 닫아도 30분 살려 둔다
+
+
+def ide_root_of(path):
+    """path 가 들어 있는 작업 폴더(가장 깊은 것) — 없으면 None. 대화 → 터미널로 이어 하기에서 그 일의 폴더가 작업 폴더 안인지 본다."""
+    if not path or not os.path.isdir(path):
+        return None
+    p = ide._norm(path)
+    best = None
+    for r in ide_roots():
+        b = ide._norm(r["path"])
+        if (p == b or p.startswith(b.rstrip("\\/") + os.sep)) and (not best or len(b) > len(ide._norm(best["path"]))):
+            best = r
+    return best
+
+
+def term_job(key):
+    """대화 key → (대화, 작업) — 이어 할 Claude 세션이 있는 끝난 작업일 때만."""
+    t = thread_by_key(key)
+    job = job_read(t.get("job")) if t and t.get("job") else None
+    if not job or job.get("status") not in ("done", "error"):
+        return t, None
+    sid = str(job.get("session_id") or "")
+    return t, (job if re.fullmatch(r"[A-Za-z0-9-]{8,80}", sid) else None)
+
+
+def term_action(data):
+    """🧰 터미널 {act: open, root, path, cmd: shell|claude|resume, thread, cols, rows} · {act: close, id}."""
+    act = data.get("act") or "open"
+    if act == "close":
+        return TERMS.close(data.get("id"))
+    if act != "open":
+        raise ValueError("모르는 요청입니다")
+    kind = data.get("cmd") or "shell"
+    if kind == "resume":
+        t, job = term_job(data.get("thread"))
+        if not job:
+            raise ValueError("이어 할 Claude 세션이 없는 대화입니다(끝난 일만 이어 할 수 있어요)")
+        r = ide_root_of(job.get("workdir") or "")
+        if not r:
+            raise ValueError("그 일의 폴더가 작업대 작업 폴더 목록에 없습니다: %s" % (job.get("workdir") or "?"))
+        cwd, title = job["workdir"], "T%s 이어 하기" % (t.get("no") or "?")
+    elif kind in ("shell", "claude"):
+        r = next((x for x in ide_roots() if x["key"] == data.get("root")), None)
+        if not r:
+            raise ValueError("작업 폴더 목록에 없는 폴더입니다 — 목록을 다시 불러 주세요")
+        cwd = ide.resolve(r["path"], data.get("path") or "")
+        if not os.path.isdir(cwd):
+            raise ValueError("폴더가 아닙니다")
+        title = "claude" if kind == "claude" else (os.path.basename(cwd.rstrip("\\/")) or cwd)
+    else:
+        raise ValueError("모르는 터미널 종류입니다")
+    if kind == "shell":
+        argv = term.default_shell()
+    else:
+        claude = RUNNER.claude_cmd()
+        if not claude:
+            raise ValueError("이 PC 에서 claude 를 찾지 못했습니다 — Claude Code 설치 뒤 다시 해 주세요")
+        argv = term.shell_running(claude + (["--resume", job["session_id"]] if kind == "resume" else []))
+    tm = TERMS.open(cwd, argv, title, data.get("cols"), data.get("rows"), r["path"])
+    log("[작업대] 터미널 열기 %s · %s" % (title, cwd))
+    return tm.info()
 
 
 PR_PATH = os.path.join(LOCALDATA, "pr-watch.json")   # 대화 key → {ref, seen{comments,reviews,ci,state}, events[], err, at}
@@ -1540,6 +1607,7 @@ def thread_jobx(key):
         JOBX_CACHE[key] = (time.time(), out)
         out = dict(out)
     out["side"] = side_load().get(key, [])[-10:]
+    out["term"] = bool(ide_on() and term.HAVE and term_job(key)[1])          # 🧰 「터미널로 이어 하기」 단추를 보일지
     return out
 
 
@@ -2149,15 +2217,31 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(data)
             return
+        if u.path == "/ws/term":                                                     # 🧰 터미널 WebSocket — Host·Origin·토큰(하위 프로토콜)·켜짐 넷 다
+            origin = self.headers.get("Origin", "")
+            protos = [p.strip() for p in self.headers.get("Sec-WebSocket-Protocol", "").split(",")]
+            want = "dnc." + TOKEN
+            if (origin not in ("http://127.0.0.1:%d" % PORT, "http://localhost:%d" % PORT) or want not in protos or not ide_on()
+                    or self.headers.get("Upgrade", "").lower() != "websocket"):
+                return self._send(403, {"error": "forbidden"})
+            tm = TERMS.get((parse_qs(u.query).get("id") or [""])[0])
+            if not tm:
+                return self._send(404, {"error": "없는 터미널입니다(닫혔거나 메신저가 다시 떴어요)"})
+            term.ws_handshake(self, want)
+            term.ws_serve(self, tm)
+            return
         if u.path.startswith("/api/ide"):                                            # 🧰 작업대 API — 토큰 · 켜짐일 때만
             if self.headers.get("X-Token") != TOKEN:
                 return self._send(403, {"error": "forbidden"})
             q = parse_qs(u.query)
             arg = lambda k: (q.get(k) or [""])[0]                                # noqa: E731
             if u.path == "/api/ide":
-                return self._send(200, {"on": ide_on(), "roots": ide_roots() if ide_on() else []})
+                return self._send(200, {"on": ide_on(), "roots": ide_roots() if ide_on() else [],
+                                        "term": term.HAVE, "term_why": term.WHY, "claude": bool(RUNNER.claude_cmd())})
             if not ide_on():
                 return self._send(403, {"error": "작업대가 꺼져 있습니다 — 메신저 설정에서 켜 주세요"})
+            if u.path == "/api/ide/term":
+                return self._send(200, {"list": TERMS.list()})
             try:
                 if u.path == "/api/ide/list":
                     return self._send(200, ide.list_dir(ide_root(arg("root")), arg("path")))
@@ -2329,6 +2413,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self._send(200, pr_action(data))
             if u.path == "/api/ide":                                                # 🧰 작업대 켜기·끄기 {on}
                 return self._send(200, ide_set(data.get("on")))
+            if u.path == "/api/ide/term":                                           # 🧰 터미널 열기·닫기 — 작업대 켜짐일 때만
+                if not ide_on():
+                    return self._send(403, {"error": "작업대가 꺼져 있습니다 — 메신저 설정에서 켜 주세요"})
+                return self._send(200, term_action(data))
             if u.path == "/api/awake":                                              # 절전 막기 {hours} · {auto}
                 return self._send(200, AWAKE.configure(data))
             if u.path == "/api/rules":                                              # 규칙 제안 {id, dismiss} · {id, folder, text}

@@ -2605,7 +2605,14 @@ function infoMore3(box, t) {
   if (!live && ['done', 'error'].includes(t.status)) {
     const r = el('div', 'acts2'), lb = el('button', 'ghost', '남은 프로세스 확인');
     lb.title = '이 작업이 띄우고 안 끈 개발 서버·node·python 같은 것을 찾습니다(허브·서비스·메신저·Claude 는 뺍니다)';
-    lb.onclick = () => leftCheck(t, r); r.append(lb); box.append(r);
+    lb.onclick = () => leftCheck(t, r); r.append(lb);
+    if (v.term) {                                       // 🧰 작업대 — 이 대화의 Claude 세션을 진짜 터미널에서 claude --resume 으로
+      const tb = el('button', 'ghost', '터미널로 이어 하기');
+      tb.title = '작업대(🧰)에서 이 일의 폴더로 터미널을 열고 claude --resume 으로 같은 세션을 이어 갑니다';
+      tb.onclick = () => window.open('/ide?resume=' + encodeURIComponent(t.key), 'dnc-ide');
+      r.append(tb);
+    }
+    box.append(r);
   }
 }
 async function leftCheck(t, at) {

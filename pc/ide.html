@@ -15,6 +15,10 @@ if(was&&was!==(d?'dark':'light')&&window.ideRetheme)window.ideRetheme();}
 window.dncBright=function(m){mode=m;apply();};
 apply();setInterval(apply,60000);if(mq&&mq.addEventListener)mq.addEventListener('change',apply);})();
 </script>
+<!-- 터미널 xterm.js(MIT) — UMD 라 Monaco 로더(AMD define)보다 먼저 읽어야 전역 Terminal 이 생긴다 -->
+<link rel="stylesheet" href="/vendor/xterm/xterm.css">
+<script src="/vendor/xterm/xterm.js"></script>
+<script src="/vendor/xterm/addon-fit.js"></script>
 <style>
 /* 작업대 — 메신저와 같은 「책등」 색(ui.html 의 :root 값을 옮김). 오른쪽 세로 책등에 「작업대」 */
 @font-face{font-family:"Sunflower";src:url(/sunflower-medium-ks.woff2) format("woff2");font-display:swap}
@@ -69,7 +73,7 @@ a.ib{text-decoration:none}
 .root.on{background:var(--face);border-left-color:var(--edge)}
 
 /* 가운데 — 파일 탭 + 편집기 */
-main{grid-row:2;display:grid;grid-template-rows:32px minmax(0,1fr);min-width:0;min-height:0;background:var(--solid)}
+main{grid-row:2;display:grid;grid-template-rows:32px minmax(0,1fr) auto;min-width:0;min-height:0;background:var(--solid)}
 #tabs{display:flex;overflow-x:auto;overflow-y:hidden;border-bottom:1px solid var(--line);background:var(--bg)}
 .tab{display:flex;align-items:center;gap:6px;padding:0 6px 0 12px;border-right:1px solid var(--line);white-space:nowrap;cursor:pointer;color:var(--muted);font-size:12px;max-width:220px}
 .tab span{overflow:hidden;text-overflow:ellipsis}
@@ -82,6 +86,30 @@ main{grid-row:2;display:grid;grid-template-rows:32px minmax(0,1fr);min-width:0;m
 .empty h2{font:400 22px/1.3 var(--display);color:var(--text);margin:0 0 8px}
 .empty p{margin:4px 0}
 .empty kbd{font:11px var(--mono);border:1px solid var(--line);padding:0 4px}
+
+/* 아래 — 터미널 패널(접기·높이 끌기) */
+#term{position:relative;border-top:2px solid var(--rule);background:var(--bg);display:grid;grid-template-rows:30px minmax(0,1fr);height:var(--th,280px);min-height:0}
+#term.fold{height:30px}
+#term.fold #tbody{display:none}
+#tgrip{position:absolute;left:0;right:0;top:-5px;height:8px;cursor:ns-resize;z-index:2}
+#term.fold #tgrip{display:none}
+.tbar{display:flex;align-items:stretch;gap:0;border-bottom:1px solid var(--line);min-width:0}
+.tbar>b{font:400 13px/30px var(--display);padding:0 10px;flex:none;cursor:pointer}
+#ttabs{display:flex;overflow-x:auto;min-width:0}
+.ttab{display:flex;align-items:center;gap:5px;padding:0 4px 0 10px;border-left:1px solid var(--line);font-size:12px;color:var(--muted);cursor:pointer;white-space:nowrap;max-width:200px}
+.ttab span{overflow:hidden;text-overflow:ellipsis}
+.ttab i{font-style:normal;font-size:9px;color:var(--gadd)}
+.ttab.dead i{color:var(--muted)}
+.ttab.on{background:var(--solid);color:var(--text);box-shadow:inset 0 -2px 0 var(--edge)}
+.ttab button{border:0;background:transparent;color:var(--muted);padding:0 4px;font-size:13px;line-height:1}
+.ttab button:hover{color:var(--text)}
+.tbar .grow{flex:1}
+.tbar .ib{align-self:center}
+#tbody{position:relative;min-height:0;background:var(--solid)}
+.tv{position:absolute;inset:4px 0 0 8px}
+.tv .xterm{height:100%}
+.thint{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:var(--muted);font-size:12px;padding:12px}
+.thint b{color:var(--text)}
 
 /* 오른쪽 — 파일 트리 */
 #side{grid-row:2;border-left:1px solid var(--line);display:grid;grid-template-rows:auto minmax(0,1fr);min-height:0;background:var(--bg)}
@@ -122,8 +150,16 @@ footer .grow{flex:1}
 <main>
   <div id="tabs" role="tablist"></div>
   <div id="ed"><div id="editor"></div>
-    <div class="empty" id="empty"><div><h2>파일을 골라 보세요</h2><p>왼쪽에서 작업 폴더, 오른쪽 트리에서 파일을 누르면 여기 열립니다.</p><p>지금은 <b>읽기 전용</b>입니다 — 고치기·터미널은 다음 단계에서.</p><p><kbd>Ctrl</kbd>+<kbd>W</kbd> 탭 닫기 · <kbd>Ctrl</kbd>+<kbd>F</kbd> 파일 안 찾기</p></div></div>
+    <div class="empty" id="empty"><div><h2>파일을 골라 보세요</h2><p>왼쪽에서 작업 폴더, 오른쪽 트리에서 파일을 누르면 여기 열립니다.</p><p>파일은 아직 <b>읽기 전용</b>입니다 — 고치기는 다음 단계에서. 아래 <b>터미널</b>은 지금 씁니다.</p><p><kbd>Ctrl</kbd>+<kbd>W</kbd> 탭 닫기 · <kbd>Ctrl</kbd>+<kbd>F</kbd> 파일 안 찾기 · <kbd>Ctrl</kbd>+<kbd>`</kbd> 터미널 열고 접기</p></div></div>
   </div>
+  <section id="term" class="fold" aria-label="터미널">
+    <div id="tgrip" title="끌어서 높이 바꾸기"></div>
+    <div class="tbar"><b id="tTitle" title="터미널 열기·접기 (Ctrl+`)">터미널</b><div id="ttabs" role="tablist"></div><span class="grow"></span>
+      <button class="ib" id="tNew" title="지금 작업 폴더에서 새 터미널">＋ 터미널</button>
+      <button class="ib" id="tClaude" title="지금 작업 폴더에서 터미널을 열고 claude 실행">claude 열기</button>
+      <button class="ib" id="tFold" title="접기·펼치기 (Ctrl+`)">펼치기</button></div>
+    <div id="tbody"><div class="thint" id="thint"><div><p><b>＋ 터미널</b> 이나 <b>claude 열기</b> — 왼쪽에서 고른 작업 폴더에서 열립니다.</p><p>창을 닫아도 30분은 살려 두고, 다시 열면 이어 붙습니다. 한 번에 8개까지.</p><p>직접 친 명령은 막지 않습니다 — 일반 터미널과 같아요(위험 명령 가드는 메신저가 맡긴 Claude 에만).</p></div></div></div>
+  </section>
 </main>
 <section id="side" aria-label="파일 트리">
   <div class="top"><b id="treeName">파일</b><input id="filter" type="search" placeholder="펼친 트리에서 이름 거르기" autocomplete="off"></div>
@@ -159,6 +195,8 @@ async function loadRoots() {
   $('#off').hidden = !!v.on;
   for (const s of ['#roots', 'main', '#side', 'footer']) $(s).style.display = v.on ? '' : 'none';
   if (!v.on) return;
+  termOk = !!v.term && typeof Terminal === 'function'; termWhy = v.term_why || (v.term ? '터미널 화면 파일(xterm)을 읽지 못했습니다' : ''); hasClaude = !!v.claude;
+  $('#tNew').disabled = $('#tClaude').disabled = !termOk; $('#tNew').title = termOk ? '지금 작업 폴더에서 새 터미널' : termWhy;
   roots = v.roots || [];
   const box = $('#roots'); box.replaceChildren();
   if (!roots.length) box.append(el('div', 'sec', '작업 폴더가 없습니다 — 메신저 설정의 작업 폴더를 정해 주세요'));
@@ -247,7 +285,10 @@ function defineThemes() {
     colors: { 'editor.background': hex(cssv('--solid')), 'editorGutter.background': hex(cssv('--solid')), 'editor.lineHighlightBackground': hex(cssv('--bg')),
       'editorLineNumber.foreground': hex(cssv('--muted')), 'minimap.background': hex(cssv('--solid')) } });
 }
-window.ideRetheme = () => { if (window.monaco) { defineThemes(); monaco.editor.setTheme(themeName()); } };
+window.ideRetheme = () => {
+  if (window.monaco) { defineThemes(); monaco.editor.setTheme(themeName()); }
+  if (typeof terms !== 'undefined') for (const t of terms) t.x.options.theme = termTheme();
+};
 async function openFile(path, quiet) {
   if (!root) return;
   let t = tabs.find(x => x.root === root.key && x.path === path && x.rootPath === root.path);
@@ -307,10 +348,136 @@ async function restoreTabs() {
   if (t) show(t); else drawTabs();
 }
 
+/* ---------- 터미널 (xterm.js ↔ /ws/term, 서버 PTY) ---------- */
+let terms = [], curT = null, termOk = false, termWhy = '', hasClaude = false;
+async function post(path, body) {
+  const go = () => fetch(path, { method: 'POST', headers: { 'X-Token': tok, 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+  let r = await go();
+  if (r.status === 403) { try { await get('/api/ide'); } catch (e) {} r = await go(); }   // get 이 토큰을 새로 받아 둔다
+  let j = {}; try { j = await r.json(); } catch (e) {}
+  if (!r.ok) throw new Error(j.error || ('오류 ' + r.status));
+  return j;
+}
+function termTheme() {
+  return { background: hex(cssv('--solid')), foreground: hex(cssv('--text')), cursor: hex(cssv('--text')), cursorAccent: hex(cssv('--solid')),
+    selectionBackground: hex(cssv('--b3')) };
+}
+function fold(on) {
+  const box = $('#term'); box.classList.toggle('fold', on); $('#tFold').textContent = on ? '펼치기' : '접기'; store.set('tfold', on);
+  if (!on) { if (curT) { fitT(curT); curT.x.focus(); } }
+}
+function fitT(t) { if (!t || $('#term').classList.contains('fold') || t.box.hidden) return; try { t.fit.fit(); } catch (e) {} }
+function tsend(t, s) { if (t.ws && t.ws.readyState === 1) t.ws.send(s); }
+function makeTerm(info) {
+  const box = el('div', 'tv'); box.hidden = true; $('#tbody').append(box);
+  const x = new Terminal({ fontFamily: 'Consolas, D2Coding, "Malgun Gothic", monospace', fontSize: 13, cursorBlink: true, scrollback: 5000, theme: termTheme() });
+  const fit = new FitAddon.FitAddon(); x.loadAddon(fit); x.open(box);
+  const t = { id: info.id, title: info.title, cwd: info.cwd, alive: info.alive, x, fit, box, ws: null, tries: 0 };
+  x.attachCustomKeyEventHandler(e => {                  // 고른 글이 있으면 Ctrl+C 는 복사, Ctrl+V 는 브라우저 붙여넣기로
+    if (e.type !== 'keydown' || !(e.ctrlKey || e.metaKey)) return true;
+    const k = e.key.toLowerCase();
+    if (k === 'c' && x.hasSelection()) { navigator.clipboard && navigator.clipboard.writeText(x.getSelection()); x.clearSelection(); return false; }
+    if (k === 'v') return false;
+    if (k === '`') return false;
+    return true;
+  });
+  x.onData(d => tsend(t, 'i' + d));
+  x.onResize(s => tsend(t, 'r' + JSON.stringify({ cols: s.cols, rows: s.rows })));
+  terms.push(t); connect(t);
+  return t;
+}
+function connect(t) {
+  let ws; try { ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws/term?id=' + encodeURIComponent(t.id), ['dnc.' + tok]); }
+  catch (e) { toast('터미널에 붙지 못했습니다'); return; }
+  t.ws = ws;
+  ws.onopen = () => { t.tries = 0; t.x.reset(); fitT(t); tsend(t, 'r' + JSON.stringify({ cols: t.x.cols, rows: t.x.rows })); };
+  ws.onmessage = e => {
+    const s = typeof e.data === 'string' ? e.data : '';
+    if (s[0] === 'o') t.x.write(s.slice(1));
+    else if (s[0] === 'x') { t.alive = false; drawTTabs(); }
+  };
+  ws.onclose = async () => {
+    if (t.ws !== ws) return;
+    t.ws = null;
+    if (t.gone || !t.alive) return;
+    if (++t.tries > 20) return;
+    await new Promise(r => setTimeout(r, Math.min(8000, 800 * t.tries)));
+    let v; try { v = await get('/api/ide/term'); } catch (e) { return connect(t); }   // 토큰이 바뀌었으면 get 이 새로 받아 둔다
+    const live = (v.list || []).find(x => x.id === t.id);
+    if (!live) { t.alive = false; t.x.write('\r\n\x1b[2m[메신저가 다시 떠서 이 터미널은 없어졌습니다 — 닫고 새로 여세요]\x1b[0m\r\n'); drawTTabs(); return; }
+    connect(t);
+  };
+}
+function showT(t) {
+  curT = t; store.set('tcur', t ? t.id : '');
+  for (const x of terms) x.box.hidden = x !== t;
+  $('#thint').hidden = !!t;
+  drawTTabs();
+  if (t) { requestAnimationFrame(() => { fitT(t); t.x.focus(); }); }
+}
+function drawTTabs() {
+  const box = $('#ttabs'); box.replaceChildren();
+  for (const t of terms) {
+    const d = el('div', 'ttab' + (t === curT ? ' on' : '') + (t.alive ? '' : ' dead')), x = el('button', '', '×');
+    d.title = t.title + ' · ' + t.cwd + (t.alive ? '' : ' (끝남)'); d.setAttribute('role', 'tab');
+    d.append(el('i', '', '●'), el('span', '', t.title), x);
+    d.onclick = () => { fold(false); showT(t); };
+    x.onclick = e => { e.stopPropagation(); closeT(t); };
+    box.append(d);
+  }
+  $('#tTitle').textContent = '터미널' + (terms.length ? ' ' + terms.filter(t => t.alive).length : '');
+}
+async function closeT(t) {
+  if (t.alive && !confirm('「' + t.title + '」 터미널을 닫을까요? 그 안에서 돌던 것(claude 등)도 끝납니다.')) return;
+  t.gone = true;
+  try { await post('/api/ide/term', { act: 'close', id: t.id }); } catch (e) {}
+  try { t.ws && t.ws.close(); } catch (e) {}
+  t.x.dispose(); t.box.remove();
+  const i = terms.indexOf(t); terms.splice(i, 1);
+  showT(curT === t ? (terms[i] || terms[i - 1] || null) : curT);
+}
+async function openT(body) {
+  if (!termOk) { toast(termWhy || '이 PC 에서는 터미널을 쓸 수 없습니다'); return; }
+  fold(false);
+  const tb = $('#tbody'), cols = Math.max(40, Math.floor((tb.clientWidth - 16) / 7.7)), rows = Math.max(8, Math.floor((tb.clientHeight - 6) / 17));
+  let info; try { info = await post('/api/ide/term', Object.assign({ act: 'open', cols, rows }, body)); } catch (e) { toast(e.message); return; }
+  showT(makeTerm(info));
+}
+function openHere(cmd) {
+  if (!root) { toast('왼쪽에서 작업 폴더를 먼저 고르세요'); return; }
+  if (cmd === 'claude' && !hasClaude) { toast('이 PC 에서 claude 를 찾지 못했습니다'); return; }
+  openT({ root: root.key, cmd });
+}
+async function restoreTerms() {
+  if (!termOk) return;
+  let v; try { v = await get('/api/ide/term'); } catch (e) { return; }
+  for (const info of v.list || []) if (!terms.some(t => t.id === info.id)) makeTerm(info);
+  const want = store.get('tcur', ''), t = terms.find(x => x.id === want) || terms[terms.length - 1] || null;
+  showT(t);
+}
+$('#tNew').onclick = () => openHere('shell');
+$('#tClaude').onclick = () => openHere('claude');
+$('#tFold').onclick = () => fold(!$('#term').classList.contains('fold'));
+$('#tTitle').onclick = () => fold(!$('#term').classList.contains('fold'));
+(function grip() {                                         // 위 가장자리를 끌어 높이 바꾸기 — 기억한다
+  const g = $('#tgrip'), box = $('#term');
+  const h0 = store.get('th', 0); if (h0) box.style.setProperty('--th', h0 + 'px');
+  g.onpointerdown = e => {
+    e.preventDefault(); g.setPointerCapture(e.pointerId);
+    const y0 = e.clientY, start = box.getBoundingClientRect().height, max = window.innerHeight - 160;
+    g.onpointermove = m => { const h = Math.max(120, Math.min(max, start + (y0 - m.clientY))); box.style.setProperty('--th', h + 'px'); fitT(curT); };
+    g.onpointerup = () => { g.onpointermove = g.onpointerup = null; store.set('th', Math.round(box.getBoundingClientRect().height)); fitT(curT); };
+  };
+})();
+if (window.ResizeObserver) new ResizeObserver(() => fitT(curT)).observe($('#tbody'));
+window.addEventListener('resize', () => fitT(curT));
+
 /* ---------- 이것저것 ---------- */
 $('#reload').onclick = async () => { dirCache = {}; await loadRoots(); toast('다시 읽었습니다'); };
 $('#filter').oninput = filterTree;
 document.addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && e.key === '`') { e.preventDefault(); fold(!$('#term').classList.contains('fold')); return; }
+  if ($('#term').contains(document.activeElement)) return;                    // 터미널 안의 키는 터미널 것
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'w' && cur) { e.preventDefault(); close(cur); }
 });
 setInterval(() => { if (root && document.visibilityState === 'visible') { dirCache = {}; drawTree(); } }, 15000);   // git 상태·새 파일 — 15초마다(보고 있을 때만)
@@ -322,7 +489,16 @@ window.dncLook = l => {                                   // D&C 창이 허브 �
   if (['ink', 'pine', 'plum', 'ochre'].includes(l.accent)) d.accent = l.accent; else delete d.accent;
   window.ideRetheme();
 };
-loadRoots().then(() => { if (roots.length) restoreTabs(); });
+loadRoots().then(async () => {
+  if (roots.length) restoreTabs();
+  await restoreTerms();
+  fold(store.get('tfold', true) && !terms.length);
+  const resume = new URLSearchParams(location.search).get('resume');    // 메신저 「터미널로 이어 하기」 → /ide?resume=대화key
+  if (resume) {
+    history.replaceState(null, '', '/ide');
+    await openT({ cmd: 'resume', thread: resume });
+  }
+});
 </script>
 </body>
 </html>

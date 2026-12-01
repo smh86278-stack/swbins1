@@ -22,6 +22,14 @@ COMPANY = os.path.join(HERE, "company.json")              # 회사 값(회사 �
 ICO = os.path.join(HERE, "app.ico")                       # D&C 메신저 — 인형 크림 고양이 얼굴(D&C 허브 skinicon.py 의 app_icon 으로 만듦)
 
 
+def _has(mod):
+    import importlib.util
+    ok = importlib.util.find_spec(mod) is not None
+    if not ok:
+        print("※ %s 가 없어 exe 에 터미널이 빠집니다 — pip install pywinpty 뒤 다시 빌드" % mod)
+    return ok
+
+
 def main():
     if sys.platform == "darwin":
         # 맥은 DispatchChat.app 폴더(앱 묶음)로 만든다. 아이콘 .ico 는 Pillow 가 있어야 바꿔 넣을 수 있다
@@ -49,6 +57,7 @@ def main():
            *(["--add-data", os.path.join(PET, "skin", "toon") + os.pathsep + os.path.join("pet", "skin", "toon")]
              if PET_SKIN == "skin" and os.path.isfile(os.path.join(PET, "skin", "toon", "skin.json")) else []),
            *(["--add-data", COMPANY + os.pathsep + "."] if os.path.isfile(COMPANY) else []),
+           *(["--collect-all", "winpty"] if sys.platform == "win32" and _has("winpty") else []),   # 🧰 터미널 pywinpty(MIT, ConPTY DLL 포함)
            "--distpath", os.path.join(HERE, "dist"), "--workpath", WORK, "--specpath", WORK,
            os.path.join(HERE, "chat.py")]
     print(" ".join(cmd))
