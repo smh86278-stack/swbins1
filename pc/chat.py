@@ -2542,6 +2542,19 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 if not ide_on():
                     return self._send(403, {"error": "작업대가 꺼져 있습니다 — 메신저 설정에서 켜 주세요"})
                 return self._send(200, ide_task_action(data))
+            if u.path == "/api/ide/stage":                                          # 🧰 ⓒ diff 덩어리 받기 {root, path, text, encoding, bom, eol} · 되돌리기 {root, path, reset}
+                if not ide_on():
+                    return self._send(403, {"error": "작업대가 꺼져 있습니다 — 메신저 설정에서 켜 주세요"})
+                try:
+                    if data.get("reset"):
+                        r = ide.unstage(ide_root(data.get("root")), data.get("path"))
+                    else:
+                        r = ide.stage_text(ide_root(data.get("root")), data.get("path"), data.get("text"),
+                                           data.get("encoding") or "utf-8", bool(data.get("bom")), data.get("eol") or "lf")
+                except ValueError as e:
+                    return self._send(400, {"error": str(e)})
+                log("[작업대] %s %s" % ("받은 것 되돌리기" if data.get("reset") else "덩어리 받기", data.get("path")))
+                return self._send(200, r)
             if u.path == "/api/ide/write":                                          # 🧰 저장 {root, path, text, mtime_ns, encoding, bom, eol, force}
                 if not ide_on():
                     return self._send(403, {"error": "작업대가 꺼져 있습니다 — 메신저 설정에서 켜 주세요"})

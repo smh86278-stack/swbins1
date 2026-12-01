@@ -84,6 +84,33 @@ class Ide(unittest.TestCase):
         self.assertEqual(ide.head_text(self.root, "a.py")["text"], "print('안녕')\n")
         self.assertTrue(ide.head_text(self.root, "src/b.php")["new"])
 
+    # ---- ⓒ diff 덩어리 받기(index 에 올리기) · 되돌리기 — CP949·CRLF 그대로 ----
+    @unittest.skipUnless(shutil.which("git"), "git 없음")
+    def test_stage_hunk(self):
+        shutil.rmtree(os.path.join(self.root, ".git"))
+        g = lambda *a: subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "core.autocrlf=false", *a], cwd=self.root, check=True, capture_output=True)  # noqa: E731
+        g("init", "-q")
+        g("config", "core.autocrlf", "false")
+        put(os.path.join(self.root, "k.php"), "한\r\n둘\r\n셋\r\n".encode("cp949"))
+        g("add", "k.php")
+        g("commit", "-q", "-m", "x")
+        put(os.path.join(self.root, "k.php"), "한글\r\n둘\r\n셋넷\r\n".encode("cp949"))
+        b = ide.head_text(self.root, "k.php")
+        self.assertEqual((b["text"], b["encoding"], b["eol"], b["staged"]), ("한\r\n둘\r\n셋\r\n", "cp949", "crlf", False))
+        ide.stage_text(self.root, "k.php", "한글\n둘\n셋\n", b["encoding"], b["bom"], b["eol"])    # 첫 덩어리만 받기
+        b = ide.head_text(self.root, "k.php")
+        self.assertEqual((b["text"], b["staged"]), ("한글\r\n둘\r\n셋\r\n", True))
+        idx = subprocess.run(["git", "show", ":k.php"], cwd=self.root, capture_output=True).stdout
+        self.assertEqual(idx, "한글\r\n둘\r\n셋\r\n".encode("cp949"))
+        with open(os.path.join(self.root, "k.php"), "rb") as f:
+            self.assertEqual(f.read(), "한글\r\n둘\r\n셋넷\r\n".encode("cp949"))                  # 작업 파일은 그대로
+        ide.unstage(self.root, "k.php")
+        self.assertEqual(ide.head_text(self.root, "k.php")["staged"], False)
+        ide.stage_text(self.root, "src/b.php", "<?php\n", "utf-8", False, "lf")                     # 새 파일 — index 에 더함
+        self.assertEqual(ide.head_text(self.root, "src/b.php")["text"], "<?php\n")
+        with self.assertRaises(ValueError):
+            ide.stage_text(self.root, "../x", "a")
+
     # ---- 4단계: 브랜치 정보 · 커밋 · 올리기(임시 bare 원격) ----
     @unittest.skipUnless(shutil.which("git"), "git 없음")
     def test_info_commit_push(self):

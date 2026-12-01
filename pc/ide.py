@@ -144,6 +144,23 @@ def decode(raw):
     return {"text": raw.decode("utf-8", "replace"), "encoding": "utf-8?", "bom": False, "eol": eol}
 
 
+def _encode(text, encoding="utf-8", bom=False, eol="lf"):
+    """글 → 바이트 — 읽을 때의 인코딩·BOM·줄바꿈 그대로(저장·덩어리 받기가 같이 쓴다)."""
+    text = str(text or "").replace("\r\n", "\n")
+    if eol == "crlf":
+        text = text.replace("\n", "\r\n")
+    if encoding == "cp949":
+        try:
+            data = text.encode("cp949")
+        except UnicodeEncodeError as e:
+            raise ValueError("CP949 로 저장할 수 없는 글자가 있습니다: %r" % text[e.start:e.end])
+    else:
+        data = (b"\xef\xbb\xbf" if bom else b"") + text.encode("utf-8")
+    if len(data) > READ_MAX:
+        raise ValueError("2MB 넘게는 저장하지 않습니다")
+    return data
+
+
 class Conflict(ValueError):
     """읽은 뒤 다른 곳(claude·다른 편집기)에서 파일이 바뀜."""
 
@@ -160,18 +177,7 @@ def write_file(root_path, rel, text, base_mtime_ns, encoding="utf-8", bom=False,
     st = os.stat(full)
     if not force and str(st.st_mtime_ns) != str(base_mtime_ns or ""):
         raise Conflict("읽은 뒤 다른 곳에서 이 파일이 바뀌었습니다")
-    text = str(text or "").replace("\r\n", "\n")
-    if eol == "crlf":
-        text = text.replace("\n", "\r\n")
-    if encoding == "cp949":
-        try:
-            data = text.encode("cp949")
-        except UnicodeEncodeError as e:
-            raise ValueError("CP949 로 저장할 수 없는 글자가 있습니다: %r" % text[e.start:e.end])
-    else:
-        data = (b"\xef\xbb\xbf" if bom else b"") + text.encode("utf-8")
-    if len(data) > READ_MAX:
-        raise ValueError("2MB 넘게는 저장하지 않습니다")
+    data = _encode(text, encoding, bom, eol)
     with open(full, "rb") as f:
         old = f.read()
     if old == data:
@@ -330,19 +336,65 @@ def git_push(root_path):
     return {"ok": True, "branch": br, "to": up or "origin/" + br, "log": (err or out)[-300:]}
 
 
+def _show(root_path, spec):
+    try:
+        p = subprocess.run(["git", "-C", root_path, "show", spec], capture_output=True, timeout=20, creationflags=_NOWIN)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return p.stdout if p.returncode == 0 else None
+
+
 def head_text(root_path, rel):
-    """HEAD 의 그 파일 내용(diff 왼쪽) → {text, new} · 이진이면 {binary}. 새 파일(HEAD 에 없음)은 new."""
+    """diff 왼쪽 — 「받은 것」(git index, ⓒ 덩어리 받기가 여기에 올린다)이 있으면 그것, 없으면 HEAD.
+    → {text, encoding, bom, eol, new, staged} · 이진이면 {binary}. 새 파일(어디에도 없음)은 new.
+    staged = index 가 HEAD 와 다름(받은 덩어리가 있음)."""
     resolve(root_path, rel)                              # 밖·.git 막기
     rel = str(rel or "").replace("\\", "/").strip("/")
-    try:
-        p = subprocess.run(["git", "-C", root_path, "show", "HEAD:./" + rel], capture_output=True, timeout=20, creationflags=_NOWIN)
-    except (OSError, subprocess.SubprocessError):
-        return {"text": "", "new": True}
-    if p.returncode != 0:
-        return {"text": "", "new": True}
-    if len(p.stdout) > READ_MAX:
+    head = _show(root_path, "HEAD:./" + rel)
+    raw = _show(root_path, ":./" + rel)
+    if raw is None:
+        raw = head
+    if raw is None:
+        return {"text": "", "new": True, "staged": False}
+    if len(raw) > READ_MAX:
         raise ValueError("원래 파일이 너무 큽니다(2MB 까지)")
-    return dict(decode(p.stdout), new=False)
+    return dict(decode(raw), new=False, staged=raw != head)
+
+
+def stage_text(root_path, rel, text, encoding="utf-8", bom=False, eol="lf"):
+    """ⓒ 덩어리 받기 — 화면이 「왼쪽 + 받은 덩어리」로 만든 글을 그 파일의 git index 에 올린다(작업 파일은 안 건드림).
+    인코딩·BOM·줄바꿈은 왼쪽(index/HEAD)을 읽을 때 것 그대로. 새 파일이면 index 에 더한다."""
+    full = resolve(root_path, rel)
+    rel = str(rel or "").replace("\\", "/").strip("/")
+    if _g(root_path, "rev-parse", "--git-dir")[0] != 0:
+        raise ValueError("git 저장소가 아니라 받기를 할 수 없습니다")
+    data = _encode(text, encoding, bom, eol)
+    try:
+        p = subprocess.run(["git", "-C", root_path, "hash-object", "-w", "--no-filters", "--stdin"], input=data,
+                           capture_output=True, timeout=30, creationflags=_NOWIN)
+    except (OSError, subprocess.SubprocessError) as e:
+        raise ValueError("git hash-object 실패: %s" % e)
+    sha = p.stdout.decode("ascii", "replace").strip()
+    if p.returncode != 0 or len(sha) < 40:
+        raise ValueError("git hash-object 실패: %s" % p.stderr.decode("utf-8", "replace")[-300:])
+    _c, ls, _ = _g(root_path, "ls-files", "-s", "--", rel)
+    mode = ls.split()[0] if ls else ("100755" if not IS_WIN and os.access(full, os.X_OK) else "100644")
+    code, _o, err = _g(root_path, "update-index", "--add", "--cacheinfo", "%s,%s,%s" % (mode, sha, rel))
+    _GIT.pop(root_path, None)
+    if code != 0:
+        raise ValueError("받기 실패: %s" % err[-300:])
+    return {"ok": True}
+
+
+def unstage(root_path, rel):
+    """받은 덩어리 모두 되돌리기 — 그 파일의 index 를 HEAD 로(git reset -- 파일). 작업 파일은 그대로."""
+    resolve(root_path, rel)
+    rel = str(rel or "").replace("\\", "/").strip("/")
+    code, _o, err = _g(root_path, "reset", "-q", "--", rel)
+    _GIT.pop(root_path, None)
+    if code != 0:
+        raise ValueError("되돌리기 실패: %s" % err[-300:])
+    return {"ok": True}
 
 
 LANG = {".py": "python", ".js": "javascript", ".mjs": "javascript", ".cjs": "javascript", ".ts": "typescript", ".tsx": "typescript",
