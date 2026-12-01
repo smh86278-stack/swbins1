@@ -139,6 +139,14 @@ main{grid-row:2;display:grid;grid-template-rows:32px minmax(0,1fr) auto;min-widt
 .ttab span{overflow:hidden;text-overflow:ellipsis}
 .ttab i{font-style:normal;font-size:9px;color:var(--gadd)}
 .ttab.dead i{color:var(--muted)}
+.ttab i.work{color:var(--gadd);animation:clblink 1.1s ease-in-out infinite}
+.ttab i.wait{color:var(--onspine);background:var(--bad);font-weight:700;padding:0 4px;font-size:10px}
+.ttab i.done{color:var(--gadd);font-size:11px}
+.ttab i.idle{color:var(--muted)}
+@keyframes clblink{50%{opacity:.25}}
+@media (prefers-reduced-motion:reduce){.ttab i.work{animation:none}}
+#fStat .wait{color:var(--bad);font-weight:700}
+.root .rinfo .wait{color:var(--bad);font-weight:700}
 .ttab.on{background:var(--solid);color:var(--text);box-shadow:inset 0 -2px 0 var(--edge)}
 .ttab button{border:0;background:transparent;color:var(--muted);padding:0 4px;font-size:13px;line-height:1}
 .ttab button:hover{color:var(--text)}
@@ -487,7 +495,11 @@ function drawTabs() {
     x.onclick = e => { e.stopPropagation(); close(t); };
     box.append(d);
   }
-  document.title = (Object.values(files).some(isDirty) ? '● ' : '') + 'D&C 작업대';
+  setTitle();
+}
+function setTitle() {
+  const wait = (typeof terms !== 'undefined' ? terms : []).filter(t => t.alive && t.claude && t.claude.state === 'waiting').length;
+  document.title = (wait ? '(' + wait + ') ' : '') + (Object.values(files).some(isDirty) ? '● ' : '') + 'D&C 작업대';
 }
 function close(t) {
   const i = tabs.indexOf(t); if (i < 0) return;
@@ -635,11 +647,42 @@ function fold(on) {
 }
 function fitT(t) { if (!t || $('#term').classList.contains('fold') || t.box.hidden) return; try { t.fit.fit(); } catch (e) {} }
 function tsend(t, s) { if (t.ws && t.ws.readyState === 1) t.ws.send(s); }
+/* ⓑ claude 상태 — 터미널로 띄운 claude 의 훅이 서버 파일에 적은 것(일하는 중·답 기다림·끝) */
+const CL_TEXT = { starting: '켜는 중', idle: '기다리는 중', working: '일하는 중', waiting: '답 기다림', done: '끝남', exited: '닫힘' };
+const CL_ICON = { starting: '○', idle: '○', working: '●', waiting: '!', done: '✓', exited: '·' };
+const CL_CLS = { working: 'work', waiting: 'wait', done: 'done', idle: 'idle', starting: 'idle', exited: 'idle' };
+function clNotify(t, st) {                                // 답 기다림·끝 — 창이 뒤에 있거나 그 터미널을 안 보고 있을 때만
+  if (!window.Notification || Notification.permission !== 'granted') return;
+  if (document.visibilityState === 'visible' && document.hasFocus() && curT === t && !$('#term').classList.contains('fold')) return;
+  try {
+    const n = new Notification(st === 'waiting' ? 'claude 가 답을 기다려요 — ' + t.title : 'claude 가 끝냈어요 — ' + t.title,
+      { body: (t.claude && t.claude.msg) || t.cwd, tag: 'dnc-term-' + t.id });
+    n.onclick = () => { window.focus(); fold(false); showT(t); n.close(); };
+  } catch (e) {}
+}
+async function pollTerms() {
+  if (!termOk || !terms.length) return;
+  let v; try { v = await get('/api/ide/term'); } catch (e) { return; }
+  let changed = false;
+  for (const info of v.list || []) {
+    const t = terms.find(x => x.id === info.id); if (!t) continue;
+    const was = t.claude && t.claude.state, now = info.claude && info.claude.state;
+    if (was !== now || (t.claude && info.claude && t.claude.at !== info.claude.at)) {
+      changed = true;
+      if (was && now !== was && (now === 'waiting' || (now === 'done' && was === 'working'))) clNotify(Object.assign(t, { claude: info.claude }), now);
+    }
+    t.claude = info.claude;
+  }
+  if (changed) { drawTTabs(); loadStatus(); }
+  setTitle();
+}
+setInterval(pollTerms, 2500);
+function askNotify() { try { if (window.Notification && Notification.permission === 'default') Notification.requestPermission(); } catch (e) {} }
 function makeTerm(info) {
   const box = el('div', 'tv'); box.hidden = true; $('#tbody').append(box);
   const x = new Terminal({ fontFamily: 'Consolas, D2Coding, "Malgun Gothic", monospace', fontSize: 13, cursorBlink: true, scrollback: 5000, theme: termTheme() });
   const fit = new FitAddon.FitAddon(); x.loadAddon(fit); x.open(box);
-  const t = { id: info.id, title: info.title, cwd: info.cwd, alive: info.alive, x, fit, box, ws: null, tries: 0 };
+  const t = { id: info.id, title: info.title, cwd: info.cwd, alive: info.alive, claude: info.claude, x, fit, box, ws: null, tries: 0 };
   x.attachCustomKeyEventHandler(e => {                  // 고른 글이 있으면 Ctrl+C 는 복사, Ctrl+V 는 브라우저 붙여넣기로
     if (e.type !== 'keydown' || !(e.ctrlKey || e.metaKey)) return true;
     const k = e.key.toLowerCase();
@@ -690,7 +733,9 @@ function drawTTabs() {
   for (const t of terms) {
     const d = el('div', 'ttab' + (t === curT ? ' on' : '') + (t.alive ? '' : ' dead')), x = el('button', '', '×');
     d.title = t.title + ' · ' + t.cwd + (t.alive ? '' : ' (끝남)'); d.setAttribute('role', 'tab');
-    d.append(el('i', '', '●'), el('span', '', t.title), x);
+    const cs = t.claude && t.claude.state, ic = el('i', CL_CLS[cs] || '', CL_ICON[cs] || '●');
+    if (cs) { ic.title = 'claude — ' + (CL_TEXT[cs] || cs) + (t.claude.msg ? '\n' + t.claude.msg : ''); d.title += '\nclaude: ' + (CL_TEXT[cs] || cs); }
+    d.append(ic, el('span', '', t.title), x);
     d.onclick = () => { fold(false); showT(t); };
     x.onclick = e => { e.stopPropagation(); closeT(t); };
     box.append(d);
@@ -728,7 +773,7 @@ async function restoreTerms() {
   showT(t);
 }
 $('#tNew').onclick = () => openHere('shell');
-$('#tClaude').onclick = () => openHere('claude');
+$('#tClaude').onclick = () => { askNotify(); openHere('claude'); };
 $('#tFold').onclick = () => fold(!$('#term').classList.contains('fold'));
 $('#tSplit').onclick = () => { fold(false); split(!pinT); };
 $('#tTitle').onclick = () => fold(!$('#term').classList.contains('fold'));
@@ -764,8 +809,11 @@ function drawInfo() {
       if (g.ahead) bits.push('<span class="up">↑' + g.ahead + '</span>');
       if (g.behind) bits.push('↓' + g.behind);
     } else if (g.git === false) bits.push('git 아님');
-    const n = (typeof terms !== 'undefined' ? terms : []).filter(t => t.alive && under(t.cwd, r.path)).length;
-    if (n) bits.push('<span class="run">터미널 ' + n + '</span>');
+    const here = (typeof terms !== 'undefined' ? terms : []).filter(t => t.alive && under(t.cwd, r.path)), n = here.length;
+    const wait = here.filter(t => t.claude && t.claude.state === 'waiting').length, work = here.filter(t => t.claude && t.claude.state === 'working').length;
+    if (wait) bits.push('<span class="wait">답 기다림 ' + wait + '</span>');
+    if (work) bits.push('<span class="run">claude 일하는 중' + (work > 1 ? ' ' + work : '') + '</span>');
+    if (n && !wait && !work) bits.push('<span class="run">터미널 ' + n + '</span>');
     box.innerHTML = bits.map(x => x.replace(/&(?!amp;)/g, '&amp;')).join(' · ');
   }
 }
@@ -907,6 +955,8 @@ async function loadStatus() {
   if (v.month != null) sp('이번 달 ' + v.month + '%', v.month >= 85 ? 'hi' : '');
   const a = v.awake || {};
   if (a.on) sp('절전 막는 중' + (a.left ? ' ' + Math.floor(a.left / 3600) + ':' + String(Math.floor(a.left % 3600 / 60)).padStart(2, '0') : ''), 'on', a.reason || '');
+  const tw = terms.filter(t => t.alive && t.claude && t.claude.state === 'waiting');
+  if (tw.length) sp('claude 답 기다림 ' + tw.length, 'wait', tw.map(t => t.title + ' — ' + t.cwd).join('\n'));
   const n = terms.filter(t => t.alive).length; if (n) sp('터미널 ' + n);
   if (!bits.length) sp('쉬는 중', '', '일하는 대화·맡아 둔 말·터미널이 없습니다');
   box.replaceChildren(...bits);

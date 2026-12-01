@@ -61,6 +61,9 @@ import dnc_more                                           # 넷째 묶음(11-30)
 import dnc_extra                                          # 셋째 묶음 뒷부분(11-26) — diff · 따로 해 보기 · 옆 질문 · 한도 · 남은 프로세스
 import ide                                                # 작업대(IDE, 12-01) — 작업 폴더 파일 트리·읽기
 import term                                               # 작업대 2단계 — 터미널(PTY + WebSocket)
+
+if len(sys.argv) > 2 and sys.argv[1] == "--term-hook":     # exe 판 — 작업대 터미널 claude 의 훅(ⓑ 상태)만 하고 바로 끝(창·서버 없음)
+    sys.exit(term.hook_main(sys.argv[2:]))
 import tokenlocal                                          # 허브 없는 PC 의 화면 펫 × 토큰 사용량(이 PC 기록을 읽기만)
 
 IS_WIN = sys.platform == "win32"
@@ -1359,6 +1362,7 @@ def ide_root(key):
 
 
 TERMS = term.Manager()                                      # 작업대 터미널(2단계) — 창을 닫아도 30분 살려 둔다
+term.STATE_DIR = os.path.join(LOCALDATA, "term")            # ⓑ claude 훅 상태·settings 파일
 
 
 def ide_root_of(path):
@@ -1410,14 +1414,16 @@ def term_action(data):
         title = "claude" if kind == "claude" else (os.path.basename(cwd.rstrip("\\/")) or cwd)
     else:
         raise ValueError("모르는 터미널 종류입니다")
+    tid, state_file = term.new_id(), ""
     if kind == "shell":
         argv = term.default_shell()
     else:
         claude = RUNNER.claude_cmd()
         if not claude:
             raise ValueError("이 PC 에서 claude 를 찾지 못했습니다 — Claude Code 설치 뒤 다시 해 주세요")
-        argv = term.shell_running(claude + (["--resume", job["session_id"]] if kind == "resume" else []))
-    tm = TERMS.open(cwd, argv, title, data.get("cols"), data.get("rows"), r["path"])
+        settings, state_file = term.hook_settings(tid)      # ⓑ 일하는 중·답 기다림·끝 — 이 claude 에만 붙는 훅
+        argv = term.shell_running(claude + ["--settings", settings] + (["--resume", job["session_id"]] if kind == "resume" else []))
+    tm = TERMS.open(cwd, argv, title, data.get("cols"), data.get("rows"), r["path"], tid, state_file)
     log("[작업대] 터미널 열기 %s · %s" % (title, cwd))
     return tm.info()
 

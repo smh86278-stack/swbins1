@@ -16,6 +16,7 @@ import json
 import os
 import shutil
 import struct
+import sys
 import threading
 import time
 import uuid
@@ -78,9 +79,75 @@ def _env():
     return env
 
 
+# ------------------------------------------------------------------ claude 상태(ⓑ) — 터미널로 띄운 claude 에만 붙이는 훅
+# 훅은 Claude Code 의 --settings 로 더한다(사용자 설정·다른 훅은 그대로). 부르는 이벤트는 몇 번 안 되는 것만 —
+# 일 시작(UserPromptSubmit) · 허락·입력 기다림(Notification) · 끝(Stop) · 세션 시작(SessionStart). 도구마다 부르는 PreToolUse 는 안 씀(느려짐).
+HOOK_EVENTS = {"SessionStart": "idle", "UserPromptSubmit": "working", "Notification": "waiting", "Stop": "done"}
+STATE_DIR = ""                                               # chat.py 가 정한다(LOCALDATA/term)
+
+
+def new_id():
+    return uuid.uuid4().hex[:12]
+
+
+def _fwd(p):
+    return str(p).replace("\\", "/")
+
+
+def hook_command(state_file, state):
+    """훅이 부를 명령 한 줄 — bash·cmd 어느 쪽으로 돌아도 같게 큰따옴표 + 슬래시 경로."""
+    if getattr(sys, "frozen", False):                      # exe — 자기 자신을 --term-hook 으로
+        head = '"%s" --term-hook' % _fwd(sys.executable)
+    else:
+        head = '"%s" "%s" --term-hook' % (_fwd(sys.executable), _fwd(os.path.abspath(__file__)))
+    return '%s "%s" %s' % (head, _fwd(state_file), state)
+
+
+def hook_settings(tid):
+    """그 터미널용 settings 파일을 만들고 (settings 경로, 상태 파일 경로)."""
+    os.makedirs(STATE_DIR, exist_ok=True)
+    st = os.path.join(STATE_DIR, "%s.json" % tid)
+    hooks = {ev: [{"hooks": [{"type": "command", "command": hook_command(st, s), "timeout": 10}]}] for ev, s in HOOK_EVENTS.items()}
+    sp = os.path.join(STATE_DIR, "%s-settings.json" % tid)
+    with open(sp, "w", encoding="utf-8") as f:
+        json.dump({"hooks": hooks}, f, ensure_ascii=False)
+    return sp, st
+
+
+def hook_main(args):
+    """claude 훅이 부른다: <상태 파일> <상태> — 표준 입력(훅 JSON)에서 세션 id·알림 글을 읽어 상태 파일에 쓴다. 늘 0 으로 끝(claude 를 막지 않게)."""
+    try:
+        path, state = args[0], args[1]
+        try:                                                 # 창 모드 exe 는 sys.stdin 이 None — 그때는 fd 0 을 바로 읽는다
+            raw = sys.stdin.read() if sys.stdin else os.read(0, 1 << 20).decode("utf-8", "replace")
+            data = json.loads(raw or "{}")
+            data = data if isinstance(data, dict) else {}
+        except Exception:                                    # noqa: BLE001 — 못 읽어도 상태는 쓴다
+            data = {}
+        v = {"state": state, "at": time.time(), "session_id": str(data.get("session_id") or ""),
+             "msg": str(data.get("message") or "")[:200], "event": str(data.get("hook_event_name") or "")}
+        tmp = path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(v, f, ensure_ascii=False)
+        os.replace(tmp, path)
+    except Exception:                                        # noqa: BLE001
+        pass
+    return 0
+
+
+def read_state(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            v = json.load(f)
+        return v if isinstance(v, dict) else None
+    except (OSError, ValueError):
+        return None
+
+
 class Term:
-    def __init__(self, cwd, argv, title, cols=100, rows=30, root=""):
-        self.id = uuid.uuid4().hex[:12]
+    def __init__(self, cwd, argv, title, cols=100, rows=30, root="", tid="", state_file=""):
+        self.id = tid or new_id()
+        self.state_file = state_file                          # claude 터미널이면 훅 상태 파일
         self.cwd, self.argv, self.title, self.root = cwd, argv, title, root
         self.cols, self.rows = max(20, int(cols or 100)), max(5, int(rows or 30))
         self.created = self.seen = time.time()
@@ -190,6 +257,10 @@ class Term:
     def write(self, s):
         if not self.alive or not s:
             return
+        if self.state_file and "\r" in s:                    # 사람이 답했으면(Enter) 「답 기다림」 을 풀어 둔다 — 다음 훅이 바로잡는다
+            st = read_state(self.state_file)
+            if st and st.get("state") == "waiting":
+                self._set_state(dict(st, state="working", at=time.time(), event="input"))
         if IS_WIN:
             self.proc.write(s)
         else:
@@ -208,7 +279,31 @@ class Term:
         except Exception:                                  # noqa: BLE001
             pass
 
+    def _set_state(self, v):
+        try:
+            tmp = self.state_file + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(v, f, ensure_ascii=False)
+            os.replace(tmp, self.state_file)
+        except OSError:
+            pass
+
+    def claude(self):
+        """claude 터미널이면 {state: idle|working|waiting|done, at, msg, session_id} — 끝난 터미널은 exited."""
+        if not self.state_file:
+            return None
+        st = read_state(self.state_file) or {"state": "starting", "at": self.created}
+        if not self.alive:
+            st = dict(st, state="exited")
+        return {k: st.get(k) for k in ("state", "at", "msg", "session_id")}
+
     def kill(self):
+        for p in (self.state_file, self.state_file.replace(".json", "-settings.json") if self.state_file else ""):
+            if p:
+                try:
+                    os.remove(p)
+                except OSError:
+                    pass
         try:
             if IS_WIN:
                 if self.proc.isalive():
@@ -225,7 +320,7 @@ class Term:
 
     def info(self):
         return {"id": self.id, "title": self.title, "cwd": self.cwd, "root": self.root, "alive": self.alive, "code": self.code,
-                "created": int(self.created), "watching": len(self.subs)}
+                "created": int(self.created), "watching": len(self.subs), "claude": self.claude()}
 
 
 class Manager:
@@ -234,7 +329,7 @@ class Manager:
         self.lock = threading.Lock()
         threading.Thread(target=self._reap, daemon=True, name="term-reap").start()
 
-    def open(self, cwd, argv, title, cols, rows, root=""):
+    def open(self, cwd, argv, title, cols, rows, root="", tid="", state_file=""):
         if not HAVE:
             raise ValueError(WHY)
         with self.lock:
@@ -242,7 +337,7 @@ class Manager:
             if len(live) >= MAX_TERMS:
                 raise ValueError("터미널은 한 번에 %d개까지입니다 — 안 쓰는 것을 닫아 주세요" % MAX_TERMS)
         try:
-            t = Term(cwd, argv, title, cols, rows, root)
+            t = Term(cwd, argv, title, cols, rows, root, tid, state_file)
         except Exception as e:                             # noqa: BLE001
             raise ValueError("터미널을 열지 못했습니다: %s" % e)
         with self.lock:
@@ -374,3 +469,7 @@ def ws_serve(h, t):
             send(b"", 0x8)
         except OSError:
             pass
+
+
+if __name__ == "__main__" and len(sys.argv) > 1 and sys.argv[1] == "--term-hook":   # claude 훅(소스로 돌 때)
+    sys.exit(hook_main(sys.argv[2:]))

@@ -49,6 +49,30 @@ class Frames(unittest.TestCase):
             term._read_frame(io.BytesIO(f))
 
 
+class Hooks(unittest.TestCase):                           # ⓑ claude 상태 훅
+    def test_settings_and_hook_main(self):
+        import json
+        import subprocess
+        d = tempfile.mkdtemp()
+        old, term.STATE_DIR = term.STATE_DIR, d
+        try:
+            sp, st = term.hook_settings("abc123")
+            hooks = json.load(open(sp, encoding="utf-8"))["hooks"]
+            self.assertEqual(sorted(hooks), sorted(term.HOOK_EVENTS))
+            cmd = hooks["Notification"][0]["hooks"][0]["command"]
+            self.assertIn("--term-hook", cmd)
+            self.assertNotIn("\\", cmd)                                   # bash·cmd 어느 쪽으로 돌아도 — 슬래시 경로
+            p = subprocess.run([sys.executable, term.__file__, "--term-hook", st, "waiting"],
+                               input=b'{"session_id":"s1","message":"needs permission"}', capture_output=True, timeout=30)
+            self.assertEqual(p.returncode, 0)
+            v = term.read_state(st)
+            self.assertEqual((v["state"], v["session_id"], v["msg"]), ("waiting", "s1", "needs permission"))
+            subprocess.run([sys.executable, term.__file__, "--term-hook", st, "done"], input=b"not json", timeout=30)
+            self.assertEqual(term.read_state(st)["state"], "done")         # 입력이 깨져도 상태는 쓴다
+        finally:
+            term.STATE_DIR = old
+
+
 @unittest.skipUnless(term.HAVE, "pywinpty 없음")
 class Pty(unittest.TestCase):
     def test_echo_resize_exit(self):
