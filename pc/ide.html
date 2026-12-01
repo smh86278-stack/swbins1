@@ -92,6 +92,17 @@ main{grid-row:2;display:grid;grid-template-rows:32px minmax(0,1fr) auto;min-widt
 .tab button:hover{color:var(--text)}
 #ed{position:relative;min-height:0}
 #editor,#diffEd{position:absolute;inset:0}
+#chatFrame{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(--bg)}
+.tab.chat span{font-weight:700}
+.tab .need{color:var(--bad);font-size:10px}
+.chat1{display:flex;gap:6px;align-items:baseline;width:100%;text-align:left;border:0;background:transparent;padding:4px 12px 4px 14px;border-left:3px solid transparent;font-size:12px}
+.chat1:hover{background:var(--soft)}
+.chat1.on{background:var(--face);border-left-color:var(--edge)}
+.chat1 b{flex:none;font:700 11px var(--mono);color:var(--muted)}
+.chat1 span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chat1 i{flex:none;font-style:normal;font-size:10px;color:var(--muted)}
+.chat1 i.need{color:var(--bad);font-weight:700}
+.chat1 i.run{color:var(--gadd)}
 .tab.diff span{font-style:italic}
 .tab.dirty button{color:var(--gmod);font-size:11px}
 .tab.dirty:hover button{font-size:13px}
@@ -196,10 +207,10 @@ footer .grow{flex:1}
   <button class="ib" id="helpBtn" title="작업대 쓰는 법·단축키">도움말</button>
   <a class="ib" href="/" title="D&amp;C 메신저로">메신저</a>
 </header>
-<nav id="roots" aria-label="작업 폴더"></nav>
+<nav id="roots" aria-label="작업 폴더"><div id="rootList"></div><div id="chatList"></div></nav>
 <main>
   <div id="tabs" role="tablist"></div>
-  <div id="ed"><div id="editor"></div><div id="diffEd" hidden></div>
+  <div id="ed"><div id="editor"></div><div id="diffEd" hidden></div><iframe id="chatFrame" title="대화" hidden></iframe>
     <div class="empty" id="empty"><div><h2>파일을 골라 보세요</h2><p>왼쪽에서 작업 폴더, 오른쪽 트리에서 파일을 누르면 여기 열립니다.</p><p>고쳐서 <kbd>Ctrl</kbd>+<kbd>S</kbd> 로 저장 — 그사이 claude 가 바꿨으면 덮어쓸지 묻습니다. 오른쪽 <b>바뀐 파일</b>을 누르면 마지막 커밋과 나란히 봅니다.</p><p>줄을 고르고 오른쪽 클릭 → <b>Claude 터미널로 보내기</b>(<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>K</kbd>) — 코멘트를 붙여 claude 입력 칸에 넣습니다.</p><p><kbd>Ctrl</kbd>+<kbd>P</kbd> 파일 빨리 열기 · <kbd>Ctrl</kbd>+<kbd>W</kbd> 탭 닫기 · <kbd>Ctrl</kbd>+<kbd>`</kbd> 터미널 열고 접기 · 위 <b>도움말</b></p></div></div>
   </div>
   <section id="term" class="fold" aria-label="터미널">
@@ -279,7 +290,7 @@ async function loadRoots() {
   termOk = !!v.term && typeof Terminal === 'function'; termWhy = v.term_why || (v.term ? '터미널 화면 파일(xterm)을 읽지 못했습니다' : ''); hasClaude = !!v.claude;
   $('#tNew').disabled = $('#tClaude').disabled = !termOk; $('#tNew').title = termOk ? '지금 작업 폴더에서 새 터미널' : termWhy;
   roots = v.roots || [];
-  const box = $('#roots'); box.replaceChildren();
+  const box = $('#rootList'); box.replaceChildren();
   if (!roots.length) box.append(el('div', 'sec', '작업 폴더가 없습니다 — 메신저 설정의 작업 폴더를 정해 주세요'));
   for (const [kind, title] of [['folder', '작업 폴더'], ['task', '작업'], ['worktree', '따로 해 보기(메신저)']]) {
     const list = roots.filter(r => r.kind === kind);
@@ -447,6 +458,8 @@ async function show(t) {
   drawTabs();
   const f = files[t.id];
   $('#empty').hidden = true;
+  $('#chatFrame').hidden = t.kind !== 'chat';
+  if (t.kind === 'chat') { $('#editor').hidden = $('#diffEd').hidden = true; chatShow(t); info(); return; }
   if (t.kind === 'file' && f && f.r.binary) { $('#editor').hidden = $('#diffEd').hidden = true; $('#empty').hidden = false; $('#empty').firstElementChild.replaceChildren(el('h2', '', t.path.split('/').pop()), el('p', '', '그림·이진 파일이라 글로 보여 줄 수 없습니다')); info(); return; }
   try { await loadMonaco(); } catch (e) { toast(e.message); return; }
   $('#editor').hidden = t.kind !== 'file'; $('#diffEd').hidden = t.kind !== 'diff';
@@ -465,9 +478,10 @@ function drawTabs() {
   const box = $('#tabs'); box.replaceChildren();
   for (const t of tabs) {
     const f = files[t.id], dirty = isDirty(f);
-    const d = el('div', 'tab' + (t === cur ? ' on' : '') + (t.kind === 'diff' ? ' diff' : '') + (dirty ? ' dirty' : '')), x = el('button', '', dirty ? '●' : '×');
-    d.title = t.rootPath + ' · ' + t.path + (t.kind === 'diff' ? ' — 마지막 커밋과 비교' : '') + (dirty ? ' (저장 안 함)' : ''); d.setAttribute('role', 'tab');
-    d.append(el('span', '', (t.kind === 'diff' ? '≠ ' : '') + t.path.split('/').pop()), x);
+    const d = el('div', 'tab' + (t === cur ? ' on' : '') + (t.kind === 'diff' ? ' diff' : '') + (t.kind === 'chat' ? ' chat' : '') + (dirty ? ' dirty' : '')), x = el('button', '', dirty ? '●' : '×');
+    d.title = t.kind === 'chat' ? '대화 — ' + t.title : t.rootPath + ' · ' + t.path + (t.kind === 'diff' ? ' — 마지막 커밋과 비교' : '') + (dirty ? ' (저장 안 함)' : ''); d.setAttribute('role', 'tab');
+    if (t.kind === 'chat' && t.need) d.append(el('i', 'need', '●'));
+    d.append(el('span', '', t.kind === 'chat' ? '💬 ' + t.label : (t.kind === 'diff' ? '≠ ' : '') + t.path.split('/').pop()), x);
     d.onclick = () => show(t);
     d.onauxclick = e => { if (e.button === 1) close(t); };
     x.onclick = e => { e.stopPropagation(); close(t); };
@@ -486,7 +500,7 @@ function close(t) {
   dropFile(t.id);
   if (cur === t) {
     cur = tabs[i] || tabs[i - 1] || null;
-    if (cur) show(cur); else { curFile = ''; editor && editor.setModel(null); diffEd && diffEd.setModel(null); $('#editor').hidden = false; $('#diffEd').hidden = true; $('#empty').hidden = false; drawTabs(); info(); }
+    if (cur) show(cur); else { curFile = ''; editor && editor.setModel(null); diffEd && diffEd.setModel(null); $('#editor').hidden = false; $('#diffEd').hidden = $('#chatFrame').hidden = true; $('#empty').hidden = false; drawTabs(); info(); }
   } else drawTabs();
   saveTabs();
 }
@@ -514,6 +528,7 @@ async function reloadFile(f) {
 }
 function info() {
   if (!cur) { $('#fInfo').textContent = '—'; $('#fGit').textContent = ''; $('#fSave').textContent = ''; return; }
+  if (cur.kind === 'chat') { $('#fInfo').textContent = '대화 · ' + cur.title; $('#fGit').textContent = ''; $('#fSave').textContent = ''; return; }
   const f = files[cur.id];
   if (cur.kind === 'diff') {
     $('#fInfo').textContent = cur.path + ' · 마지막 커밋(왼쪽)과 지금(오른쪽)' + (cur.isNew ? ' · 새 파일' : '') + (cur.git === 'D' ? ' · 지운 파일' : '');
@@ -826,6 +841,60 @@ function split(on) {
   showT(curT);
 }
 
+/* ---------- 한 화면 — 대화 탭 (메신저 /?embed=1 을 가운데 iframe 하나로, 탭마다 그 대화로 바꿔 끼운다) ---------- */
+let threads = [], frameAt = null;                          // frameAt = 지금 iframe 이 보여 주는 탭
+const NEED = ['ask', 'confirm'], LIVE = ['sent', 'queued', 'running'];
+async function loadChats() {
+  let v; try { v = await get('/api/state'); } catch (e) { return; }
+  threads = v.threads || [];
+  // 새 지시 탭이 보낸 뒤 그 대화로 바뀌었으면 탭을 그 대화로
+  const w = $('#chatFrame').contentWindow, now = w && w.dncEmbed && w.dncEmbed.current && w.dncEmbed.current();
+  const nt = tabs.find(t => t.kind === 'chat' && !t.key);
+  if (nt && now && now.key && frameAt === nt && !tabs.some(t => t.key === now.key)) { nt.key = now.key; nt.id = 'chat:' + now.key; }
+  for (const t of tabs.filter(t => t.kind === 'chat' && t.key)) {
+    const th = threads.find(x => x.key === t.key); if (!th) continue;
+    t.label = th.no ? 'T' + th.no : '대화'; t.title = th.title || t.label; t.need = NEED.includes(th.status);
+  }
+  drawTabs(); drawChats();
+}
+function drawChats() {
+  const box = $('#chatList'); box.replaceChildren();
+  const sec = el('div', 'sec', '대화'), nb = el('button', 'ib newtask', '＋ 새 지시');
+  nb.title = '지금 작업 폴더(@키)로 claude 에게 맡길 일 — 메신저와 같은 대화, 메일·폰에서도 이어 볼 수 있음'; nb.onclick = () => openChat(null);
+  sec.append(nb); box.append(sec);
+  const rank = t => NEED.includes(t.status) ? 0 : LIVE.includes(t.status) ? 1 : 2;
+  const list = threads.slice().sort((a, b) => rank(a) - rank(b) || (b.ts || 0) - (a.ts || 0)).filter((t, i) => rank(t) < 2 || i < 12).slice(0, 20);
+  if (!list.length) box.append(el('div', 'hint', '아직 대화가 없습니다'));
+  for (const t of list) {
+    const b = el('button', 'chat1' + (cur && cur.kind === 'chat' && cur.key === t.key ? ' on' : ''));
+    const st = NEED.includes(t.status) ? el('i', 'need', t.status === 'confirm' ? '확인 필요' : '답 필요') : LIVE.includes(t.status) ? el('i', 'run', t.status === 'running' ? '일하는 중' : '차례 기다림') : el('i', '', when(t.ts));
+    b.append(el('b', '', t.no ? 'T' + t.no : '—'), el('span', '', t.title || '(제목 없음)'), st);
+    b.title = (t.no ? 'T' + t.no + ' · ' : '') + (t.title || ''); b.onclick = () => openChat(t);
+    box.append(b);
+  }
+}
+function when(ts) { if (!ts) return ''; const d = new Date(ts * 1000), n = new Date(); return d.toDateString() === n.toDateString() ? String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') : (d.getMonth() + 1) + '/' + d.getDate(); }
+function openChat(th) {
+  let t = th ? tabs.find(x => x.kind === 'chat' && x.key === th.key) : tabs.find(x => x.kind === 'chat' && !x.key);
+  if (!t) {
+    t = th ? { kind: 'chat', id: 'chat:' + th.key, key: th.key, label: th.no ? 'T' + th.no : '대화', title: th.title || '', need: NEED.includes(th.status) }
+           : { kind: 'chat', id: 'chat:new', key: null, label: '새 지시', title: '새 지시', pre: root && root.name.startsWith('@') ? root.name + ' ' : '' };
+    tabs.push(t);
+  }
+  show(t);
+}
+window.dncIde = { resume: key => openT({ cmd: 'resume', thread: key }) };   // 대화 탭(iframe) 이 부른다 — 같은 주소에서만 닿는다
+setInterval(() => { if (document.visibilityState === 'visible' && $('#off').hidden) loadChats(); }, 6000);
+function chatShow(t) {
+  const f = $('#chatFrame'), w = f.contentWindow;
+  drawChats();
+  if (frameAt === t && f.src) return;
+  frameAt = t;
+  if (w && w.dncEmbed && f.dataset.loaded) { t.key ? w.dncEmbed.open(t.key) : w.dncEmbed.newTask(t.pre); return; }
+  f.onload = () => { f.dataset.loaded = '1'; const ww = f.contentWindow; if (!frameAt) return; if (frameAt.key) ww.dncEmbed && ww.dncEmbed.open(frameAt.key); else ww.dncEmbed && ww.dncEmbed.newTask(frameAt.pre); };
+  f.src = '/?embed=1' + (t.key ? '&thread=' + encodeURIComponent(t.key) : '');
+}
+
 /* ---------- 5단계 — 상태 줄 · 파일 빨리 열기(Ctrl+P) · 도움말 ---------- */
 async function loadStatus() {
   let v; try { v = await get('/api/ide/status'); } catch (e) { return; }
@@ -904,7 +973,7 @@ loadRoots().then(async () => {
   if (roots.length) restoreTabs();
   pane(['tree', 'find', 'chg'].includes(store.get('pane', 'tree')) ? store.get('pane', 'tree') : 'tree');
   await restoreTerms();
-  if ($('#off').hidden) loadStatus();
+  if ($('#off').hidden) { loadStatus(); loadChats(); }
   fold(store.get('tfold', true) && !terms.length);
   const resume = new URLSearchParams(location.search).get('resume');    // 메신저 「터미널로 이어 하기」 → /ide?resume=대화key
   if (resume) {

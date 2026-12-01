@@ -2258,8 +2258,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length", str(len(data)))
         # 클릭재킹 막기 — 다른 웹 페이지가 메신저 화면을 투명 iframe 으로 덮어 보내기를 누르게 하지 못하게(2026-10-19 보안 점검)
-        self.send_header("X-Frame-Options", "DENY")
-        self.send_header("Content-Security-Policy", "frame-ancestors 'none'")
+        # 12-01 작업대 대화 탭 — 같은 주소(127.0.0.1:포트)의 /ide 안에서만 iframe 허용(SAMEORIGIN · 'self'). 다른 사이트는 그대로 막힌다
+        self.send_header("X-Frame-Options", "SAMEORIGIN")
+        self.send_header("Content-Security-Policy", "frame-ancestors 'self'")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.end_headers()
         self.wfile.write(data)
