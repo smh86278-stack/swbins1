@@ -1,0 +1,309 @@
+/* 📝 노트(12-03, 메신저 정리 묶음 ② — 옵시디언 결). ui.html 이 Notes.mount(host, opts) 로 띄우고 .stop() 으로 닫는다.
+   opts = {api: (path, body) => JSON, toast: 글 => 알림, threads: () => 대화 목록, openThread: key => 그 대화, close: () => 닫기, start: 처음 열 노트 이름}
+   - 노트 = 이 PC 의 DispatchChat\notes\<이름>.md (서버 notes.py, POST /api/notes — 토큰 있는 요청만).
+   - 보기(마크다운) ↔ 고치기(Ctrl+E). 고치면 0.7초 뒤 저절로 저장. [[ 를 치면 노트 이름 추천.
+   - [[링크]] 를 누르면 그 노트(없으면 새로 — 쓰면 만들어진다). 아래에 「이 노트를 가리키는 노트」(백링크).
+   - 오늘 노트(Alt+D) = 2026-12-03 같은 이름, 처음엔 할 일·메모·오늘 끝낸 일(D&C 대화) 틀.
+   - 보기에서 - [ ] 칸을 누르면 바로 체크하고 저장. 그림·HTML 은 그리지 않는다(글자만 — 붙여 넣은 글이 화면을 못 건드리게). */
+(function () {
+  'use strict';
+  const CSS = `
+#notesPane{flex:1;min-height:0;flex-direction:column}
+.nt{flex:1;min-height:0;display:flex;flex-direction:column}
+.nt-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 12px;border-bottom:1px solid var(--line)}
+.nt-top h2{font-family:var(--display);font-size:18px;margin:0 6px 0 0}
+.nt-top input{flex:1;min-width:120px;max-width:260px;border:1px solid var(--line);background:var(--solid);color:var(--text);padding:4px 8px;font:inherit;font-size:13px}
+.nt-top .sp{flex:1}
+.nt-main{flex:1;min-height:0;display:flex}
+.nt-list{width:230px;flex:none;overflow:auto;border-right:1px solid var(--line);padding:6px}
+.nt-item{display:block;width:100%;text-align:left;border:1px solid transparent;background:none;color:var(--text);padding:6px 8px;margin-bottom:2px;font:inherit;cursor:pointer}
+.nt-item:hover{border-color:var(--line)}.nt-item.on{border-color:var(--rule);background:var(--solid)}
+.nt-item b{display:block;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nt-item small{display:block;font-size:11.5px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nt-ed{flex:1;min-width:0;display:flex;flex-direction:column;position:relative}
+.nt-head{display:flex;align-items:center;gap:6px;padding:8px 14px 6px;border-bottom:1px solid var(--line)}
+.nt-name{flex:1;min-width:0;border:1px solid transparent;background:none;color:var(--text);font-family:var(--display);font-size:20px;padding:2px 4px}
+.nt-name:hover,.nt-name:focus{border-color:var(--line);background:var(--solid);outline:none}
+.nt-st{font-size:11.5px;color:var(--muted);white-space:nowrap}
+.nt-body{flex:1;min-height:0;overflow:auto}
+.nt-ta{display:block;width:100%;height:100%;box-sizing:border-box;border:0;resize:none;background:var(--bg);color:var(--text);padding:14px 18px;font:14px/1.65 ui-monospace,"D2Coding",Consolas,"Malgun Gothic",monospace;outline:none;tab-size:2}
+.nt-view{padding:14px 22px 30px;font-size:14.5px;line-height:1.7;max-width:820px;word-break:break-word}
+.nt-view h1,.nt-view h2,.nt-view h3,.nt-view h4{font-family:var(--display);margin:.9em 0 .35em;line-height:1.3}
+.nt-view h1{font-size:22px}.nt-view h2{font-size:18px;border-bottom:1px solid var(--line);padding-bottom:2px}.nt-view h3{font-size:16px}.nt-view h4{font-size:14.5px}
+.nt-view p{margin:.45em 0}.nt-view ul,.nt-view ol{margin:.3em 0;padding-left:1.5em}
+.nt-view li.task{list-style:none;margin-left:-1.3em}.nt-view li.task input{margin-right:6px;vertical-align:-1px;cursor:pointer}
+.nt-view li.task.done>span{color:var(--muted);text-decoration:line-through}
+.nt-view blockquote{margin:.5em 0;padding:2px 12px;border-left:3px solid var(--line);color:var(--muted)}
+.nt-view pre{background:var(--solid);border:1px solid var(--line);padding:8px 10px;overflow:auto;font-size:13px}
+.nt-view code{font-family:ui-monospace,"D2Coding",Consolas,monospace;font-size:.92em;background:var(--solid);padding:0 3px}
+.nt-view pre code{background:none;padding:0}
+.nt-view hr{border:0;border-top:1px solid var(--line);margin:1em 0}
+.nt-view a{color:var(--accent);text-decoration:underline;text-underline-offset:2px;cursor:pointer}
+.nt-view a.wl{text-decoration:none;border-bottom:1px solid var(--accent)}
+.nt-view a.wl.new{border-bottom-style:dashed;color:var(--muted)}
+.nt-view .tag{color:var(--muted);font-size:.92em}
+.nt-view .empty{color:var(--muted)}
+.nt-back{border-top:1px solid var(--line);padding:8px 16px 10px;max-height:32%;overflow:auto;font-size:13px}
+.nt-back .t{font-size:12px;color:var(--muted);margin-bottom:4px}
+.nt-back button{display:block;text-align:left;width:100%;border:0;background:none;color:var(--text);padding:3px 0;font:inherit;cursor:pointer}
+.nt-back button b{font-weight:600}.nt-back button small{display:block;color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nt-back button:hover b{text-decoration:underline}
+.nt-sug{position:absolute;z-index:20;left:18px;min-width:220px;max-width:360px;background:var(--solid);border:1px solid var(--rule);box-shadow:0 4px 14px rgba(0,0,0,.12)}
+.nt-sug div{padding:4px 10px;font-size:13px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nt-sug div.on{background:var(--spine);color:var(--onspine)}
+.nt-sug div small{color:inherit;opacity:.7;margin-left:6px}
+.nt-hint{color:var(--muted);font-size:13px;padding:30px 20px}
+@media (max-width:720px){.nt-main{flex-direction:column}.nt-list{width:auto;max-height:28%;border-right:0;border-bottom:1px solid var(--line)}}
+`;
+  const E = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
+  const pad = n => String(n).padStart(2, '0');
+  const dayName = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  const WEEK = ['일', '월', '화', '수', '목', '금', '토'];
+  const when = t => { const d = new Date(t * 1000), n = new Date(); return d.toDateString() === n.toDateString() ? pad(d.getHours()) + ':' + pad(d.getMinutes()) : (d.getMonth() + 1) + '/' + d.getDate(); };
+  const WL = /\[\[([^\[\]|#\n]+)(#[^\[\]|\n]*)?(?:\|([^\[\]\n]*))?\]\]/;
+
+  /* ---------- 마크다운(글자만) ---------- */
+  function inline(text, ctx) {
+    const frag = document.createDocumentFragment();
+    // 차례: `코드` · [[링크]] · [글](주소) · 주소 · **굵게** · ~~지움~~ · *기울임* · #태그
+    const RX = /(`[^`\n]+`)|(\[\[[^\[\]\n]+\]\])|(\[[^\]\n]+\]\(https?:\/\/[^)\s]+\))|(https?:\/\/[^\s<>()]+[^\s<>().,!?'"])|(\*\*[^*\n]+\*\*)|(~~[^~\n]+~~)|(\*[^*\s][^*\n]*\*)|((?:^|(?<=\s))#[0-9A-Za-z가-힣_\-/]+)/g;
+    let at = 0, m;
+    while ((m = RX.exec(text))) {
+      if (m.index > at) frag.append(text.slice(at, m.index));
+      const s = m[0];
+      if (m[1]) frag.append(E('code', '', s.slice(1, -1)));
+      else if (m[2]) {
+        const w = WL.exec(s), name = w ? w[1].trim() : s.slice(2, -2), a = E('a', 'wl' + (ctx.has(name) ? '' : ' new'), (w && w[3]) || name);
+        a.title = ctx.has(name) ? name : name + ' — 아직 없는 노트(누르면 새로)'; a.onclick = e => { e.preventDefault(); ctx.go(name); }; frag.append(a);
+      } else if (m[3]) {
+        const k = s.indexOf(']('), a = E('a', '', s.slice(1, k)); a.href = s.slice(k + 2, -1); a.target = '_blank'; a.rel = 'noopener noreferrer'; frag.append(a);
+      } else if (m[4]) { const a = E('a', '', s); a.href = s; a.target = '_blank'; a.rel = 'noopener noreferrer'; frag.append(a); }
+      else if (m[5]) { const b = E('b'); b.append(inline(s.slice(2, -2), ctx)); frag.append(b); }
+      else if (m[6]) { const b = E('s'); b.append(inline(s.slice(2, -2), ctx)); frag.append(b); }
+      else if (m[7]) { const b = E('i'); b.append(inline(s.slice(1, -1), ctx)); frag.append(b); }
+      else if (m[8]) frag.append(E('span', 'tag', s));
+      at = m.index + s.length;
+    }
+    if (at < text.length) frag.append(text.slice(at));
+    return frag;
+  }
+  function render(src, ctx) {
+    const out = E('div'), lines = src.split(/\r?\n/);
+    let i = 0, para = null, list = null, listKind = '';
+    const flush = () => { para = null; list = null; listKind = ''; };
+    while (i < lines.length) {
+      const ln = lines[i], t = ln.trim();
+      let m;
+      if (/^```/.test(t)) {                                        // 코드 블록
+        flush(); const pre = E('pre'), code = E('code'), buf = []; i++;
+        while (i < lines.length && !/^```/.test(lines[i].trim())) buf.push(lines[i++]);
+        code.textContent = buf.join('\n'); pre.append(code); out.append(pre); i++; continue;
+      }
+      if (!t) { flush(); i++; continue; }
+      if ((m = /^(#{1,4})\s+(.*)$/.exec(t))) { flush(); const h = E('h' + m[1].length); h.append(inline(m[2], ctx)); out.append(h); i++; continue; }
+      if (/^(-{3,}|\*{3,}|_{3,})$/.test(t)) { flush(); out.append(E('hr')); i++; continue; }
+      if (/^>\s?/.test(t)) {
+        flush(); const q = E('blockquote'), buf = [];
+        while (i < lines.length && /^>\s?/.test(lines[i].trim())) buf.push(lines[i++].trim().replace(/^>\s?/, ''));
+        q.append(render(buf.join('\n'), ctx)); out.append(q); continue;
+      }
+      if ((m = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/.exec(ln))) {
+        const kind = /\d/.test(m[2]) ? 'ol' : 'ul';
+        if (!list || listKind !== kind) { para = null; list = E(kind); listKind = kind; out.append(list); }
+        const li = E('li'), task = /^\[( |x|X)\]\s?(.*)$/.exec(m[3]);
+        if (m[1].length >= 2) li.style.marginLeft = Math.min(6, Math.floor(m[1].length / 2)) * 1.2 + 'em';
+        if (task) {
+          const box = E('input'), sp = E('span'); box.type = 'checkbox'; box.checked = task[1] !== ' ';
+          li.className = 'task' + (box.checked ? ' done' : ''); const at = i;
+          box.onclick = e => { e.stopPropagation(); ctx.toggle(at, box.checked); };
+          sp.append(inline(task[2], ctx)); li.append(box, sp);
+        } else li.append(inline(m[3], ctx));
+        list.append(li); i++; continue;
+      }
+      list = null; listKind = '';
+      if (!para) { para = E('p'); out.append(para); } else para.append(E('br'));
+      para.append(inline(t, ctx)); i++;
+    }
+    if (!out.childNodes.length) out.append(E('p', 'empty', '빈 노트 — 「고치기」(Ctrl+E)로 쓰기 시작'));
+    return out;
+  }
+
+  function mount(host, opts) {
+    if (!document.getElementById('nt-css')) { const s = E('style'); s.id = 'nt-css'; s.textContent = CSS; document.head.append(s); }
+    const api = b => opts.api('/api/notes', b), toast = opts.toast || (() => {});
+    const root = E('div', 'nt'), top = E('div', 'nt-top'), main = E('div', 'nt-main'), listBox = E('div', 'nt-list'), ed = E('div', 'nt-ed');
+    const q = E('input'); q.placeholder = '노트 찾기 — 이름·내용'; q.type = 'search';
+    const bToday = E('button', 'iconbtn', '오늘'), bNew = E('button', 'iconbtn', '새 노트'), bX = E('button', 'iconbtn', '닫기');
+    bToday.title = '오늘 노트 — 날짜 이름(Alt+D)'; bNew.title = '새 노트'; bX.title = '노트 닫기';
+    top.append(E('h2', '', '노트'), q, E('span', 'sp'), bToday, bNew, bX);
+    main.append(listBox, ed); root.append(top, main); host.replaceChildren(root);
+
+    let notes = [], names = new Set(), cur = null, mode = 'view', timer = null, dirty = false, saving = null, alive = true;
+    const lower = () => new Set(notes.map(n => n.name.toLowerCase()));
+    const has = name => names.has(String(name).trim().toLowerCase());
+
+    async function loadList() {
+      try { const j = await api({ list: q.value.trim() }); notes = j.notes || []; if (!q.value.trim()) names = lower(); drawList(); }
+      catch (e) { listBox.replaceChildren(E('div', 'nt-hint', e.message)); }
+    }
+    function drawList() {
+      listBox.replaceChildren();
+      if (!notes.length) { listBox.append(E('div', 'nt-hint', q.value.trim() ? '맞는 노트 없음' : '아직 노트가 없습니다 — 「오늘」이나 「새 노트」')); return; }
+      for (const n of notes) {
+        const b = E('button', 'nt-item' + (cur && cur.name.toLowerCase() === n.name.toLowerCase() ? ' on' : ''));
+        b.append(E('b', '', n.name), E('small', '', (n.hit != null && n.hit ? n.hit : n.summary || '') + ' · ' + when(n.mtime)));
+        b.onclick = () => open(n.name); listBox.append(b);
+      }
+    }
+
+    async function open(name, tmpl) {
+      await flushSave();
+      try { cur = await api({ read: name }); } catch (e) { toast(e.message); return; }
+      if (!cur.exists && tmpl) cur.text = tmpl;
+      try { localStorage.setItem('dnc-note', cur.name); } catch (e) {}
+      mode = cur.exists && cur.text.trim() ? 'view' : 'edit'; dirty = !cur.exists && !!tmpl;
+      drawEd(); drawList(); if (dirty) queueSave();
+    }
+
+    const head = E('div', 'nt-head'), nameIn = E('input', 'nt-name'), st = E('span', 'nt-st'), bMode = E('button', 'iconbtn'), bDel = E('button', 'iconbtn', '지우기');
+    nameIn.title = '노트 이름 — 바꾸면 다른 노트의 [[링크]] 도 같이 바뀝니다'; bDel.title = '이 노트 지우기(notes\\.trash 로 옮김)';
+    const body = E('div', 'nt-body'), back = E('div', 'nt-back'), sug = E('div', 'nt-sug'); sug.hidden = true;
+    head.append(nameIn, st, bMode, bDel); ed.append(head, body, back, sug);
+    const ta = E('textarea', 'nt-ta'); ta.spellcheck = false;
+    ta.placeholder = '마크다운으로 — # 제목 · - 목록 · - [ ] 할 일 · **굵게** · [[다른 노트]] · #태그';
+
+    function drawEd() {
+      if (!cur) { head.hidden = true; back.hidden = true; body.replaceChildren(E('div', 'nt-hint', '왼쪽에서 노트를 고르거나 「오늘」 · 「새 노트」')); return; }
+      head.hidden = false; nameIn.value = cur.name; bMode.textContent = mode === 'view' ? '고치기' : '보기';
+      bMode.title = (mode === 'view' ? '고치기' : '보기') + ' (Ctrl+E)'; bDel.hidden = !cur.exists;
+      setSt();
+      if (mode === 'edit') { if (ta.value !== cur.text) ta.value = cur.text; body.replaceChildren(ta); setTimeout(() => ta.focus(), 0); }
+      else { const v = E('div', 'nt-view'); v.append(render(cur.text, { has, go: n => open(n), toggle })); body.replaceChildren(v); }
+      drawBack();
+    }
+    function setSt(t) { st.textContent = t || (!cur ? '' : !cur.exists ? '새 노트 — 쓰면 저장됩니다' : dirty ? '고치는 중…' : '저장됨 ' + when(cur.mtime)); }
+    function drawBack() {
+      back.replaceChildren(); const bl = cur.backlinks || [];
+      back.hidden = false; back.append(E('div', 't', bl.length ? '이 노트를 가리키는 노트 ' + bl.length : '이 노트를 가리키는 노트 없음 — 다른 노트에 [[' + cur.name + ']] 로 이어 보세요'));
+      for (const b of bl) { const x = E('button'); x.append(E('b', '', b.name), E('small', '', (b.lines || []).join(' · '))); x.onclick = () => open(b.name); back.append(x); }
+    }
+
+    function queueSave() { dirty = true; setSt(); clearTimeout(timer); timer = setTimeout(save, 700); }
+    async function save() {
+      clearTimeout(timer); timer = null;
+      if (!cur || !dirty) return;
+      if (saving) { await saving; if (!dirty) return; }
+      const c = cur, text = c.text;
+      saving = (async () => {
+        try {
+          const j = await api({ save: { name: c.name, text, base: c.exists ? c.mtime : 0 } });
+          const fresh = !c.exists; c.exists = true; c.mtime = j.mtime; c.name = j.name;
+          if (c === cur && c.text === text) dirty = false;
+          if (c === cur) { bDel.hidden = false; setSt(); }
+          const i = notes.findIndex(n => n.name.toLowerCase() === c.name.toLowerCase()), it = { name: c.name, mtime: j.mtime, summary: (text.split('\n').find(s => s.trim()) || '').replace(/^#+\s*/, '').slice(0, 80) };
+          if (!q.value.trim()) { if (i >= 0) notes.splice(i, 1); notes.unshift(it); } else if (i >= 0) Object.assign(notes[i], it); if (fresh) names.add(c.name.toLowerCase());
+          drawList();
+        } catch (e) { toast(e.message); setSt('저장 못 함 — ' + e.message); }
+      })();
+      await saving; saving = null;
+      if (dirty && cur === c && !timer) queueSave();
+    }
+    async function flushSave() { if (timer || dirty) await save(); }
+    function toggle(lineNo, on) {
+      const ls = cur.text.split('\n'); ls[lineNo] = ls[lineNo].replace(/\[( |x|X)\]/, on ? '[x]' : '[ ]');
+      cur.text = ls.join('\n'); queueSave(); drawEd();
+    }
+
+    ta.oninput = () => { cur.text = ta.value; queueSave(); suggest(); };
+    ta.onblur = () => setTimeout(() => { sug.hidden = true; }, 150);
+    let sugItems = [], sugAt = 0;
+    function suggest() {
+      const before = ta.value.slice(0, ta.selectionStart), m = /\[\[([^\[\]|\n]*)$/.exec(before);
+      if (!m) { sug.hidden = true; return; }
+      const w = m[1].trim().toLowerCase();
+      sugItems = notes.map(n => n.name).filter(n => n !== cur.name && (!w || n.toLowerCase().includes(w))).slice(0, 8);
+      if (m[1].trim() && !sugItems.some(n => n.toLowerCase() === w)) sugItems.push(m[1].trim() + '\u0000');
+      if (!sugItems.length) { sug.hidden = true; return; }
+      sugAt = 0; drawSug();
+    }
+    function drawSug() {
+      sug.replaceChildren();
+      sugItems.forEach((n, k) => { const nw = n.endsWith('\u0000'), d = E('div', k === sugAt ? 'on' : '', nw ? n.slice(0, -1) : n); if (nw) d.append(E('small', '', '새 노트'));
+        d.onmousedown = e => { e.preventDefault(); pickSug(k); }; sug.append(d); });
+      sug.style.top = (head.offsetHeight + 40) + 'px'; sug.hidden = false;
+    }
+    function pickSug(k) {
+      const name = sugItems[k].replace('\u0000', ''), pos = ta.selectionStart, before = ta.value.slice(0, pos), after = ta.value.slice(pos);
+      const start = before.lastIndexOf('[['), tail = after.startsWith(']]') ? after.slice(2) : after;
+      ta.value = before.slice(0, start) + '[[' + name + ']]' + tail; const c = start + name.length + 4; ta.setSelectionRange(c, c);
+      sug.hidden = true; cur.text = ta.value; queueSave();
+    }
+    ta.onkeydown = e => {
+      if (!sug.hidden) {
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); sugAt = (sugAt + (e.key === 'ArrowDown' ? 1 : sugItems.length - 1)) % sugItems.length; drawSug(); return; }
+        if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); pickSug(sugAt); return; }
+        if (e.key === 'Escape') { e.preventDefault(); sug.hidden = true; return; }
+      }
+      if (e.key === 'Tab') {                                       // 목록 들여쓰기
+        e.preventDefault(); const s = ta.selectionStart, ls = ta.value.lastIndexOf('\n', s - 1) + 1;
+        if (e.shiftKey) { if (ta.value.startsWith('  ', ls)) { ta.value = ta.value.slice(0, ls) + ta.value.slice(ls + 2); ta.setSelectionRange(Math.max(ls, s - 2), Math.max(ls, s - 2)); } }
+        else { ta.value = ta.value.slice(0, ls) + '  ' + ta.value.slice(ls); ta.setSelectionRange(s + 2, s + 2); }
+        cur.text = ta.value; queueSave(); return;
+      }
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {    // 목록 줄에서 Enter → 다음 줄도 같은 머리표, 빈 머리표면 목록 끝
+        const s = ta.selectionStart, ls = ta.value.lastIndexOf('\n', s - 1) + 1, line = ta.value.slice(ls, s), m = /^(\s*)([-*+]|\d+[.)])\s+(\[[ xX]\]\s+)?/.exec(line);
+        if (m && ta.selectionEnd === s) {
+          e.preventDefault();
+          if (line.trim() === m[0].trim()) { ta.value = ta.value.slice(0, ls) + ta.value.slice(s); ta.setSelectionRange(ls, ls); }
+          else { let mk = m[2]; const n = /^(\d+)([.)])$/.exec(mk); if (n) mk = (+n[1] + 1) + n[2];
+            const ins = '\n' + m[1] + mk + ' ' + (m[3] ? '[ ] ' : ''); ta.value = ta.value.slice(0, s) + ins + ta.value.slice(s); ta.setSelectionRange(s + ins.length, s + ins.length); }
+          cur.text = ta.value; queueSave();
+        }
+      }
+    };
+
+    bMode.onclick = () => { mode = mode === 'view' ? 'edit' : 'view'; sug.hidden = true; drawEd(); };
+    nameIn.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); nameIn.blur(); } if (e.key === 'Escape') { nameIn.value = cur.name; nameIn.blur(); } };
+    nameIn.onblur = async () => {
+      const nv = nameIn.value.trim(); if (!cur || !nv || nv === cur.name) { if (cur) nameIn.value = cur.name; return; }
+      if (!cur.exists) { cur.name = nv; queueSave(); return; }
+      await flushSave();
+      try { const j = await api({ rename: { from: cur.name, to: nv } }); toast(j.changed ? '이름을 바꾸고 다른 노트 ' + j.changed + '개의 링크도 고쳤습니다' : '이름을 바꿨습니다');
+        await loadList(); open(j.name); } catch (e) { toast(e.message); nameIn.value = cur.name; }
+    };
+    bDel.onclick = async () => {
+      if (!cur || !cur.exists || !confirm('「' + cur.name + '」 노트를 지울까요? (notes\\.trash 에 남습니다)')) return;
+      clearTimeout(timer); timer = null; dirty = false;
+      try { await api({ remove: cur.name }); toast('지웠습니다'); cur = null; try { localStorage.removeItem('dnc-note'); } catch (e) {} drawEd(); loadList(); } catch (e) { toast(e.message); }
+    };
+    function today() {
+      const d = new Date(), name = dayName(d), ths = (opts.threads ? opts.threads() : []) || [];
+      const done = ths.filter(t => t.status === 'done' && t.ts && new Date(t.ts * 1000).toDateString() === d.toDateString()).slice(0, 20);
+      const tmpl = '# ' + name + ' (' + WEEK[d.getDay()] + ')\n\n## 할 일\n- [ ] \n\n## 메모\n\n' + (done.length ? '## 오늘 끝낸 일 (D&C)\n' + done.map(t => '- ' + (t.no ? 'T' + t.no + ' ' : '') + String(t.title || '').trim()).join('\n') + '\n' : '');
+      open(name, tmpl);
+    }
+    bToday.onclick = today;
+    bNew.onclick = () => { let n = '새 노트', k = 2; while (has(n)) n = '새 노트 ' + k++; open(n).then(() => { mode = 'edit'; drawEd(); nameIn.focus(); nameIn.select(); }); };
+    bX.onclick = () => opts.close && opts.close();
+    q.oninput = () => { clearTimeout(q.t); q.t = setTimeout(loadList, 200); };
+    const onKey = e => {
+      if (!alive || !root.isConnected || root.offsetParent === null) return;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'e' && cur) { e.preventDefault(); bMode.click(); }
+      else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && cur) { e.preventDefault(); save(); }
+      else if (e.altKey && e.key.toLowerCase() === 'd') { e.preventDefault(); today(); }
+    };
+    document.addEventListener('keydown', onKey);
+    const onLeave = () => { if (dirty) save(); };
+    window.addEventListener('beforeunload', onLeave);
+
+    const ready = loadList().then(() => {                           // 처음 열 노트까지 다 연 뒤에 풀린다(오늘 노트가 그 뒤에 열리게)
+      let last = opts.start; if (!last) try { last = localStorage.getItem('dnc-note'); } catch (e) {}
+      if (last && (opts.start || has(last))) return open(last); drawEd();
+    });
+    return {
+      stop() { alive = false; flushSave(); document.removeEventListener('keydown', onKey); window.removeEventListener('beforeunload', onLeave); },
+      open, today, ready,
+    };
+  }
+  window.Notes = { mount, render };
+})();

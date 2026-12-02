@@ -62,6 +62,7 @@ import dnc_extra                                          # 셋째 묶음 뒷부
 import ide                                                # 작업대(IDE, 12-01) — 작업 폴더 파일 트리·읽기
 import term                                               # 작업대 2단계 — 터미널(PTY + WebSocket)
 import lsp                                                # 작업대 ⓓ — 언어 서버 다리(자동 완성·정의로 가기)
+import notes                                              # 📝 노트(12-03) — 마크다운 메모 · [[링크]] · 백링크 · 오늘 노트
 
 if len(sys.argv) > 2 and sys.argv[1] == "--term-hook":     # exe 판 — 작업대 터미널 claude 의 훅(ⓑ 상태)만 하고 바로 끝(창·서버 없음)
     sys.exit(term.hook_main(sys.argv[2:]))
@@ -2073,6 +2074,7 @@ REACT_PATH = os.path.join(LOCALDATA, "reactions.json")    # {key: {mts: [이모�
 REACTS = ["👍", "✅", "👀", "❗", "❓", "❤️", "🎉"]            # 옛 반응(이모지) — 화면은 기본 캐릭터 그림으로 바꿔 보여 준다
 EMOTE_DIR = os.path.join(RES, "emotes")                      # 12-02 반응 이모티콘(그림 공방 Animagine) — <캐릭터>/<이름>.png + emotes.json
 SAVED_MAX = 500
+NOTES = notes.Notes(os.path.join(LOCALDATA, "notes"))      # 📝 노트 — <이름>.md 파일, 이 PC 에만
 
 
 def emote_ids():
@@ -2514,6 +2516,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             with open(os.path.join(RES, "ui.html"), encoding="utf-8") as f:
                 html = f.read().replace("__TOKEN__", TOKEN)
             return self._send(200, html.encode("utf-8"), "text/html; charset=utf-8")
+        if u.path == "/notes.js":                                                    # 📝 노트 화면 스크립트
+            with open(os.path.join(RES, "notes.js"), "rb") as f:
+                return self._send(200, f.read(), "text/javascript; charset=utf-8")
         if u.path == "/office.js":                                                   # 🏢 사무실 화면 스크립트
             with open(os.path.join(RES, "office.js"), "rb") as f:
                 return self._send(200, f.read(), "text/javascript; charset=utf-8")
@@ -2837,6 +2842,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self._send(200, mark_read(data.get("key"), bool(data.get("all"))))
             if u.path == "/api/archive":                                            # 🗄 보관 {key, on}
                 return self._send(200, set_archived(data.get("key"), bool(data.get("on"))))
+            if u.path == "/api/notes":                                              # 📝 노트 {list} · {read} · {save} · {rename} · {remove} — 토큰 있는 POST 만
+                return self._send(200, NOTES.action(data))
             if u.path == "/api/saved":                                              # ☆ 저장한 말 {add:{key,mts}} · {remove:{key,mts}}
                 return self._send(200, edit_saved(data))
             if u.path == "/api/react":                                              # 😀 반응 {key, mts, emoji}

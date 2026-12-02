@@ -754,7 +754,7 @@ button.worked:hover{color:var(--text);text-decoration:underline}
 /* 인형 강아지·고양이(D&C 허브와 같은 그림) — 왼쪽 목록 아래. 강아지는 메일함을 지키고, 고양이는 맡긴 일을 한다 */
 /* 🧰 작업대 대화 탭(?embed=1) — 대화 한 칸만, 목록·책등은 작업대가 맡는다 */
 body.embed{grid-template-columns:minmax(0,1fr)!important;padding-right:0!important}
-body.embed>aside,body.embed>.spine,body.embed #boardBtn,body.embed #officeBtn,body.embed #backBtn{display:none!important}
+body.embed>aside,body.embed>.spine,body.embed #boardBtn,body.embed #officeBtn,body.embed #notesBtn,body.embed #backBtn{display:none!important}
 body.embed main{display:flex!important}
 .petstage{flex:none;display:flex;justify-content:center;align-items:flex-end;gap:4px;padding:2px 10px 10px;border-top:1px solid var(--line)}
 .petstage .pet{width:64px;position:relative}
@@ -809,6 +809,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--spine)}
   <div class="filters" id="filters">
     <button data-f="all" class="on">전체</button><button data-f="wait">답할 것<span class="cnt" id="cntWait" hidden></span></button><button data-f="busy">진행 중<span class="cnt" id="cntBusy" hidden></span></button><button data-f="urgent" title="급건 표시한 대화만">급건</button><button data-f="error" title="오류로 끝난 대화만">오류</button><button data-f="unread" title="답이 왔는데 아직 안 연 대화">안 읽음<span class="cnt" id="cntUnread" hidden></span></button><button data-f="saved" title="☆ 저장한 말 모아 보기">저장</button><button data-f="archived" title="보관한 대화 — 새 말이 오면 저절로 다시 목록에">보관</button>
     <div class="tools">
+    <button class="iconbtn" id="notesBtn" title="노트 — 마크다운 메모 · [[링크]] · 백링크 · 오늘 노트(이 PC 에만, .md 파일)">노트</button>
     <button class="iconbtn" id="officeBtn" title="D&amp;C 빌딩 — 캐릭터들이 맡긴 일을 하는 사무실, 끝낸 일로 층이 오른다">사무실</button>
     <button class="iconbtn" id="boardBtn" title="칸반 보기 — 대기 · 작업 중 · 답할 것 · 완료 열로 (Ctrl+P 명령 팔레트에도)">칸반</button>
     <button class="iconbtn" id="refreshBtn" title="메일함 다시 읽기">↻</button>
@@ -905,6 +906,8 @@ input[type=checkbox],input[type=radio]{accent-color:var(--spine)}
     </div>
     <section id="infoPane" aria-label="대화 상세" hidden></section>
   </div>
+  <!-- 📝 노트 — notes.js -->
+  <div id="notesPane" style="display:none"></div>
   <!-- 🏢 사무실 — office.js -->
   <div id="officePane" style="display:none"></div>
   <!-- 칸반 — 대화를 상태별 열로 -->
@@ -1469,7 +1472,7 @@ var boardOn = false; try { boardOn = localStorage.getItem('dnc-board') === '1'; 
 var BOARD_COLS = [['대기', ['sent', 'queued']], ['작업 중', ['running']], ['답할 것', ['ask', 'confirm']], ['완료', ['done', 'error']]];
 function boardVisible() { return $('#boardPane').style.display === 'flex'; }
 function boardShow(on) {
-  if (on) officeShow(false);
+  if (on) { officeShow(false); notesShow(false); }
   boardOn = on; try { localStorage.setItem('dnc-board', on ? '1' : '0'); } catch (e) {}
   $('#boardBtn').classList.toggle('lookon', on);
   if (on) { sel = null; cur = null; $('#newPane').style.display = 'none'; $('#threadPane').classList.remove('grid'); $('#threadPane').style.display = 'none'; $('#boardPane').style.display = 'flex'; document.body.classList.remove('list'); drawList(); }
@@ -1496,14 +1499,27 @@ var officeRun = null;
 function officeShow(on) {
   const p = $('#officePane'); if (!p) return;
   if (!on) { if (officeRun) { officeRun.stop(); officeRun = null; } p.style.display = 'none'; $('#officeBtn').classList.remove('lookon'); return; }
-  boardShow(false); sel = null; cur = null; drawList(); document.body.classList.remove('list');
-  $('#newPane').style.display = 'none'; $('#threadPane').style.display = 'none'; p.style.display = 'flex'; $('#officeBtn').classList.add('lookon');
+  boardShow(false); notesShow(false); sel = null; cur = null; drawList(); document.body.classList.remove('list');
+  $('#newPane').style.display = 'none'; $('#threadPane').classList.remove('grid'); $('#threadPane').style.display = 'none'; p.style.display = 'flex'; $('#officeBtn').classList.add('lookon');
   const start = () => { if (officeRun || p.style.display !== 'flex') return; officeRun = window.Office.mount(p, { threads: () => state.threads, api: path => api(path),
     emo: () => EMO, open: key => openThread(key), close: () => { officeShow(false); showNew(); } }); };
   emoReady.then(() => { if (window.Office) return start(); const s = document.createElement('script'); s.src = '/office.js'; s.onload = start; document.head.append(s); });
 }
 $('#officeBtn').onclick = () => officeShow($('#officePane').style.display !== 'flex');
 if (new URLSearchParams(location.search).get('office') === '1') setTimeout(() => officeShow(true), 300);   // 허브 트레이 「사무실」이 ?office=1 로 연다
+/* 📝 노트 — 마크다운 메모 · [[링크]] · 백링크 · 오늘 노트(notes.js, 서버 notes.py) */
+var notesRun = null;
+function notesShow(on, then) {
+  const p = $('#notesPane'); if (!p) return;
+  if (!on) { if (notesRun) { notesRun.stop(); notesRun = null; } p.style.display = 'none'; $('#notesBtn').classList.remove('lookon'); return; }
+  if (p.style.display === 'flex' && notesRun) { if (then) notesRun.ready.then(() => then(notesRun)); return; }
+  boardShow(false); officeShow(false); sel = null; cur = null; drawList(); document.body.classList.remove('list');
+  $('#newPane').style.display = 'none'; $('#threadPane').classList.remove('grid'); $('#threadPane').style.display = 'none'; p.style.display = 'flex'; $('#notesBtn').classList.add('lookon');
+  const start = () => { if (notesRun || p.style.display !== 'flex') return; notesRun = window.Notes.mount(p, { api: (path, body) => api(path, body), toast,
+    threads: () => state.threads, close: () => { notesShow(false); showNew(); } }); if (then) { const r = notesRun; r.ready.then(() => then(r)); } };
+  if (window.Notes) return start(); const s = document.createElement('script'); s.src = '/notes.js'; s.onload = start; document.head.append(s);
+}
+$('#notesBtn').onclick = () => notesShow($('#notesPane').style.display !== 'flex');
 $('#boardX').onclick = () => boardShow(false);
 /* O1 명령 팔레트 — Ctrl+P(또는 Ctrl+K): 동작·대화를 글자로 걸러 Enter */
 var palItems = [], palAt = 0, palMode = 'cmd';
@@ -1533,6 +1549,8 @@ function palCmds() {
     ['비우기 되돌리기', '지우기 전으로', async () => { if (!confirm('지운 대화를 되돌릴까요?')) return; try { await api('/api/clear', { undo: true }); toast('되돌렸습니다'); poll(true); } catch (e) { toast(e.message); } }],
     ['메일함 다시 읽기', '↻', () => $('#refreshBtn').click()],
     ['화면 · 알림', '', () => $('#lookBtn').click()],
+    ['노트', '마크다운 메모 · [[링크]] · 백링크', () => notesShow(true)],
+    ['오늘 노트', '날짜 이름 노트 — 할 일 · 메모 · 오늘 끝낸 일', () => notesShow(true, n => n.today())],
     ['사무실', 'D&C 빌딩', () => officeShow(true)],
     ['비용 내역', '', () => $('#costBtn').click()],
     ['설정 — 메일 계정 · 작업 폴더', '', () => $('#setBtn').click()],
@@ -1896,7 +1914,7 @@ function bubUnclip(e) { const b = e.closest('.bubble.clip'); if (b && b.nextElem
 
 /* ---------- 대화 ---------- */
 async function openThread(key) {
-  officeShow(false);
+  officeShow(false); notesShow(false);
   recentPush(key); if (sideKey === key) sideClose();
   sel = key; drawList(); document.body.classList.remove('list');
   $('#boardPane').style.display = 'none'; $('#boardBtn').classList.remove('lookon');
@@ -2110,7 +2128,7 @@ $('#stopBtn').onclick = () => { if (confirm('이 대화의 일을 멈추게 할�
 
 /* ---------- 새 대화 ---------- */
 function showNew() {
-  officeShow(false);
+  officeShow(false); notesShow(false);
   sel = null; cur = null; drawList(); document.body.classList.remove('list');
   $('#boardPane').style.display = 'none'; $('#boardBtn').classList.remove('lookon');
   $('#threadPane').style.display = 'none'; $('#newPane').style.display = 'flex'; $('#newText').focus();

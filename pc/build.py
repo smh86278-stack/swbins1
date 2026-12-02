@@ -43,6 +43,7 @@ def main():
            "--add-data", os.path.join(HERE, "ide.html") + os.pathsep + ".",            # 🧰 작업대 화면(12-01)
            "--add-data", os.path.join(HERE, "vendor") + os.pathsep + "vendor",          # 작업대 라이브러리(Monaco, MIT)
            "--add-data", os.path.join(HERE, "emotes") + os.pathsep + "emotes",
+           "--add-data", os.path.join(HERE, "notes.js") + os.pathsep + ".",             # 📝 노트 화면(12-03)
            "--add-data", os.path.join(HERE, "office.js") + os.pathsep + ".",            # 🏢 사무실 화면(12-02)          # 반응 이모티콘 그림(12-02, 그림 공방)
            "--add-data", os.path.join(HERE, "sunflower-medium-ks.woff2") + os.pathsep + ".",   # 화면 글꼴(책등·제목·주 단추, OFL)
            "--add-data", os.path.join(HERE, "sunflower-OFL.txt") + os.pathsep + ".",
