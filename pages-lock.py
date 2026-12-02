@@ -10,6 +10,7 @@
   설정의 암호 단어를 새 값으로 바꾼다(2026-11-20). 평문 파일·출력엔 남기지 않는다.
   열 때는 lock/unlock.js 가 브라우저에서 푼다(주소 끝 #k=키 또는 입력 칸).
 - 펫(pet/)·아이콘·manifest·글꼴(sunflower-*)은 그대로 올린다(비밀 없음).
+- 반응 이모티콘·사무실(12-02): emotes/(emotes.json 에 적힌 캐릭터 그림 + props/)와 office.js(pc/office.js, 그림 주소만 상대 경로로)도 그대로.
 - gh-pages 는 매번 커밋 하나로 새로 만들어 강제 push 한다 — 예전 키로 감싼 payload 가 이력에 남지 않게.
 - GitHub 저장소 Settings → Pages → Branch 를 gh-pages / (root) 로 한 번 바꿔 두어야 이 브랜치가 보인다.
 """
@@ -64,6 +65,42 @@ def seal(data, key):
     return {'v': 1, 'it': ITER, 'salt': e(salt), 'iv': e(iv), 'ct': e(ct)}
 
 
+def ship_office(out):
+    """🏢 사무실·반응 이모티콘(12-02) — 그림은 비밀이 없어 그대로 올린다.
+    emotes/emotes.json + 거기 적힌 캐릭터 폴더의 그림만(만들다 만 세트는 안 올린다) + 가구 props/.
+    office.js 는 PC 메신저 것(pc/office.js) 그대로이되, 그림 주소 '/emotes/' 를 'emotes/' 로 — gh-pages 는 /저장소이름/ 아래라서."""
+    src = os.path.join(ROOT, 'pc', 'emotes')
+    man = json.load(open(os.path.join(src, 'emotes.json'), encoding='utf-8'))
+    dst = os.path.join(out, 'emotes')
+    os.makedirs(dst)
+    shutil.copy(os.path.join(src, 'emotes.json'), dst)
+    for c in man.get('chars') or []:
+        cid = str(c.get('id') or '')
+        if not re.fullmatch(r'[\w-]+', cid) or not os.path.isdir(os.path.join(src, cid)):
+            continue
+        shutil.copytree(os.path.join(src, cid), os.path.join(dst, cid), ignore=lambda d, names: [n for n in names if not n.endswith('.png')])
+    if os.path.isdir(os.path.join(src, 'props')):
+        shutil.copytree(os.path.join(src, 'props'), os.path.join(dst, 'props'),
+                        ignore=lambda d, names: [n for n in names if not (n.endswith('.png') or n == 'props.json')])
+    js = open(os.path.join(ROOT, 'pc', 'office.js'), encoding='utf-8').read()
+    if "'/emotes/" not in js:
+        sys.exit("pc/office.js 에 '/emotes/ 주소가 없습니다 — 그림 주소 바꾸기를 다시 봐야 합니다")
+    with open(os.path.join(out, 'office.js'), 'w', encoding='utf-8', newline='\n') as fp:
+        fp.write(js.replace("'/emotes/", "'emotes/"))
+
+
+def ship_static(out):
+    """잠금 화면 + 암호화하지 않는 파일들을 out 에 둔다(payload.json 은 main 이 따로)."""
+    shutil.copy(os.path.join(ROOT, 'lock', 'index.html'), out)
+    shutil.copy(os.path.join(ROOT, 'lock', 'unlock.js'), out)
+    for f in ('manifest.webmanifest', 'icon-180.png', 'icon-512.png',
+              'sunflower-medium-ks.woff2', 'sunflower-OFL.txt'):   # 「책등」 글꼴(잠금·풀린 화면 모두 같은 폴더에서 읽는다)
+        shutil.copy(os.path.join(ROOT, f), out)
+    shutil.copytree(os.path.join(ROOT, 'pet'), os.path.join(out, 'pet'),
+                    ignore=shutil.ignore_patterns('README.md', '__pycache__'))
+    ship_office(out)
+
+
 def git(*args, cwd):
     subprocess.run(['git', *args], cwd=cwd, check=True)
 
@@ -79,13 +116,7 @@ def main():
     payload = seal(bundle(word), key)
 
     out = tempfile.mkdtemp(prefix='swbins1-pages-')
-    shutil.copy(os.path.join(ROOT, 'lock', 'index.html'), out)
-    shutil.copy(os.path.join(ROOT, 'lock', 'unlock.js'), out)
-    for f in ('manifest.webmanifest', 'icon-180.png', 'icon-512.png',
-              'sunflower-medium-ks.woff2', 'sunflower-OFL.txt'):   # 「책등」 글꼴(잠금·풀린 화면 모두 같은 폴더에서 읽는다)
-        shutil.copy(os.path.join(ROOT, f), out)
-    shutil.copytree(os.path.join(ROOT, 'pet'), os.path.join(out, 'pet'),
-                    ignore=shutil.ignore_patterns('README.md', '__pycache__'))
+    ship_static(out)
     with open(os.path.join(out, 'payload.json'), 'w', encoding='ascii') as fp:
         json.dump(payload, fp)
     open(os.path.join(out, '.nojekyll'), 'w').close()

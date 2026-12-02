@@ -285,12 +285,14 @@ function infoMore(box, r) {
     ol.hs.forEach(hh => { const li = el('li'), a = el('a', '', hh); a.onclick = () => outlineGo(ol.i, hh); li.append(a); o.append(li); });
     box.append(o);
   }
+  const acts = el('div', 'acts'), ar = el('button', 'btn', r.archived ? '보관 풀기' : '보관');
+  ar.onclick = () => { $('#infoDlg').close(); archToggle(r); }; acts.append(ar);   // 보관 — 목록에서 치운다(새 말이 오면 다시 나온다)
   if (r.no) {
-    const acts = el('div', 'acts'), ho = el('button', 'btn', '인계문으로 새 대화');
+    const ho = el('button', 'btn', '인계문으로 새 대화');
     ho.onclick = () => handoffSend(r); acts.append(ho);
     if (r.st === '완료') { const rv = el('button', 'btn', '검토 받기'); rv.onclick = () => reviewSend(r); acts.append(rv); }
-    box.append(acts);
   }
+  box.append(acts);
 }
 /* P5·P11 — PC 메신저와 같은 문구로 읽기 전용 새 대화(같은 폴더) */
 function clipText(s, n) { s = String(s || '').trim(); return s.length > n ? s.slice(0, n) + ' …' : s; }
@@ -457,17 +459,16 @@ function openMail(subject, body, rec) {
     // 암호 단어는 제목 대신 본문 마지막 줄로 — 제목의 알 수 없는 영숫자 조각이 회사 스팸 장비 의심을 사는 것 같아서(PC 가 떼어 낸다)
     if (cfg.key) body = (body ? body + '\n\n' : '') + '[k:' + cfg.key + ']';
     gout.push({ subject, body, files: rec.files || [], reply: rec.reply || gReplyTo(rec.thread), text: rec.text, mode: rec.mode, thread: rec.thread || null, room: rec.room || null, at: Date.now() });
-    store.set('gout', gout); draw(); petCheer();
+    store.set('gout', gout); draw();
     if (gLive()) gPoll(); else if (gtok) gAuth(true); else gAuth(false);
     return true;
   }
   if (cfg.key) subject += ' [k:' + cfg.key + ']';          // 메일 앱(iCloud)은 제목 끝에 — 잘 통과하고, 메일 답장 단추도 이 모양이다
   const url ='mailto:' + encodeURIComponent(cfg.mail) + '?subject=' + enc(subject) + '&body=' + enc(body);
   (window.dispatchGo || (u => { location.href = u; }))(url);   // dispatchGo: 시험용 가로채기
-  if (viaApp) { draw(); toast('메일 앱에서 보내기를 누르세요'); petCheer(); gPoll(); return true; }
+  if (viaApp) { draw(); toast('메일 앱에서 보내기를 누르세요'); gPoll(); return true; }
   sent.push(Object.assign({ at: Date.now() }, rec)); sent = sent.slice(-200); store.set('sent', sent); draw();
   toast('메일 앱에서 보내기를 누르세요');
-  petCheer();
   return true;
 }
 
@@ -941,6 +942,15 @@ function mdBubble(b, text, id, plain, last) {          // 말풍선 — 길면 �
    첫 답이 오면 번호 방으로 옮겨 간다. 보내는 중인 새 지시는 'o:<시각>' 방. */
 let room = null;
 let gseen = store.get('gseen', {});                    // 방마다 마지막으로 본 시각 — 안 읽은 답 표시
+// 12-02 안 읽음 · 보관 · 저장한 말 · 반응(PC 메신저와 같은 규칙, PC 는 서버 파일 · 폰은 이 기기에만)
+let gseenBase = store.get('gseenBase', 0);             // 이 시각까지 온 답은 읽은 것 — 처음 켤 때 지금까지 것은 읽은 것으로(안 읽음이 한꺼번에 뜨지 않게)
+if (!gseenBase) { gseenBase = Date.now(); store.set('gseenBase', gseenBase); }
+let garch = store.get('garch', {});                    // 보관한 방 → 보관한 시각. 그 뒤 새 말이 오면 저절로 다시 목록에
+let gsaved = store.get('gsaved', []);                  // 저장한 말 [{key, mid, mts, no, title, bot, text, at}] — 글은 저장 때 복사
+let greact = store.get('greact', {});                  // 말(메일 id) → 반응 값들 ['캐릭터/이름' · 옛 이모지]
+if (!Array.isArray(gsaved)) gsaved = [];
+if (!garch || typeof garch !== 'object') garch = {};
+if (!greact || typeof greact !== 'object') greact = {};
 let gpin = store.get('gpin', {});                      // 고정한 방 → 고정한 시각(먼저 고정한 것이 위)
 let query = '';                                        // 목록 검색어
 let ghide = store.get('ghide', {});                    // 지운 방 → 지운 시각. 그 뒤에 온 말만 다시 보인다(Gmail·PC 는 그대로)
@@ -962,7 +972,8 @@ function gRooms(list) {
       : last.kind === 'confirm' ? '실행 확인' : last.status === 'error' ? '오류' : last.ask ? '질문' : '완료';
     r.ask = last && last.bot && last.ask ? last : null;
     r.prog = r.st === '일하는 중' && last && !last.bot ? last.progLine || '' : '';   // 최종 답이 오면(마지막 말이 봇) 사라진다
-    r.unread = !!(last && last.bot && last.ts > (gseen[r.key] || 0));
+    r.unread = !!(last && last.bot && last.ts > Math.max(gseenBase, gseen[r.key] || 0));
+    r.archived = !!garch[r.key] && r.ts <= garch[r.key];
   }
   return Object.values(rooms).sort((a, b) => {
     const pa = gpin[a.key], pb = gpin[b.key];
@@ -1076,15 +1087,30 @@ function drawGmail(box) {
   const r = room && rooms.find(x => x.key === room);
   roomBar(r); drawQuick(r);
   if (r) { $('#searchBar').classList.remove('on'); $('#sumBar').classList.remove('on'); drawRoom(box, r); } else drawRooms(box, rooms);
-  try { petDraw(); } catch (e) {}                         // 처음 그릴 땐 펫 코드가 아직 준비 전이다
 }
 function drawRooms(box, rooms) {
   drawSum(rooms);
-  if (sumF) rooms = rooms.filter(sumF === 'wait' ? isWait : isBusy);
+  if (sumF === 'saved') { $('#searchBar').classList.toggle('on', gsaved.length > 4 || !!query); drawSaved(box); return; }
+  const all = rooms.length;
+  rooms = rooms.filter(r => sumF === 'archived' ? r.archived : !r.archived);
+  if (sumF === 'wait' || sumF === 'busy') rooms = rooms.filter(sumF === 'wait' ? isWait : isBusy);
+  if (sumF === 'unread') {
+    rooms = rooms.filter(r => r.unread);
+    if (rooms.length) {
+      const bar = el('div', 'readall'), ra = el('button', 'btn', '모두 읽음');
+      ra.onclick = () => { gseenBase = Math.max(Date.now(), ...lastRooms.map(x => x.ts)); gseen = {}; store.set('gseenBase', gseenBase); store.set('gseen', gseen); draw(); toast('모두 읽음으로 했습니다'); };
+      bar.append(el('span', '', '안 읽은 대화 ' + rooms.length + '개'), ra); box.append(bar);
+    }
+  }
   $('#searchBar').classList.toggle('on', rooms.length > 4 || !!query);   // 방이 몇 개 넘으면 검색칸
   if (query) {
     rooms = rooms.filter(r => findRoom(r, query));
     if (!rooms.length) { box.append(el('div', 'empty', '「' + $('#q').value.trim() + '」 이(가) 들어간 대화가 없습니다')); return; }
+  }
+  if (!rooms.length && all) {
+    box.append(el('div', 'empty', sumF === 'archived' ? '보관한 대화가 없습니다 — 대화 상세(방 제목을 누르면)의 「보관」으로 치워 두면 여기 모입니다'
+      : sumF === 'unread' ? '안 읽은 대화가 없습니다' : sumF ? '해당하는 대화가 없습니다' : '대화를 모두 보관했습니다 — 위 「보관」에서 볼 수 있습니다'));
+    return;
   }
   if (!rooms.length) {
     const e = el('div', 'empty');
@@ -1095,7 +1121,7 @@ function drawRooms(box, rooms) {
   let gPrev = null;
   for (const r of rooms) {
     if (grpOn()) { const g = grpOf(r); if (g !== gPrev) { box.append(grpHead(g, rooms)); gPrev = g; } if (grpShut[g]) continue; }
-    const row = el('button', 'room'), body = el('div', 'rbody'), top = el('div', 'rtop'), bot = el('div', 'rbot');
+    const row = el('button', 'room' + (r.unread ? ' unr' : '')), body = el('div', 'rbody'), top = el('div', 'rtop'), bot = el('div', 'rbot');
     top.append(el('span', 'rtitle', r.title));
     if (gpin[r.key]) top.append(el('span', 'pin', '📌'));
     top.append(el('span', 'rtime', when(r.ts)));
@@ -1140,13 +1166,14 @@ function drawRoom(box, r) {
     if (m.bot && pv && !pv.bot && m.ts - pv.ts >= 5000) add(m.ts, el('div', 'worked', '↳ ' + dur(m.ts - pv.ts) + ' 만에 답'));
     const w = el('div', 'msg' + (m.bot ? ' bot' : '')), b = el('div', 'bubble' + (m.bot ? ' bot' : ''));
     const last = i === r.msgs.length - 1;
+    w.dataset.mid = msgKey(m);
     if (m.bot) mdBubble(b, m.text || '(빈 회신)', m.id || m.ts, false, last);
     else mdBubble(b, (m.text || m.rest || '(빈 메일)') + (m.photos ? '\n📷 사진 ' + m.photos + '장' : ''), 'me:' + (m.id || m.ts), true, last);
     const meta = el('div', 'meta');
     const st = !m.bot ? '' : m.kind === 'confirm' ? '실행 확인' : m.status === 'error' ? '오류' : m.ask ? '질문' : '';
     if (st) meta.append(el('span', 'tagchip' + (m.mode === 'write' ? ' w' : ''), st));
     if (r.st === '전송됨' && m === r.msgs[r.msgs.length - 1]) meta.append(el('span', 'unread', '1'));   // 카톡 읽음 표시 — PC 가 받으면 사라진다
-    meta.append(el('span', '', hm(m.ts)));
+    meta.append(el('span', '', hm(m.ts)), msgTools(r, m));
     if (r.ask === m && Array.isArray(m.ask.options)) {   // 아직 답하지 않은 질문 — 단추로 고른다(모양이 틀린 질문은 안 그린다)
       const a = { question: String(m.ask.question || ''), multi: !!m.ask.multi, options: m.ask.options.slice(0, 9).map(String) }, ask = el('div', 'ask');
       ask.append(el('div', 'q', '❓ ' + a.question + (a.multi ? ' (여러 개)' : '')));
@@ -1164,7 +1191,8 @@ function drawRoom(box, r) {
       b.append(ask);
     }
     richPost(b, m, i);
-    w.append(b, meta); add(m.ts, w);
+    const rr = rxRow(m);
+    w.append(b); if (rr) w.append(rr); w.append(meta); add(m.ts, w);
   });
   for (const o of r.out) {                             // 아직 못 보낸 것
     const w = el('div', 'msg');
@@ -1200,13 +1228,259 @@ function isWait(r) { return r.st === '질문' || r.st === '실행 확인'; }
 function isBusy(r) { return ['일하는 중', '전송됨', '보내는 중'].includes(r.st); }
 function drawSum(rooms) {
   const bar = $('#sumBar'), w = rooms.filter(isWait).length, b = rooms.filter(isBusy).length;
-  bar.classList.toggle('on', !room && !editing && (w + b > 0 || !!sumF || rooms.length > 1));
+  const u = rooms.filter(r => r.unread && !r.archived).length, a = rooms.filter(r => r.archived).length;
+  bar.classList.toggle('on', !room && !editing && (rooms.length > 0 || !!sumF || gsaved.length > 0));
   bar.replaceChildren();
-  const mk = (f, label, n, cls) => { const x = el('button', cls + (sumF === f ? ' on' : '')); x.append(document.createTextNode(label + ' '), el('b', '', String(n))); x.onclick = () => { sumF = sumF === f ? '' : f; draw(); }; return x; };
-  bar.append(mk('wait', '답할 것', w, 'wait'), mk('busy', '진행 중', b, 'busy'));
+  const mk = (f, label, n, cls) => { const x = el('button', cls + (sumF === f ? ' on' : '')); x.append(document.createTextNode(label + (n == null ? '' : ' '))); if (n != null) x.append(el('b', '', String(n))); x.onclick = () => { sumF = sumF === f ? '' : f; draw(); }; return x; };
+  bar.append(mk('wait', '답할 것', w, 'wait'), mk('busy', '진행 중', b, 'busy'), mk('unread', '안 읽음', u, 'unr'),
+    mk('saved', '저장', gsaved.length || null, ''), mk('archived', '보관', a || null, ''));
   const gb = el('button', grpOn() ? 'on' : '', '묶음'); gb.title = '상태별로 묶어 보기(답할 것 · 작업 중 · 대기 · 오류 · 완료)'; gb.onclick = () => { store.set('grpOn', !grpOn()); draw(); };
   const gr = el('button', '', '그래프'); gr.title = '대화끼리 이어진 모양'; gr.onclick = graphOpen;
-  bar.append(gb, gr);
+  const of = el('button', '', '사무실'); of.title = 'D&C 빌딩 — 캐릭터들이 맡긴 일을 하는 사무실, 끝낸 일로 층이 오른다'; of.onclick = () => officeShow(true);
+  bar.append(gb, gr, of);
+}
+
+/* ---- 12-02 저장한 말 · 반응 · 답장(PC 메신저 d4772aa·9b30661 과 같은 규칙 — 폰은 이 기기에만) ----
+   말은 메일 id(없으면 시각)로 가리킨다 — 번호 전 방(m:…)이 첫 답 뒤 T번호 방으로 옮겨 가도 저장·반응이 따라가게 */
+const msgKey = m => String(m.id || m.ts);
+function redrawKeep() {                                 // 다시 그려도 보던 자리 그대로(방 화면은 그릴 때마다 맨 아래로 내린다)
+  const lg = $('#log'), se = document.scrollingElement, a = lg.scrollTop, b = se ? se.scrollTop : 0;
+  draw(); lg.scrollTop = a; if (se) se.scrollTop = b;
+}
+function savedHas(mid) { return gsaved.some(x => x.mid === mid); }
+function savedToggle(r, m) {
+  const mid = msgKey(m), had = savedHas(mid);
+  if (had) gsaved = gsaved.filter(x => x.mid !== mid);
+  else gsaved.unshift({ key: r.key, mid, mts: m.ts, no: r.no, title: r.title, bot: !!m.bot, text: String(m.text || m.rest || '').slice(0, 4000), at: Date.now() });
+  gsaved = gsaved.slice(0, 500); store.set('gsaved', gsaved);
+  return !had;
+}
+function drawSaved(box) {
+  let items = gsaved;
+  if (query) items = items.filter(x => ((x.title || '') + '\n' + (x.text || '') + (x.no ? '\nt' + x.no : '')).toLowerCase().includes(query));
+  if (!items.length) { box.append(el('div', 'empty', query ? '찾는 저장한 말이 없습니다' : '저장한 말이 없습니다 — 방 안 말풍선 아래 ☆ 를 누르면 여기 모입니다')); return; }
+  for (const x of items) {
+    const row = el('button', 'room saved'), body = el('div', 'rbody'), top = el('div', 'rtop'), del = el('span', 'x', '×');
+    del.setAttribute('role', 'button'); del.setAttribute('aria-label', '저장 빼기');
+    top.append(el('span', 'rtitle', x.title || '(제목 없음)'), el('span', 'rtime', (x.bot ? 'Claude' : '나') + ' · ' + when(x.at)), del);
+    body.append(top, el('div', 'rlast', x.text || ''));
+    row.append(el('span', 'tagchip', x.no ? 'T' + x.no : '새'), body);
+    del.onclick = e => { e.stopPropagation(); gsaved = gsaved.filter(y => y !== x); store.set('gsaved', gsaved); redrawKeep(); };
+    row.onclick = () => gotoMsg(x);
+    box.append(row);
+  }
+  box.scrollTop = 0;
+}
+function gotoMsg(x) {                                   // 저장한 말 → 그 방의 그 말로 가서 반짝
+  const r = lastRooms.find(t => t.msgs.some(m => msgKey(m) === x.mid));
+  if (!r) { toast('그 대화가 목록에 없습니다(지웠거나 오래돼 빠짐) — 저장한 글은 여기 그대로 남습니다'); return; }
+  openRoom(r.key);
+  const w = [...document.querySelectorAll('#log .msg')].find(n => n.dataset.mid === x.mid);
+  if (!w) return;
+  const more = w.querySelector('.mdbody.fold') && w.querySelector('button.more'); if (more) more.click();
+  w.scrollIntoView({ block: 'center' }); w.classList.add('flash'); setTimeout(() => w.classList.remove('flash'), 1600);
+}
+function msgTools(r, m) {                               // 말풍선 아래 — ↩ 답장 · ☆ 저장 · 😀 반응
+  const mt = el('span', 'mt'), mid = msgKey(m), sv = savedHas(mid);
+  const re = el('button', '', '↩'), s = el('button', sv ? 'on' : '', sv ? '★' : '☆'), rx = el('button', '', '😀');
+  re.setAttribute('aria-label', '답장 — 이 말을 인용해 이어서 말하기'); s.setAttribute('aria-label', sv ? '저장 빼기' : '저장'); rx.setAttribute('aria-label', '반응 붙이기');
+  re.onclick = () => {
+    const ta = $('#sayText');
+    if (ta.disabled) { toast('첫 답이 오면 이어서 말할 수 있어요'); return; }
+    const q = String(m.text || m.rest || '').trim().split('\n').filter(Boolean).slice(0, 2).map(l => '> ' + (l.length > 120 ? l.slice(0, 120) + '…' : l)).join('\n');
+    setTab('say'); ta.value = q + '\n' + ta.value.replace(/^\s+/, ''); grow(ta); refresh(); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
+  };
+  s.onclick = () => { const on = savedToggle(r, m); redrawKeep(); toast(on ? '저장했습니다 — 목록 「저장」에 모입니다' : '저장을 뺐습니다'); };
+  rx.onclick = e => { e.stopPropagation(); openEmo(rx, mid); };
+  mt.append(re, s, rx);
+  return mt;
+}
+/* 반응 이모티콘 — 값은 「캐릭터/이름」, 옛 반응 이모지는 첫 캐릭터 그림으로. 그림 목록은 emotes.json(캐릭터는 늘어난다 — 고정하지 않는다) */
+const REACTS = ['👍', '✅', '👀', '❗', '❓', '❤️', '🎉'];
+const OLD_EMO = { '👍': 'like', '✅': 'ok', '👀': 'seen', '❗': 'important', '❓': 'question', '❤️': 'heart', '🎉': 'congrats' };
+let EMO = null, EMO_BASE = 'emotes/';
+const emoReady = (async () => {
+  for (const base of ['emotes/', 'pc/emotes/']) {        // gh-pages 는 emotes/(pages-lock.py 가 싣는다), 저장소에서 바로 열면 pc/emotes/
+    try {
+      const r = await fetch(base + 'emotes.json', { cache: 'no-cache' }); if (!r.ok) continue;
+      const j = await r.json();
+      if (j && Array.isArray(j.chars) && j.chars.length && Array.isArray(j.emotes)) { EMO = j; EMO_BASE = base; if (room) redrawKeep(); }
+      return;
+    } catch (e) {}
+  }
+})();
+function emoVal(v) { v = String(v || ''); return v.includes('/') ? v : EMO && OLD_EMO[v] ? EMO.chars[0].id + '/' + OLD_EMO[v] : ''; }
+function emoName(v) {
+  const x = emoVal(v); if (!x || !EMO) return v;
+  const [c, e] = x.split('/'), ch = EMO.chars.find(k => k.id === c), em = EMO.emotes.find(k => k.id === e);
+  return (em ? em.name : e) + (ch ? ' · ' + ch.name : '');
+}
+function emoImg(v) {
+  const x = emoVal(v); if (!x || !EMO || !/^[\w-]+\/[\w-]+$/.test(x)) return null;
+  const i = document.createElement('img'); i.className = 'emo'; i.src = EMO_BASE + x + '.png'; i.alt = emoName(v); i.loading = 'lazy'; i.draggable = false;
+  return i;
+}
+function reactTo(mid, v) {                              // 붙였다 뗐다(같은 걸 다시 누르면 뗀다)
+  const cur = (greact[mid] || []).slice(), i = cur.indexOf(v);
+  if (i >= 0) cur.splice(i, 1); else cur.push(v);
+  if (cur.length) greact[mid] = cur; else delete greact[mid];
+  const ks = Object.keys(greact); for (const k of ks.slice(0, Math.max(0, ks.length - 600))) delete greact[k];   // 오래된 것부터 600개만
+  store.set('greact', greact); redrawKeep();
+}
+function rxRow(m) {
+  const got = greact[msgKey(m)] || [];
+  if (!got.length) return null;
+  const d = el('div', 'rx'), mid = msgKey(m);
+  for (const v of got) { const im = emoImg(v), b = el('button', im ? 'pic' : '', im ? '' : v); if (im) b.append(im); b.setAttribute('aria-label', emoName(v) + ' — 다시 누르면 뗍니다'); b.onclick = () => reactTo(mid, v); d.append(b); }
+  return d;
+}
+let emoFor = null;                                      // 지금 판을 연 말
+function closeEmo() { const p = $('#emoPanel'); if (p) p.classList.remove('open'); emoFor = null; }
+document.addEventListener('pointerdown', e => { const p = $('#emoPanel'); if (p && p.classList.contains('open') && !p.contains(e.target) && !(e.target.closest && e.target.closest('.meta .mt'))) closeEmo(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeEmo(); });
+addEventListener('popstate', closeEmo);
+async function openEmo(btn, mid) {
+  await emoReady;
+  let p = $('#emoPanel');
+  if (!p) { p = el('div'); p.id = 'emoPanel'; document.body.append(p); }
+  if (p.classList.contains('open') && emoFor === mid) { closeEmo(); return; }
+  emoFor = mid;
+  const recent = () => (store.get('emoRecent', []) || []).filter(v => typeof v === 'string');
+  const pickV = v => { store.set('emoRecent', [v].concat(recent().filter(x => x !== v)).slice(0, 18)); closeEmo(); reactTo(mid, v); };
+  const drawP = tab => {
+    store.set('emoTab', tab);
+    p.replaceChildren();
+    const tabs = el('div', 'etabs'), grid = el('div', 'grid'), name = el('div', 'name');
+    if (!EMO) {                                         // 그림이 없으면 옛 이모지 7개
+      for (const e of REACTS) { const b = el('button', '', e); b.style.cssText = 'font-size:22px;line-height:32px'; b.onclick = () => pickV(e); grid.append(b); }
+      p.append(grid); return;
+    }
+    const tb = (label, id, img) => { const b = el('button', (tab === id ? 'on' : '') + (img ? '' : ' txt'), img ? '' : label); if (img) b.append(img); b.setAttribute('aria-label', label); b.onclick = () => drawP(id); tabs.append(b); };
+    tb('자주', 'recent');
+    for (const c of EMO.chars) tb(c.name, c.id, emoImg(c.id + '/like'));
+    const vals = tab === 'recent' ? recent().filter(v => emoVal(v)) : EMO.emotes.map(e => tab + '/' + e.id);
+    if (!vals.length) grid.append(el('div', 'hint', '아직 쓴 이모티콘이 없습니다 — 옆 캐릭터 탭에서 고르세요'));
+    for (const v of vals) {
+      const b = el('button'), im = emoImg(v); if (!im) continue;
+      b.append(im); b.setAttribute('aria-label', emoName(v));
+      b.onpointerenter = () => { name.textContent = emoName(v); };
+      b.onclick = () => pickV(v); grid.append(b);
+    }
+    p.append(tabs, grid, name);
+  };
+  let tab = store.get('emoTab', 'recent');
+  if (EMO && tab !== 'recent' && !EMO.chars.some(c => c.id === tab)) tab = EMO.chars[0].id;
+  if (tab === 'recent' && !recent().length && EMO) tab = EMO.chars[0].id;
+  drawP(tab);
+  p.classList.add('open');
+  const r = btn.getBoundingClientRect(), w = p.offsetWidth, h = p.offsetHeight, right = innerWidth - (parseFloat(getComputedStyle(document.body).paddingRight) || 0);
+  p.style.left = Math.max(8, Math.min(r.right - w, right - w - 8)) + 'px';
+  p.style.top = (r.top - h - 6 > 8 ? r.top - h - 6 : Math.max(8, Math.min(r.bottom + 6, innerHeight - h - 8))) + 'px';
+}
+function archToggle(r) {                                // 보관 — 이 기기 목록에서만 치운다. 새 말이 오면 저절로 다시 목록에
+  const on = !r.archived;
+  if (on) garch[r.key] = Math.max(Date.now(), r.ts); else delete garch[r.key];
+  store.set('garch', garch); draw();
+  toast(on ? '보관했습니다 — 목록 「보관」에, 새 말이 오면 다시 목록에' : '보관을 풀었습니다');
+}
+
+/* ---- 🏢 사무실(D&C 빌딩) — PC 메신저의 office.js 를 그대로 띄운다. PC 는 서버(/api/office)가 경험치를 세지만,
+   폰은 서버가 없어 같은 규칙(chat.py office_state)을 여기서 이 기기 저장소에 센다 ---- */
+const OF_ST = { '보내는 중': 'sent', '전송됨': 'sent', '일하는 중': 'running', '질문': 'ask', '실행 확인': 'confirm', '오류': 'error', '완료': 'done' };
+const OF_ROOMS = [['work', '업무방'], ['pantry', '탕비실'], ['lounge', '휴게실'], ['arcade', '오락실'], ['garden', '옥상 정원'],
+  ['meeting', '회의실'], ['nap', '낮잠방'], ['karaoke', '노래방'], ['gym', '헬스장'], ['library', '서재']];
+const OF_QUESTS = [['q3', '오늘 일 3건 끝내기', 20], ['q10', '오늘 일 10건 끝내기', 50], ['clean', '오류 없이 5건', 20], ['empty', '답할 것 비우기', 10]];
+const ofNeed = lv => 25 * lv * (lv - 1);                 // Lv 에 닿는 누적 경험치 — 2층 50(일 5건) · 3층 150 · 5층 500 · 10층 2250
+const ofDay = s => { const d = new Date(s * 1000); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
+function officeThreads() {                               // office.js 가 읽는 모양(PC 상태 이름 · 시각은 초)
+  return lastRooms.map(r => ({ key: r.key, no: r.no, title: r.title, status: OF_ST[r.st] || '', ts: Math.floor(r.ts / 1000) }));
+}
+function officeState() {                                 // = chat.py office_state() — 끝난 한 바퀴(방+마지막 시각)를 한 번씩만 센다
+  let st = store.get('office', null);
+  if (!st || typeof st !== 'object' || !st.seen || typeof st.seen !== 'object') st = { since: Date.now() / 1000, seen: {}, bonus: {} };
+  if (!st.bonus || typeof st.bonus !== 'object') st.bonus = {};
+  const chars = ((EMO && EMO.chars) || []).map(c => c.id), now = Date.now() / 1000;
+  let changed = false;
+  for (const r of lastRooms) {
+    const s = OF_ST[r.st];
+    if ((s !== 'done' && s !== 'error') || !r.msgs.length) continue;
+    const ts = Math.floor(r.ts / 1000), rid = r.key + '@' + ts;
+    if (st.seen[rid]) continue;
+    const me = [...r.msgs].reverse().find(m => !m.bot);
+    st.seen[rid] = { key: r.key, at: ts, ok: s === 'done', dur: Math.max(0, ts - Math.floor((me ? me.ts : r.ts) / 1000)), title: (r.title || '').slice(0, 60),
+      pet: chars.length ? chars[[...r.key].reduce((a, ch) => a + ch.charCodeAt(0), 0) % chars.length] : '' };
+    changed = true;
+  }
+  const ids = Object.keys(st.seen);
+  if (ids.length > 2000) {                               // 기기 저장소가 넘치지 않게 — 오래된 것은 경험치·건수만 남기고 접는다
+    st.old = st.old || { exp: 0, ok: 0 };
+    for (const k of ids.sort((a, b) => st.seen[a].at - st.seen[b].at).slice(0, ids.length - 1500)) { const x = st.seen[k]; st.old.exp += x.ok ? 10 : 2; st.old.ok += x.ok ? 1 : 0; delete st.seen[k]; }
+    changed = true;
+  }
+  const day = ofDay(now), seen = Object.values(st.seen).sort((a, b) => a.at - b.at);
+  const todays = seen.filter(x => ofDay(x.at) === day), okT = todays.filter(x => x.ok).length, errT = todays.length - okT;
+  const waiting = lastRooms.filter(isWait).length;
+  const have = { q3: [okT, 3], q10: [okT, 10], clean: [errT ? 0 : okT, 5], empty: [okT && !waiting ? 1 : 0, 1] };
+  const got = Array.isArray(st.bonus[day]) ? st.bonus[day] : (st.bonus[day] = []);
+  const cut = ofDay(now - 30 * 86400);
+  for (const k of Object.keys(st.bonus)) if (k < cut) { delete st.bonus[k]; changed = true; }   // 지난 날 보상 기록은 30일만(PC 와 같게)
+  const quests = OF_QUESTS.map(([id, name, reward]) => {
+    const [h, goal] = have[id];
+    if (h >= goal && !got.includes(id)) { got.push(id); changed = true; }
+    return { id, name, have: Math.min(h, goal), goal, reward, done: got.includes(id) };
+  });
+  const rew = Object.fromEntries(OF_QUESTS.map(q => [q[0], q[2]])), old = st.old || { exp: 0, ok: 0 };
+  const exp = seen.reduce((a, x) => a + (x.ok ? 10 : 2), 0) + Object.values(st.bonus).reduce((a, v) => a + (Array.isArray(v) ? v : []).reduce((b, q) => b + (rew[q] || 0), 0), 0)
+    + (+st.bonus_old || 0) + (+old.exp || 0);
+  if (changed) store.set('office', st);
+  let lv = 1; while (ofNeed(lv + 1) <= exp) lv++;
+  const days = new Set(seen.filter(x => x.ok).map(x => ofDay(x.at)));
+  let streak = 0, d = now;
+  if (!days.has(day)) d -= 86400;                        // 오늘 아직 안 했어도 어제까지 이어졌으면 연속으로
+  while (days.has(ofDay(d))) { streak++; d -= 86400; }
+  const perDay = {}; for (const x of seen) if (x.ok) perDay[ofDay(x.at)] = (perDay[ofDay(x.at)] || 0) + 1;
+  const oks = seen.filter(x => x.ok), total = oks.length + (+old.ok || 0);
+  const firstAt = n => total >= n ? ((oks[n - 1 - (+old.ok || 0)] || {}).at || 1) : null;
+  const maxDay = Math.max(0, ...Object.values(perDay));
+  const ach = [['첫 일', '처음으로 일을 끝냈다', firstAt(1)], ['열 건', '일 10건', firstAt(10)], ['쉰 건', '일 50건', firstAt(50)],
+    ['백 건', '일 100건', firstAt(100)], ['삼백 건', '일 300건', firstAt(300)], ['바쁜 하루', '하루에 10건', maxDay >= 10],
+    ['사흘 연속', '3일 이어서 일함', streak >= 3], ['한 주 연속', '7일 이어서 일함', streak >= 7],
+    ['야근왕', '밤 10시 넘어 끝낸 일', seen.some(x => x.ok && new Date(x.at * 1000).getHours() >= 22)],
+    ['번개', '5분 안에 끝낸 일', seen.some(x => x.ok && x.dur > 0 && x.dur <= 300)],
+    ['3층 건물', 'Lv 3', lv >= 3], ['5층 건물', 'Lv 5', lv >= 5], ['10층 건물', 'Lv 10', lv >= 10]];
+  const pets = {};
+  for (const x of seen) {
+    if (!x.pet) continue;
+    const p = pets[x.pet] || (pets[x.pet] = { exp: 0, today: 0, done: 0 });
+    p.exp += x.ok ? 10 : 2; p.done += x.ok ? 1 : 0; p.today += todays.includes(x) ? 1 : 0;
+  }
+  for (const p of Object.values(pets)) { p.lv = 1; while (ofNeed(p.lv + 1) <= p.exp * 3) p.lv++; }   // 펫은 혼자 맡은 몫이라 세 배 빨리 오른다
+  const durs = todays.filter(x => x.ok && x.dur > 0).map(x => x.dur);
+  return { lv, exp, cur: ofNeed(lv), next: ofNeed(lv + 1), rooms: OF_ROOMS.map(([id, name]) => ({ id, name })),
+    today: { done: okT, err: errT, avg: durs.length ? Math.floor(durs.reduce((a, b) => a + b, 0) / durs.length) : 0 }, streak, total,
+    quests, ach: ach.map(([name, desc, g]) => ({ name, desc, got: !!g })), pets,
+    recent: seen.slice(-12).reverse().map(x => ({ key: x.key, title: x.title, at: x.at, ok: x.ok, pet: x.pet })) };
+}
+let officeRun = null;
+function officeShow(on) {
+  const p = $('#officePane');
+  if (!on) { if (officeRun) { officeRun.stop(); officeRun = null; } p.hidden = true; return; }
+  closeEmo(); p.hidden = false;
+  const start = () => {
+    if (officeRun || p.hidden) return;
+    if (!window.Office) { p.hidden = true; toast('사무실 화면을 읽지 못했습니다'); return; }
+    officeRun = window.Office.mount(p, { threads: officeThreads, api: async () => officeState(), emo: () => EMO,
+      open: key => { officeShow(false); openRoom(key); }, close: () => officeShow(false) });
+  };
+  emoReady.then(() => {
+    if (window.Office) return start();
+    const load = (srcs) => {                             // gh-pages 는 office.js(pages-lock.py 가 싣는다), 저장소에서 바로 열면 pc/office.js
+      const s = document.createElement('script'); s.src = srcs[0];
+      s.onload = start; s.onerror = () => { s.remove(); if (srcs.length > 1) load(srcs.slice(1)); else start(); };
+      document.head.append(s);
+    };
+    load(['office.js', 'pc/office.js']);
+  });
 }
 function roomEvents(r) {
   const ev = []; let prevAsk = false;
@@ -1275,97 +1549,7 @@ applyCfg(); drawPicks(); draw(); refresh(); setTab(store.get('tab', 'say'));
 if (gOn()) gPoll();
 if (!cfg.mail) setTimeout(openSettings, 300);
 
-/* ---- 인형 강아지·고양이 ---- */
-const PET_PICK = 'dnc-pet-breed', PET_OFF = 'dnc-pet-off', PET_SKIN_PICK = 'dnc-pet-skin';
-const PET_SKIN_NAMES = { plush: '인형', toon: '만화' };          // 모습 — pet/skin/<id> (만화는 직접 만든 그림만 골라 넣었다)
-function petSkinPick() { try { const s = localStorage.getItem(PET_SKIN_PICK); return PET_SKIN_NAMES[s] ? s : 'plush'; } catch (e) { return 'plush'; } }
-function petHidden() { try { return localStorage.getItem(PET_OFF) === '1'; } catch (e) { return false; } }
-$('#petShow').checked = !petHidden();
-$('#petShow').addEventListener('change', e => {
-  try { localStorage.setItem(PET_OFF, e.target.checked ? '0' : '1'); } catch (err) {}
-  $('#petStage').classList.toggle('off', !e.target.checked || !petSkin);
-});
-let petSkin = null, petting = null, petTimer = 0;
-const petFlash = { bark: 0, happy: 0 };
-function petPick() { try { return JSON.parse(localStorage.getItem(PET_PICK) || '{}'); } catch (e) { return {}; } }
-async function petLoad() {
-  if (!window.PetSkin || !window.fetch) return;
-  PetSkin.BASE = 'pet/';
-  const skin = petSkinPick();
-  const m = await PetSkin.load(skin, petPick()) || (skin !== 'plush' ? await PetSkin.load('plush', petPick()) : null);   // 만화를 못 읽으면 인형으로
-  if (!m) return;
-  const ss = $('#petSkinSel');
-  if (ss) { ss.replaceChildren(...Object.entries(PET_SKIN_NAMES).map(([id, n]) => new Option(n, id))); ss.value = m._id; }
-  petSkin = m;
-  PetSkin.reset($('#pDogArt')); PetSkin.reset($('#pCatArt'));
-  $('#petStage').classList.toggle('off', petHidden());
-  for (const kind of ['dog', 'cat']) {
-    const sel = $('#' + kind + 'Breed'), ids = PetSkin.breedIds(m, kind), em = kind === 'dog' ? '🐶 ' : '🐱 ';
-    sel.replaceChildren(...(PetSkin.breedOptions ? PetSkin.breedOptions(m, kind, (b, n) => em + n)   // 맹수·공룡·드래곤 묶음은 <optgroup>
-      : ids.map(b => new Option(em + (m.breeds[kind][b].name || b), b))));
-    sel.value = m._breed[kind];
-  }
-  petDraw();
-}
-function petDraw() {
-  if (!petSkin) return;
-  const now = Date.now(), bark = petFlash.bark > now;
-  const work = gOn() && gWaiting(gList()).some(m => m.got);   // PC 가 받아서 일하는 동안 고양이가 일한다
-  const cat = work ? 'work' : petFlash.happy > now ? 'happy' : 'idle';
-  const pd = petting === 'dog' ? PetSkin.petted('dog', 'alert', bark) : { mood: 'alert', bark };
-  const pc = petting === 'cat' ? PetSkin.petted('cat', cat, false) : { mood: cat };
-  $('#pDog').classList.toggle('petting', petting === 'dog'); $('#pCat').classList.toggle('petting', petting === 'cat');
-  PetSkin.render(petSkin, $('#pDog'), $('#pDogArt'), 'dog', pd.mood, pd.bark);
-  PetSkin.render(petSkin, $('#pCat'), $('#pCatArt'), 'cat', pc.mood, false);
-}
-function petCheer() {                                     // 보내면 강아지가 짖고 고양이가 기뻐한다
-  const now = Date.now(); petFlash.bark = now + 3000; petFlash.happy = now + 4000;
-  petDraw(); setTimeout(petDraw, 3100); setTimeout(petDraw, 4100);
-}
-/* 펫 옮기기 — 손가락으로 끌면 그 자리에 두고(이 기기에 기억), 살짝 누르면 쓰다듬기 */
-const PET_POS = 'dnc-pet-pos';
-function petPos() { try { return JSON.parse(localStorage.getItem(PET_POS) || '{}'); } catch (e) { return {}; } }
-function petPlace() {
-  const pos = petPos(), w = innerWidth, h = innerHeight;
-  const bottom = ($('.composer') ? $('.composer').getBoundingClientRect().top : h) - 100;
-  const def = { dog: [w - 186, bottom], cat: [w - 100, bottom] };      // 처음엔 입력칸 바로 위 오른쪽(대화를 덜 가린다)
-  for (const kind of ['dog', 'cat']) {
-    const el = $('#p' + kind[0].toUpperCase() + kind.slice(1)), p = pos[kind] || def[kind];
-    const x = Math.min(Math.max(0, p[0]), w - 84), y = Math.min(Math.max(0, p[1]), h - 100);   // 화면 밖으로 안 나가게
-    el.style.left = x + 'px'; el.style.top = y + 'px';
-  }
-}
-for (const k of ['Dog', 'Cat']) {
-  const pet = $('#p' + k), kind = k.toLowerCase();
-  let start = null;
-  pet.addEventListener('pointerdown', e => {
-    start = { x: e.clientX, y: e.clientY, l: pet.offsetLeft, t: pet.offsetTop, moved: false };
-    try { pet.setPointerCapture(e.pointerId); } catch (err) {}         // 손가락이 펫 밖으로 나가도 계속 따라오게
-  });
-  pet.addEventListener('pointermove', e => {
-    if (!start) return;
-    const dx = e.clientX - start.x, dy = e.clientY - start.y;
-    if (!start.moved && Math.hypot(dx, dy) < 8) return;               // 8px 안쪽은 누르기로 본다
-    start.moved = true; pet.classList.add('dragging');
-    pet.style.left = Math.min(Math.max(0, start.l + dx), innerWidth - 84) + 'px';
-    pet.style.top = Math.min(Math.max(0, start.t + dy), innerHeight - 100) + 'px';
-  });
-  const end = () => {
-    if (!start) return;
-    const moved = start.moved; start = null; pet.classList.remove('dragging');
-    if (moved) {
-      const pos = petPos(); pos[kind] = [pet.offsetLeft, pet.offsetTop];
-      try { localStorage.setItem(PET_POS, JSON.stringify(pos)); } catch (err) {}
-      return;
-    }
-    petting = kind; petDraw();                                        // 누르기 = 쓰다듬기
-    clearTimeout(petTimer); petTimer = setTimeout(() => { petting = null; petDraw(); }, 2500);
-  };
-  pet.addEventListener('pointerup', end);
-  pet.addEventListener('pointercancel', () => { if (start) { start.moved = true; } end(); });
-}
-addEventListener('resize', petPlace);
-petPlace();
+/* 펫(인형 강아지·고양이)은 12-02 「사무실」로 바꿔 뺐다(PC 메신저와 같게) — 옛 펫 저장값(dnc-pet-*)은 그냥 남는다 */
 $('#clearSent').addEventListener('click', () => {
   if (gOn()) {                                           // Gmail 은 그대로 — 이 기기 화면에서 지금까지의 대화만 안 보이게
     if (!confirm('지금까지의 대화를 이 기기 화면에서 비울까요? (Gmail·PC 는 그대로)')) return;
@@ -1375,16 +1559,6 @@ $('#clearSent').addEventListener('click', () => {
   if (!confirm('이 기기의 보낸 기록 ' + sent.length + '건을 모두 지울까요? (PC·메일은 그대로)')) return;
   sent = []; store.set('sent', sent); draw(); toast('지웠습니다');
 });
-for (const kind of ['dog', 'cat']) $('#' + kind + 'Breed').addEventListener('change', e => {
-  const p = petPick(); p[kind] = e.target.value;
-  try { localStorage.setItem(PET_PICK, JSON.stringify(p)); } catch (err) {}
-  petLoad();
-});
-$('#petSkinSel').addEventListener('change', e => {
-  try { localStorage.setItem(PET_SKIN_PICK, e.target.value); } catch (err) {}
-  petLoad();
-});
-petLoad();
 
 // 암호 단어 보기·가리기(설정 화면)
 $('#setKeyShow').onclick = e => { const k = $('#setKey'); k.type = k.type === 'password' ? 'text' : 'password'; e.target.textContent = k.type === 'password' ? '보기' : '가리기'; };
