@@ -9,7 +9,7 @@
 - 허브가 폰 암호 단어를 환경변수 PAGES_LOCK_WORD 로 주면 그 덩어리 안(word)에만 같이 싣는다 — 폰 페이지가 풀면서
   설정의 암호 단어를 새 값으로 바꾼다(2026-11-20). 평문 파일·출력엔 남기지 않는다.
   열 때는 lock/unlock.js 가 브라우저에서 푼다(주소 끝 #k=키 또는 입력 칸).
-- 펫(pet/)·아이콘·manifest·글꼴(sunflower-*)은 그대로 올린다(비밀 없음).
+- 아이콘·manifest·글꼴(sunflower-*)은 그대로 올린다(비밀 없음). 펫(pet/)은 12-02 「사무실」로 바꿔 더는 올리지 않는다.
 - 반응 이모티콘·사무실(12-02): emotes/(emotes.json 에 적힌 캐릭터 그림 + props/)와 office.js(pc/office.js, 그림 주소만 상대 경로로)도 그대로.
 - gh-pages 는 매번 커밋 하나로 새로 만들어 강제 push 한다 — 예전 키로 감싼 payload 가 이력에 남지 않게.
 - GitHub 저장소 Settings → Pages → Branch 를 gh-pages / (root) 로 한 번 바꿔 두어야 이 브랜치가 보인다.
@@ -96,8 +96,6 @@ def ship_static(out):
     for f in ('manifest.webmanifest', 'icon-180.png', 'icon-512.png',
               'sunflower-medium-ks.woff2', 'sunflower-OFL.txt'):   # 「책등」 글꼴(잠금·풀린 화면 모두 같은 폴더에서 읽는다)
         shutil.copy(os.path.join(ROOT, f), out)
-    shutil.copytree(os.path.join(ROOT, 'pet'), os.path.join(out, 'pet'),
-                    ignore=shutil.ignore_patterns('README.md', '__pycache__'))
     ship_office(out)
 
 
