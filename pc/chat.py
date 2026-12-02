@@ -2077,6 +2077,47 @@ SAVED_MAX = 500
 NOTES = notes.Notes(os.path.join(LOCALDATA, "notes"))      # 📝 노트 — <이름>.md 파일, 이 PC 에만
 
 
+def export_action(data):
+    """📤 내보내기(12-03) — {thread:key, to:file|note} · {note:이름} · {notes_all:1} · {open:notes|export}. 파일은 「문서 / D&C 내보내기」 폴더에."""
+    data = data if isinstance(data, dict) else {}
+    if data.get("open") in ("notes", "export"):
+        d = NOTES.dir if data["open"] == "notes" else notes.export_dir()
+        os.makedirs(d, exist_ok=True)
+        notes.reveal(os.path.join(d, "."))
+        return {"ok": True, "path": d}
+    if data.get("thread"):
+        t = next((x for x in BOX.threads() if x["key"] == str(data["thread"])), None)
+        if not t:
+            raise ValueError("없는 대화입니다")
+        md = notes.thread_markdown(t)
+        base = notes.file_name(("T%s " % t["no"] if t.get("no") else "") + (t.get("title") or ""))
+        if data.get("to") == "note":                     # 노트로 — 같은 이름이 있으면 (2)·(3)
+            name, k = base, 2
+            while NOTES.read(name)["exists"]:
+                name = "%s (%d)" % (base, k); k += 1
+            return dict(NOTES.save(name, md), note=name)
+        p = notes.unique_path(notes.export_dir(), base, ".md")
+        with open(p, "w", encoding="utf-8", newline="") as f:
+            f.write(md)
+        notes.reveal(p)
+        return {"ok": True, "path": p}
+    if data.get("note"):
+        r = NOTES.read(data["note"])
+        if not r["exists"]:
+            raise ValueError("없는 노트입니다")
+        p = notes.unique_path(notes.export_dir(), notes.file_name(r["name"], 80), ".md")
+        with open(p, "w", encoding="utf-8", newline="") as f:
+            f.write(r["text"])
+        notes.reveal(p)
+        return {"ok": True, "path": p}
+    if data.get("notes_all"):
+        p = notes.unique_path(notes.export_dir(), "노트 " + time.strftime("%Y-%m-%d %H%M"), ".zip")
+        n = NOTES.zip_all(p)
+        notes.reveal(p)
+        return {"ok": True, "path": p, "count": n}
+    raise ValueError("잘못된 요청")
+
+
 def emote_ids():
     """고를 수 있는 이모티콘 값 「캐릭터/이름」 — emotes.json 에서."""
     got = _read_local(os.path.join(EMOTE_DIR, "emotes.json"), {})
@@ -2842,6 +2883,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self._send(200, mark_read(data.get("key"), bool(data.get("all"))))
             if u.path == "/api/archive":                                            # 🗄 보관 {key, on}
                 return self._send(200, set_archived(data.get("key"), bool(data.get("on"))))
+            if u.path == "/api/export":                                             # 📤 내보내기 — 대화·노트 → .md(문서\D&C 내보내기)
+                return self._send(200, export_action(data))
             if u.path == "/api/notes":                                              # 📝 노트 {list} · {read} · {save} · {rename} · {remove} — 토큰 있는 POST 만
                 return self._send(200, NOTES.action(data))
             if u.path == "/api/saved":                                              # ☆ 저장한 말 {add:{key,mts}} · {remove:{key,mts}}

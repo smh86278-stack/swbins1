@@ -1520,6 +1520,15 @@ function notesShow(on, then) {
   if (window.Notes) return start(); const s = document.createElement('script'); s.src = '/notes.js'; s.onload = start; document.head.append(s);
 }
 $('#notesBtn').onclick = () => notesShow($('#notesPane').style.display !== 'flex');
+/* 📤 내보내기(12-03) — 대화·노트 → .md. 파일은 문서 › D&C 내보내기 에 쓰고 서버가 탐색기로 보여 준다 */
+async function exportAct(body, done) {
+  try { const j = await api('/api/export', body); if (done) done(j); else toast('내보냈습니다 — ' + (j.path || '').split(/[\\/]/).slice(-2).join(' › ') +(j.count ? ' (노트 ' + j.count + '개)' : '')); }
+  catch (e) { toast(e.message); }
+}
+function exportThread(t, to) {
+  if (!t) return;
+  exportAct({ thread: t.key, to }, to === 'note' ? j => { toast('노트로 담았습니다 — ' + j.note); notesShow(true, n => n.open(j.note)); } : null);
+}
 $('#boardX').onclick = () => boardShow(false);
 /* O1 명령 팔레트 — Ctrl+P(또는 Ctrl+K): 동작·대화를 글자로 걸러 Enter */
 var palItems = [], palAt = 0, palMode = 'cmd';
@@ -1551,6 +1560,11 @@ function palCmds() {
     ['화면 · 알림', '', () => $('#lookBtn').click()],
     ['노트', '마크다운 메모 · [[링크]] · 백링크', () => notesShow(true)],
     ['오늘 노트', '날짜 이름 노트 — 할 일 · 메모 · 오늘 끝낸 일', () => notesShow(true, n => n.today())],
+    ['이 대화 내보내기 (.md)', '문서 › D&C 내보내기 폴더에', () => exportThread(cur, 'file'), () => !!cur],
+    ['이 대화를 노트로 담기', '노트에서 고치고 이어 쓰기', () => exportThread(cur, 'note'), () => !!cur],
+    ['노트 모두 내보내기 (zip)', '문서 › D&C 내보내기 폴더에', () => exportAct({ notes_all: 1 })],
+    ['노트 폴더 열기', '.md 파일들 — 메모장·옵시디언으로도', () => exportAct({ open: 'notes' }, () => {})],
+    ['내보내기 폴더 열기', '문서 › D&C 내보내기', () => exportAct({ open: 'export' }, () => {})],
     ['사무실', 'D&C 빌딩', () => officeShow(true)],
     ['비용 내역', '', () => $('#costBtn').click()],
     ['설정 — 메일 계정 · 작업 폴더', '', () => $('#setBtn').click()],
@@ -1700,6 +1714,8 @@ function infoMore(box, t) {
   ho.title = '이 대화를 요약·남은 일로 정리해 새 대화에서 이어 갑니다(첫 줄에 T' + t.no + ' — 대화 잇기로 연결)'; ho.onclick = () => handoffSend(t); acts.append(ho);
   if (t.status === 'done') { const rv = el('button', 'ghost', '검토 받기'); rv.title = '다른 세션이 마지막 답을 비판적으로 봅니다(읽기 전용 새 대화)'; rv.onclick = () => reviewSend(t); acts.append(rv); }
   const sb = el('button', 'ghost', sideKey ? '옆 대화 바꾸기' : '옆에 열기'); sb.title = '다른 대화를 오른쪽에 나란히 — 비교하며 보기(읽기 전용)'; sb.onclick = () => palOpen('side'); acts.append(sb);
+  const xf = el('button', 'ghost', '.md 로 저장'); xf.title = '이 대화를 마크다운 파일로 — 문서 › D&C 내보내기 폴더에 저장하고 탐색기로 보여 줍니다'; xf.onclick = () => exportThread(t, 'file'); acts.append(xf);
+  const xn = el('button', 'ghost', '노트로 담기'); xn.title = '이 대화를 노트 하나로 — 노트에서 고치고 [[링크]] 로 이을 수 있습니다'; xn.onclick = () => exportThread(t, 'note'); acts.append(xn);
   box.append(acts);
 }
 

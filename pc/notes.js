@@ -133,9 +133,10 @@
     const api = b => opts.api('/api/notes', b), toast = opts.toast || (() => {});
     const root = E('div', 'nt'), top = E('div', 'nt-top'), main = E('div', 'nt-main'), listBox = E('div', 'nt-list'), ed = E('div', 'nt-ed');
     const q = E('input'); q.placeholder = '노트 찾기 — 이름·내용'; q.type = 'search';
-    const bToday = E('button', 'iconbtn', '오늘'), bNew = E('button', 'iconbtn', '새 노트'), bX = E('button', 'iconbtn', '닫기');
+    const bToday = E('button', 'iconbtn', '오늘'), bNew = E('button', 'iconbtn', '새 노트'), bAll = E('button', 'iconbtn', '모두 내보내기'), bX = E('button', 'iconbtn', '닫기');
+    bAll.title = '노트 전부를 zip 하나로 — 문서 › D&C 내보내기 폴더에';
     bToday.title = '오늘 노트 — 날짜 이름(Alt+D)'; bNew.title = '새 노트'; bX.title = '노트 닫기';
-    top.append(E('h2', '', '노트'), q, E('span', 'sp'), bToday, bNew, bX);
+    top.append(E('h2', '', '노트'), q, E('span', 'sp'), bToday, bNew, bAll, bX);
     main.append(listBox, ed); root.append(top, main); host.replaceChildren(root);
 
     let notes = [], names = new Set(), cur = null, mode = 'view', timer = null, dirty = false, saving = null, alive = true;
@@ -165,17 +166,18 @@
       drawEd(); drawList(); if (dirty) queueSave();
     }
 
-    const head = E('div', 'nt-head'), nameIn = E('input', 'nt-name'), st = E('span', 'nt-st'), bMode = E('button', 'iconbtn'), bDel = E('button', 'iconbtn', '지우기');
+    const head = E('div', 'nt-head'), nameIn = E('input', 'nt-name'), st = E('span', 'nt-st'), bMode = E('button', 'iconbtn'), bOut = E('button', 'iconbtn', '내보내기'), bDel = E('button', 'iconbtn', '지우기');
+    bOut.title = '이 노트를 .md 파일로 — 문서 › D&C 내보내기 폴더에';
     nameIn.title = '노트 이름 — 바꾸면 다른 노트의 [[링크]] 도 같이 바뀝니다'; bDel.title = '이 노트 지우기(notes\\.trash 로 옮김)';
     const body = E('div', 'nt-body'), back = E('div', 'nt-back'), sug = E('div', 'nt-sug'); sug.hidden = true;
-    head.append(nameIn, st, bMode, bDel); ed.append(head, body, back, sug);
+    head.append(nameIn, st, bMode, bOut, bDel); ed.append(head, body, back, sug);
     const ta = E('textarea', 'nt-ta'); ta.spellcheck = false;
     ta.placeholder = '마크다운으로 — # 제목 · - 목록 · - [ ] 할 일 · **굵게** · [[다른 노트]] · #태그';
 
     function drawEd() {
       if (!cur) { head.hidden = true; back.hidden = true; body.replaceChildren(E('div', 'nt-hint', '왼쪽에서 노트를 고르거나 「오늘」 · 「새 노트」')); return; }
       head.hidden = false; nameIn.value = cur.name; bMode.textContent = mode === 'view' ? '고치기' : '보기';
-      bMode.title = (mode === 'view' ? '고치기' : '보기') + ' (Ctrl+E)'; bDel.hidden = !cur.exists;
+      bMode.title = (mode === 'view' ? '고치기' : '보기') + ' (Ctrl+E)'; bDel.hidden = bOut.hidden = !cur.exists;
       setSt();
       if (mode === 'edit') { if (ta.value !== cur.text) ta.value = cur.text; body.replaceChildren(ta); setTimeout(() => ta.focus(), 0); }
       else { const v = E('div', 'nt-view'); v.append(render(cur.text, { has, go: n => open(n), toggle })); body.replaceChildren(v); }
@@ -199,7 +201,7 @@
           const j = await api({ save: { name: c.name, text, base: c.exists ? c.mtime : 0 } });
           const fresh = !c.exists; c.exists = true; c.mtime = j.mtime; c.name = j.name;
           if (c === cur && c.text === text) dirty = false;
-          if (c === cur) { bDel.hidden = false; setSt(); }
+          if (c === cur) { bDel.hidden = bOut.hidden = false; setSt(); }
           const i = notes.findIndex(n => n.name.toLowerCase() === c.name.toLowerCase()), it = { name: c.name, mtime: j.mtime, summary: (text.split('\n').find(s => s.trim()) || '').replace(/^#+\s*/, '').slice(0, 80) };
           if (!q.value.trim()) { if (i >= 0) notes.splice(i, 1); notes.unshift(it); } else if (i >= 0) Object.assign(notes[i], it); if (fresh) names.add(c.name.toLowerCase());
           drawList();
@@ -282,6 +284,9 @@
       const tmpl = '# ' + name + ' (' + WEEK[d.getDay()] + ')\n\n## 할 일\n- [ ] \n\n## 메모\n\n' + (done.length ? '## 오늘 끝낸 일 (D&C)\n' + done.map(t => '- ' + (t.no ? 'T' + t.no + ' ' : '') + String(t.title || '').trim()).join('\n') + '\n' : '');
       open(name, tmpl);
     }
+    const out = async body => { await flushSave(); try { const j = await opts.api('/api/export', body); toast('내보냈습니다 — ' + String(j.path || '').split(/[\\/]/).pop() + (j.count ? ' (노트 ' + j.count + '개)' : '')); } catch (e) { toast(e.message); } };
+    bOut.onclick = () => cur && cur.exists && out({ note: cur.name });
+    bAll.onclick = () => out({ notes_all: 1 });
     bToday.onclick = today;
     bNew.onclick = () => { let n = '새 노트', k = 2; while (has(n)) n = '새 노트 ' + k++; open(n).then(() => { mode = 'edit'; drawEd(); nameIn.focus(); nameIn.select(); }); };
     bX.onclick = () => opts.close && opts.close();

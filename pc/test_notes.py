@@ -72,6 +72,28 @@ class NotesTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.n.action({"nope": 1})
 
+    def test_export_helpers(self):
+        self.assertEqual(notes.file_name('T12 a/b:c?  "허브"'), "T12 a b c 허브")
+        self.assertEqual(notes.file_name("..."), "내보내기")
+        p1 = notes.unique_path(self.d, "x", ".md"); open(p1, "w").close()
+        self.assertTrue(notes.unique_path(self.d, "x", ".md").endswith("x (2).md"))
+        t = {"no": 12, "title": "허브 예약", "status": "done", "mode": "write", "tag": "hub",
+             "msgs": [{"bot": False, "ts": 1764700000, "text": "해 줘"}, {"bot": True, "ts": 1764700100, "text": "했어요\r\n끝", "status": "error"}]}
+        md = notes.thread_markdown(t)
+        self.assertTrue(md.startswith("# T12 허브 예약\n"))
+        self.assertIn("- 상태: 완료 · 수정 허용 · #hub", md)
+        self.assertIn("### 나 · ", md); self.assertIn("### D&C · ", md); self.assertIn("· 오류", md)
+        self.assertIn("했어요\n끝", md); self.assertNotIn("\r", md)
+
+    def test_zip_all(self):
+        import zipfile
+        with self.assertRaises(ValueError):
+            self.n.zip_all(os.path.join(self.d, "a.zip"))
+        self.n.save("가", "1"); self.n.save("나", "2"); self.n.save("버릴", "3"); self.n.remove("버릴")
+        z = os.path.join(self.d, "b.zip")
+        self.assertEqual(self.n.zip_all(z), 2)
+        self.assertEqual(sorted(zipfile.ZipFile(z).namelist()), ["가.md", "나.md"])
+
 
 if __name__ == "__main__":
     unittest.main()
