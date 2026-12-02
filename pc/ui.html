@@ -1542,21 +1542,40 @@ function sideDraw(t) {
 }
 function sideClose() { sideKey = ''; $('#sidePane').hidden = true; $('#sidePane').replaceChildren(); $('#threadPane').classList.remove('side'); }
 
+/* 글자 묻기 — D&C 창(Electron)은 window.prompt 를 지원하지 않아(호출하면 오류, 아무 창도 안 뜸) 화면 안 창으로 묻는다.
+   취소·Esc 면 null. multi 면 여러 줄 칸(Ctrl+Enter 로 확인) */
+function askText(msg, def, multi) {
+  return new Promise(done => {
+    const d = document.createElement('dialog'), f = el('form', 'dlg'), p = el('p', '', msg), acts = el('div', 'acts');
+    const inp = document.createElement(multi ? 'textarea' : 'input'); inp.value = def || '';
+    inp.style.cssText = 'width:100%;box-sizing:border-box;font:inherit;padding:8px;border:1px solid var(--field);background:var(--bg);color:var(--text)' + (multi ? ';min-height:120px;resize:vertical' : '');
+    p.style.whiteSpace = 'pre-wrap'; p.style.color = 'var(--text)'; p.style.fontSize = '13px';
+    const no = el('button', 'ghost', '취소'), ok = el('button', 'send', '확인'); no.type = 'button'; ok.type = 'submit';
+    acts.append(no, ok); acts.style.marginTop = '12px'; f.append(p, inp, acts); d.append(f); document.body.append(d);
+    let val = null;
+    f.onsubmit = e => { e.preventDefault(); val = inp.value; d.close(); };
+    no.onclick = () => d.close();
+    if (multi) inp.onkeydown = e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); f.requestSubmit(); } };
+    d.onclose = () => { d.remove(); done(val); };
+    d.showModal(); inp.focus(); if (!multi) inp.select();
+  });
+}
+
 /* O9 지시 템플릿 — {{날짜}} {{오늘}} {{폴더}} {{입력:설명}} 빈칸을 채워 새 지시 칸에 */
 var templates = null;
 async function tplLoad() { if (!templates) { try { templates = (await api('/api/templates')).templates || []; } catch (e) { templates = []; } } return templates; }
-function tplFill(body) {
+async function tplFill(body) {
   const d = new Date(), wk = '일월화수목금토'[d.getDay()];
   let s = body.replace(/\{\{날짜\}\}/g, d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()))
     .replace(/\{\{오늘\}\}/g, (d.getMonth() + 1) + '월 ' + d.getDate() + '일(' + wk + ')')
     .replace(/\{\{폴더\}\}/g, folder ? '@' + folder : ((state.default_folder || {}).label || '기본 폴더'));
   const asks = [...new Set([...s.matchAll(/\{\{입력:([^}]{1,40})\}\}/g)].map(m => m[1]))];
-  for (const q of asks) { const v = prompt(q); if (v === null) return null; s = s.split('{{입력:' + q + '}}').join(v); }
+  for (const q of asks) { const v = await askText(q); if (v === null) return null; s = s.split('{{입력:' + q + '}}').join(v); }
   return s;
 }
-function tplApply(x, tid) {   // tid — 'sayText' 면 지금 대화에 이어서 말하는 칸, 아니면 새 대화 칸
+async function tplApply(x, tid) {   // tid — 'sayText' 면 지금 대화에 이어서 말하는 칸, 아니면 새 대화 칸
   for (const p of document.querySelectorAll('.snip.open')) p.classList.remove('open');
-  const s = tplFill(x.body); if (s == null) return;
+  const s = await tplFill(x.body); if (s == null) return;
   if (tid !== 'sayText' && $('#newPane').style.display !== 'flex') showNew();
   const ta = $('#' + (tid === 'sayText' ? 'sayText' : 'newText')); ta.value = ta.value.trim() ? ta.value.replace(/\s+$/, '') + '\n' + s : s; grow(ta); refreshBtns(); ta.focus();
 }
@@ -1575,11 +1594,11 @@ async function tplOpen(tid) {
       del.onclick = async e => { e.stopPropagation(); if (!confirm('「' + x.title + '」 템플릿을 지울까요?')) return; try { templates = (await api('/api/templates', { remove: x.title })).templates; draw(); } catch (err) { toast(err.message); } };
       it.title = x.body; it.onclick = () => tplApply(x, tid); it.append(tx, del); box.append(it);
     }
-    const add = el('button', 'add', tid === 'sayText' ? '지금 쓴 말을 템플릿으로 저장' : '지금 쓴 지시를 템플릿으로 저장'); add.disabled = !$('#' + tid).value.trim();
+    const add = el('button', 'add', tid === 'sayText' ? '지금 쓴 말을 템플릿으로 저장' : '지금 쓴 지시를 템플릿으로 저장');
     add.title = '빈칸으로 쓸 수 있는 말: {{날짜}} {{오늘}} {{폴더}} {{입력:설명}}';
     add.onclick = async e => {
-      e.preventDefault(); const body = $('#' + tid).value.trim(); if (!body) return;
-      const title = prompt('템플릿 이름 — 빈칸: {{날짜}} {{오늘}} {{폴더}} {{입력:설명}}', body.split('\n')[0].slice(0, 30)); if (!title || !title.trim()) return;
+      e.preventDefault(); const body = $('#' + tid).value.trim(); if (!body) { toast(tid === 'sayText' ? '먼저 말을 쓰세요' : '먼저 지시를 쓰세요'); $('#' + tid).focus(); return; }
+      const title = await askText('템플릿 이름 — 빈칸: {{날짜}} {{오늘}} {{폴더}} {{입력:설명}}', body.split('\n')[0].slice(0, 30)); if (!title || !title.trim()) return;
       try { templates = (await api('/api/templates', { add: { title: title.trim(), body } })).templates; draw(); toast('템플릿으로 저장했습니다'); } catch (err) { toast(err.message); }
     };
     box.append(add);
@@ -1958,7 +1977,7 @@ function moreBlock() {
         ok.title = x.workdir ? x.workdir + '\\CLAUDE.md 끝 「D&C 에서 모은 규칙」 절에 한 줄' : '이 PC 에서 돈 일이 아니라 폴더를 못 찾았어요 — 글만 복사';
         ok.onclick = async () => {
           if (!x.workdir) { try { await navigator.clipboard.writeText(x.text); toast('복사했어요'); } catch (e) { toast(e.message); } return; }
-          const text = prompt('이 줄을 ' + x.workdir + '\\CLAUDE.md 에 더합니다. 고칠 게 있으면 고치세요.', x.text);
+          const text = await askText('이 줄을 ' + x.workdir + '\\CLAUDE.md 에 더합니다. 고칠 게 있으면 고치세요.', x.text, true);
           if (!text || !text.trim()) return;
           try { const r = await api('/api/rules', { id: x.id, folder: x.folder, text: text.trim() }); toast('넣었어요 — ' + r.path); pollTokens(); } catch (e) { toast(e.message); }
         };
@@ -2240,7 +2259,7 @@ function drawOn(id, idx) {
   const lw = () => Math.max(3, Math.round(cv.width / 300));
   cv.onpointerdown = e => {
     const [x, y] = pt(e); snap();
-    if (tool === 'text') { const s = prompt('넣을 글자'); if (s) { ctx.fillStyle = color; ctx.font = 'bold ' + lw() * 7 + 'px sans-serif'; ctx.fillText(s, x, y); } else hist.pop(); return; }
+    if (tool === 'text') { askText('넣을 글자').then(s => { if (s) { ctx.fillStyle = color; ctx.font = 'bold ' + lw() * 7 + 'px sans-serif'; ctx.fillText(s, x, y); } else hist.pop(); }); return; }
     drag = { x, y, base: ctx.getImageData(0, 0, cv.width, cv.height) }; cv.setPointerCapture(e.pointerId);
     ctx.strokeStyle = color; ctx.lineWidth = lw(); ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.beginPath(); ctx.moveTo(x, y);
   };
@@ -2521,7 +2540,7 @@ async function diffOpen(t, pf, path) {
       const row = el('div', 'dl ' + k), cm = el('button', 'cm', '코멘트');
       row.append(el('span', 'ln', no), el('span', '', line), cm);
       const at = k === 'del' ? Math.max(1, nl) : nl, code = line.slice(1).trim().slice(0, 80);
-      cm.onclick = () => { const s = prompt(r.path + ' ' + at + '번째 줄 — 무엇을 고칠까요?', ''); if (s && s.trim()) { diffNotes.push({ key: t.key, path: r.path, line: at, code, text: s.trim() }); draw(); } };
+      cm.onclick = async () => { const s = await askText(r.path + ' ' + at + '번째 줄 — 무엇을 고칠까요?', '', true); if (s && s.trim()) { diffNotes.push({ key: t.key, path: r.path, line: at, code, text: s.trim() }); draw(); } };
       body.append(row);
       for (const n of diffNotes.filter(n => n.key === t.key && n.path === r.path && n.line === at && n.code === code)) {
         if (n.done && !diffShowDone) continue;
