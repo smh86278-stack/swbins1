@@ -45,6 +45,8 @@ def main():
            "--add-data", os.path.join(HERE, "ui.html") + os.pathsep + ".",
            "--add-data", os.path.join(HERE, "ide.html") + os.pathsep + ".",            # 🧰 작업대 화면(12-01)
            "--add-data", os.path.join(HERE, "vendor") + os.pathsep + "vendor",          # 작업대 라이브러리(Monaco, MIT)
+           "--add-data", os.path.join(HERE, "emotes") + os.pathsep + "emotes",
+           "--add-data", os.path.join(HERE, "office.js") + os.pathsep + ".",            # 🏢 사무실 화면(12-02)          # 반응 이모티콘 그림(12-02, 그림 공방)
            "--add-data", os.path.join(HERE, "sunflower-medium-ks.woff2") + os.pathsep + ".",   # 화면 글꼴(책등·제목·주 단추, OFL)
            "--add-data", os.path.join(HERE, "sunflower-OFL.txt") + os.pathsep + ".",
            "--add-data", os.path.join(HERE, "chat-protocol.md") + os.pathsep + ".",   # 이 PC 에서 직접 실행할 때 claude 에 덧붙이는 대화 규칙

@@ -2070,8 +2070,17 @@ READ_PATH = os.path.join(LOCALDATA, "read.json")          # {"base": 처음 켠 
 ARCHIVE_PATH = os.path.join(LOCALDATA, "archived.json")   # {key: 보관한 시각} — 그 뒤 새 말이 오면 다시 목록에
 SAVED_PATH = os.path.join(LOCALDATA, "saved.json")        # [{key, mts, title, text, at}] — 말풍선 북마크(글은 저장 때 복사)
 REACT_PATH = os.path.join(LOCALDATA, "reactions.json")    # {key: {mts: [이모지]}}
-REACTS = ["👍", "✅", "👀", "❗", "❓", "❤️", "🎉"]
+REACTS = ["👍", "✅", "👀", "❗", "❓", "❤️", "🎉"]            # 옛 반응(이모지) — 화면은 기본 캐릭터 그림으로 바꿔 보여 준다
+EMOTE_DIR = os.path.join(RES, "emotes")                      # 12-02 반응 이모티콘(그림 공방 Animagine) — <캐릭터>/<이름>.png + emotes.json
 SAVED_MAX = 500
+
+
+def emote_ids():
+    """고를 수 있는 이모티콘 값 「캐릭터/이름」 — emotes.json 에서."""
+    got = _read_local(os.path.join(EMOTE_DIR, "emotes.json"), {})
+    if not isinstance(got, dict):
+        return set()
+    return {"%s/%s" % (c.get("id"), e.get("id")) for c in got.get("chars") or [] for e in got.get("emotes") or []}
 
 
 def load_read():
@@ -2161,6 +2170,98 @@ def edit_saved(data):
     return {"ok": True, "saved": items}
 
 
+# 🏢 사무실(12-02) — 끝낸 일로 건물을 키우는 게임. 끝난 한 바퀴(대화+마지막 시각)를 한 번씩만 세어 경험치를 쌓는다(이 PC 에만)
+OFFICE_PATH = os.path.join(LOCALDATA, "office.json")
+ROOMS = [("work", "업무방"), ("pantry", "탕비실"), ("lounge", "휴게실"), ("arcade", "오락실"), ("garden", "옥상 정원"),
+         ("meeting", "회의실"), ("nap", "낮잠방"), ("karaoke", "노래방"), ("gym", "헬스장"), ("library", "서재")]
+QUESTS = [("q3", "오늘 일 3건 끝내기", 20), ("q10", "오늘 일 10건 끝내기", 50), ("clean", "오류 없이 5건", 20), ("empty", "답할 것 비우기", 10)]
+
+
+def office_need(lv):
+    """Lv 에 닿는 누적 경험치 — 2층 50(일 5건) · 3층 150 · 5층 500 · 10층 2250."""
+    return 25 * lv * (lv - 1)
+
+
+def office_state():
+    st = _read_local(OFFICE_PATH, None)
+    if not isinstance(st, dict) or not isinstance(st.get("seen"), dict):
+        st = {"since": time.time(), "seen": {}, "bonus": {}}
+    st.setdefault("bonus", {})
+    chars = [c.get("id") for c in (_read_local(os.path.join(EMOTE_DIR, "emotes.json"), {}) or {}).get("chars") or []]
+    threads = BOX.threads()
+    changed = False
+    for t in threads:
+        if t.get("status") not in ("done", "error") or not t.get("msgs"):
+            continue
+        rid = "%s@%d" % (t["key"], int(t.get("ts") or 0))
+        if rid in st["seen"]:
+            continue
+        last_me = next((m["ts"] for m in reversed(t["msgs"]) if not m.get("bot")), None)
+        st["seen"][rid] = {"key": t["key"], "at": t.get("ts") or time.time(), "ok": t["status"] == "done",
+                           "dur": max(0, int((t.get("ts") or 0) - (last_me or t.get("ts") or 0))), "title": (t.get("title") or "")[:60],
+                           "pet": chars[sum(map(ord, t["key"])) % len(chars)] if chars else ""}
+        changed = True
+    day = time.strftime("%Y-%m-%d")
+    seen = sorted(st["seen"].values(), key=lambda x: x["at"])
+    todays = [x for x in seen if time.strftime("%Y-%m-%d", time.localtime(x["at"])) == day]
+    ok_t, err_t = sum(1 for x in todays if x["ok"]), sum(1 for x in todays if not x["ok"])
+    waiting = sum(1 for t in threads if t.get("status") in ("ask", "confirm"))
+    have = {"q3": (ok_t, 3), "q10": (ok_t, 10), "clean": (ok_t if not err_t else 0, 5), "empty": (1 if ok_t and not waiting else 0, 1)}
+    got = st["bonus"].setdefault(day, [])
+    for k in list(st["bonus"]):                         # 지난 날 보상 기록은 30일만
+        if k < time.strftime("%Y-%m-%d", time.localtime(time.time() - 30 * 86400)):
+            st["bonus"].pop(k)
+    quests = []
+    for qid, name, rew in QUESTS:
+        h, goal = have[qid]
+        if h >= goal and qid not in got:
+            got.append(qid); changed = True
+        quests.append({"id": qid, "name": name, "have": min(h, goal), "goal": goal, "reward": rew, "done": qid in got})
+    rewards = dict((q[0], q[2]) for q in QUESTS)
+    exp = sum(10 if x["ok"] else 2 for x in seen) + sum(rewards.get(q, 0) for v in st["bonus"].values() for q in v) + int(st.get("bonus_old") or 0)
+    if changed:
+        _write_local(OFFICE_PATH, st)
+    lv = 1
+    while office_need(lv + 1) <= exp:
+        lv += 1
+    days = {time.strftime("%Y-%m-%d", time.localtime(x["at"])) for x in seen if x["ok"]}
+    streak, d = 0, time.time()
+    if day not in days:
+        d -= 86400                                      # 오늘 아직 안 했어도 어제까지 이어졌으면 연속으로
+    while time.strftime("%Y-%m-%d", time.localtime(d)) in days:
+        streak += 1; d -= 86400
+    per_day = {}
+    for x in seen:
+        if x["ok"]:
+            k = time.strftime("%Y-%m-%d", time.localtime(x["at"])); per_day[k] = per_day.get(k, 0) + 1
+    total = sum(1 for x in seen if x["ok"])
+    oks = [x for x in seen if x["ok"]]
+    first_at = lambda n: oks[n - 1]["at"] if total >= n else None
+    ach = [("첫 일", "처음으로 일을 끝냈다", first_at(1)), ("열 건", "일 10건", first_at(10)), ("쉰 건", "일 50건", first_at(50)),
+           ("백 건", "일 100건", first_at(100)), ("삼백 건", "일 300건", first_at(300)),
+           ("바쁜 하루", "하루에 10건", 1 if per_day and max(per_day.values()) >= 10 else None),
+           ("사흘 연속", "3일 이어서 일함", 1 if streak >= 3 else None), ("한 주 연속", "7일 이어서 일함", 1 if streak >= 7 else None),
+           ("야근왕", "밤 10시 넘어 끝낸 일", next((x["at"] for x in seen if x["ok"] and time.localtime(x["at"]).tm_hour >= 22), None)),
+           ("번개", "5분 안에 끝낸 일", next((x["at"] for x in seen if x["ok"] and 0 < x["dur"] <= 300), None)),
+           ("3층 건물", "Lv 3", 1 if lv >= 3 else None), ("5층 건물", "Lv 5", 1 if lv >= 5 else None), ("10층 건물", "Lv 10", 1 if lv >= 10 else None)]
+    pets = {}
+    for x in seen:
+        if x.get("pet"):
+            p = pets.setdefault(x["pet"], {"exp": 0, "today": 0, "done": 0})
+            p["exp"] += 10 if x["ok"] else 2
+            p["done"] += 1 if x["ok"] else 0
+            p["today"] += 1 if x in todays else 0
+    for p in pets.values():
+        p["lv"] = 1
+        while office_need(p["lv"] + 1) <= p["exp"] * 3:    # 펫은 혼자 맡은 몫이라 세 배 빨리 오른다
+            p["lv"] += 1
+    durs = [x["dur"] for x in todays if x["ok"] and x["dur"] > 0]
+    return {"lv": lv, "exp": exp, "cur": office_need(lv), "next": office_need(lv + 1), "rooms": [{"id": r[0], "name": r[1]} for r in ROOMS],
+            "today": {"done": ok_t, "err": err_t, "avg": int(sum(durs) / len(durs)) if durs else 0}, "streak": streak, "total": total,
+            "quests": quests, "ach": [{"name": a, "desc": b, "got": bool(c)} for a, b, c in ach], "pets": pets,
+            "recent": [{"key": x["key"], "title": x["title"], "at": x["at"], "ok": x["ok"], "pet": x.get("pet")} for x in seen[-12:][::-1]]}
+
+
 def load_reacts():
     got = _read_local(REACT_PATH, {})
     return got if isinstance(got, dict) else {}
@@ -2169,7 +2270,7 @@ def load_reacts():
 def toggle_react(key, mts, emoji):
     """😀 반응 — 말풍선에 붙였다 뗐다(같은 걸 다시 누르면 뗀다)."""
     key, mts = str(key or ""), str(mts or "")
-    if emoji not in REACTS:
+    if emoji not in REACTS and emoji not in emote_ids():
         raise ValueError("고를 수 있는 반응이 아닙니다")
     _msg_of(key, mts)
     got = load_reacts()
@@ -2413,18 +2514,23 @@ class Handler(http.server.BaseHTTPRequestHandler):
             with open(os.path.join(RES, "ui.html"), encoding="utf-8") as f:
                 html = f.read().replace("__TOKEN__", TOKEN)
             return self._send(200, html.encode("utf-8"), "text/html; charset=utf-8")
+        if u.path == "/office.js":                                                   # 🏢 사무실 화면 스크립트
+            with open(os.path.join(RES, "office.js"), "rb") as f:
+                return self._send(200, f.read(), "text/javascript; charset=utf-8")
         if u.path == "/ide":                                                         # 🧰 작업대 화면(켜짐 여부는 화면이 /api/ide 로 묻는다)
             with open(os.path.join(RES, "ide.html"), encoding="utf-8") as f:
                 html = f.read().replace("__TOKEN__", TOKEN)
             return self._send(200, html.encode("utf-8"), "text/html; charset=utf-8")
-        if u.path.startswith("/vendor/"):                                            # 작업대 라이브러리(Monaco 등, MIT) — vendor 폴더 밖은 못 나감
-            base = os.path.realpath(os.path.join(RES, "vendor"))
-            p = os.path.realpath(os.path.join(base, *[x for x in u.path[8:].split("/") if x]))
+        if u.path.startswith("/vendor/") or u.path.startswith("/emotes/"):           # 작업대 라이브러리(Monaco 등, MIT) · 반응 이모티콘 — 그 폴더 밖은 못 나감
+            top = u.path.split("/")[1]
+            base = os.path.realpath(os.path.join(RES, top))
+            p = os.path.realpath(os.path.join(base, *[x for x in u.path[len(top) + 2:].split("/") if x]))
             if not p.startswith(base + os.sep) or not os.path.isfile(p):
                 return self._send(404, {"error": "없는 파일"})
             ext = os.path.splitext(p)[1].lower()
             ctype = {".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".ttf": "font/ttf",
-                     ".json": "application/json", ".map": "application/json"}.get(ext, "application/octet-stream")
+                     ".json": "application/json", ".map": "application/json", ".png": "image/png",
+                     ".webp": "image/webp"}.get(ext, "application/octet-stream")
             with open(p, "rb") as f:
                 data = f.read()
             self.send_response(200)
@@ -2576,6 +2682,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self._send(200, dict(t, reacts=load_reacts().get(key, {}), saved=sorted(saved)))
         if u.path == "/api/saved":                                                  # ☆ 저장한 말 목록
             return self._send(200, {"saved": load_saved(), "reacts": REACTS})
+        if u.path == "/api/office":                                                 # 🏢 사무실 — Lv·경험치·퀘스트·기록
+            return self._send(200, office_state())
         if u.path == "/api/by-msgid":                                               # 보낸 메일 하나의 대화 요약(없으면 thread null)
             mid = (parse_qs(u.query).get("id") or [""])[0]
             return self._send(200, {"thread": find_by_msgid(BOX.threads(), mid) if mid else None})

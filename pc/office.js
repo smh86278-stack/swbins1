@@ -1,0 +1,322 @@
+/* D&C 빌딩(12-02) — 맡긴 일을 이모티콘 캐릭터들이 하는 건물 키우기 화면, 쿼터뷰(아이소메트릭). ui.html 이 Office.mount(host, opts) 로 띄우고 .stop() 으로 멈춘다.
+   opts = {threads: () => 대화 목록, open: key => 그 대화 열기, api: 경로 => JSON, emo: () => emotes.json, close}
+   - 끝낸 일 = 경험치(서버 /api/office, 이 PC 에만) → Lv 이 곧 층수. 층마다 방이 하나씩 늘어난다(업무방 · 탕비실 · 휴게실 · 오락실 …).
+   - 층 = 쿼터뷰 방 하나(바닥 마름모 + 벽 두 면). 1층이 맨 아래, 위층이 위로 쌓인다.
+   - 일하는 중 대화 하나 = 1층 책상 하나 + 캐릭터 한 명. 답 기다림이면 손 들고 「?」. 끝나면 축하 → 쉬러 간다. 오류면 울상.
+   - 오늘 일이 많을수록 기운이 떨어진다 → 느려지고 · 졸고 · 지친 얼굴. 기운이 떨어지면 쉬던 캐릭터가 옆 책상에서 돕는다.
+   - 쉬는 캐릭터는 엘리베이터를 타고 열린 방으로 놀러 간다(오락실에선 게임, 노래방에선 노래).
+   - 가구는 그림(emotes/props/*.png, props.json)이 있으면 그림, 없으면 쿼터뷰 상자. */
+(function () {
+  'use strict';
+  const RW = 8, RD = 5, TW = 60, TH = 30, WH = 84;                 // 방 크기(칸) · 칸 크기 · 벽 높이
+  const OX = RD * TW / 2 + 6, OY = WH + 16, BW = (RW + RD) * TW / 2 + 12, BH = OY + (RW + RD) * TH / 2 + 14;
+  const iso = (gx, gy) => [OX + (gx - gy) * TW / 2, OY + (gx + gy) * TH / 2];
+  const ELEV = [0.35, 4.2];                                          // 왼쪽 벽 엘리베이터 앞
+  const SPEED = [1, 0.8, 0.6, 0.45], LEVEL_TEXT = ['쌩쌩', '조금 지침', '많이 지침', '녹초'];
+  const DESKS = [[0.8, 1.7], [3.2, 1.7], [5.6, 1.7], [0.8, 3.5], [3.2, 3.5], [5.6, 3.5]];
+  const SEAT = d => [DESKS[d][0] + 0.9, DESKS[d][1] - 0.35];
+  // 가구 [모양, gx, gy, sx, sy, 높이 px, 색, 그림 너비 px, 올림 px]
+  const PROPS = {
+    work: [...DESKS.map(([x, y]) => ['desk', x, y, 1.6, 0.8, 18, '#A8744C', 96]), ...DESKS.map(([x, y]) => ['monitor', x + 0.15, y + 0.2, 0.5, 0.2, 16, '#2F3340', 0, 18]),
+      ['plant', 7.3, 0.3, 0.5, 0.5, 30, '#5E9A4A', 40]],
+    pantry: [['counter', 1.2, 0.15, 3, 0.8, 24, '#C9CFC8', 150], ['fridge', 4.6, 0.15, 0.9, 0.8, 56, '#F4F6F8', 56], ['table', 3, 3, 1, 1, 14, '#C9A27A', 64], ['plant', 7.3, 0.3, 0.5, 0.5, 30, '#5E9A4A', 40]],
+    lounge: [['sofa', 1.2, 0.3, 2.2, 0.9, 18, '#B85A4E', 120], ['sofa', 4.6, 0.3, 2.2, 0.9, 18, '#B85A4E', 120], ['rug', 2.2, 2, 3.4, 2, 0, '#E3C9A8'], ['table', 3.3, 2.5, 1.2, 0.8, 10, '#C9A27A', 64]],
+    arcade: [['arcade', 1.2, 0.2, 0.9, 0.7, 48, '#5A3AA0', 50], ['arcade', 2.4, 0.2, 0.9, 0.7, 48, '#3A6AC0', 50], ['arcade', 3.6, 0.2, 0.9, 0.7, 48, '#C03A5A', 50],
+      ['pingpong', 4.4, 2.4, 2.4, 1.3, 12, '#2E7A4A', 130]],
+    garden: [['tree', 1.2, 0.6, 0.8, 0.8, 54, '#4E8A3E', 70], ['tree', 6.4, 0.6, 0.8, 0.8, 54, '#4E8A3E', 70], ['bench', 3, 0.4, 2, 0.6, 12, '#9A6A44', 100], ['flowers', 1.2, 3.8, 3, 0.6, 8, '#E86A8A', 140]],
+    meeting: [['bigtable', 2, 1.8, 4, 1.4, 14, '#B4BAC8', 190], ['board', 6.8, 0.3, 0.8, 0.3, 44, '#FAFAFA', 60]],
+    nap: [['bed', 1.2, 0.4, 1.4, 2, 10, '#F4F0FA', 90], ['bed', 3.2, 0.4, 1.4, 2, 10, '#F4F0FA', 90], ['bed', 5.2, 0.4, 1.4, 2, 10, '#F4F0FA', 90]],
+    karaoke: [['screen', 2.5, 0.2, 3, 0.4, 44, '#140C1C', 150], ['sofa', 2.5, 3.4, 3, 0.8, 16, '#7A3A80', 150]],
+    gym: [['treadmill', 1.2, 0.5, 1, 2, 14, '#3A3A3A', 80], ['treadmill', 3, 0.5, 1, 2, 14, '#3A3A3A', 80], ['weights', 5, 1, 1.6, 1, 10, '#555555', 90]],
+    library: [['shelf', 1.2, 0.15, 1.4, 0.5, 58, '#7A5236', 70], ['shelf', 2.8, 0.15, 1.4, 0.5, 58, '#7A5236', 70], ['shelf', 4.4, 0.15, 1.4, 0.5, 58, '#7A5236', 70],
+      ['armchair', 5.2, 2.6, 1, 1, 18, '#6A8A5A', 60]],
+  };
+  const SPOTS = { pantry: [[2, 1.3], [3.4, 2.6], [4.2, 3.4], [6, 2]], lounge: [[1.8, 0.9], [2.8, 0.9], [5.2, 0.9], [6.2, 0.9], [3, 3.2]], arcade: [[1.6, 1.3], [2.8, 1.3], [4, 1.3], [4.2, 3], [6.9, 3]],
+    garden: [[3.4, 1.2], [4.4, 1.2], [2.4, 2.6], [5.2, 2.8]], meeting: [[2.5, 1.5], [4, 1.5], [5.5, 1.5], [3.5, 3.6]], nap: [[1.9, 1.4], [3.9, 1.4], [5.9, 1.4]],
+    karaoke: [[3.2, 1.6], [4.3, 1.8], [3.3, 3.2], [4.6, 3.2]], gym: [[1.7, 1.5], [3.5, 1.5], [5.8, 2.6]], library: [[1.9, 1.1], [3.5, 1.1], [5.7, 2.5], [4.2, 3.2]], work: [[7, 3.6], [6.6, 4.3]] };
+  const LOOK = { work: ['#F3EBDD', '#E6DAC6', '#D9C2A0', '#CDB592'], pantry: ['#E6F0E4', '#D6E3D3', '#D7DDD8', '#C6CEC8'], lounge: ['#F4E3D3', '#E8D2BE', '#C99A72', '#BB8C64'],
+    arcade: ['#3A3456', '#2E2A44', '#2A2340', '#3F3A5C'], garden: ['#CFE8F3', '#BFDCEA', '#9CC77A', '#8DBA6A'], meeting: ['#E9ECF2', '#DADFE8', '#B5BCCB', '#A7AEBF'],
+    nap: ['#DCD6EE', '#CEC6E6', '#B8ADD6', '#ACA0CC'], karaoke: ['#3A2440', '#2E1C34', '#5A3A60', '#4E3054'], gym: ['#EDEDED', '#DEDEDE', '#9A9A9A', '#8A8A8A'],
+    library: ['#EFE2CC', '#E2D2B6', '#9A7450', '#8A6440'] };                   // [왼벽, 오른벽, 바닥1, 바닥2]
+  const PLAY = { pantry: ['like', 'thanks'], lounge: ['heart', 'laugh', 'sleepy'], arcade: ['wow', 'laugh', 'surprised'], garden: ['hi', 'heart'],
+    meeting: ['thinking', 'ok'], nap: ['sleepy'], karaoke: ['laugh', 'congrats', 'wow'], gym: ['cheer', 'done'], library: ['thinking', 'seen'], work: ['like', 'hi'] };
+  const DOING = { pantry: '커피 타임', lounge: '수다 떠는 중', arcade: '게임 중', garden: '바람 쐬는 중', meeting: '회의 중', nap: '낮잠', karaoke: '노래 중',
+    gym: '운동 중', library: '책 읽는 중', work: '서성이는 중' };
+  const FX = { arcade: '🎮', karaoke: '♪', pantry: '☕' };
+  const rnd = (a, b) => a + Math.random() * (b - a), pick = a => a[Math.floor(Math.random() * a.length)];
+  const today = ts => ts && new Date(ts * 1000).toDateString() === new Date().toDateString();
+  const E = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
+  const SVG = (t, a) => { const e = document.createElementNS('http://www.w3.org/2000/svg', t); for (const k in a || {}) e.setAttribute(k, a[k]); return e; };
+  const pts = a => a.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ');
+  const up = (p, h) => [p[0], p[1] - h];
+  const shade = (hex, f) => { const n = parseInt(hex.slice(1), 16), c = [n >> 16, (n >> 8) & 255, n & 255].map(v => Math.max(0, Math.min(255, Math.round(v * f)))); return '#' + c.map(v => v.toString(16).padStart(2, '0')).join(''); };
+  const night = () => { const h = new Date().getHours(); return h >= 20 || h < 7; };
+  const skyCol = () => { const h = new Date().getHours(); return h >= 6 && h < 9 ? '#F6D3A0' : h >= 9 && h < 17 ? '#9FD3F0' : h >= 17 && h < 19 ? '#E99A72' : '#24305A'; };
+
+  function shell(room) {                              // 바닥 · 벽 · 창 · 엘리베이터 — 방마다 SVG 하나
+    const [lw, rw, f1, f2] = LOOK[room] || LOOK.work, s = SVG('svg', { class: 'of-shell', width: BW, height: BH, viewBox: '0 0 ' + BW + ' ' + BH });
+    const P = (a, fill, extra) => s.append(SVG('polygon', Object.assign({ points: pts(a), fill }, extra || {})));
+    const A = iso(0, 0), B = iso(RW, 0), C = iso(RW, RD), D = iso(0, RD);
+    P([up(A, WH), up(D, WH), D, A], lw); P([up(A, WH), up(B, WH), B, A], rw);
+    P([up(A, WH), up(D, WH), up(D, WH + 6), up(A, WH + 6)], shade(lw, 0.8)); P([up(A, WH), up(B, WH), up(B, WH + 6), up(A, WH + 6)], shade(rw, 0.8));
+    for (let x = 0; x < RW; x++) for (let y = 0; y < RD; y++) P([iso(x, y), iso(x + 1, y), iso(x + 1, y + 1), iso(x, y + 1)], (x + y) % 2 ? f1 : f2);
+    s.append(SVG('polyline', { points: pts([D, C, B]), fill: 'none', stroke: shade(f2, 0.7), 'stroke-width': 4 }));   // 바닥 앞 가장자리(잘라 낸 단면)
+    P([up(A, 4), up(D, 4), D, A], shade(lw, 0.85)); P([up(A, 4), up(B, 4), B, A], shade(rw, 0.85));                // 걸레받이
+    if (room !== 'garden') for (const gx of [2.4, 4.8]) {                    // 오른쪽 벽 창 두 개 — 이 PC 시각 하늘
+      const w = [up(iso(gx, 0), 66), up(iso(gx + 1.4, 0), 66), up(iso(gx + 1.4, 0), 28), up(iso(gx, 0), 28)];
+      P(w, skyCol(), { stroke: shade(rw, 0.6), 'stroke-width': 3 });
+      s.append(SVG('line', { x1: (w[0][0] + w[1][0]) / 2, y1: (w[0][1] + w[1][1]) / 2, x2: (w[3][0] + w[2][0]) / 2, y2: (w[3][1] + w[2][1]) / 2, stroke: shade(rw, 0.6), 'stroke-width': 2 }));
+    }
+    const e0 = iso(0, 3.6), e1 = iso(0, 4.8);                                // 왼쪽 벽 엘리베이터
+    P([up(e0, 60), up(e1, 60), e1, e0], '#9AA0A8', { stroke: '#5A5F66', 'stroke-width': 2 });
+    s.append(SVG('line', { x1: (e0[0] + e1[0]) / 2, y1: (e0[1] + e1[1]) / 2 - 60, x2: (e0[0] + e1[0]) / 2, y2: (e0[1] + e1[1]) / 2, stroke: '#5A5F66', 'stroke-width': 2 }));
+    return s;
+  }
+  function boxEl(p) {                                 // 그림이 없을 때 — 쿼터뷰 상자
+    const [kind, gx, gy, sx, sy, h, col, , lift] = p, L = lift || 0;
+    const s = SVG('svg', { class: 'of-box', width: BW, height: BH, viewBox: '0 0 ' + BW + ' ' + BH });
+    const a = up(iso(gx, gy), L), b = up(iso(gx + sx, gy), L), c = up(iso(gx + sx, gy + sy), L), d = up(iso(gx, gy + sy), L);
+    const P = (q, fill) => s.append(SVG('polygon', { points: pts(q), fill, stroke: shade(col, 0.55), 'stroke-width': 1, 'stroke-linejoin': 'round' }));
+    if (h > 0) { P([d, c, up(c, h), up(d, h)], shade(col, 0.82)); P([b, c, up(c, h), up(b, h)], shade(col, 0.68)); }
+    P([up(a, h), up(b, h), up(c, h), up(d, h)], col);
+    if (kind === 'arcade') P([up(d, h - 8), up(c, h - 8), up(c, h - 26), up(d, h - 26)], '#7FE0F0');
+    if (kind === 'monitor') P([up(d, 3), up(c, 3), up(c, h - 2), up(d, h - 2)], '#6FA0C8');
+    return s;
+  }
+
+  function mount(host, opts) {
+    const root = E('div', 'of');
+    const top = E('div', 'of-top'), main = E('div', 'of-main'), wrap = E('div', 'of-wrap'), bldg = E('div', 'of-bldg'), side = E('aside', 'of-side');
+    const stage = E('div', 'of-stage'), tabs = E('div', 'of-tabs');
+    wrap.append(bldg); stage.append(tabs, wrap); main.append(stage, side); root.append(top, main); host.replaceChildren(root);
+    let curFloor = 0; try { curFloor = +localStorage.getItem('dnc-office-floor') || 0; } catch (e) {}
+    const fit = () => { const r = floors[curFloor]; if (!r) return; const k = Math.max(0.6, Math.min((wrap.clientWidth - 24) / BW, (wrap.clientHeight - 16) / BH, 2.4)); r.el.style.transform = 'scale(' + k.toFixed(3) + ')'; };
+    const ro = new ResizeObserver(fit); ro.observe(wrap);
+    function showFloor(f) { curFloor = f; try { localStorage.setItem('dnc-office-floor', String(f)); } catch (e) {} floors.forEach((x, i) => { x.el.hidden = i !== f; }); fit(); drawTabs(); }
+    function drawTabs() {                                // 층 탭 — 그 층에 있는 캐릭터 얼굴을 작게. 아직 못 연 층은 🔒
+      const rooms = off ? off.rooms : [{ id: 'work', name: '업무방' }];
+      tabs.replaceChildren();
+      floors.forEach((x, i) => {
+        const b = E('button', 'of-tab' + (i === curFloor ? ' on' : '')), who = E('span', 'who');
+        b.append(E('b', '', (i + 1) + 'F'), E('span', '', ' ' + rooms[i].name));
+        for (const p of team) if (p.floor === i && p.el && !p.el.classList.contains('ride')) { const im = E('img'); im.src = src(p.c, p.face); im.alt = p.c.name; im.title = p.c.name; who.append(im); }
+        b.append(who); b.onclick = () => showFloor(i); tabs.append(b);
+      });
+      if (off && floors.length < rooms.length) {
+        const l = E('span', 'of-tab lock', '🔒 ' + (floors.length + 1) + 'F ' + rooms[floors.length].name + ' — 경험치 ' + (off.next - off.exp) + ' 더');
+        l.title = '일 1건 = 경험치 10 · 퀘스트 보상도 쌓인다'; tabs.append(l);
+      }
+    }
+    let off = null, level = 0, floors = [], timer = 0, slow = 0, nowT = 0, last = performance.now(), raf = 0, lastLv = 0, art = {};
+    const chars = ((opts.emo && opts.emo()) || { chars: [] }).chars;
+    const team = chars.map((c, i) => ({ c, i, floor: 0, gx: 6 + (i % 2) * 0.6, gy: 2.4 + i * 0.35, key: null, role: null, desk: -1, event: null, eventUntil: 0,
+      room: 'work', until: 0, path: [], face: 'hi', faceAt: 0, el: null, wait: 0 }));
+    const src = (c, f) => '/emotes/' + c.id + '/' + f + '.png';
+    fetch('/emotes/props/props.json').then(r => r.ok ? r.json() : {}).then(j => { art = j || {}; if (floors.length) build(); }).catch(() => {});
+
+    function petEl(p) {
+      const d = E('button', 'of-pet'), im = E('img'), fx = E('span', 'of-fx');
+      im.alt = p.c.name; im.draggable = false; d.append(fx, im); p.el = d; p.im = im; p.fx = fx;
+      d.onclick = () => { if (p.key && opts.open) opts.open(p.key); };
+      return d;
+    }
+    function setFace(p, f) { if (p.face !== f || !p.im.src) { p.face = f; p.im.src = src(p.c, f); } }
+    function put(el, gx, gy) { const [x, y] = iso(gx, gy); el.style.left = x.toFixed(1) + 'px'; el.style.top = y.toFixed(1) + 'px'; el.style.zIndex = Math.round((gx + gy) * 10 + 5); }
+
+    function build() {                                    // 층 다시 그리기 — Lv 이나 가구 그림이 바뀔 때만
+      const lv = off ? off.lv : 1, rooms = off ? off.rooms : [{ id: 'work', name: '업무방' }], n = Math.min(lv, rooms.length);
+      bldg.replaceChildren(); floors = [];
+      for (let f = 0; f < n; f++) {
+        const r = rooms[f], fl = E('div', 'of-room r-' + r.id);
+        fl.style.width = BW + 'px'; fl.style.height = BH + 'px';
+        fl.append(shell(r.id), E('div', 'of-plate', (f + 1) + 'F ' + r.name));
+        for (const p of PROPS[r.id] || []) {
+          const [kind, gx, gy, sx, sy, , , w, lift] = p, z = (gx + sx / 2 + gy + sy / 2) * 10;
+          let el;
+          if (art[kind] && w) {
+            el = E('img', 'of-prop'); el.src = '/emotes/props/' + kind + '.png'; el.alt = ''; el.style.width = w + 'px';
+            el.style.left = iso(gx + sx / 2, gy + sy / 2)[0] + 'px'; el.style.top = (iso(gx + sx, gy + sy)[1] - (lift || 0)) + 'px'; el.style.zIndex = Math.round(z);
+          } else if (kind === 'monitor' && art.desk) continue;
+          else { el = boxEl(p); el.style.zIndex = Math.round(kind === 'rug' ? 1 : z); }
+          fl.append(el);
+        }
+        bldg.append(fl); floors[f] = { el: fl, room: r.id };
+      }
+      for (const p of team) { if (p.floor >= n) { p.floor = 0; p.path = []; } if (!p.el) petEl(p); floors[p.floor].el.append(p.el); put(p.el, p.gx, p.gy); }
+      if (curFloor >= n) curFloor = 0;
+      showFloor(curFloor);
+    }
+    function go(p, floor, gx, gy) {                       // 다른 층이면 엘리베이터를 거쳐서
+      p.path = [];
+      if (floor !== p.floor) { p.path.push({ gx: ELEV[0], gy: ELEV[1] }); p.path.push({ floor }); }
+      p.path.push({ gx, gy });
+    }
+    const moving = p => p.path.length > 0 || nowT < p.wait;
+    function stepPath(p, dt) {
+      if (nowT < p.wait || !p.path.length) return;
+      const s = p.path[0];
+      if (s.floor != null) {                              // 엘리베이터 — 잠깐 사라졌다 그 층에서 나온다
+        p.path.shift(); p.el.classList.add('ride'); p.wait = nowT + 1.1;
+        setTimeout(() => { p.floor = s.floor; if (floors[p.floor]) { floors[p.floor].el.append(p.el); put(p.el, p.gx, p.gy); } p.el.classList.remove('ride'); }, 550);
+        return;
+      }
+      const dx = s.gx - p.gx, dy = s.gy - p.gy, d = Math.hypot(dx, dy), v = 1.7 * SPEED[level] * dt;
+      if (d <= v) { p.gx = s.gx; p.gy = s.gy; p.path.shift(); } else { p.gx += dx / d * v; p.gy += dy / d * v; }
+      if (Math.abs(dx - dy) > 0.01) p.el.classList.toggle('flip', dx - dy < 0);   // 왼쪽으로 걸으면 좌우 뒤집기
+      put(p.el, p.gx, p.gy);
+    }
+
+    function free(p) { p.key = null; p.role = null; p.desk = -1; p.title = ''; p.until = 0; }
+    function sync() {
+      const ts = (opts.threads() || []).filter(t => t && t.key);
+      const jobs = ts.filter(t => ['running', 'queued', 'sent', 'ask', 'confirm'].includes(t.status)).sort((a, b) => (a.ts || 0) - (b.ts || 0)).slice(0, DESKS.length);
+      const live = new Set(jobs.map(t => t.key)), byKey = new Map(ts.map(t => [t.key, t]));
+      const n = ts.filter(t => today(t.ts)).length;
+      level = Math.min(3, (n < 5 ? 0 : n < 10 ? 1 : n < 15 ? 2 : 3) + (night() ? 1 : 0));
+      root.style.setProperty('--spd', SPEED[level]);
+      const hr = new Date().getHours();
+      root.dataset.sky = hr >= 6 && hr < 9 ? 'morning' : hr >= 9 && hr < 17 ? 'day' : hr >= 17 && hr < 19 ? 'evening' : 'night';
+      for (const p of team) {
+        if (!p.key || live.has(p.key)) continue;
+        const t = byKey.get(p.key);
+        if (p.role === 'work' && t && t.status === 'done') { p.event = 'congrats'; p.eventUntil = nowT + 2.5; }
+        else if (p.role === 'work' && t && t.status === 'error') { p.event = 'sad'; p.eventUntil = nowT + 4; }
+        free(p);
+      }
+      const used = () => new Set(team.filter(p => p.desk >= 0).map(p => p.desk));
+      const idle = () => team.filter(p => !p.key && !p.event);
+      for (const t of jobs) {
+        let p = team.find(q => q.key === t.key && q.role === 'work');
+        if (!p) {
+          const want = chars.length ? [...t.key].reduce((a, ch) => a + ch.charCodeAt(0), 0) % chars.length : 0;   // 서버 경험치와 같은 캐릭터 먼저
+          p = idle().sort((a, b) => (a.i === want ? -1 : 0) - (b.i === want ? -1 : 0))[0];
+          if (!p) { p = team.find(q => q.role === 'help'); if (p) free(p); }
+          if (!p) continue;
+          const u = used(); let d = DESKS.findIndex((_, i) => !u.has(i));
+          if (d < 0) { const hp = team.find(q => q.role === 'help'); if (hp) { d = hp.desk; free(hp); } }
+          if (d < 0) continue;
+          p.key = t.key; p.role = 'work'; p.desk = d; go(p, 0, ...SEAT(d));
+        }
+        p.title = t.title || ''; p.no = t.no; p.status = t.status;
+      }
+      for (const p of team) if (p.role === 'help' && (!live.has(p.key) || level < 1)) free(p);
+      if (level >= 1) for (const t of jobs.filter(t => t.status === 'running')) {
+        if (team.some(q => q.role === 'help' && q.key === t.key)) continue;
+        const p = idle()[0], u = used(), d = DESKS.findIndex((_, i) => !u.has(i));
+        if (!p || d < 0) break;
+        p.key = t.key; p.role = 'help'; p.desk = d; p.title = t.title || ''; p.no = t.no; p.status = 'running'; go(p, 0, ...SEAT(d));
+      }
+      drawTop(jobs);
+      drawTabs();
+    }
+    function chooseRest(p) {
+      const n = floors.length, fs = floors.map((f, i) => i).filter(i => floors[i].room !== 'work' || n === 1);
+      const fi = pick(fs.length ? fs : [0]), room = floors[fi].room, [sx, sy] = pick(SPOTS[room] || [[4, 3]]);
+      p.room = room; go(p, fi, sx + rnd(-0.15, 0.15), sy + rnd(-0.15, 0.15));
+      p.until = nowT + rnd(10, 22) / SPEED[level];
+    }
+
+    function tick(t) {
+      raf = requestAnimationFrame(tick);
+      const dt = Math.min(0.1, (t - last) / 1000); last = t; nowT += dt;
+      if ((timer -= dt) <= 0) { timer = 1; sync(); }
+      if ((slow -= dt) <= 0) { slow = 10; refresh(); }
+      for (const p of team) {
+        if (!p.el) continue;
+        if (p.event && nowT > p.eventUntil) p.event = null;
+        if (!p.key && !p.event && !moving(p) && nowT > p.until) chooseRest(p);
+        stepPath(p, dt);
+        const mv = moving(p), seated = p.key && !mv && p.floor === 0;
+        p.el.classList.toggle('walk', mv && nowT >= p.wait);
+        let face = p.face, fx = '', cls = '';
+        if (p.event === 'congrats') { face = nowT > p.eventUntil - 1 ? 'done' : 'congrats'; cls = 'jump'; fx = '✓'; }
+        else if (p.event === 'sad') { face = 'sad'; fx = '…'; }
+        else if (seated && (p.status === 'ask' || p.status === 'confirm')) { face = Math.floor(nowT / 2) % 2 ? 'question' : 'please'; cls = 'ask'; fx = '?'; }
+        else if (seated) {
+          const pool = p.role === 'help' ? ['ok', 'cheer'] : [['cheer', 'thinking', 'ok'], ['thinking', 'cheer', 'surprised'], ['thinking', 'sleepy', 'sad'], ['sleepy', 'sleepy', 'thinking']][level];
+          if (nowT > p.faceAt) { p.faceAt = nowT + rnd(3, 6) / SPEED[level]; face = pick(pool); }
+          cls = level >= 3 && face === 'sleepy' ? 'nod' : 'type'; fx = level >= 1 && p.role !== 'help' && Math.floor(nowT + p.i) % 3 === 0 ? '💦' : p.role === 'help' ? '+' : '';
+        } else if (!mv && !p.key) {
+          const pool = night() && p.room === 'lounge' ? ['sleepy'] : PLAY[p.room] || ['hi'];
+          if (nowT > p.faceAt) { p.faceAt = nowT + rnd(4, 8); face = pick(pool); }
+          cls = p.room === 'arcade' || p.room === 'karaoke' ? 'play' : p.room === 'nap' || face === 'sleepy' ? 'nap' : '';
+          fx = face === 'sleepy' ? 'z' : FX[p.room] || '';
+        }
+        setFace(p, face);
+        p.el.dataset.s = cls; p.fx.textContent = fx;
+        p.el.title = p.c.name + (off && off.pets[p.c.id] ? ' Lv ' + off.pets[p.c.id].lv : '') + ' — ' + doing(p);
+      }
+    }
+    function doing(p) {
+      if (p.event === 'congrats') return '일 끝! 축하 중';
+      if (p.event === 'sad') return '오류가 나서 울상';
+      if (p.role === 'work') return (p.status === 'ask' || p.status === 'confirm' ? '답을 기다려요' : '일하는 중') + ' · ' + (p.no ? 'T' + p.no + ' ' : '') + p.title;
+      if (p.role === 'help') return '돕는 중 · ' + (p.no ? 'T' + p.no + ' ' : '') + p.title;
+      return moving(p) ? '이동 중' : DOING[p.room] || '쉬는 중';
+    }
+
+    function drawTop(jobs) {
+      const run = jobs.filter(t => t.status === 'running').length, wait = jobs.filter(t => t.status === 'ask' || t.status === 'confirm').length;
+      const lv = off ? off.lv : 1, pct = off ? Math.round((off.exp - off.cur) / Math.max(1, off.next - off.cur) * 100) : 0;
+      top.replaceChildren();
+      const name = E('div', 'of-title'); name.append(E('b', '', 'D&C 빌딩'), E('span', 'of-lv', 'Lv ' + lv + ' · ' + Math.min(lv, off ? off.rooms.length : 1) + '층'));
+      const bar = E('div', 'of-exp'), fill = E('i'); fill.style.width = pct + '%'; bar.append(fill); bar.title = off ? '경험치 ' + off.exp + ' / 다음 층 ' + off.next : '';
+      const chips = E('div', 'of-chips');
+      const chip = (k, v, c) => { const s = E('span', 'of-chip' + (c ? ' ' + c : '')); s.append(E('small', '', k), E('b', '', String(v))); chips.append(s); };
+      chip('일하는 중', run, run ? 'on' : ''); chip('답 기다림', wait, wait ? 'warn' : ''); chip('오늘 끝냄', off ? off.today.done : 0); chip('연속', (off ? off.streak : 0) + '일');
+      const en = E('span', 'of-chip energy'); en.append(E('small', '', '기운'), E('b', '', '●'.repeat(4 - level) + '○'.repeat(level) + ' ' + LEVEL_TEXT[level])); chips.append(en);
+      const x = E('button', 'iconbtn', '닫기'); x.onclick = () => opts.close && opts.close();
+      top.append(name, bar, chips, x);
+    }
+
+    async function refresh() {
+      try { off = await opts.api('/api/office'); } catch (e) { return; }
+      if (off.lv !== lastLv) { const was = lastLv; lastLv = off.lv; build(); if (was && off.lv > was) toastUp(off.lv); }
+      drawSide();
+    }
+    function toastUp(lv) {
+      const t = E('div', 'of-up', 'Lv ' + lv + ' — ' + (off.rooms[lv - 1] ? off.rooms[lv - 1].name + ' 완공!' : '레벨 업!'));
+      root.append(t); setTimeout(() => t.remove(), 4000);
+    }
+    function drawSide() {
+      side.replaceChildren();
+      const sec = (title, body) => { const s = E('section', 'of-sec'); s.append(E('h3', '', title), body); side.append(s); };
+      const q = E('div', 'of-quests');
+      for (const x of off.quests) {
+        const n = E('div', 'of-note' + (x.done ? ' done' : '')), b = E('div', 'of-qbar'), i = E('i');
+        i.style.width = Math.round(x.have / x.goal * 100) + '%'; b.append(i);
+        n.append(E('span', 'qn', x.name), E('span', 'qr', x.done ? '받음 +' + x.reward : '+' + x.reward), b, E('small', '', x.have + ' / ' + x.goal));
+        q.append(n);
+      }
+      sec('오늘 할 일 퀘스트', q);
+      const tm = E('div', 'of-team');
+      for (const p of team) {
+        const r = E('button', 'of-mem'), im = E('img'), st = off.pets[p.c.id] || { lv: 1, today: 0 };
+        im.src = src(p.c, p.face); im.alt = '';
+        const tx = E('div', 'mt'); tx.append(E('b', '', p.c.name + ' '), E('small', '', 'Lv ' + st.lv + ' · 오늘 ' + st.today + '건'), E('div', 'md', doing(p)));
+        r.append(im, tx); r.onclick = () => { if (p.key && opts.open) opts.open(p.key); };
+        tm.append(r);
+      }
+      sec('팀원', tm);
+      const ac = E('div', 'of-ach');
+      for (const a of off.ach) { const s = E('span', a.got ? 'got' : '', a.name); s.title = a.desc + (a.got ? ' — 달성' : ' — 아직'); ac.append(s); }
+      sec('업적 ' + off.ach.filter(a => a.got).length + '/' + off.ach.length, ac);
+      const rc = E('div', 'of-recent');
+      for (const x of off.recent) {
+        const r = E('button', x.ok ? '' : 'err'), ch = chars.find(c => c.id === x.pet);
+        if (ch) { const im = E('img'); im.src = src(ch, x.ok ? 'done' : 'sad'); r.append(im); }
+        r.append(E('span', '', x.title || '(제목 없음)')); r.onclick = () => opts.open && opts.open(x.key);
+        rc.append(r);
+      }
+      if (!off.recent.length) rc.append(E('div', 'hint', '아직 끝낸 일이 없습니다 — 일을 맡기면 여기 쌓여요'));
+      sec('최근 끝낸 일 (총 ' + off.total + '건)', rc);
+    }
+
+    if (!chars.length) { root.replaceChildren(E('div', 'hint', '캐릭터 그림(emotes)이 아직 없습니다 — 이모티콘 그림을 넣은 뒤 다시 열어 주세요')); return { stop() {} }; }
+    build();
+    refresh();
+    raf = requestAnimationFrame(tick);
+    return { stop() { cancelAnimationFrame(raf); ro.disconnect(); host.replaceChildren(); } };
+  }
+  window.Office = { mount };
+})();
