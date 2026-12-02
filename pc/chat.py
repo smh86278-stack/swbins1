@@ -1952,6 +1952,7 @@ class Box:
         with self.lock:
             msgs = [dict(m) for m in self.msgs.values()] + [dict(e) for e in self.echo]
         hidden, urgent, cleared, held = load_hidden(), load_urgent(), load_cleared(), load_held()
+        rd, arch = load_read(), load_archived()
         out = []
         for t in build_threads(msgs, *local_jobs()):
             if t["key"] in hidden:
@@ -1959,6 +1960,8 @@ class Box:
             if cleared and (t.get("ts") or 0) <= cleared and not kept_on_clear(t, cleared):
                 continue
             t["urgent"] = t["key"] in urgent
+            t["unread"] = is_unread(t, rd)
+            t["archived"] = t["key"] in arch and (t.get("ts") or 0) <= float(arch[t["key"]] or 0)
             t.update(thread_extra(t, held))
             t["stall"] = stall_minutes(t)
             t["now"] = job_now(t)
@@ -2060,6 +2063,125 @@ def set_urgent(key, on):
     _write_local(URGENT_PATH, sorted(keys))
     BOX.version += 1
     return {"ok": True, "urgent": bool(on)}
+
+
+# 12-02 메신저 정리 — 안 읽음 · 보관 · 저장한 말 · 반응(슬랙 결). 모두 이 PC 에만, 메일·다른 PC 와 나누지 않는다
+READ_PATH = os.path.join(LOCALDATA, "read.json")          # {"base": 처음 켠 시각, "seen": {key: 마지막으로 연 시각}}
+ARCHIVE_PATH = os.path.join(LOCALDATA, "archived.json")   # {key: 보관한 시각} — 그 뒤 새 말이 오면 다시 목록에
+SAVED_PATH = os.path.join(LOCALDATA, "saved.json")        # [{key, mts, title, text, at}] — 말풍선 북마크(글은 저장 때 복사)
+REACT_PATH = os.path.join(LOCALDATA, "reactions.json")    # {key: {mts: [이모지]}}
+REACTS = ["👍", "✅", "👀", "❗", "❓", "❤️", "🎉"]
+SAVED_MAX = 500
+
+
+def load_read():
+    got = _read_local(READ_PATH, None)
+    if not isinstance(got, dict) or not got.get("base"):
+        got = {"base": time.time(), "seen": {}}        # 처음 켤 때 — 지금까지 온 답은 다 읽은 것으로(한꺼번에 안 읽음 수백 개가 뜨지 않게)
+        _write_local(READ_PATH, got)
+    if not isinstance(got.get("seen"), dict):
+        got["seen"] = {}
+    return got
+
+
+def is_unread(t, rd):
+    """답(봇 말)이 마지막인데 그 뒤로 이 대화를 열지 않았다."""
+    return bool(t.get("last_bot")) and (t.get("ts") or 0) > max(float(rd.get("base") or 0), float(rd["seen"].get(t["key"]) or 0))
+
+
+def mark_read(key=None, all_=False):
+    rd = load_read()
+    if all_:
+        rd = {"base": max([time.time()] + [float(x.get("ts") or 0) for x in BOX.threads()]), "seen": {}}
+    else:
+        key = str(key or "").strip()
+        if not key:
+            raise ValueError("대화가 없습니다")
+        t = next((x for x in BOX.threads() if x["key"] == key), None)     # 메일 시각이 PC 시계보다 앞서도 읽은 게 남게
+        rd["seen"][key] = max(time.time(), float((t or {}).get("ts") or 0))
+        if len(rd["seen"]) > 3000:                     # 옛 것은 base 로 접는다
+            rd["seen"] = dict(sorted(rd["seen"].items(), key=lambda kv: kv[1])[-2000:])
+    _write_local(READ_PATH, rd)
+    BOX.version += 1
+    return {"ok": True}
+
+
+def load_archived():
+    got = _read_local(ARCHIVE_PATH, {})
+    return got if isinstance(got, dict) else {}
+
+
+def set_archived(key, on):
+    """🗄 보관 — 목록(전체)에서 치우고 「보관」 탭에서만. 보관 뒤에 새 말이 오면 저절로 다시 목록에 나온다."""
+    key = str(key or "").strip()
+    if not key:
+        raise ValueError("대화가 없습니다")
+    got = load_archived()
+    if on:
+        t = next((x for x in BOX.threads() if x["key"] == key), None)     # 메일 시각이 PC 시계보다 앞서도 보관이 되게
+        got[key] = max(time.time(), float((t or {}).get("ts") or 0))
+    else:
+        got.pop(key, None)
+    _write_local(ARCHIVE_PATH, got)
+    BOX.version += 1
+    return {"ok": True, "archived": bool(on)}
+
+
+def _msg_of(key, mts):
+    t = next((x for x in BOX.threads() if x["key"] == key), None)
+    if not t:
+        raise ValueError("없는 대화입니다")
+    m = next((m for m in t.get("msgs") or [] if str(m.get("ts")) == str(mts)), None)
+    if not m:
+        raise ValueError("없는 말입니다")
+    return t, m
+
+
+def load_saved():
+    got = _read_local(SAVED_PATH, [])
+    return [x for x in got if isinstance(x, dict) and x.get("key")] if isinstance(got, list) else []
+
+
+def edit_saved(data):
+    """☆ 저장한 말 — {"add": {key, mts}} 이면 그 말풍선 글을 복사해 맨 앞에, {"remove": {key, mts}} 이면 뺀다."""
+    items = load_saved()
+    add, rem = data.get("add"), data.get("remove")
+    if isinstance(add, dict):
+        key, mts = str(add.get("key") or ""), str(add.get("mts") or "")
+        t, m = _msg_of(key, mts)
+        items = [x for x in items if not (x["key"] == key and str(x.get("mts")) == mts)]
+        items.insert(0, {"key": key, "mts": mts, "no": t.get("no"), "title": t.get("title") or "", "bot": bool(m.get("bot")),
+                         "text": str(m.get("text") or "")[:4000], "at": time.time()})
+    if isinstance(rem, dict):
+        key, mts = str(rem.get("key") or ""), str(rem.get("mts") or "")
+        items = [x for x in items if not (x["key"] == key and str(x.get("mts")) == mts)]
+    items = items[:SAVED_MAX]
+    _write_local(SAVED_PATH, items)
+    BOX.version += 1
+    return {"ok": True, "saved": items}
+
+
+def load_reacts():
+    got = _read_local(REACT_PATH, {})
+    return got if isinstance(got, dict) else {}
+
+
+def toggle_react(key, mts, emoji):
+    """😀 반응 — 말풍선에 붙였다 뗐다(같은 걸 다시 누르면 뗀다)."""
+    key, mts = str(key or ""), str(mts or "")
+    if emoji not in REACTS:
+        raise ValueError("고를 수 있는 반응이 아닙니다")
+    _msg_of(key, mts)
+    got = load_reacts()
+    cur = got.setdefault(key, {}).setdefault(mts, [])
+    (cur.remove if emoji in cur else cur.append)(emoji)
+    if not cur:
+        got[key].pop(mts, None)
+    if not got[key]:
+        got.pop(key, None)
+    _write_local(REACT_PATH, got)
+    BOX.version += 1
+    return {"ok": True, "reacts": got.get(key, {})}
 
 
 DEFAULT_SNIPPETS = ["진행 상황을 짧게 알려 줘", "여기까지 한 것을 정리해서 보고해 줘",
@@ -2442,7 +2564,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 "default_folder": dict(zip(("label", "path"), default_folder(cfg, run["active"]))),
                 "jira_prefix": cfg.get("jira_prefix") or "",
                 "support_email": str(COMPANY.get("support_email") or "").strip(),    # 실패 카드의 ✉ 문의 — 없으면 기록 복사만
-                "threads": [{k: t.get(k) for k in ("key", "no", "title", "mode", "status", "ts", "last", "last_bot", "progress", "urgent",
+                "threads": [{k: t.get(k) for k in ("key", "no", "title", "mode", "status", "ts", "last", "last_bot", "progress", "urgent", "unread", "archived",
                                                     "job", "tags", "refs", "held", "stall", "folder", "now")} for t in BOX.threads()],
             })
         if u.path == "/api/thread":
@@ -2450,7 +2572,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
             t = next((x for x in BOX.threads() if x["key"] == key), None)
             if not t:
                 return self._send(404, {"error": "없는 대화"})
-            return self._send(200, t)
+            saved = {str(x.get("mts")) for x in load_saved() if x["key"] == key}
+            return self._send(200, dict(t, reacts=load_reacts().get(key, {}), saved=sorted(saved)))
+        if u.path == "/api/saved":                                                  # ☆ 저장한 말 목록
+            return self._send(200, {"saved": load_saved(), "reacts": REACTS})
         if u.path == "/api/by-msgid":                                               # 보낸 메일 하나의 대화 요약(없으면 thread null)
             mid = (parse_qs(u.query).get("id") or [""])[0]
             return self._send(200, {"thread": find_by_msgid(BOX.threads(), mid) if mid else None})
@@ -2600,6 +2725,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self._send(200, hold_action(data))
             if u.path == "/api/urgent":                                             # 🔥 급건 표시 {key, on}
                 return self._send(200, set_urgent(data.get("key"), bool(data.get("on"))))
+            if u.path == "/api/read":                                               # 안 읽음 지우기 {key} · {all: true}
+                return self._send(200, mark_read(data.get("key"), bool(data.get("all"))))
+            if u.path == "/api/archive":                                            # 🗄 보관 {key, on}
+                return self._send(200, set_archived(data.get("key"), bool(data.get("on"))))
+            if u.path == "/api/saved":                                              # ☆ 저장한 말 {add:{key,mts}} · {remove:{key,mts}}
+                return self._send(200, edit_saved(data))
+            if u.path == "/api/react":                                              # 😀 반응 {key, mts, emoji}
+                return self._send(200, toggle_react(data.get("key"), data.get("mts"), data.get("emoji")))
             if u.path == "/api/snippets":                                           # 📝 저장해 두는 답 {add} · {remove}
                 return self._send(200, edit_snippets(data))
             if u.path == "/api/templates":                                          # 📋 지시 템플릿 {add:{title,body}} · {remove}
