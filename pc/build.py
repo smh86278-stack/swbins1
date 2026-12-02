@@ -15,9 +15,6 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 WORK = os.path.join(HERE, "build")
-# 펫 코드·그림 — 저장소 구조를 알아서 찾는다(swbins1: ..\pet, 그림 skin\plush · swbins2: ..\macro-hub\web, 그림 skins\plush). exe 안에선 pet\skin\plush
-PET, PET_SKIN = next(((os.path.normpath(os.path.join(HERE, r)), sk) for r, sk in (("../pet", "skin"), ("../macro-hub/web", "skins"))
-                      if os.path.isfile(os.path.join(HERE, r, "pets.js"))), (os.path.join(HERE, "..", "pet"), "skin"))
 COMPANY = os.path.join(HERE, "company.json")              # 회사 값(회사 저장소에만 있다) — 있으면 exe 에 같이 묶는다
 ICO = os.path.join(HERE, "app.ico")                       # D&C 메신저 — 인형 크림 고양이 얼굴(D&C 허브 skinicon.py 의 app_icon 으로 만듦)
 
@@ -53,11 +50,7 @@ def main():
            "--add-data", os.path.join(HERE, "browser-guard.js") + os.pathsep + ".",   # 브라우저 안전장치 훅(node 로 돈다)
            "--add-data", os.path.join(HERE, "bash-guard.js") + os.pathsep + ".",      # 읽기 지시의 위험한 git 옵션 막는 훅(node)
            "--add-data", os.path.join(HERE, "danger-guard.js") + os.pathsep + ".",    # 수정 작업의 지우기·push 등 허락 받는 훅(node, 11-26)
-           *[x for f in ("pets.js", "petwarp.js", "pets.css", "pettok.js") for x in ("--add-data", os.path.join(PET, f) + os.pathsep + "pet")],
-           "--add-data", os.path.join(PET, PET_SKIN, "plush") + os.pathsep + os.path.join("pet", "skin", "plush"),   # 인형 강아지·고양이
-           # 만화 — swbins1 의 pet\skin\toon 만(직접 만든 그림만 골라 둔 공개본). swbins2 의 skins\toon 에는 남의 저작물 캐릭터 그림이 있어 묶지 않는다
-           *(["--add-data", os.path.join(PET, "skin", "toon") + os.pathsep + os.path.join("pet", "skin", "toon")]
-             if PET_SKIN == "skin" and os.path.isfile(os.path.join(PET, "skin", "toon", "skin.json")) else []),
+           # 펫 코드·그림(pet\)은 12-02 「사무실」로 바꿔 더는 묶지 않는다
            *(["--add-data", COMPANY + os.pathsep + "."] if os.path.isfile(COMPANY) else []),
            *(["--collect-all", "winpty"] if sys.platform == "win32" and _has("winpty") else []),   # 🧰 터미널 pywinpty(MIT, ConPTY DLL 포함)
            "--distpath", os.path.join(HERE, "dist"), "--workpath", WORK, "--specpath", WORK,

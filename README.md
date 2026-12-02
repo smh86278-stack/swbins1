@@ -21,5 +21,5 @@ GitHub Pages 는 `main` 이 아니라 **`gh-pages` 브랜치**를 보여 줍니�
 - 올리기: `python pages-lock.py`(키 입력 창 → 암호화 → `gh-pages` 강제 push, 매번 커밋 하나라 옛 키 사본이 남지 않음). `--no-push` 는 만들기만.
   D&C 허브를 쓰면 `/ops` 🔑 로그인·키 「폰 페이지 키」가 키를 기억하고 단추로 올립니다(환경변수 `PAGES_LOCK_KEY` 로 넘김).
 - **`index.html`·`app.js` 를 고치면 `main` push 만으로는 폰 화면이 안 바뀝니다** — 다시 올려야 합니다.
-- 잠금 화면은 `lock/`(index.html · unlock.js). 암호화는 PBKDF2-SHA256 60만 번 → AES-256-GCM, 펫(`pet/`)·아이콘은 그대로 공개.
+- 잠금 화면은 `lock/`(index.html · unlock.js). 암호화는 PBKDF2-SHA256 60만 번 → AES-256-GCM, 아이콘·이모티콘 그림·office.js 는 그대로 공개(펫 `pet/` 은 12-02 사무실로 바꾸며 지움).
 - 암호화본은 공개라 대입해 볼 수 있으니 키는 길게(10글자 이상), 폰 암호 단어와 다르게.

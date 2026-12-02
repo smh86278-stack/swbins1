@@ -257,11 +257,14 @@ class TokensRoute(unittest.TestCase):
         self.assertEqual(json.loads(body)["sessions"][0]["name"], "my-app")
         self.assertEqual(self.get("/api/tokens", host="evil.example:%d" % chat.PORT)[0], 403)   # DNS 리바인딩 막기 그대로
         code, js = self.get("/pet/pettok.js")
+        if not os.path.isfile(PETTOK):                                      # 12-02 swbins1 은 pet/ 을 지웠다(사무실로 대체)
+            self.assertEqual(code, 404)
+            return
         self.assertEqual(code, 200)
         with open(PETTOK, "rb") as f:
             self.assertEqual(js, f.read())
 
-    @unittest.skipUnless(NODE, "node 가 없으면 건너뜀")
+    @unittest.skipUnless(NODE and os.path.isfile(PETTOK), "node 나 pettok.js 가 없으면 건너뜀")
     def test_same_verdict_as_hub(self):
         """메신저가 넘긴 값으로도 허브 값 그대로와 같은 컨디션·동료 펫이 나온다."""
         js = ("globalThis.window=globalThis;require(process.argv[1]);const T=window.PetTok;"
