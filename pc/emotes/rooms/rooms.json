@@ -1,0 +1,58 @@
+{
+ "pantry": {
+  "file": "pantry.png",
+  "x": 6.0,
+  "y": -85.0,
+  "w": 390.0,
+  "src": "rooms/pantry-0.png"
+ },
+ "lounge": {
+  "file": "lounge.png",
+  "x": 6.0,
+  "y": -101.8,
+  "w": 390.0,
+  "src": "rooms/lounge-0.png"
+ },
+ "arcade": {
+  "file": "arcade.png",
+  "x": 6.0,
+  "y": -92.0,
+  "w": 390.0,
+  "src": "rooms/arcade-0.png"
+ },
+ "meeting": {
+  "file": "meeting.png",
+  "x": 6.0,
+  "y": -85.0,
+  "w": 390.0,
+  "src": "rooms/meeting-0.png"
+ },
+ "nap": {
+  "file": "nap.png",
+  "x": 6.0,
+  "y": -85.0,
+  "w": 390.0,
+  "src": "rooms/nap-0.png"
+ },
+ "karaoke": {
+  "file": "karaoke.png",
+  "x": 6.0,
+  "y": -98.0,
+  "w": 390.0,
+  "src": "rooms/karaoke-0.png"
+ },
+ "library": {
+  "file": "library.png",
+  "x": 6.0,
+  "y": -80.7,
+  "w": 390.0,
+  "src": "rooms/library-0.png"
+ },
+ "gym": {
+  "file": "gym.png",
+  "x": 6.0,
+  "y": -96.4,
+  "w": 390.0,
+  "src": "rooms/gym-2.png"
+ }
+}

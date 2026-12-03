@@ -14,7 +14,9 @@
   const ELEV = [0.35, 4.2];                                          // 왼쪽 벽 엘리베이터 앞
   const SPEED = [1, 0.8, 0.6, 0.45], LEVEL_TEXT = ['쌩쌩', '조금 지침', '많이 지침', '녹초'];
   const DESKS = [[0.8, 1.7], [3.2, 1.7], [5.6, 1.7], [0.8, 3.5], [3.2, 3.5], [5.6, 3.5]];
-  const SEAT = d => [DESKS[d][0] + 0.9, DESKS[d][1] - 0.35];
+  let ROOM_ART = {};                                               // 12-03 방 그림(emotes/rooms/rooms.json — {방: {file, x, y, w, desks?, spots?}})
+  const deskList = () => (ROOM_ART.work && ROOM_ART.work.desks) || DESKS;
+  const SEAT = d => { const k = deskList()[d]; return ROOM_ART.work && ROOM_ART.work.desks ? [k[0], k[1]] : [k[0] + 0.9, k[1] - 0.35]; };
   // 가구 [모양, gx, gy, sx, sy, 높이 px, 색, 그림 너비 px, 올림 px]
   const PROPS = {
     work: [...DESKS.map(([x, y]) => ['desk', x, y, 1.6, 0.8, 18, '#A8744C', 96]), ...DESKS.map(([x, y]) => ['monitor', x + 0.15, y + 0.2, 0.5, 0.2, 16, '#2F3340', 0, 18]),
@@ -90,7 +92,7 @@
     const stage = E('div', 'of-stage'), tabs = E('div', 'of-tabs');
     wrap.append(bldg); stage.append(tabs, wrap); main.append(stage, side); root.append(top, main); host.replaceChildren(root);
     let curFloor = 0; try { curFloor = +localStorage.getItem('dnc-office-floor') || 0; } catch (e) {}
-    const fit = () => { const r = floors[curFloor]; if (!r) return; const k = Math.max(0.6, Math.min((wrap.clientWidth - 24) / BW, (wrap.clientHeight - 16) / BH, 2.4)); r.el.style.transform = 'scale(' + k.toFixed(3) + ')'; };
+    const fit = () => { const r = floors[curFloor]; if (!r) return; const k = Math.max(0.6, Math.min((wrap.clientWidth - 24) / BW, (wrap.clientHeight - 16) / r.h, 2.4)); r.el.style.transform = 'scale(' + k.toFixed(3) + ')'; };
     const ro = new ResizeObserver(fit); ro.observe(wrap);
     function showFloor(f) { curFloor = f; try { localStorage.setItem('dnc-office-floor', String(f)); } catch (e) {} floors.forEach((x, i) => { x.el.hidden = i !== f; }); fit(); drawTabs(); }
     function drawTabs() {                                // 층 탭 — 그 층에 있는 캐릭터 얼굴을 작게. 아직 못 연 층은 🔒
@@ -113,6 +115,7 @@
       room: 'work', until: 0, path: [], face: 'hi', faceAt: 0, el: null, wait: 0 }));
     const src = (c, f) => '/emotes/' + c.id + '/' + f + '.png';
     fetch('/emotes/props/props.json').then(r => r.ok ? r.json() : {}).then(j => { art = j || {}; if (floors.length) build(); }).catch(() => {});
+    fetch('/emotes/rooms/rooms.json').then(r => r.ok ? r.json() : {}).then(j => { ROOM_ART = j || {}; if (floors.length) build(); }).catch(() => {});
 
     function petEl(p) {
       const d = E('button', 'of-pet'), im = E('img'), fx = E('span', 'of-fx');
@@ -127,9 +130,18 @@
       const lv = off ? off.lv : 1, rooms = off ? off.rooms : [{ id: 'work', name: '업무방' }], n = Math.min(lv, rooms.length);
       bldg.replaceChildren(); floors = [];
       for (let f = 0; f < n; f++) {
-        const r = rooms[f], fl = E('div', 'of-room r-' + r.id);
-        fl.style.width = BW + 'px'; fl.style.height = BH + 'px';
-        fl.append(shell(r.id), E('div', 'of-plate', (f + 1) + 'F ' + r.name));
+        const r = rooms[f], fl = E('div', 'of-room r-' + r.id), box = E('div', 'of-box-in'), ra = ROOM_ART[r.id];
+        const dy = ra ? Math.max(0, Math.ceil(-ra.y)) : 0;                  // 방 그림은 벽이 높아 위로 넘친다 — 그만큼 층을 키운다
+        fl.style.width = BW + 'px'; fl.style.height = (BH + dy) + 'px';
+        box.style.cssText = 'position:absolute;left:0;top:' + dy + 'px;width:' + BW + 'px;height:' + BH + 'px';
+        fl.append(box, E('div', 'of-plate', (f + 1) + 'F ' + r.name));
+        bldg.append(fl); floors[f] = { el: fl, box, room: r.id, h: BH + dy };
+        if (ra) {                                                           // 그림 한 장이 벽·바닥·가구 — 상자는 안 그린다
+          const im = E('img', 'of-art'); im.src = '/emotes/rooms/' + ra.file; im.alt = ''; im.draggable = false;
+          im.style.cssText = 'position:absolute;left:' + ra.x + 'px;top:' + ra.y + 'px;width:' + ra.w + 'px;z-index:0;pointer-events:none';
+          box.append(im); continue;
+        }
+        box.append(shell(r.id));
         for (const p of PROPS[r.id] || []) {
           const [kind, gx, gy, sx, sy, , , w, lift] = p, z = (gx + sx / 2 + gy + sy / 2) * 10;
           let el;
@@ -138,11 +150,10 @@
             el.style.left = iso(gx + sx / 2, gy + sy / 2)[0] + 'px'; el.style.top = (iso(gx + sx, gy + sy)[1] - (lift || 0)) + 'px'; el.style.zIndex = Math.round(z);
           } else if (kind === 'monitor' && art.desk) continue;
           else { el = boxEl(p); el.style.zIndex = Math.round(kind === 'rug' ? 1 : z); }
-          fl.append(el);
+          box.append(el);
         }
-        bldg.append(fl); floors[f] = { el: fl, room: r.id };
       }
-      for (const p of team) { if (p.floor >= n) { p.floor = 0; p.path = []; } if (!p.el) petEl(p); floors[p.floor].el.append(p.el); put(p.el, p.gx, p.gy); }
+      for (const p of team) { if (p.floor >= n) { p.floor = 0; p.path = []; } if (!p.el) petEl(p); floors[p.floor].box.append(p.el); put(p.el, p.gx, p.gy); }
       if (curFloor >= n) curFloor = 0;
       showFloor(curFloor);
     }
@@ -157,7 +168,7 @@
       const s = p.path[0];
       if (s.floor != null) {                              // 엘리베이터 — 잠깐 사라졌다 그 층에서 나온다
         p.path.shift(); p.el.classList.add('ride'); p.wait = nowT + 1.1;
-        setTimeout(() => { p.floor = s.floor; if (floors[p.floor]) { floors[p.floor].el.append(p.el); put(p.el, p.gx, p.gy); } p.el.classList.remove('ride'); }, 550);
+        setTimeout(() => { p.floor = s.floor; if (floors[p.floor]) { floors[p.floor].box.append(p.el); put(p.el, p.gx, p.gy); } p.el.classList.remove('ride'); }, 550);
         return;
       }
       const dx = s.gx - p.gx, dy = s.gy - p.gy, d = Math.hypot(dx, dy), v = 1.7 * SPEED[level] * dt;
@@ -169,7 +180,7 @@
     function free(p) { p.key = null; p.role = null; p.desk = -1; p.title = ''; p.until = 0; }
     function sync() {
       const ts = (opts.threads() || []).filter(t => t && t.key);
-      const jobs = ts.filter(t => ['running', 'queued', 'sent', 'ask', 'confirm'].includes(t.status)).sort((a, b) => (a.ts || 0) - (b.ts || 0)).slice(0, DESKS.length);
+      const jobs = ts.filter(t => ['running', 'queued', 'sent', 'ask', 'confirm'].includes(t.status)).sort((a, b) => (a.ts || 0) - (b.ts || 0)).slice(0, deskList().length);
       const live = new Set(jobs.map(t => t.key)), byKey = new Map(ts.map(t => [t.key, t]));
       const n = ts.filter(t => today(t.ts)).length;
       level = Math.min(3, (n < 5 ? 0 : n < 10 ? 1 : n < 15 ? 2 : 3) + (night() ? 1 : 0));
@@ -192,7 +203,7 @@
           p = idle().sort((a, b) => (a.i === want ? -1 : 0) - (b.i === want ? -1 : 0))[0];
           if (!p) { p = team.find(q => q.role === 'help'); if (p) free(p); }
           if (!p) continue;
-          const u = used(); let d = DESKS.findIndex((_, i) => !u.has(i));
+          const u = used(); let d = deskList().findIndex((_, i) => !u.has(i));
           if (d < 0) { const hp = team.find(q => q.role === 'help'); if (hp) { d = hp.desk; free(hp); } }
           if (d < 0) continue;
           p.key = t.key; p.role = 'work'; p.desk = d; go(p, 0, ...SEAT(d));
@@ -202,7 +213,7 @@
       for (const p of team) if (p.role === 'help' && (!live.has(p.key) || level < 1)) free(p);
       if (level >= 1) for (const t of jobs.filter(t => t.status === 'running')) {
         if (team.some(q => q.role === 'help' && q.key === t.key)) continue;
-        const p = idle()[0], u = used(), d = DESKS.findIndex((_, i) => !u.has(i));
+        const p = idle()[0], u = used(), d = deskList().findIndex((_, i) => !u.has(i));
         if (!p || d < 0) break;
         p.key = t.key; p.role = 'help'; p.desk = d; p.title = t.title || ''; p.no = t.no; p.status = 'running'; go(p, 0, ...SEAT(d));
       }
@@ -211,7 +222,7 @@
     }
     function chooseRest(p) {
       const n = floors.length, fs = floors.map((f, i) => i).filter(i => floors[i].room !== 'work' || n === 1);
-      const fi = pick(fs.length ? fs : [0]), room = floors[fi].room, [sx, sy] = pick(SPOTS[room] || [[4, 3]]);
+      const fi = pick(fs.length ? fs : [0]), room = floors[fi].room, [sx, sy] = pick((ROOM_ART[room] && ROOM_ART[room].spots) || SPOTS[room] || [[4, 3]]);
       p.room = room; go(p, fi, sx + rnd(-0.15, 0.15), sy + rnd(-0.15, 0.15));
       p.until = nowT + rnd(10, 22) / SPEED[level];
     }

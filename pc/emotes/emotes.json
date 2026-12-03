@@ -7,6 +7,30 @@
   {
    "id": "hamster",
    "name": "햄스터"
+  },
+  {
+   "id": "shiba",
+   "name": "시바"
+  },
+  {
+   "id": "glasses",
+   "name": "안경 회사원"
+  },
+  {
+   "id": "bob",
+   "name": "단발"
+  },
+  {
+   "id": "penguin",
+   "name": "펭귄"
+  },
+  {
+   "id": "hoodie",
+   "name": "노란 후드"
+  },
+  {
+   "id": "bun",
+   "name": "똥머리"
   }
  ],
  "emotes": [

@@ -2581,7 +2581,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 data = f.read()
             self.send_response(200)
             self.send_header("Content-Type", ctype)
-            self.send_header("Cache-Control", "max-age=86400")
+            # 이모티콘·방 그림은 세트를 늘리거나 다시 그리면 같은 이름이 바뀐다 — 하루 캐시하면 옛 목록·그림이 남는다(12-03). 라이브러리만 캐시
+            self.send_header("Cache-Control", "max-age=86400" if top == "vendor" else "no-cache")
             self.send_header("Content-Length", str(len(data)))
             self.send_header("X-Content-Type-Options", "nosniff")
             self.end_headers()
