@@ -55,6 +55,55 @@
   const night = () => { const h = new Date().getHours(); return h >= 20 || h < 7; };
   const skyCol = () => { const h = new Date().getHours(); return h >= 6 && h < 9 ? '#F6D3A0' : h >= 9 && h < 17 ? '#9FD3F0' : h >= 17 && h < 19 ? '#E99A72' : '#24305A'; };
 
+  // 층마다 「길」 — 좌표를 화면으로 · 엘리베이터 자리 · 길찾기. 상자 방은 바닥 칸(gx, gy), 그림 방(12-03)은 그림 원본 px(720 폭)
+  const ART_W = 720, CELL = 10;
+  function gridNav() {
+    return { art: false, scale: 1, speed: 1.7, jitter: 0.15, door: ELEV, spots: null, sx: (dx, dy) => dx - dy,
+      screen: (x, y) => { const [a, b] = iso(x, y); return [a, b, Math.round((x + y) * 10 + 5)]; }, route: (a, b) => [b] };
+  }
+  function artNav(ra) {
+    const k = ra.w / ART_W, walk = ra.walk, holes = ra.holes || [];
+    const inP = (pg, x, y) => { let c = false; for (let i = 0, j = pg.length - 1; i < pg.length; j = i++) { const [xi, yi] = pg[i], [xj, yj] = pg[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; };
+    const W = Math.ceil(ART_W / CELL), H = Math.ceil(ART_W * 1.2 / CELL);
+    let grid = null;
+    const cells = () => { if (grid) return; grid = new Uint8Array(W * H); for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const x = i * CELL + CELL / 2, y = j * CELL + CELL / 2; grid[j * W + i] = inP(walk, x, y) && !holes.some(h => inP(h, x, y)) ? 1 : 0; } };
+    const free = (x, y) => { const i = Math.floor(x / CELL), j = Math.floor(y / CELL); return i >= 0 && j >= 0 && i < W && j < H && grid[j * W + i] === 1; };
+    const clear = (a, b) => { const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 4); for (let s = 1; s < n; s++) { const t = s / n; if (!free(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)) return false; } return true; };
+    const snap = (x, y) => { let best = -1, bd = Infinity; for (let n = 0; n < W * H; n++) if (grid[n]) { const d = ((n % W) * CELL + CELL / 2 - x) ** 2 + (Math.floor(n / W) * CELL + CELL / 2 - y) ** 2; if (d < bd) { bd = d; best = n; } } return best; };
+    const ctr = n => [(n % W) * CELL + CELL / 2, Math.floor(n / W) * CELL + CELL / 2];
+    function astar(s, g) {                                 // 8방향 A* — 작은 이진 힙
+      const gs = new Float32Array(W * H).fill(Infinity), from = new Int32Array(W * H).fill(-1), heap = [];
+      const hx = n => { const dx = Math.abs(n % W - g % W), dy = Math.abs(Math.floor(n / W) - Math.floor(g / W)); return Math.max(dx, dy) + 0.414 * Math.min(dx, dy); };
+      const push = (f, n) => { heap.push([f, n]); let i = heap.length - 1; while (i > 0) { const q = (i - 1) >> 1; if (heap[q][0] <= heap[i][0]) break; [heap[q], heap[i]] = [heap[i], heap[q]]; i = q; } };
+      const pop = () => { const top = heap[0], end = heap.pop(); if (heap.length) { heap[0] = end; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
+      gs[s] = 0; push(hx(s), s);
+      while (heap.length) {
+        const [, n] = pop(); if (n === g) break;
+        const x = n % W, y = Math.floor(n / W);
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          if (!dx && !dy) continue; const nx = x + dx, ny = y + dy; if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+          const m = ny * W + nx; if (!grid[m] || (dx && dy && (!grid[y * W + nx] || !grid[ny * W + x]))) continue;   // 모서리 자르기 금지
+          const c = gs[n] + (dx && dy ? 1.414 : 1); if (c < gs[m]) { gs[m] = c; from[m] = n; push(c + hx(m), m); }
+        }
+      }
+      if (from[g] < 0 && s !== g) return null;
+      const out = []; for (let n = g; n !== s; n = from[n]) out.unshift(ctr(n)); return out;
+    }
+    return { art: true, scale: ra.scale || 1, speed: 57 / k, jitter: 8, door: ra.door || [ART_W / 2, ART_W * 0.8], spots: ra.spots || null, sx: dx => dx,
+      screen: (x, y) => [ra.x + x * k, ra.y + y * k, Math.round(y) + 10],
+      route(a, b) {                                       // 바닥 안에서 가구를 돌아가는 길 — 끝점(소파·침대 위)은 가구 안이어도 된다
+        if (!walk) return [b];
+        cells();
+        if (free(...a) && free(...b) && clear(a, b)) return [b];
+        const s = snap(...a), g = snap(...b); if (s < 0 || g < 0) return [b];
+        const mid = astar(s, g); if (!mid) return [b];
+        const P = [a, ...mid], out = [];                   // 줄 당기기 — 보이는 가장 먼 점으로 바로
+        for (let i = 0; i < P.length - 1;) { let j = P.length - 1; while (j > i + 1 && !clear(P[i], P[j])) j--; out.push(P[j]); i = j; }
+        const last = out[out.length - 1]; if (!last || last[0] !== b[0] || last[1] !== b[1]) out.push(b);
+        return out;
+      } };
+  }
+
   function shell(room) {                              // 바닥 · 벽 · 창 · 엘리베이터 — 방마다 SVG 하나
     const [lw, rw, f1, f2] = LOOK[room] || LOOK.work, s = SVG('svg', { class: 'of-shell', width: BW, height: BH, viewBox: '0 0 ' + BW + ' ' + BH });
     const P = (a, fill, extra) => s.append(SVG('polygon', Object.assign({ points: pts(a), fill }, extra || {})));
@@ -112,7 +161,7 @@
     let off = null, level = 0, floors = [], timer = 0, slow = 0, nowT = 0, last = performance.now(), raf = 0, lastLv = 0, art = {};
     const chars = ((opts.emo && opts.emo()) || { chars: [] }).chars;
     const team = chars.map((c, i) => ({ c, i, floor: 0, gx: 6 + (i % 2) * 0.6, gy: 2.4 + i * 0.35, key: null, role: null, desk: -1, event: null, eventUntil: 0,
-      room: 'work', until: 0, path: [], face: 'hi', faceAt: 0, el: null, wait: 0 }));
+      room: 'work', until: 0, path: [], face: 'hi', faceAt: 0, el: null, wait: 0, art: false, pose: '', zy: null, spot: null }));
     const src = (c, f) => '/emotes/' + c.id + '/' + f + '.png';
     fetch('/emotes/props/props.json').then(r => r.ok ? r.json() : {}).then(j => { art = j || {}; if (floors.length) build(); }).catch(() => {});
     fetch('/emotes/rooms/rooms.json').then(r => r.ok ? r.json() : {}).then(j => { ROOM_ART = j || {}; if (floors.length) build(); }).catch(() => {});
@@ -123,8 +172,40 @@
       d.onclick = () => { if (p.key && opts.open) opts.open(p.key); };
       return d;
     }
-    function setFace(p, f) { if (p.face !== f || !p.im.src) { p.face = f; p.im.src = src(p.c, f); } }
-    function put(el, gx, gy) { const [x, y] = iso(gx, gy); el.style.left = x.toFixed(1) + 'px'; el.style.top = y.toFixed(1) + 'px'; el.style.zIndex = Math.round((gx + gy) * 10 + 5); }
+    const CLEAN = new Map();                              // 사무실에선 스티커 흰 테두리를 깎는다(채팅 이모티콘은 그대로) — 그림마다 한 번
+    function clean(url) {
+      if (CLEAN.has(url)) return CLEAN.get(url);
+      const pr = new Promise(res => {
+        const im = new Image();
+        im.onload = () => {
+          try {
+            const w = im.naturalWidth, h = im.naturalHeight, cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+            const cx = cv.getContext('2d'); cx.drawImage(im, 0, 0); const d = cx.getImageData(0, 0, w, h), a = d.data;
+            const white = i => a[i + 3] > 0 && a[i] > 215 && a[i + 1] > 215 && a[i + 2] > 215 && Math.max(a[i], a[i + 1], a[i + 2]) - Math.min(a[i], a[i + 1], a[i + 2]) < 28;
+            const clear = i => a[i + 3] < 60;
+            for (let pass = 0; pass < 7; pass++) {               // 바깥(투명)에 닿은 흰 칸만 한 겹씩
+              const kill = [];
+              for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+                const i = (y * w + x) * 4; if (!white(i)) continue;
+                if (x === 0 || y === 0 || x === w - 1 || y === h - 1 || clear(i - 4) || clear(i + 4) || clear(i - w * 4) || clear(i + w * 4)) kill.push(i);
+              }
+              if (!kill.length) break;
+              for (const i of kill) a[i + 3] = 0;
+            }
+            cx.putImageData(d, 0, 0); res(cv.toDataURL());
+          } catch (e) { res(url); }
+        };
+        im.onerror = () => res(url); im.src = url;
+      });
+      CLEAN.set(url, pr); return pr;
+    }
+    function setFace(p, f) { if (p.face !== f || !p.want) { p.face = f; const u = src(p.c, f); p.want = u; clean(u).then(d => { if (p.want === u) p.im.src = d; }); } }
+    function put(p) {                                    // 그 층의 길로 화면 자리 · 겹침(발 y) · 크기
+      const nav = floors[p.floor] ? floors[p.floor].nav : gridNav(), [x, y, z] = nav.screen(p.gx, p.gy), el = p.el;
+      el.style.left = x.toFixed(1) + 'px'; el.style.top = y.toFixed(1) + 'px';
+      el.style.zIndex = p.zy != null && !moving(p) ? nav.screen(p.gx, p.zy)[2] : z;
+      const sz = Math.round(58 * nav.scale) + 'px'; if (el.style.width !== sz) { el.style.width = sz; el.style.height = sz; }
+    }
 
     function build() {                                    // 층 다시 그리기 — Lv 이나 가구 그림이 바뀔 때만
       const lv = off ? off.lv : 1, rooms = off ? off.rooms : [{ id: 'work', name: '업무방' }], n = Math.min(lv, rooms.length);
@@ -135,11 +216,20 @@
         fl.style.width = BW + 'px'; fl.style.height = (BH + dy) + 'px';
         box.style.cssText = 'position:absolute;left:0;top:' + dy + 'px;width:' + BW + 'px;height:' + BH + 'px';
         fl.append(box, E('div', 'of-plate', (f + 1) + 'F ' + r.name));
-        bldg.append(fl); floors[f] = { el: fl, box, room: r.id, h: BH + dy };
+        if (ra && ra.tint) fl.style.setProperty('--tint', ra.tint);           // 방 조명색을 캐릭터에도
+        bldg.append(fl); floors[f] = { el: fl, box, room: r.id, h: BH + dy, nav: ra && ra.walk ? artNav(ra) : gridNav() };
         if (ra) {                                                           // 그림 한 장이 벽·바닥·가구 — 상자는 안 그린다
           const im = E('img', 'of-art'); im.src = '/emotes/rooms/' + ra.file; im.alt = ''; im.draggable = false;
           im.style.cssText = 'position:absolute;left:' + ra.x + 'px;top:' + ra.y + 'px;width:' + ra.w + 'px;z-index:0;pointer-events:none';
-          box.append(im); continue;
+          box.append(im);
+          const k = ra.w / ART_W;
+          for (const fr of ra.front || []) {                              // 앞 가구 조각 — 같은 그림을 그 모양으로 잘라 발 y 기준으로 캐릭터 위에 덮는다
+            const c = E('img', 'of-art of-front'); c.src = im.src; c.alt = ''; c.draggable = false;
+            c.style.cssText = 'position:absolute;left:' + ra.x + 'px;top:' + ra.y + 'px;width:' + ra.w + 'px;pointer-events:none;z-index:' + (Math.round(fr.y) + 10);
+            c.style.clipPath = 'polygon(' + fr.poly.map(q => (q[0] * k).toFixed(1) + 'px ' + (q[1] * k).toFixed(1) + 'px').join(',') + ')';
+            box.append(c);
+          }
+          continue;
         }
         box.append(shell(r.id));
         for (const p of PROPS[r.id] || []) {
@@ -153,14 +243,20 @@
           box.append(el);
         }
       }
-      for (const p of team) { if (p.floor >= n) { p.floor = 0; p.path = []; } if (!p.el) petEl(p); floors[p.floor].box.append(p.el); put(p.el, p.gx, p.gy); }
+      for (const p of team) {
+        if (p.floor >= n) { p.floor = 0; p.path = []; }
+        const nav = floors[p.floor].nav;
+        if (p.art !== nav.art) { [p.gx, p.gy] = nav.door; p.path = []; p.pose = ''; p.zy = null; p.spot = null; p.until = 0; }   // 좌표 종류가 바뀐 층(그림이 나중에 왔을 때) — 엘리베이터 앞에서 다시
+        p.art = nav.art;
+        if (!p.el) petEl(p); floors[p.floor].box.append(p.el); put(p);
+      }
       if (curFloor >= n) curFloor = 0;
       showFloor(curFloor);
     }
-    function go(p, floor, gx, gy) {                       // 다른 층이면 엘리베이터를 거쳐서
-      p.path = [];
-      if (floor !== p.floor) { p.path.push({ gx: ELEV[0], gy: ELEV[1] }); p.path.push({ floor }); }
-      p.path.push({ gx, gy });
+    function go(p, floor, gx, gy, spot) {                 // 다른 층이면 엘리베이터를 거쳐서 · 길은 그 층에 가서 찾는다(route)
+      p.path = []; p.pose = ''; p.zy = null; p.spot = spot || null;
+      if (floor !== p.floor) { p.path.push({ route: floors[p.floor].nav.door }); p.path.push({ floor }); }
+      p.path.push({ route: [gx, gy] });
     }
     const moving = p => p.path.length > 0 || nowT < p.wait;
     function stepPath(p, dt) {
@@ -168,13 +264,16 @@
       const s = p.path[0];
       if (s.floor != null) {                              // 엘리베이터 — 잠깐 사라졌다 그 층에서 나온다
         p.path.shift(); p.el.classList.add('ride'); p.wait = nowT + 1.1;
-        setTimeout(() => { p.floor = s.floor; if (floors[p.floor]) { floors[p.floor].box.append(p.el); put(p.el, p.gx, p.gy); } p.el.classList.remove('ride'); }, 550);
+        setTimeout(() => { p.floor = s.floor; const fl = floors[p.floor]; if (fl) { [p.gx, p.gy] = fl.nav.door; p.art = fl.nav.art; fl.box.append(p.el); put(p); } p.el.classList.remove('ride'); }, 550);
         return;
       }
-      const dx = s.gx - p.gx, dy = s.gy - p.gy, d = Math.hypot(dx, dy), v = 1.7 * SPEED[level] * dt;
+      const nav = floors[p.floor].nav;
+      if (s.route) { p.path.splice(0, 1, ...nav.route([p.gx, p.gy], s.route).map(q => ({ gx: q[0], gy: q[1] }))); return; }
+      const dx = s.gx - p.gx, dy = s.gy - p.gy, d = Math.hypot(dx, dy), v = nav.speed * SPEED[level] * dt;
       if (d <= v) { p.gx = s.gx; p.gy = s.gy; p.path.shift(); } else { p.gx += dx / d * v; p.gy += dy / d * v; }
-      if (Math.abs(dx - dy) > 0.01) p.el.classList.toggle('flip', dx - dy < 0);   // 왼쪽으로 걸으면 좌우 뒤집기
-      put(p.el, p.gx, p.gy);
+      const sx = nav.sx(dx, dy); if (Math.abs(sx) > 0.01) p.el.classList.toggle('flip', sx < 0);   // 왼쪽으로 걸으면 좌우 뒤집기
+      if (!p.path.length && p.spot) { p.pose = p.spot[2] || ''; p.zy = p.spot[3] != null ? p.spot[3] : null; }   // 도착 — 앉기·눕기·놀기
+      put(p);
     }
 
     function free(p) { p.key = null; p.role = null; p.desk = -1; p.title = ''; p.until = 0; }
@@ -222,8 +321,11 @@
     }
     function chooseRest(p) {
       const n = floors.length, fs = floors.map((f, i) => i).filter(i => floors[i].room !== 'work' || n === 1);
-      const fi = pick(fs.length ? fs : [0]), room = floors[fi].room, [sx, sy] = pick((ROOM_ART[room] && ROOM_ART[room].spots) || SPOTS[room] || [[4, 3]]);
-      p.room = room; go(p, fi, sx + rnd(-0.15, 0.15), sy + rnd(-0.15, 0.15));
+      const fi = pick(fs.length ? fs : [0]), room = floors[fi].room, nav = floors[fi].nav;
+      const list = nav.spots || (nav.art ? [nav.door] : SPOTS[room]) || [[4, 3]];
+      const taken = new Set(team.filter(q => q !== p && q.spot).map(q => q.spot)), open = list.filter(q => !taken.has(q));   // 한 자리에 둘이 겹치지 않게
+      const sp = pick(open.length ? open : list), j = sp[2] === 'sit' || sp[2] === 'lie' ? 0 : nav.jitter;
+      p.room = room; go(p, fi, sp[0] + rnd(-j, j), sp[1] + rnd(-j, j), sp);
       p.until = nowT + rnd(10, 22) / SPEED[level];
     }
 
@@ -248,13 +350,13 @@
           if (nowT > p.faceAt) { p.faceAt = nowT + rnd(3, 6) / SPEED[level]; face = pick(pool); }
           cls = level >= 3 && face === 'sleepy' ? 'nod' : 'type'; fx = level >= 1 && p.role !== 'help' && Math.floor(nowT + p.i) % 3 === 0 ? '💦' : p.role === 'help' ? '+' : '';
         } else if (!mv && !p.key) {
-          const pool = night() && p.room === 'lounge' ? ['sleepy'] : PLAY[p.room] || ['hi'];
+          const pool = p.pose === 'lie' || (night() && p.room === 'lounge') ? ['sleepy'] : PLAY[p.room] || ['hi'];
           if (nowT > p.faceAt) { p.faceAt = nowT + rnd(4, 8); face = pick(pool); }
-          cls = p.room === 'arcade' || p.room === 'karaoke' ? 'play' : p.room === 'nap' || face === 'sleepy' ? 'nap' : '';
+          cls = p.pose === 'play' || (!p.pose && (p.room === 'arcade' || p.room === 'karaoke')) ? 'play' : p.pose === 'lie' || p.room === 'nap' || face === 'sleepy' ? 'nap' : '';
           fx = face === 'sleepy' ? 'z' : FX[p.room] || '';
         }
         setFace(p, face);
-        p.el.dataset.s = cls; p.fx.textContent = fx;
+        p.el.dataset.s = cls; p.el.dataset.p = mv ? '' : p.pose || ''; p.fx.textContent = fx;
         p.el.title = p.c.name + (off && off.pets[p.c.id] ? ' Lv ' + off.pets[p.c.id].lv : '') + ' — ' + doing(p);
       }
     }

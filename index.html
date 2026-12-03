@@ -398,9 +398,9 @@ textarea:focus,input:focus{border-color:var(--spine)}
 .r-arcade .of-plate,.r-karaoke .of-plate{color:#F3E6FF;background:#4A3A60;border-color:#7A6A90}
 .of-prop{position:absolute;transform:translate(-50%,-100%);pointer-events:none;filter:drop-shadow(0 2px 0 rgba(0,0,0,.12))}
 .of-pet{position:absolute;width:58px;height:58px;transform:translate(-50%,-94%);border:0;background:none;padding:0;cursor:pointer}
-.of-pet::before{content:"";position:absolute;left:18%;right:18%;bottom:2px;height:8px;border-radius:50%;background:rgba(0,0,0,.16)}
+.of-pet::before{content:"";position:absolute;left:14%;right:14%;bottom:1px;height:9px;border-radius:50%;background:rgba(0,0,0,.32);filter:blur(2px)}
 .of-pet.flip img{scale:-1 1}
-.of-pet img{position:relative;width:100%;height:100%;object-fit:contain;display:block;transform-origin:50% 100%}
+.of-pet img{position:relative;width:100%;height:100%;object-fit:contain;display:block;transform-origin:50% 100%;filter:var(--tint,none)}
 .of-pet.ride{opacity:0;transition:opacity .45s}
 .of-pet.walk img{animation:ofwalk calc(.35s / var(--spd,1)) steps(2) infinite}
 .of-pet[data-s=type] img{animation:oftype calc(.5s / var(--spd,1)) steps(2) infinite}
@@ -409,6 +409,10 @@ textarea:focus,input:focus{border-color:var(--spine)}
 .of-pet[data-s=jump] img{animation:ofhop .45s ease-in-out infinite}
 .of-pet[data-s=play] img{animation:ofplay .7s ease-in-out infinite}
 .of-pet[data-s=nap] img{animation:ofnap 3s ease-in-out infinite}
+.of-pet[data-p=sit]{transform:translate(-50%,-80%)}
+.of-pet[data-p=lie]{transform:translate(-50%,-62%)}
+.of-pet[data-p=lie] img{rotate:-78deg}
+.of-pet[data-p=sit]::before,.of-pet[data-p=lie]::before{display:none}
 .of-fx{position:absolute;right:-4px;top:-6px;font-size:15px;font-weight:700;color:#4A3A2C;text-shadow:0 0 2px #fff,0 0 2px #fff;z-index:1}
 .r-arcade .of-fx,.r-karaoke .of-fx{color:#FFE680;text-shadow:none}
 @keyframes ofwalk{50%{transform:translateY(-3px) rotate(-3deg)}}
