@@ -801,6 +801,12 @@ button.worked:hover{color:var(--text);text-decoration:underline}
 body.embed{grid-template-columns:minmax(0,1fr)!important;padding-right:0!important}
 body.embed>aside,body.embed>.spine,body.embed #boardBtn,body.embed #officeBtn,body.embed #notesBtn,body.embed #backBtn{display:none!important}
 body.embed main{display:flex!important}
+/* 🏢 D&C 홈에 심는 작은 업무방(?office=1&mini=1) — 사무실 1층 그림만 */
+body.mini{grid-template-columns:minmax(0,1fr)!important;padding:0!important;background:transparent}
+body.mini>aside,body.mini>.spine,body.mini .toast{display:none!important}
+body.mini main{display:flex!important;border:0}
+.of.mini{cursor:pointer}.of.mini .of-top,.of.mini .of-side,.of.mini .of-tabs,.of.mini .of-plate{display:none!important}
+.of.mini .of-wrap{padding:2px;overflow:hidden}.of.mini .of-pet{pointer-events:none}
 .petstage{flex:none;display:flex;justify-content:center;align-items:flex-end;gap:4px;padding:2px 10px 10px;border-top:1px solid var(--line)}
 .petstage .pet{width:64px;position:relative}
 .petstage .pet .art{cursor:pointer}
@@ -1042,6 +1048,9 @@ input[type=checkbox],input[type=radio]{accent-color:var(--spine)}
 const TOKEN = '__TOKEN__';                            // 이 줄 모양 그대로 — 허브 「말로 부탁하기」가 이 줄로 토큰을 읽는다
 let apiTok = TOKEN;                                    // 메신저를 다시 띄우면 바뀐다 — api() 가 403 이면 새로 받아 한 번 더
 const $ = s => document.querySelector(s);
+// 🏢 D&C 홈에 심는 작은 업무방(12-03) — /?office=1&mini=1 이면 사무실 1층만, 알림·소리 없이(누르면 메신저 사무실을 연다)
+const MINI = new URLSearchParams(location.search).get('mini') === '1';
+if (MINI) document.body.classList.add('mini');
 const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
 const pad = n => String(n).padStart(2, '0');
 const STATUS = { ask: '답할 차례', confirm: '실행 확인', sent: '보냄', queued: '대기', running: '작업 중', done: '완료', error: '오류' };
@@ -1547,7 +1556,7 @@ function officeShow(on) {
   boardShow(false); notesShow(false); sel = null; cur = null; drawList(); document.body.classList.remove('list');
   $('#newPane').style.display = 'none'; $('#threadPane').classList.remove('grid'); $('#threadPane').style.display = 'none'; p.style.display = 'flex'; $('#officeBtn').classList.add('lookon');
   const start = () => { if (officeRun || p.style.display !== 'flex') return; officeRun = window.Office.mount(p, { threads: () => state.threads, api: path => api(path),
-    emo: () => EMO, open: key => openThread(key), close: () => { officeShow(false); showNew(); } }); };
+    emo: () => EMO, mini: MINI, open: key => openThread(key), close: () => { officeShow(false); showNew(); } }); };
   emoReady.then(() => { if (window.Office) return start(); const s = document.createElement('script'); s.src = '/office.js'; s.onload = start; document.head.append(s); });
 }
 $('#officeBtn').onclick = () => officeShow($('#officePane').style.display !== 'flex');
@@ -2463,6 +2472,7 @@ function mutedFolders() { return lsGet(MUTE_KEY, '').split(/[,\s]+/).map(x => x.
 function noteMuted(t) { const f = (t.folder || '').toLowerCase(); return mutedFolders().includes(f || '기본'); }
 const SOUNDS = { ding: [[880, 0, .18], [1320, .12, .3]], tok: [[520, 0, .07]], bell: [[660, 0, .6], [990, 0, .6], [1320, .05, .5]] };
 function noteSound(kind) {
+  if (MINI) return;
   kind = kind || lsGet(SND_KEY, 'none'); if (!SOUNDS[kind]) return;
   try {
     const ac = new (window.AudioContext || window.webkitAudioContext)(), vol = Number(lsGet(VOL_KEY, '0.5')) || 0.5;
@@ -3684,6 +3694,7 @@ $('#awakeAuto').onchange = async e => { try { moreV.awake = await api('/api/awak
 $('#osNote').onchange = e => { try { localStorage.setItem(NOTE_KEY, e.target.checked ? '1' : '0'); } catch (err) {} if (e.target.checked) noteAsk(); };
 document.addEventListener('pointerdown', noteAsk, {once: true});   // 권한은 한 번 누른 뒤에 묻는다(손짓 없이 물으면 조용히 막는 브라우저가 있다)
 function osNotify(s) {
+  if (MINI) return;
   const first = noteSeen === null; noteSeen = noteSeen || {};
   const away = document.hidden || !document.hasFocus();
   const can = noteOn() && window.Notification && Notification.permission === 'granted';

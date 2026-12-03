@@ -2532,7 +2532,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
-    def _send(self, code, obj, ctype="application/json; charset=utf-8"):
+    def _send(self, code, obj, ctype="application/json; charset=utf-8", hub_frame=False):
         data = obj if isinstance(obj, bytes) else json.dumps(obj, ensure_ascii=False).encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", ctype)
@@ -2540,8 +2540,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(data)))
         # 클릭재킹 막기 — 다른 웹 페이지가 메신저 화면을 투명 iframe 으로 덮어 보내기를 누르게 하지 못하게(2026-10-19 보안 점검)
         # 12-01 작업대 대화 탭 — 같은 주소(127.0.0.1:포트)의 /ide 안에서만 iframe 허용(SAMEORIGIN · 'self'). 다른 사이트는 그대로 막힌다
-        self.send_header("X-Frame-Options", "SAMEORIGIN")
-        self.send_header("Content-Security-Policy", "frame-ancestors 'self'")
+        if hub_frame:   # 12-03 D&C 홈(같은 PC 허브 8610)에 심는 작은 업무방(/?office=1&mini=1)만 — 다른 사이트는 그대로 막힌다
+            self.send_header("Content-Security-Policy", "frame-ancestors 'self' http://127.0.0.1:8610 http://localhost:8610")
+        else:
+            self.send_header("X-Frame-Options", "SAMEORIGIN")
+            self.send_header("Content-Security-Policy", "frame-ancestors 'self'")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.end_headers()
         self.wfile.write(data)
@@ -2556,7 +2559,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if u.path == "/":
             with open(os.path.join(RES, "ui.html"), encoding="utf-8") as f:
                 html = f.read().replace("__TOKEN__", TOKEN)
-            return self._send(200, html.encode("utf-8"), "text/html; charset=utf-8")
+            q = parse_qs(u.query)
+            mini = q.get("mini") == ["1"] and q.get("office") == ["1"]
+            return self._send(200, html.encode("utf-8"), "text/html; charset=utf-8", hub_frame=mini)
         if u.path == "/notes.js":                                                    # 📝 노트 화면 스크립트
             with open(os.path.join(RES, "notes.js"), "rb") as f:
                 return self._send(200, f.read(), "text/javascript; charset=utf-8")

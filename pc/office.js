@@ -152,9 +152,10 @@
     const stage = E('div', 'of-stage'), tabs = E('div', 'of-tabs');
     wrap.append(bldg); stage.append(tabs, wrap); main.append(stage, side); root.append(top, main); host.replaceChildren(root);
     let curFloor = 0; try { curFloor = +localStorage.getItem('dnc-office-floor') || 0; } catch (e) {}
-    const fit = () => { const r = floors[curFloor]; if (!r) return; const k = Math.max(0.6, Math.min((wrap.clientWidth - 24) / BW, (wrap.clientHeight - 16) / r.h, 2.4)); r.el.style.transform = 'scale(' + k.toFixed(3) + ')'; };
+    if (opts.mini) { root.classList.add('mini'); curFloor = 0; root.title = '누르면 메신저 사무실'; root.onclick = () => window.open('/?office=1', '_blank'); }   // D&C 홈의 작은 업무방 — 1층만
+    const fit = () => { const r = floors[curFloor]; if (!r) return; const k = Math.max(opts.mini ? 0.2 : 0.6, Math.min((wrap.clientWidth - 24) / BW, (wrap.clientHeight - 16) / r.h, 2.4)); r.el.style.transform = 'scale(' + k.toFixed(3) + ')'; };
     const ro = new ResizeObserver(fit); ro.observe(wrap);
-    function showFloor(f) { curFloor = f; try { localStorage.setItem('dnc-office-floor', String(f)); } catch (e) {} floors.forEach((x, i) => { x.el.hidden = i !== f; }); fit(); drawTabs(); }
+    function showFloor(f) { if (opts.mini) f = 0; curFloor = f; if (!opts.mini) try { localStorage.setItem('dnc-office-floor', String(f)); } catch (e) {} floors.forEach((x, i) => { x.el.hidden = i !== f; }); fit(); drawTabs(); }
     function drawTabs() {                                // 층 탭 — 그 층에 있는 캐릭터 얼굴을 작게. 아직 못 연 층은 🔒
       const rooms = off ? off.rooms : [{ id: 'work', name: '업무방' }];
       tabs.replaceChildren();
