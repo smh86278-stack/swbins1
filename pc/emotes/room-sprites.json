@@ -2,28 +2,35 @@
  "bob": [
   "dance",
   "drink",
+  "run",
   "sing",
   "sit",
   "sleep",
   "stand",
+  "type",
   "wave"
  ],
  "bun": [
   "dance",
+  "eat",
   "read",
+  "run",
   "sing",
   "sit",
   "sleep",
   "stand",
+  "type",
   "wave",
   "workout"
  ],
  "glasses": [
   "dance",
+  "eat",
   "read",
   "sing",
   "sit",
   "stand",
+  "type",
   "workout"
  ],
  "hamster": [
@@ -31,24 +38,30 @@
   "sit",
   "sleep",
   "stand",
+  "type",
   "wave"
  ],
  "hoodie": [
   "drink",
+  "eat",
   "read",
+  "run",
   "sing",
   "sit",
   "sleep",
   "stand",
+  "talk",
   "workout"
  ],
  "otter": [
   "drink",
   "read",
+  "run",
   "sing",
   "sit",
   "sleep",
   "stand",
+  "type",
   "wave",
   "workout"
  ],
@@ -56,9 +69,11 @@
   "dance",
   "drink",
   "read",
+  "run",
   "sit",
   "sleep",
   "stand",
+  "type",
   "wave",
   "workout"
  ],
@@ -68,6 +83,7 @@
   "read",
   "sit",
   "sleep",
-  "stand"
+  "stand",
+  "type"
  ]
 }

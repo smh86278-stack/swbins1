@@ -70,7 +70,8 @@
   const ART_W = 720, CELL = 10;
   function gridNav() {
     return { art: false, scale: 1, speed: 1.7, jitter: 0.15, door: ELEV, spots: null, sx: (dx, dy) => dx - dy,
-      screen: (x, y) => { const [a, b] = iso(x, y); return [a, b, Math.round((x + y) * 10 + 5)]; }, route: (a, b) => [b] };
+      screen: (x, y) => { const [a, b] = iso(x, y); return [a, b, Math.round((x + y) * 10 + 5)]; },
+      route: (a, b) => Math.abs(b[0] - a[0]) > 0.3 && Math.abs(b[1] - a[1]) > 0.3 ? [[b[0], a[1]], b] : [b] };   // 바닥 칸 줄 따라 한 번 꺾어서
   }
   function artNav(ra) {
     const k = ra.w / ART_W, walk = ra.walk, holes = ra.holes || [];
@@ -82,6 +83,20 @@
     const clear = (a, b) => { const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 4); for (let s = 1; s < n; s++) { const t = s / n; if (!free(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)) return false; } return true; };
     const snap = (x, y) => { let best = -1, bd = Infinity; for (let n = 0; n < W * H; n++) if (grid[n]) { const d = ((n % W) * CELL + CELL / 2 - x) ** 2 + (Math.floor(n / W) * CELL + CELL / 2 - y) ** 2; if (d < bd) { bd = d; best = n; } } return best; };
     const ctr = n => [(n % W) * CELL + CELL / 2, Math.floor(n / W) * CELL + CELL / 2];
+    // 12-03 줄눈 따라 걷기 — 곧은 길 한 토막을 바닥 줄 두 방향(u: 왼쪽 위→앞, v: 앞→오른쪽 위)으로 나눠 한 번 꺾는다.
+    // 방마다 그림 각도가 달라 rooms.json axes 로 맞추고, 없으면 쿼터뷰 2:1. 꺾는 자리가 가구에 막히면 반대로, 둘 다 막히면 그 토막만 곧게
+    const nrm = v => { const l = Math.hypot(v[0], v[1]) || 1; return [v[0] / l, v[1] / l]; };
+    const U = nrm((ra.axes || [])[0] || [2, 1]), V = nrm((ra.axes || [])[1] || [2, -1]), DET = U[0] * V[1] - U[1] * V[0];
+    function bend(p, q) {
+      const dx = q[0] - p[0], dy = q[1] - p[1], su = (dx * V[1] - dy * V[0]) / DET, tv = (U[0] * dy - U[1] * dx) / DET;
+      if (Math.abs(su) < 8 || Math.abs(tv) < 8) return [q];                     // 거의 줄 방향이면 그대로
+      const cu = [p[0] + U[0] * su, p[1] + U[1] * su], cv = [p[0] + V[0] * tv, p[1] + V[1] * tv];
+      const ok = c => free(...c) && clear(p, c) && clear(c, q);
+      const order = Math.abs(su) >= Math.abs(tv) ? [cu, cv] : [cv, cu];
+      for (const c of order) if (ok(c)) return [c, q];
+      return [q];
+    }
+    const along = (a, pts) => { const out = []; let p = a; for (const q of pts) { out.push(...bend(p, q)); p = q; } return out; };
     function astar(s, g) {                                 // 8방향 A* — 작은 이진 힙
       const gs = new Float32Array(W * H).fill(Infinity), from = new Int32Array(W * H).fill(-1), heap = [];
       const hx = n => { const dx = Math.abs(n % W - g % W), dy = Math.abs(Math.floor(n / W) - Math.floor(g / W)); return Math.max(dx, dy) + 0.414 * Math.min(dx, dy); };
@@ -105,13 +120,13 @@
       route(a, b) {                                       // 바닥 안에서 가구를 돌아가는 길 — 끝점(소파·침대 위)은 가구 안이어도 된다
         if (!walk) return [b];
         cells();
-        if (free(...a) && free(...b) && clear(a, b)) return [b];
+        if (free(...a) && free(...b) && clear(a, b)) return along(a, [b]);
         const s = snap(...a), g = snap(...b); if (s < 0 || g < 0) return [b];
         const mid = astar(s, g); if (!mid) return [b];
         const P = [a, ...mid], out = [];                   // 줄 당기기 — 보이는 가장 먼 점으로 바로
         for (let i = 0; i < P.length - 1;) { let j = P.length - 1; while (j > i + 1 && !clear(P[i], P[j])) j--; out.push(P[j]); i = j; }
         const last = out[out.length - 1]; if (!last || last[0] !== b[0] || last[1] !== b[1]) out.push(b);
-        return out;
+        return along(a, out);
       } };
   }
 
@@ -219,14 +234,22 @@
     }
     function setFace(p, f) { p.face = f; const u = src(p.c, f); if (p.want === u) return; p.want = u; clean(u).then(d => { if (p.want === u) p.im.src = d; }); }
     // 그림 방에선 전신 그림을 자세·동작에 맞춰 끼우고, 표정은 머리 위 작은 말풍선으로(바뀔 때 잠깐, 물을 땐 계속)
+    const BODY_TEXT = { eat: '밥 먹는 중', drink: '물 마시는 중', talk: '회의 중', run: '달리는 중', workout: '운동 중', read: '책 읽는 중', sing: '노래 중', dance: '춤추는 중', sleep: '낮잠' };
     const BODY_ACT = { squat: 'workout', read: 'read', sip: 'drink', mash: 'dance', jump: 'wave', stretch: 'wave' };
     function bodyPose(p, mv, cls) {
       const fl = floors[p.floor], have = BODY[p.c.id], ok = k => have.includes(k) ? k : '';
       if (!have || !fl || !fl.nav.art) return '';
-      if (mv) return ok('stand');
-      if (p.key && p.floor === 0) return ok('sit') || ok('stand');      // 책상에서 일하는 중
+      if (mv) return ok('run') || ok('stand');                          // 걸을 땐 옆모습(오른쪽 보기 그림, 왼쪽으로 가면 뒤집기) — 정면 그림이면 뒷걸음질처럼 보였다(12-03)
+      if (p.key && p.floor === 0) return ok('type') || ok('sit') || ok('stand');   // 책상에서 일하는 중 — 의자에 앉아 오른쪽 위 모니터를 보는 뒷모습
       if (p.pose === 'lie') return ok('sleep');                          // 없으면 옛 방식(얼굴 그림을 눕힘)
-      if (p.pose === 'sit') return (cls === 'read' && ok('read')) || (cls === 'sip' && ok('drink')) || ok('sit') || ok('stand');
+      const v = p.vari || 0;
+      if (p.pose === 'sit') {
+        if (p.room === 'pantry') return (v < 0.5 ? ok('eat') : ok('drink')) || ok('drink') || ok('sit');     // 밥 먹기 · 물/커피 마시기
+        if (p.room === 'meeting') return (Math.floor(nowT / 3 + p.i) % 3 === 0 && ok('talk')) || ok('sit');   // 회의 — 번갈아 말하기
+        if (p.room === 'library') return ok('read') || ok('sit');
+        return (cls === 'read' && ok('read')) || (cls === 'sip' && ok('drink')) || ok('sit') || ok('stand');
+      }
+      if (cls === 'play' && p.room === 'gym') return (v < 0.5 ? ok('run') : ok('workout')) || ok('workout') || ok('stand');
       const a = cls === 'play' ? { gym: 'workout', karaoke: 'sing' }[p.room] || 'dance' : cls === 'wiggle' && p.room === 'karaoke' ? 'sing' : BODY_ACT[cls];
       return (a && ok(a)) || ok('stand');
     }
@@ -283,8 +306,9 @@
         if (p.floor >= n) { p.floor = 0; p.path = []; }
         const nav = floors[p.floor].nav;
         if (p.art !== nav.art) { [p.gx, p.gy] = nav.door; p.path = []; p.pose = ''; p.zy = null; p.spot = null; p.until = 0; }   // 좌표 종류가 바뀐 층(그림이 나중에 왔을 때) — 엘리베이터 앞에서 다시
-        p.art = nav.art;
+        const moved = p.art !== nav.art; p.art = nav.art;
         if (!p.el) petEl(p); floors[p.floor].box.append(p.el); put(p);
+        if (moved && p.key && p.desk >= 0) go(p, 0, ...SEAT(p.desk));     // 일하던 캐릭터는 엘리베이터 앞에서 다시 자기 책상으로
       }
       if (curFloor >= n) curFloor = 0;
       showFloor(curFloor);
@@ -398,14 +422,16 @@
     try { root.classList.toggle('names', !!localStorage.getItem('dnc-office-names')); } catch (e) {}
     function restSpot(p) {                               // 쉬러 갈 층·자리 — 한 자리에 둘이 겹치지 않게
       const n = floors.length, fs = floors.map((f, i) => i).filter(i => floors[i].room !== 'work' || n === 1);
-      const fi = pick(fs.length ? fs : [0]), room = floors[fi].room, nav = floors[fi].nav;
+      // 12-03 반쯤은 같은 방 안에서 다른 자리로(왔다 갔다), 나머지는 다른 층으로 놀러 간다
+      const here = fs.includes(p.floor) && floors[p.floor] && floors[p.floor].nav.spots && Math.random() < 0.5;
+      const fi = here ? p.floor : pick(fs.length ? fs : [0]), room = floors[fi].room, nav = floors[fi].nav;
       const list = nav.spots || (nav.art ? [nav.door] : SPOTS[room]) || [[4, 3]];
       const taken = new Set(team.filter(q => q !== p && q.spot).map(q => q.spot)), open = list.filter(q => !taken.has(q));
       return { fi, room, nav, sp: pick(open.length ? open : list) };
     }
     function chooseRest(p) {
       const { fi, room, nav, sp } = restSpot(p), j = sp[2] === 'sit' || sp[2] === 'lie' ? 0 : nav.jitter;
-      p.room = room; go(p, fi, sp[0] + rnd(-j, j), sp[1] + rnd(-j, j), sp);
+      p.room = room; p.vari = Math.random(); go(p, fi, sp[0] + rnd(-j, j), sp[1] + rnd(-j, j), sp);
       p.until = nowT + rnd(10, 22) / SPEED[level];
     }
     let scattered = false, roomsIn = false;
@@ -415,7 +441,7 @@
       for (const p of team) {
         if (p.key || p.role || !p.el) continue;
         const { fi, room, nav, sp } = restSpot(p);
-        p.floor = fi; p.room = room; p.art = nav.art; p.gx = sp[0]; p.gy = sp[1]; p.path = []; p.spot = sp;
+        p.floor = fi; p.room = room; p.art = nav.art; p.gx = sp[0]; p.gy = sp[1]; p.path = []; p.spot = sp; p.vari = Math.random();
         p.pose = sp[2] || ''; p.zy = sp[3] != null ? sp[3] : null; p.until = nowT + rnd(4, 20); p.nextAct = nowT + rnd(1, 5);
         floors[fi].box.append(p.el); put(p);
       }
@@ -457,8 +483,9 @@
             fx = face === 'sleepy' ? 'z' : FX[p.room] || '';
           }
         } else if (mv) p.act = null;
-        const bp = bodyPose(p, mv, cls);
+        const bp = bodyPose(p, mv, cls); p.bp = bp;
         p.el.classList.toggle('body', !!bp);
+        if (bp === 'type') p.el.classList.remove('flip');                 // 모니터는 늘 오른쪽 위(밑그림 방은 책상 방향이 같다)
         if (bp) setBody(p, bp, face, fx === '?' || p.event); else { p.bubOn = false; setFace(p, face); }
         p.el.dataset.s = cls; p.el.dataset.p = mv ? '' : p.pose || ''; p.fx.textContent = fx;
         p.el.title = p.c.name + (off && off.pets[p.c.id] ? ' Lv ' + off.pets[p.c.id].lv : '') + ' — ' + doing(p);
@@ -494,6 +521,7 @@
       return true;
     }
     function doing(p) {
+      if (!p.key && !moving(p) && BODY_TEXT[p.bp]) return BODY_TEXT[p.bp];           // 전신 그림이 하는 일 그대로
       if (p.act && !p.key) return p.act.name === 'room' ? DOING[p.room] || '쉬는 중' : ACT_TEXT[p.act.name] || '쉬는 중';
       if (p.event === 'congrats') return '일 끝! 축하 중';
       if (p.event === 'sad') return '오류가 나서 울상';
