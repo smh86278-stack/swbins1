@@ -443,6 +443,19 @@ textarea:focus,input:focus{border-color:var(--spine)}
 @keyframes oflean{50%{transform:rotate(12deg) translateX(3px)}}
 @keyframes ofchat{50%{transform:translateY(-2px) scaleY(1.04)}}
 @keyframes offx{50%{transform:translateY(-4px)}}
+.of-pet::after{content:attr(data-name);position:absolute;left:50%;top:100%;transform:translateX(-50%);white-space:nowrap;font-size:11px;font-weight:700;line-height:1.5;color:#fff;background:rgba(30,26,22,.72);padding:0 6px;border-radius:8px;opacity:0;pointer-events:none;transition:opacity .15s}
+.of.names .of-pet::after,.of-pet:hover::after,.of-pet.sel::after{opacity:1}
+.of-pet.sel::before{background:rgba(255,196,60,.6);box-shadow:0 0 0 2px #FFC43C;filter:none}
+.of-pet.sel::after{background:#C98A1E}
+.of-card{position:absolute;left:12px;bottom:12px;z-index:5;display:flex;gap:10px;align-items:center;max-width:calc(100% - 24px);background:var(--solid);border:1px solid var(--rule);padding:6px 10px;box-shadow:0 2px 8px rgba(0,0,0,.12)}
+.of-card[hidden]{display:none}
+.of-card img{width:44px;height:44px;object-fit:contain;flex:none}
+.of-card .ct{min-width:0}.of-card small{color:var(--muted);font-size:11px}.of-card .cd{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:260px}
+.of-card .cb{display:flex;gap:4px;flex-wrap:wrap}
+button.of-chip{cursor:pointer;font:inherit;color:inherit}button.of-chip:hover{border-color:var(--rule)}
+.of-keys{cursor:help;color:var(--muted);font-size:15px}
+.of-mem.sel{border-color:var(--rule);background:var(--solid)}
+.of-top .iconbtn.on{border-color:var(--rule);background:var(--spine);color:var(--onspine)}
 .of-up{position:absolute;left:50%;top:70px;transform:translateX(-50%);background:var(--spine);color:var(--onspine);font-family:var(--display);font-size:20px;padding:10px 22px;z-index:9;animation:ofhop .6s 3;white-space:nowrap}
 .of-side{flex:none;max-height:38%;overflow-y:auto;border-top:1px solid var(--line);padding:0 12px 12px}
 .of-sec h3{font-family:var(--display);font-size:14px;margin:12px 0 6px;font-weight:400}

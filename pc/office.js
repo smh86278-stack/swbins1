@@ -162,6 +162,8 @@
         const b = E('button', 'of-tab' + (i === curFloor ? ' on' : '')), who = E('span', 'who');
         b.append(E('b', '', (i + 1) + 'F'), E('span', '', ' ' + rooms[i].name));
         for (const p of team) if (p.floor === i && p.el && !p.el.classList.contains('ride')) { const im = E('img'); im.src = src(p.c, p.face); im.alt = p.c.name; im.title = p.c.name; who.append(im); }
+        const names = team.filter(p => p.floor === i).map(p => p.c.name);
+        b.title = (i + 1) + '층 ' + rooms[i].name + (names.length ? ' — ' + names.join(', ') : ' — 비어 있음') + (i < 10 ? ' (숫자 ' + ((i + 1) % 10) + ')' : '');
         b.append(who); b.onclick = () => showFloor(i); tabs.append(b);
       });
       if (off && floors.length < rooms.length) {
@@ -175,12 +177,13 @@
       room: 'work', until: 0, path: [], face: 'hi', faceAt: 0, el: null, wait: 0, art: false, pose: '', zy: null, spot: null }));
     const src = (c, f) => '/emotes/' + c.id + '/' + f + '.png';
     fetch('/emotes/props/props.json').then(r => r.ok ? r.json() : {}).then(j => { art = j || {}; if (floors.length) build(); }).catch(() => {});
-    fetch('/emotes/rooms/rooms.json').then(r => r.ok ? r.json() : {}).then(j => { ROOM_ART = j || {}; if (floors.length) build(); }).catch(() => {});
+    fetch('/emotes/rooms/rooms.json').then(r => r.ok ? r.json() : {}).then(j => { ROOM_ART = j || {}; roomsIn = true; if (floors.length) build(); scatter(); }).catch(() => { roomsIn = true; scatter(); });
 
     function petEl(p) {
       const d = E('button', 'of-pet'), im = E('img'), fx = E('span', 'of-fx');
-      im.alt = p.c.name; im.draggable = false; d.append(fx, im); p.el = d; p.im = im; p.fx = fx;
-      d.onclick = () => { if (p.key && opts.open) opts.open(p.key); };
+      im.alt = p.c.name; im.draggable = false; d.append(fx, im); p.el = d; p.im = im; p.fx = fx; d.dataset.name = p.c.name;
+      d.onclick = e => { e.stopPropagation(); select(p); };                            // 누르면 따라가기 · 두 번 누르면 그 대화
+      d.ondblclick = e => { e.stopPropagation(); if (p.key && opts.open) opts.open(p.key); };
       return d;
     }
     const CLEAN = new Map();                              // 사무실에선 스티커 흰 테두리를 깎는다(채팅 이모티콘은 그대로) — 그림마다 한 번
@@ -329,15 +332,72 @@
       }
       drawTop(jobs);
       drawTabs();
+      for (const p of team) if (p.md) { const t = doing(p); if (p.md.textContent !== t) p.md.textContent = t; }   // 팀원 「하는 일」 1초마다
+      drawCard();
     }
-    function chooseRest(p) {
+    let follow = null;
+    const card = E('div', 'of-card'); card.hidden = true; wrap.append(card);
+    function select(p) {
+      if (follow) follow.el.classList.remove('sel');
+      follow = follow === p ? null : p;
+      if (follow) { follow.el.classList.add('sel'); if (follow.floor !== curFloor) showFloor(follow.floor); }
+      drawCard(); if (off) drawSide();
+    }
+    function drawCard() {                                // 따라가는 캐릭터 카드 — 얼굴 · 이름 · 하는 일 · 단추
+      card.hidden = !follow; if (!follow) return;
+      const p = follow, st = (off && off.pets[p.c.id]) || { lv: 1, today: 0 }, key = [p.face, doing(p), p.key, st.lv, st.today, p.floor].join('|');
+      if (card.dataset.k === key) return; card.dataset.k = key;
+      const im = E('img'); im.src = src(p.c, p.face); im.alt = '';
+      const tx = E('div', 'ct'); tx.append(E('b', '', p.c.name), E('small', '', ' Lv ' + st.lv + ' · 오늘 ' + st.today + '건 · ' + (p.floor + 1) + '층'), E('div', 'cd', doing(p)));
+      const bt = E('div', 'cb');
+      if (p.key && opts.open) { const o = E('button', 'iconbtn', '대화 열기'); o.onclick = () => opts.open(p.key); bt.append(o); }
+      const x = E('button', 'iconbtn', '그만 따라가기'); x.onclick = () => select(p); bt.append(x);
+      card.replaceChildren(im, tx, bt);
+    }
+    wrap.addEventListener('click', e => { if (follow && e.target.closest('.of-room')) select(follow); });   // 빈 곳 누르면 따라가기 끝
+    let wheelAt = 0;
+    wrap.addEventListener('wheel', e => {                // 휠로 층 오르내리기(위로 = 위층)
+      if (e.ctrlKey || Math.abs(e.deltaY) < 4 || floors.length < 2) return;
+      e.preventDefault(); if (performance.now() - wheelAt < 280) return; wheelAt = performance.now();
+      const f = Math.max(0, Math.min(floors.length - 1, curFloor + (e.deltaY < 0 ? 1 : -1))); if (f !== curFloor) { if (follow) select(follow); showFloor(f); }
+    }, { passive: false });
+    function onKey(e) {                                  // ←/→·PageUp/Down 층 · 1~0 층 바로 · N 이름표 · Esc 따라가기 끝 → 닫기
+      if (!root.isConnected || !root.offsetParent || e.ctrlKey || e.metaKey || e.altKey) return;
+      const t = e.target; if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+      const to = f => { if (f >= 0 && f < floors.length && f !== curFloor) { if (follow) select(follow); showFloor(f); } e.preventDefault(); };
+      if (e.key === 'ArrowRight' || e.key === 'ArrowUp' || e.key === 'PageUp') to(curFloor + 1);
+      else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown' || e.key === 'PageDown') to(curFloor - 1);
+      else if (/^[0-9]$/.test(e.key)) to(e.key === '0' ? 9 : +e.key - 1);
+      else if (e.key === 'n' || e.key === 'N' || e.key === 'ㅜ') { names(!root.classList.contains('names')); e.preventDefault(); }
+      else if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); if (follow) select(follow); else if (opts.close) opts.close(); }
+    }
+    document.addEventListener('keydown', onKey, true);
+    function names(on) { root.classList.toggle('names', on); try { localStorage.setItem('dnc-office-names', on ? '1' : ''); } catch (e) {} if (off) sync(); }
+    try { root.classList.toggle('names', !!localStorage.getItem('dnc-office-names')); } catch (e) {}
+    function restSpot(p) {                               // 쉬러 갈 층·자리 — 한 자리에 둘이 겹치지 않게
       const n = floors.length, fs = floors.map((f, i) => i).filter(i => floors[i].room !== 'work' || n === 1);
       const fi = pick(fs.length ? fs : [0]), room = floors[fi].room, nav = floors[fi].nav;
       const list = nav.spots || (nav.art ? [nav.door] : SPOTS[room]) || [[4, 3]];
-      const taken = new Set(team.filter(q => q !== p && q.spot).map(q => q.spot)), open = list.filter(q => !taken.has(q));   // 한 자리에 둘이 겹치지 않게
-      const sp = pick(open.length ? open : list), j = sp[2] === 'sit' || sp[2] === 'lie' ? 0 : nav.jitter;
+      const taken = new Set(team.filter(q => q !== p && q.spot).map(q => q.spot)), open = list.filter(q => !taken.has(q));
+      return { fi, room, nav, sp: pick(open.length ? open : list) };
+    }
+    function chooseRest(p) {
+      const { fi, room, nav, sp } = restSpot(p), j = sp[2] === 'sit' || sp[2] === 'lie' ? 0 : nav.jitter;
       p.room = room; go(p, fi, sp[0] + rnd(-j, j), sp[1] + rnd(-j, j), sp);
       p.until = nowT + rnd(10, 22) / SPEED[level];
+    }
+    let scattered = false, roomsIn = false;
+    function scatter() {                                 // 처음 열 때 — 쉬는 캐릭터를 여러 방 쉴 자리에 바로(1층에 몰려 있다 흩어지지 않게)
+      if (scattered || !off || !roomsIn || !floors.length) return;
+      scattered = true;
+      for (const p of team) {
+        if (p.key || p.role || !p.el) continue;
+        const { fi, room, nav, sp } = restSpot(p);
+        p.floor = fi; p.room = room; p.art = nav.art; p.gx = sp[0]; p.gy = sp[1]; p.path = []; p.spot = sp;
+        p.pose = sp[2] || ''; p.zy = sp[3] != null ? sp[3] : null; p.until = nowT + rnd(4, 20); p.nextAct = nowT + rnd(1, 5);
+        floors[fi].box.append(p.el); put(p);
+      }
+      drawTabs();
     }
 
     function tick(t) {
@@ -345,6 +405,7 @@
       const dt = Math.min(0.1, (t - last) / 1000); last = t; nowT += dt;
       if ((timer -= dt) <= 0) { timer = 1; sync(); }
       if ((slow -= dt) <= 0) { slow = 10; refresh(); }
+      if (follow && follow.floor !== curFloor && floors[follow.floor] && !follow.el.classList.contains('ride')) showFloor(follow.floor);   // 따라가는 캐릭터가 층을 옮기면 화면도
       for (const p of team) {
         if (!p.el) continue;
         if (p.event && nowT > p.eventUntil) p.event = null;
@@ -424,16 +485,23 @@
       const name = E('div', 'of-title'); name.append(E('b', '', 'D&C 빌딩'), E('span', 'of-lv', 'Lv ' + lv + ' · ' + Math.min(lv, off ? off.rooms.length : 1) + '층'));
       const bar = E('div', 'of-exp'), fill = E('i'); fill.style.width = pct + '%'; bar.append(fill); bar.title = off ? '경험치 ' + off.exp + ' / 다음 층 ' + off.next : '';
       const chips = E('div', 'of-chips');
-      const chip = (k, v, c) => { const s = E('span', 'of-chip' + (c ? ' ' + c : '')); s.append(E('small', '', k), E('b', '', String(v))); chips.append(s); };
-      chip('일하는 중', run, run ? 'on' : ''); chip('답 기다림', wait, wait ? 'warn' : ''); chip('오늘 끝냄', off ? off.today.done : 0); chip('연속', (off ? off.streak : 0) + '일');
+      const chip = (k, v, c, go, tip) => { const s = E(go ? 'button' : 'span', 'of-chip' + (c ? ' ' + c : '')); s.append(E('small', '', k), E('b', '', String(v))); if (go) { s.onclick = go; s.title = tip; } chips.append(s); };
+      const workers = team.filter(p => p.role === 'work'), waiting = jobs.filter(t => t.status === 'ask' || t.status === 'confirm');
+      chip('일하는 중', run, run ? 'on' : '', run ? () => { const p = workers.find(q => q.status === 'running') || workers[0]; if (p && follow !== p) select(p); else showFloor(0); } : null, '일하는 캐릭터 따라가기');
+      chip('답 기다림', wait, wait ? 'warn' : '', wait && opts.open ? () => opts.open(waiting[0].key) : null, '답을 기다리는 대화 열기');
+      chip('오늘 끝냄', off ? off.today.done : 0, '', () => { const r = side.querySelector('.of-recent'); if (r) r.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, '최근 끝낸 일 보기');
+      chip('연속', (off ? off.streak : 0) + '일');
       const en = E('span', 'of-chip energy'); en.append(E('small', '', '기운'), E('b', '', '●'.repeat(4 - level) + '○'.repeat(level) + ' ' + LEVEL_TEXT[level])); chips.append(en);
-      const x = E('button', 'iconbtn', '닫기'); x.onclick = () => opts.close && opts.close();
-      top.append(name, bar, chips, x);
+      const nm = E('button', 'iconbtn' + (root.classList.contains('names') ? ' on' : ''), '이름표'); nm.title = '캐릭터 이름 늘 보이기 (N)'; nm.onclick = () => names(!root.classList.contains('names'));
+      const help = E('span', 'of-keys', '⌨'); help.title = '캐릭터 누르기: 따라가기 · 두 번: 그 대화 열기\n← →·휠: 층 오르내리기 · 1~0: 그 층으로\nN: 이름표 · Esc: 따라가기 끝 → 닫기';
+      const x = E('button', 'iconbtn', '닫기'); x.title = 'Esc'; x.onclick = () => opts.close && opts.close();
+      top.append(name, bar, chips, nm, help, x);
     }
 
     async function refresh() {
       try { off = await opts.api('/api/office'); } catch (e) { return; }
       if (off.lv !== lastLv) { const was = lastLv; lastLv = off.lv; build(); if (was && off.lv > was) toastUp(off.lv); }
+      scatter();
       drawSide();
     }
     function toastUp(lv) {
@@ -455,8 +523,10 @@
       for (const p of team) {
         const r = E('button', 'of-mem'), im = E('img'), st = off.pets[p.c.id] || { lv: 1, today: 0 };
         im.src = src(p.c, p.face); im.alt = '';
-        const tx = E('div', 'mt'); tx.append(E('b', '', p.c.name + ' '), E('small', '', 'Lv ' + st.lv + ' · 오늘 ' + st.today + '건'), E('div', 'md', doing(p)));
-        r.append(im, tx); r.onclick = () => { if (p.key && opts.open) opts.open(p.key); };
+        const tx = E('div', 'mt'); p.md = E('div', 'md', doing(p)); tx.append(E('b', '', p.c.name + ' '), E('small', '', 'Lv ' + st.lv + ' · 오늘 ' + st.today + '건'), p.md);
+        if (p === follow) r.classList.add('sel');
+        r.title = '누르면 ' + p.c.name + ' 따라가기' + (p.key ? ' · 두 번 누르면 그 대화' : '');
+        r.append(im, tx); r.onclick = () => select(p); r.ondblclick = () => { if (p.key && opts.open) opts.open(p.key); };
         tm.append(r);
       }
       sec('팀원', tm);
@@ -478,7 +548,7 @@
     build();
     refresh();
     raf = requestAnimationFrame(tick);
-    return { stop() { cancelAnimationFrame(raf); ro.disconnect(); host.replaceChildren(); } };
+    return { stop() { cancelAnimationFrame(raf); ro.disconnect(); document.removeEventListener('keydown', onKey, true); host.replaceChildren(); } };
   }
   window.Office = { mount };
 })();
