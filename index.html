@@ -362,6 +362,11 @@ textarea:focus,input:focus{border-color:var(--spine)}
 /* 🏢 사무실(D&C 빌딩) — pc/office.js 를 그대로 쓰고, 폰에선 책등 왼쪽을 다 덮는 화면으로 */
 #officePane{position:fixed;top:0;left:0;bottom:0;right:var(--spine-w);z-index:7;background:var(--bg);display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
 #officePane[hidden]{display:none}
+/* 📝 노트(12-03) — pc/notes.js 를 띄우는 판. 단추 모양만 여기서(나머지 모양은 notes.js 가 넣는다) */
+#notesPane{position:fixed;top:0;left:0;bottom:0;right:var(--spine-w);z-index:7;background:var(--bg);display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+#notesPane[hidden]{display:none}
+#notesPane .iconbtn{border:1px solid var(--line);background:var(--solid);color:var(--text);padding:5px 10px;font:inherit;font-size:13px;border-radius:0}
+#notesPane .nt-top{padding:8px 10px}#notesPane .nt-ta{font-size:16px}
 #toast{z-index:9}
 .of{flex:1;min-height:0;display:flex;flex-direction:column;position:relative}
 .of>.hint{padding:16px}
@@ -542,6 +547,7 @@ textarea:focus,input:focus{border-color:var(--spine)}
 <dialog id="tplDlg" aria-label="지시 템플릿"><button class="x" id="tplX" aria-label="닫기">✕</button><h3>템플릿</h3><div id="tplList"></div><div class="actions" style="margin-top:10px"><button class="btn" id="tplSave">지금 쓴 지시를 템플릿으로 저장</button></div><div class="hint" style="margin-top:6px">빈칸: {{날짜}} {{오늘}} {{폴더}} {{입력:설명}} — 이 기기에만 저장됩니다</div></dialog>
 <dialog id="graphDlg" aria-label="대화 그래프"><button class="x" id="graphX" aria-label="닫기">✕</button><h3>대화 그래프</h3><div id="graphBox"></div><div class="hint">점 = 대화 · 선 = 서로 말한 대화(T번호) · ◇ = 태그 — 점을 누르면 그 대화</div></dialog>
 <div id="officePane" hidden></div>
+<div id="notesPane" hidden></div>
 <div id="toast"></div>
 <div class="spine" aria-hidden="true"><b class="vt">메신저</b><small>D&amp;C</small></div>
 <!-- 펫(pet/)은 12-02 「사무실」로 바꿔 더는 싣지 않는다(PC 메신저와 같게) -->

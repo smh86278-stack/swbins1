@@ -53,7 +53,7 @@
 .nt-sug div.on{background:var(--spine);color:var(--onspine)}
 .nt-sug div small{color:inherit;opacity:.7;margin-left:6px}
 .nt-hint{color:var(--muted);font-size:13px;padding:30px 20px}
-@media (max-width:720px){.nt-main{flex-direction:column}.nt-list{width:auto;max-height:28%;border-right:0;border-bottom:1px solid var(--line)}}
+@media (max-width:720px){.nt-head{flex-wrap:wrap}.nt-name{flex-basis:100%}.nt-head .nt-st{margin-right:auto}.nt-main{flex-direction:column}.nt-list{width:auto;max-height:28%;border-right:0;border-bottom:1px solid var(--line)}}
 `;
   const E = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
   const pad = n => String(n).padStart(2, '0');
@@ -163,6 +163,7 @@
       if (!cur.exists && tmpl) cur.text = tmpl;
       try { localStorage.setItem('dnc-note', cur.name); } catch (e) {}
       mode = cur.exists && cur.text.trim() ? 'view' : 'edit'; dirty = !cur.exists && !!tmpl;
+      if (cur.exists && !q.value.trim() && !notes.some(n => n.name.toLowerCase() === cur.name.toLowerCase())) await loadList();   // 밖에서 막 만든 노트(대화 → 노트로 담기)
       drawEd(); drawList(); if (dirty) queueSave();
     }
 

@@ -10,6 +10,7 @@
   설정의 암호 단어를 새 값으로 바꾼다(2026-11-20). 평문 파일·출력엔 남기지 않는다.
   열 때는 lock/unlock.js 가 브라우저에서 푼다(주소 끝 #k=키 또는 입력 칸).
 - 아이콘·manifest·글꼴(sunflower-*)은 그대로 올린다(비밀 없음). 펫(pet/)은 12-02 「사무실」로 바꿔 더는 올리지 않는다.
+- 노트(12-03): pc/notes.js 그대로(노트는 폰 저장소에만, 서버 없음).
 - 반응 이모티콘·사무실(12-02): emotes/(emotes.json 에 적힌 캐릭터 그림 + props/)와 office.js(pc/office.js, 그림 주소만 상대 경로로)도 그대로.
 - gh-pages 는 매번 커밋 하나로 새로 만들어 강제 push 한다 — 예전 키로 감싼 payload 가 이력에 남지 않게.
 - GitHub 저장소 Settings → Pages → Branch 를 gh-pages / (root) 로 한 번 바꿔 두어야 이 브랜치가 보인다.
@@ -87,6 +88,7 @@ def ship_office(out):
         sys.exit("pc/office.js 에 '/emotes/ 주소가 없습니다 — 그림 주소 바꾸기를 다시 봐야 합니다")
     with open(os.path.join(out, 'office.js'), 'w', encoding='utf-8', newline='\n') as fp:
         fp.write(js.replace("'/emotes/", "'emotes/"))
+    shutil.copy(os.path.join(ROOT, 'pc', 'notes.js'), out)          # 📝 노트 화면(12-03) — 주소를 쓰지 않아 그대로
 
 
 def ship_static(out):

@@ -287,6 +287,8 @@ function infoMore(box, r) {
   }
   const acts = el('div', 'acts'), ar = el('button', 'btn', r.archived ? '보관 풀기' : '보관');
   ar.onclick = () => { $('#infoDlg').close(); archToggle(r); }; acts.append(ar);   // 보관 — 목록에서 치운다(새 말이 오면 다시 나온다)
+  const xf = el('button', 'btn', '.md 저장'); xf.title = '이 대화를 마크다운 파일로 — 폰 공유(파일 앱 등)'; xf.onclick = () => exportRoom(r, 'file'); acts.append(xf);
+  const xn = el('button', 'btn', '노트로 담기'); xn.title = '이 대화를 노트 하나로'; xn.onclick = () => { $('#infoDlg').close(); exportRoom(r, 'note'); }; acts.append(xn);
   if (r.no) {
     const ho = el('button', 'btn', '인계문으로 새 대화');
     ho.onclick = () => handoffSend(r); acts.append(ho);
@@ -1237,7 +1239,8 @@ function drawSum(rooms) {
   const gb = el('button', grpOn() ? 'on' : '', '묶음'); gb.title = '상태별로 묶어 보기(답할 것 · 작업 중 · 대기 · 오류 · 완료)'; gb.onclick = () => { store.set('grpOn', !grpOn()); draw(); };
   const gr = el('button', '', '그래프'); gr.title = '대화끼리 이어진 모양'; gr.onclick = graphOpen;
   const of = el('button', '', '사무실'); of.title = 'D&C 빌딩 — 캐릭터들이 맡긴 일을 하는 사무실, 끝낸 일로 층이 오른다'; of.onclick = () => officeShow(true);
-  bar.append(gb, gr, of);
+  const nt = el('button', '', '노트'); nt.title = '노트 — 마크다운 메모 · [[링크]] · 백링크 · 오늘 노트(이 기기에만)'; nt.onclick = () => notesShow(true);
+  bar.append(gb, gr, nt, of);
 }
 
 /* ---- 12-02 저장한 말 · 반응 · 답장(PC 메신저 d4772aa·9b30661 과 같은 규칙 — 폰은 이 기기에만) ----
@@ -1465,7 +1468,7 @@ let officeRun = null;
 function officeShow(on) {
   const p = $('#officePane');
   if (!on) { if (officeRun) { officeRun.stop(); officeRun = null; } p.hidden = true; return; }
-  closeEmo(); p.hidden = false;
+  closeEmo(); if (typeof notesShow === 'function') notesShow(false); p.hidden = false;
   const start = () => {
     if (officeRun || p.hidden) return;
     if (!window.Office) { p.hidden = true; toast('사무실 화면을 읽지 못했습니다'); return; }
@@ -1481,6 +1484,173 @@ function officeShow(on) {
     };
     load(['office.js', 'pc/office.js']);
   });
+}
+/* ---- 📝 노트 · 📤 내보내기(12-03, PC 메신저 묶음 ②③) — PC 의 notes.js 를 그대로 띄운다. PC 는 서버(notes.py, .md 파일)가
+   노트를 맡지만, 폰은 서버가 없어 같은 규칙을 이 기기 저장소(store 'notes' = {이름: {text, mtime}})로 한다. PC 노트와 나누지 않는다.
+   내보내기는 폰 「공유」(파일 공유가 되는 브라우저) — 안 되면 파일 받기. 노트 모두는 zip(압축 없이 담기만) ---- */
+const NT_BAD = /[\\/:*?"<>|\x00-\x1f]/;
+const NT_LINK = /\[\[([^\[\]|#\n]+)(#[^\[\]|\n]*)?(\|[^\[\]\n]*)?\]\]/g;
+const NT_RESERVED = /^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$/i;
+function ntSafe(name) {                                   // = notes.py safe_name
+  let n = String(name || '').replace(/\s+/g, ' ').trim().replace(/\.+$/, '');
+  if (n.toLowerCase().endsWith('.md')) n = n.slice(0, -3).trim();
+  if (!n) throw new Error('노트 이름이 비었습니다');
+  if (NT_BAD.test(n) || n.startsWith('.') || NT_RESERVED.test(n)) throw new Error('노트 이름에 \\ / : * ? " < > | 는 쓸 수 없습니다');
+  if (n.length > 80) throw new Error('노트 이름은 80자까지입니다');
+  return n;
+}
+function ntAll() { const v = store.get('notes', {}); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; }
+function ntPut(all) {                                     // store.set 은 실패를 삼킨다 — 노트는 꽉 찼으면 알려야 한다
+  try { localStorage.setItem(KEYP + 'notes', JSON.stringify(all)); }
+  catch (e) { throw new Error('이 기기 저장 공간이 꽉 찼습니다 — 노트를 내보내고 몇 개 지워 주세요'); }
+}
+function ntFind(all, name) { const w = ntSafe(name).toLowerCase(); return Object.keys(all).find(k => k.toLowerCase() === w) || null; }
+function ntLinks(text) { const out = [], seen = new Set(); for (const m of String(text || '').matchAll(NT_LINK)) { const n = m[1].trim(), k = n.toLowerCase(); if (n && !seen.has(k)) { seen.add(k); out.push(n); } } return out; }
+function ntSummary(text) { for (const ln of String(text || '').split('\n')) { const s = ln.trim().replace(/^#+/, '').trim(); if (s) return s.slice(0, 80); } return ''; }
+function ntBacklinks(all, name) {
+  const w = ntSafe(name).toLowerCase(), out = [];
+  for (const [n, v] of Object.entries(all)) {
+    if (n.toLowerCase() === w) continue;
+    const lines = String(v.text || '').split('\n').filter(ln => [...ln.matchAll(NT_LINK)].some(m => m[1].trim().toLowerCase() === w)).map(ln => ln.trim().slice(0, 160));
+    if (lines.length) out.push({ name: n, lines: lines.slice(0, 3) });
+  }
+  return out.sort((a, b) => a.name.localeCompare(b.name));
+}
+function notesLocal(b) {                                  // = notes.py Notes.action
+  b = b || {}; const all = ntAll(), now = () => Date.now() / 1000;
+  if ('list' in b) {
+    const q = String(b.list || '').trim().toLowerCase(), out = [];
+    for (const [n, v] of Object.entries(all)) {
+      const text = String(v.text || ''), it = { name: n, mtime: v.mtime || 0, size: text.length, summary: ntSummary(text), links: ntLinks(text) };
+      if (q) { if (n.toLowerCase().includes(q)) it.hit = ''; else { const ln = text.split('\n').find(x => x.toLowerCase().includes(q)); if (ln == null) continue; it.hit = ln.trim().slice(0, 120); } }
+      out.push(it);
+    }
+    return { notes: out.sort((a, b2) => b2.mtime - a.mtime) };
+  }
+  if ('read' in b) {
+    const real = ntFind(all, b.read);
+    if (!real) return { name: ntSafe(b.read), exists: false, text: '', mtime: 0, backlinks: ntBacklinks(all, b.read) };
+    return { name: real, exists: true, text: all[real].text || '', mtime: all[real].mtime || 0, backlinks: ntBacklinks(all, real) };
+  }
+  if (b.save && typeof b.save === 'object') {
+    const text = String(b.save.text == null ? '' : b.save.text), real = ntFind(all, b.save.name) || ntSafe(b.save.name);
+    if (text.length > 500000) throw new Error('노트가 너무 깁니다');
+    if (b.save.base && all[real] && Math.abs((all[real].mtime || 0) - b.save.base) > 0.001) throw new Error('다른 창에서 이 노트를 고쳤습니다 — 다시 열어 주세요');
+    let t = now(); if (all[real] && t <= (all[real].mtime || 0)) t = all[real].mtime + 0.001;
+    all[real] = { text, mtime: t }; ntPut(all);
+    return { ok: true, name: real, mtime: t };
+  }
+  if (b.rename && typeof b.rename === 'object') {
+    const real = ntFind(all, b.rename.from); if (!real) throw new Error('없는 노트입니다');
+    const nw = ntSafe(b.rename.to); if (nw === real) return { ok: true, name: real, changed: 0 };
+    const other = ntFind(all, nw); if (other && other !== real) throw new Error('같은 이름의 노트가 이미 있습니다');
+    all[nw] = all[real]; delete all[real];
+    const w = real.toLowerCase(); let changed = 0;
+    for (const [n, v] of Object.entries(all)) {
+      const got = String(v.text || '').replace(NT_LINK, (s, a, h, al) => a.trim().toLowerCase() === w ? '[[' + nw + (h || '') + (al || '') + ']]' : s);
+      if (got !== v.text) { all[n] = { text: got, mtime: now() }; changed++; }
+    }
+    ntPut(all); return { ok: true, name: nw, changed };
+  }
+  if ('remove' in b) {
+    const real = ntFind(all, b.remove); if (!real) throw new Error('없는 노트입니다');
+    const tr = store.get('notesTrash', []); tr.unshift({ name: real, text: all[real].text, at: Date.now() }); store.set('notesTrash', tr.slice(0, 30));   // 최근 30개만 휴지통
+    delete all[real]; ntPut(all); return { ok: true };
+  }
+  throw new Error('잘못된 요청');
+}
+/* 내보내기 — 파일 이름·대화 마크다운은 notes.py file_name·thread_markdown 과 같은 모양 */
+const ntFile = (s, n) => String(s || '').replace(/[\\/:*?"<>|\x00-\x1f]/g, ' ').replace(/\s+/g, ' ').trim().replace(/^\.+|\.+$/g, '').slice(0, n || 60).trim() || '내보내기';
+const ntWhen = ms => { if (!ms) return ''; const d = new Date(ms); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()); };
+function roomMarkdown(r) {
+  const head = ['# ' + (r.no ? 'T' + r.no + ' ' : '') + (r.title || '(제목 없음)'), '', '- 상태: ' + (r.st || ''), '- 내보낸 때: ' + ntWhen(Date.now()) + ' · 말 ' + r.msgs.length + '개', ''];
+  const body = [];
+  for (const m of r.msgs) {
+    const text = String(m.text || m.rest || '').replace(/\r\n/g, '\n').trim();
+    body.push('---', '', '### ' + (m.bot ? 'D&C' : '나') + ' · ' + ntWhen(m.ts) + (m.bot && m.status === 'error' ? ' · 오류' : ''), '', text || '(빈 말)', '');
+  }
+  return head.concat(body).join('\n').replace(/\s+$/, '') + '\n';
+}
+let CRC_T = null;
+function crc32(u8) {
+  if (!CRC_T) { CRC_T = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; CRC_T[n] = c >>> 0; } }
+  let c = 0xFFFFFFFF; for (let i = 0; i < u8.length; i++) c = CRC_T[(c ^ u8[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0;
+}
+function zipStore(files) {                                // [{name, data: Uint8Array}] → Blob(zip, 압축 없이 · 이름 UTF-8)
+  const enc = new TextEncoder(), parts = [], cen = []; let off = 0;
+  const d = new Date(), dt = ((d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1)) & 0xFFFF, dd = (((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate()) & 0xFFFF;
+  for (const f of files) {
+    const nm = enc.encode(f.name), crc = crc32(f.data), lh = new DataView(new ArrayBuffer(30));
+    [[0, 0x04034b50, 4], [4, 20, 2], [6, 0x0800, 2], [8, 0, 2], [10, dt, 2], [12, dd, 2], [14, crc, 4], [18, f.data.length, 4], [22, f.data.length, 4], [26, nm.length, 2], [28, 0, 2]]
+      .forEach(([o, v, n]) => n === 4 ? lh.setUint32(o, v, true) : lh.setUint16(o, v, true));
+    const ch = new DataView(new ArrayBuffer(46));
+    [[0, 0x02014b50, 4], [4, 20, 2], [6, 20, 2], [8, 0x0800, 2], [10, 0, 2], [12, dt, 2], [14, dd, 2], [16, crc, 4], [20, f.data.length, 4], [24, f.data.length, 4], [28, nm.length, 2],
+      [30, 0, 2], [32, 0, 2], [34, 0, 2], [36, 0, 2], [38, 0, 4], [42, off, 4]].forEach(([o, v, n]) => n === 4 ? ch.setUint32(o, v, true) : ch.setUint16(o, v, true));
+    parts.push(lh, nm, f.data); cen.push(ch, nm); off += 30 + nm.length + f.data.length;
+  }
+  const csz = cen.reduce((a, x) => a + x.byteLength, 0), end = new DataView(new ArrayBuffer(22));
+  [[0, 0x06054b50, 4], [8, files.length, 2], [10, files.length, 2], [12, csz, 4], [16, off, 4]].forEach(([o, v, n]) => n === 4 ? end.setUint32(o, v, true) : end.setUint16(o, v, true));
+  return new Blob([...parts, ...cen, end], { type: 'application/zip' });
+}
+async function shareFile(name, blob) {                    // 폰 「공유」(파일 앱·메일·카톡 등에 저장) — 안 되면 파일 받기
+  try {
+    const f = new File([blob], name, { type: blob.type || 'text/markdown' });
+    if (navigator.canShare && navigator.canShare({ files: [f] })) { await navigator.share({ files: [f], title: name }); return { ok: true, path: name }; }
+  } catch (e) { if (e && e.name === 'AbortError') return { ok: true, path: name, cancel: true }; }
+  const a = document.createElement('a'), url = URL.createObjectURL(blob);
+  a.href = url; a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 30000);
+  return { ok: true, path: name };
+}
+const mdBlob = s => new Blob([s], { type: 'text/markdown;charset=utf-8' });
+async function exportLocal(b) {
+  b = b || {};
+  if (b.thread) {
+    const r = lastRooms.find(x => x.key === b.thread); if (!r) throw new Error('없는 대화입니다');
+    const md = roomMarkdown(r), base = ntFile((r.no ? 'T' + r.no + ' ' : '') + (r.title || ''));
+    if (b.to === 'note') {
+      let name = base, k = 2; while (notesLocal({ read: name }).exists) name = base + ' (' + k++ + ')';
+      return Object.assign(notesLocal({ save: { name, text: md } }), { note: name });
+    }
+    return shareFile(base + '.md', mdBlob(md));
+  }
+  if (b.note) {
+    const r = notesLocal({ read: b.note }); if (!r.exists) throw new Error('없는 노트입니다');
+    return shareFile(ntFile(r.name, 80) + '.md', mdBlob(r.text));
+  }
+  if (b.notes_all) {
+    const all = ntAll(), names = Object.keys(all).sort((a, c) => a.localeCompare(c)), enc = new TextEncoder();
+    if (!names.length) throw new Error('내보낼 노트가 없습니다');
+    const d = new Date(), res = await shareFile('노트 ' + ntWhen(d.getTime()).replace(':', '') + '.zip', zipStore(names.map(n => ({ name: n + '.md', data: enc.encode(all[n].text || '') }))));
+    return Object.assign(res, { count: names.length });
+  }
+  throw new Error('폰에서는 폴더를 열 수 없습니다');
+}
+async function notesApi(path, b) { return path === '/api/export' ? exportLocal(b) : notesLocal(b); }
+function exportRoom(r, to) {
+  exportLocal({ thread: r.key, to }).then(j => {
+    if (to === 'note') { toast('노트로 담았습니다 — ' + j.note); notesShow(true, n => n.open(j.note)); }
+    else if (!j.cancel) toast('내보냈습니다 — ' + j.path);
+  }, e => toast(e.message));
+}
+let notesRun = null;
+function notesShow(on, then) {
+  const p = $('#notesPane');
+  if (!on) { if (notesRun) { notesRun.stop(); notesRun = null; } p.hidden = true; return; }
+  if (!p.hidden && notesRun) { if (then) notesRun.ready.then(() => then(notesRun)); return; }
+  closeEmo(); officeShow(false); p.hidden = false;
+  const start = () => {
+    if (notesRun || p.hidden) return;
+    if (!window.Notes) { p.hidden = true; toast('노트 화면을 읽지 못했습니다'); return; }
+    notesRun = window.Notes.mount(p, { api: notesApi, toast, threads: officeThreads, close: () => notesShow(false) });
+    if (then) { const r = notesRun; r.ready.then(() => then(r)); }
+  };
+  if (window.Notes) return start();
+  const load = (srcs) => {                                // gh-pages 는 notes.js(pages-lock.py 가 싣는다), 저장소에서 바로 열면 pc/notes.js
+    const s = document.createElement('script'); s.src = srcs[0];
+    s.onload = start; s.onerror = () => { s.remove(); if (srcs.length > 1) load(srcs.slice(1)); else start(); };
+    document.head.append(s);
+  };
+  load(['notes.js', 'pc/notes.js']);
 }
 function roomEvents(r) {
   const ev = []; let prevAsk = false;
