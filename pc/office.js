@@ -45,6 +45,17 @@
   const DOING = { pantry: '커피 타임', lounge: '수다 떠는 중', arcade: '게임 중', garden: '바람 쐬는 중', meeting: '회의 중', nap: '낮잠', karaoke: '노래 중',
     gym: '운동 중', library: '책 읽는 중', work: '서성이는 중' };
   const FX = { arcade: '🎮', karaoke: '♪', pantry: '☕' };
+  // 12-03 쉬는 동안 하는 짓 — [얼굴들(차례로), 움직임(data-s), 머리 위 글자, 초]
+  const ACTS = { stretch: [['cheer', 'ok'], 'stretch', '~', 1.8], spin: [['laugh', 'wow'], 'spin', '✦', 1.3], hop: [['hi', 'laugh'], 'jump', '', 1.6],
+    look: [['seen', 'question'], '', '?', 2.4], yawn: [['sleepy'], 'nod', '💤', 2.6], trip: [['surprised', 'sad', 'sorry'], 'trip', '!', 2.6],
+    wiggle: [['laugh', 'heart'], 'wiggle', '♪', 2.4] };
+  const SIT_ACTS = ['look', 'yawn', 'wiggle'];                      // 앉아서도 하는 것
+  const ROOM_ACT = { gym: [['cheer', 'done'], 'squat', '💪', 3], karaoke: [['laugh', 'congrats', 'wow'], 'wiggle', '♪', 3], arcade: [['wow', 'surprised', 'laugh'], 'mash', '🎮', 3],
+    library: [['thinking', 'seen'], 'read', '📖', 3.5], pantry: [['like', 'heart'], 'sip', '☕', 3], garden: [['heart', 'hi'], 'lean', '🌸', 2.6],
+    meeting: [['thinking', 'ok'], 'nod', '💬', 3], lounge: [['laugh', 'heart'], 'chat', '♪', 2.6], nap: [['sleepy'], 'nap', 'z', 4], work: [['like', 'hi'], 'stretch', '', 2] };
+  const CHAT = [[['hi', 'laugh', 'thinking', 'laugh'], 'chat', '💬', 4], [['laugh', 'ok', 'surprised', 'heart'], 'chat', '', 4]];
+  const HIGH5 = [['hi', 'congrats'], 'jump', '✋', 1.6];
+  const ACT_TEXT = { stretch: '기지개', spin: '빙글빙글', hop: '깡충', look: '두리번두리번', yawn: '하품', trip: '꽈당!', wiggle: '들썩들썩', chat: '수다 떠는 중', high5: '하이파이브!' };
   const rnd = (a, b) => a + Math.random() * (b - a), pick = a => a[Math.floor(Math.random() * a.length)];
   const today = ts => ts && new Date(ts * 1000).toDateString() === new Date().toDateString();
   const E = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
@@ -350,17 +361,55 @@
           if (nowT > p.faceAt) { p.faceAt = nowT + rnd(3, 6) / SPEED[level]; face = pick(pool); }
           cls = level >= 3 && face === 'sleepy' ? 'nod' : 'type'; fx = level >= 1 && p.role !== 'help' && Math.floor(nowT + p.i) % 3 === 0 ? '💦' : p.role === 'help' ? '+' : '';
         } else if (!mv && !p.key) {
-          const pool = p.pose === 'lie' || (night() && p.room === 'lounge') ? ['sleepy'] : PLAY[p.room] || ['hi'];
-          if (nowT > p.faceAt) { p.faceAt = nowT + rnd(4, 8); face = pick(pool); }
-          cls = p.pose === 'play' || (!p.pose && (p.room === 'arcade' || p.room === 'karaoke')) ? 'play' : p.pose === 'lie' || p.room === 'nap' || face === 'sleepy' ? 'nap' : '';
-          fx = face === 'sleepy' ? 'z' : FX[p.room] || '';
-        }
+          if (p.meet) { const q = p.meet; p.meet = null; if (free4(q) && q.floor === p.floor) together(p, q); }   // 말 걸러 왔다
+          if (p.act && nowT >= p.act.until) p.act = null;
+          if (!p.act && p.pose !== 'lie' && nowT > (p.nextAct || 0)) { p.nextAct = nowT + rnd(2.5, 6) / SPEED[level]; pickAct(p); }
+          if (p.act) {
+            const a = p.act; face = a.faces[Math.min(a.faces.length - 1, Math.floor((nowT - a.at) / a.step))]; cls = a.cls; fx = a.fx;
+            if (a.name === 'look') p.el.classList.toggle('flip', Math.floor((nowT - a.at) / 0.6) % 2 === 1);
+          } else {
+            const pool = p.pose === 'lie' || (night() && p.room === 'lounge') ? ['sleepy'] : PLAY[p.room] || ['hi'];
+            if (nowT > p.faceAt) { p.faceAt = nowT + rnd(4, 8); face = pick(pool); }
+            cls = p.pose === 'play' || (!p.pose && (p.room === 'arcade' || p.room === 'karaoke')) ? 'play' : p.pose === 'lie' || p.room === 'nap' || face === 'sleepy' ? 'nap' : '';
+            fx = face === 'sleepy' ? 'z' : FX[p.room] || '';
+          }
+        } else if (mv) p.act = null;
         setFace(p, face);
         p.el.dataset.s = cls; p.el.dataset.p = mv ? '' : p.pose || ''; p.fx.textContent = fx;
         p.el.title = p.c.name + (off && off.pets[p.c.id] ? ' Lv ' + off.pets[p.c.id].lv : '') + ' — ' + doing(p);
       }
     }
+    function startAct(p, name, def, until) {
+      const t = until || nowT + def[3];
+      p.act = { name, faces: def[0], cls: def[1], fx: def[2], at: nowT, until: t, step: (t - nowT) / def[0].length };
+    }
+    const free4 = q => q && q.el && !q.key && !q.event && !q.act && !moving(q) && q.pose !== 'lie';
+    function together(p, q) {                              // 수다(마주 보고) 또는 하이파이브 — 둘이 같이
+      const nav = floors[p.floor].nav, xp = nav.screen(p.gx, p.gy)[0], xq = nav.screen(q.gx, q.gy)[0];
+      p.el.classList.toggle('flip', xq < xp); q.el.classList.toggle('flip', xp < xq);
+      if (Math.random() < 0.3 && !p.pose && !q.pose) { startAct(p, 'high5', HIGH5); startAct(q, 'high5', HIGH5, p.act.until); }
+      else { startAct(p, 'chat', CHAT[0]); startAct(q, 'chat', CHAT[1], p.act.until); }
+      p.until = Math.max(p.until, p.act.until + 1); q.until = Math.max(q.until, p.act.until + 1);
+    }
+    function pickAct(p) {
+      const r = Math.random();
+      if (r < 0.25 && social(p)) return;
+      if (r < 0.65 && ROOM_ACT[p.room] && (p.pose !== 'sit' || ['read', 'sip', 'nod', 'chat', 'wiggle'].includes(ROOM_ACT[p.room][1]))) { startAct(p, 'room', ROOM_ACT[p.room]); return; }
+      const name = pick(p.pose === 'sit' ? SIT_ACTS : Object.keys(ACTS)); startAct(p, name, ACTS[name]);
+    }
+    function social(p) {
+      const nav = floors[p.floor].nav, near = nav.art ? 150 : 2.2;
+      const qs = team.filter(q => q !== p && q.floor === p.floor && free4(q));
+      if (!qs.length) return false;
+      const q = pick(qs), d = Math.hypot(q.gx - p.gx, q.gy - p.gy);
+      if (d < near) { together(p, q); return true; }
+      if (p.pose) return false;
+      const off = nav.art ? 45 : 0.7, side = Math.random() < 0.5 ? -1 : 1;   // 멀면 한 명이 걸어가서 말을 건다
+      go(p, p.floor, q.gx + side * off, q.gy + (nav.art ? 6 : side * off)); p.meet = q; p.until = nowT + 30; q.until = Math.max(q.until, nowT + 12);
+      return true;
+    }
     function doing(p) {
+      if (p.act && !p.key) return p.act.name === 'room' ? DOING[p.room] || '쉬는 중' : ACT_TEXT[p.act.name] || '쉬는 중';
       if (p.event === 'congrats') return '일 끝! 축하 중';
       if (p.event === 'sad') return '오류가 나서 울상';
       if (p.role === 'work') return (p.status === 'ask' || p.status === 'confirm' ? '답을 기다려요' : '일하는 중') + ' · ' + (p.no ? 'T' + p.no + ' ' : '') + p.title;

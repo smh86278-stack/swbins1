@@ -153,6 +153,28 @@ aside{display:flex;flex-direction:column;min-height:0;border-right:1px solid var
 @keyframes ofhop{50%{transform:translateY(-9px)}}
 @keyframes ofplay{25%{transform:rotate(-6deg)}75%{transform:rotate(6deg)}}
 @keyframes ofnap{50%{transform:scaleY(.94)}}
+.of-pet[data-s=stretch] img{animation:ofstretch 1.8s ease-in-out 1}
+.of-pet[data-s=spin] img{animation:ofspin 1.3s ease-in-out 1}
+.of-pet[data-s=trip] img{animation:oftrip 2.6s ease-in-out 1}
+.of-pet[data-s=wiggle] img{animation:ofwiggle .5s ease-in-out infinite}
+.of-pet[data-s=squat] img{animation:ofsquat .8s ease-in-out infinite}
+.of-pet[data-s=mash] img{animation:ofmash .14s linear infinite}
+.of-pet[data-s=read] img{animation:ofread 2.4s ease-in-out infinite}
+.of-pet[data-s=sip] img{animation:ofsip 2s ease-in-out infinite}
+.of-pet[data-s=lean] img{animation:oflean 1.6s ease-in-out infinite}
+.of-pet[data-s=chat] img{animation:ofchat .45s ease-in-out infinite}
+.of-pet .of-fx{animation:offx 1.6s ease-in-out infinite}
+@keyframes ofstretch{40%,60%{transform:scale(.94,1.14)}}
+@keyframes ofspin{to{transform:rotateY(360deg)}}
+@keyframes oftrip{15%{transform:rotate(-12deg)}30%,70%{transform:rotate(82deg) translateY(6px)}85%{transform:rotate(-6deg)}}
+@keyframes ofwiggle{25%{transform:rotate(-10deg) translateX(-3px)}75%{transform:rotate(10deg) translateX(3px)}}
+@keyframes ofsquat{50%{transform:scaleY(.8) translateY(2px)}}
+@keyframes ofmash{25%{transform:translateX(-2px)}75%{transform:translateX(2px)}}
+@keyframes ofread{50%{transform:rotate(4deg)}}
+@keyframes ofsip{0%,55%,100%{transform:none}75%{transform:rotate(-14deg)}}
+@keyframes oflean{50%{transform:rotate(12deg) translateX(3px)}}
+@keyframes ofchat{50%{transform:translateY(-2px) scaleY(1.04)}}
+@keyframes offx{50%{transform:translateY(-4px)}}
 .of-up{position:absolute;left:50%;top:70px;transform:translateX(-50%);background:var(--spine);color:var(--onspine);font-family:var(--display);font-size:20px;padding:10px 22px;z-index:9;animation:ofhop .6s 3}
 .of-side{width:300px;flex:none;overflow-y:auto;border-left:1px solid var(--line);padding:6px 12px 16px}
 .of-sec h3{font-family:var(--display);font-size:14px;margin:12px 0 6px;font-weight:400}
