@@ -75,6 +75,8 @@ def ship_office(out):
     dst = os.path.join(out, 'emotes')
     os.makedirs(dst)
     shutil.copy(os.path.join(src, 'emotes.json'), dst)
+    if os.path.exists(os.path.join(src, 'room-sprites.json')):      # 그림 방 전신 그림 목록(12-03) — 그림은 캐릭터 폴더에 같이
+        shutil.copy(os.path.join(src, 'room-sprites.json'), dst)
     for c in man.get('chars') or []:
         cid = str(c.get('id') or '')
         if not re.fullmatch(r'[\w-]+', cid) or not os.path.isdir(os.path.join(src, cid)):

@@ -176,12 +176,15 @@
     const team = chars.map((c, i) => ({ c, i, floor: 0, gx: 6 + (i % 2) * 0.6, gy: 2.4 + i * 0.35, key: null, role: null, desk: -1, event: null, eventUntil: 0,
       room: 'work', until: 0, path: [], face: 'hi', faceAt: 0, el: null, wait: 0, art: false, pose: '', zy: null, spot: null }));
     const src = (c, f) => '/emotes/' + c.id + '/' + f + '.png';
+    let BODY = {};                                        // 12-03 그림 방 전신 그림 — 캐릭터마다 있는 자세(room-<자세>.png)
+    fetch('/emotes/room-sprites.json').then(r => r.ok ? r.json() : {}).then(j => { BODY = j || {}; }).catch(() => {});
     fetch('/emotes/props/props.json').then(r => r.ok ? r.json() : {}).then(j => { art = j || {}; if (floors.length) build(); }).catch(() => {});
     fetch('/emotes/rooms/rooms.json').then(r => r.ok ? r.json() : {}).then(j => { ROOM_ART = j || {}; roomsIn = true; if (floors.length) build(); scatter(); }).catch(() => { roomsIn = true; scatter(); });
 
     function petEl(p) {
-      const d = E('button', 'of-pet'), im = E('img'), fx = E('span', 'of-fx');
-      im.alt = p.c.name; im.draggable = false; d.append(fx, im); p.el = d; p.im = im; p.fx = fx; d.dataset.name = p.c.name;
+      const d = E('button', 'of-pet'), im = E('img'), fx = E('span', 'of-fx'), bub = E('img', 'of-bub');
+      im.alt = p.c.name; im.draggable = false; bub.alt = ''; bub.draggable = false;
+      d.append(fx, im, bub); p.el = d; p.im = im; p.fx = fx; p.bub = bub; d.dataset.name = p.c.name;
       d.onclick = e => { e.stopPropagation(); select(p); };                            // 누르면 따라가기 · 두 번 누르면 그 대화
       d.ondblclick = e => { e.stopPropagation(); if (p.key && opts.open) opts.open(p.key); };
       return d;
@@ -213,7 +216,25 @@
       });
       CLEAN.set(url, pr); return pr;
     }
-    function setFace(p, f) { if (p.face !== f || !p.want) { p.face = f; const u = src(p.c, f); p.want = u; clean(u).then(d => { if (p.want === u) p.im.src = d; }); } }
+    function setFace(p, f) { p.face = f; const u = src(p.c, f); if (p.want === u) return; p.want = u; clean(u).then(d => { if (p.want === u) p.im.src = d; }); }
+    // 그림 방에선 전신 그림을 자세·동작에 맞춰 끼우고, 표정은 머리 위 작은 말풍선으로(바뀔 때 잠깐, 물을 땐 계속)
+    const BODY_ACT = { squat: 'workout', read: 'read', sip: 'drink', mash: 'dance', jump: 'wave', stretch: 'wave' };
+    function bodyPose(p, mv, cls) {
+      const fl = floors[p.floor], have = BODY[p.c.id], ok = k => have.includes(k) ? k : '';
+      if (!have || !fl || !fl.nav.art) return '';
+      if (mv) return ok('stand');
+      if (p.key && p.floor === 0) return ok('sit') || ok('stand');      // 책상에서 일하는 중
+      if (p.pose === 'lie') return ok('sleep');                          // 없으면 옛 방식(얼굴 그림을 눕힘)
+      if (p.pose === 'sit') return (cls === 'read' && ok('read')) || (cls === 'sip' && ok('drink')) || ok('sit') || ok('stand');
+      const a = cls === 'play' ? { gym: 'workout', karaoke: 'sing' }[p.room] || 'dance' : cls === 'wiggle' && p.room === 'karaoke' ? 'sing' : BODY_ACT[cls];
+      return (a && ok(a)) || ok('stand');
+    }
+    function setBody(p, b, f, keep) {
+      const u = '/emotes/' + p.c.id + '/room-' + b + '.png';
+      if (p.want !== u) { p.want = u; p.im.src = u; }
+      if (p.face !== f || !p.bubOn) { p.face = f; p.bubOn = true; p.bubUntil = nowT + 2.6; const v = src(p.c, f); p.bubWant = v; clean(v).then(d => { if (p.bubWant === v) p.bub.src = d; }); }
+      p.bub.classList.toggle('on', keep || nowT < p.bubUntil);
+    }
     function put(p) {                                    // 그 층의 길로 화면 자리 · 겹침(발 y) · 크기
       const nav = floors[p.floor] ? floors[p.floor].nav : gridNav(), [x, y, z] = nav.screen(p.gx, p.gy), el = p.el;
       el.style.left = x.toFixed(1) + 'px'; el.style.top = y.toFixed(1) + 'px';
@@ -435,7 +456,9 @@
             fx = face === 'sleepy' ? 'z' : FX[p.room] || '';
           }
         } else if (mv) p.act = null;
-        setFace(p, face);
+        const bp = bodyPose(p, mv, cls);
+        p.el.classList.toggle('body', !!bp);
+        if (bp) setBody(p, bp, face, fx === '?' || p.event); else { p.bubOn = false; setFace(p, face); }
         p.el.dataset.s = cls; p.el.dataset.p = mv ? '' : p.pose || ''; p.fx.textContent = fx;
         p.el.title = p.c.name + (off && off.pets[p.c.id] ? ' Lv ' + off.pets[p.c.id].lv : '') + ' — ' + doing(p);
       }
