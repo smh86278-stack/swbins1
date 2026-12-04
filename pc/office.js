@@ -67,16 +67,16 @@
   const skyCol = () => { const h = new Date().getHours(); return h >= 6 && h < 9 ? '#F6D3A0' : h >= 9 && h < 17 ? '#9FD3F0' : h >= 17 && h < 19 ? '#E99A72' : '#24305A'; };
 
   // 층마다 「길」 — 좌표를 화면으로 · 엘리베이터 자리 · 길찾기. 상자 방은 바닥 칸(gx, gy), 그림 방(12-03)은 그림 원본 px(720 폭)
-  const ART_W = 720, CELL = 10;
+  const ART_W = 720, CELL0 = 10;
   function gridNav() {
     return { art: false, scale: 1, speed: 1.7, jitter: 0.15, door: ELEV, spots: null, sx: (dx, dy) => dx - dy,
       screen: (x, y) => { const [a, b] = iso(x, y); return [a, b, Math.round((x + y) * 10 + 5)]; },
       route: (a, b) => Math.abs(b[0] - a[0]) > 0.3 && Math.abs(b[1] - a[1]) > 0.3 ? [[b[0], a[1]], b] : [b] };   // 바닥 칸 줄 따라 한 번 꺾어서
   }
   function artNav(ra) {
-    const k = ra.w / ART_W, walk = ra.walk, holes = ra.holes || [];
+    const AWd = ra.aw || ART_W, k = ra.w / AWd, walk = ra.walk, holes = ra.holes || [], CELL = ra.top ? 16 : CELL0;   // 12-05 넓은 층(top)은 그림이 3648px — 칸을 크게
     const inP = (pg, x, y) => { let c = false; for (let i = 0, j = pg.length - 1; i < pg.length; j = i++) { const [xi, yi] = pg[i], [xj, yj] = pg[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; };
-    const W = Math.ceil(ART_W / CELL), H = Math.ceil(ART_W * 1.2 / CELL);
+    const W = Math.ceil(AWd / CELL), H = Math.ceil((ra.ah || ART_W * 1.2) / CELL);
     let grid = null;
     const cells = () => { if (grid) return; grid = new Uint8Array(W * H); for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const x = i * CELL + CELL / 2, y = j * CELL + CELL / 2; grid[j * W + i] = inP(walk, x, y) && !holes.some(h => inP(h, x, y)) ? 1 : 0; } };
     const free = (x, y) => { const i = Math.floor(x / CELL), j = Math.floor(y / CELL); return i >= 0 && j >= 0 && i < W && j < H && grid[j * W + i] === 1; };
@@ -115,7 +115,7 @@
       if (from[g] < 0 && s !== g) return null;
       const out = []; for (let n = g; n !== s; n = from[n]) out.unshift(ctr(n)); return out;
     }
-    return { art: true, scale: ra.scale || 1, speed: 57 / k, jitter: 8, door: ra.door || [ART_W / 2, ART_W * 0.8], spots: ra.spots || null, sx: dx => dx,
+    return { art: true, top: !!ra.top, scale: ra.scale || 1, speed: (ra.top ? 80 : 57) / k, jitter: ra.top ? 14 : 8, door: ra.door || [ART_W / 2, ART_W * 0.8], spots: ra.spots || null, sx: dx => dx,
       screen: (x, y) => [ra.x + x * k, ra.y + y * k, Math.round(y) + 10],
       route(a, b) {                                       // 바닥 안에서 가구를 돌아가는 길 — 끝점(소파·침대 위)은 가구 안이어도 된다
         if (!walk) return [b];
@@ -168,7 +168,22 @@
     wrap.append(bldg); stage.append(tabs, wrap); main.append(stage, side); root.append(top, main); host.replaceChildren(root);
     let curFloor = 0; try { curFloor = +localStorage.getItem('dnc-office-floor') || 0; } catch (e) {}
     if (opts.mini) { root.classList.add('mini'); curFloor = 0; root.title = '누르면 메신저 사무실'; root.onclick = () => window.open('/?office=1', '_blank'); }   // D&C 홈의 작은 업무방 — 1층만
-    const fit = () => { const r = floors[curFloor]; if (!r) return; const k = Math.max(opts.mini ? 0.2 : 0.6, Math.min((wrap.clientWidth - 24) / BW, (wrap.clientHeight - 16) / r.h, 2.4)); r.el.style.transform = 'scale(' + k.toFixed(3) + ')'; };
+    const fit = () => {
+      const r = floors[curFloor]; if (!r) return;
+      bldg.classList.toggle('wide', !!r.nav.top);
+      if (r.nav.top) {                                   // 12-05 넓은 한 층(위에서 보기) — 높이에 맞추고 옆으로는 끌기·휠로 넘겨 본다
+        const pad = opts.mini ? 4 : 48, k = Math.max(opts.mini ? 0.3 : 0.8, Math.min((wrap.clientHeight - pad) / r.h, 1.25));   // 2.4배는 책상 셋만 보였다 — 1.25배면 반 층쯤
+        r.el.style.transform = ''; r.el.style.zoom = k.toFixed(3); r.k = k;
+        if (!r.seen) { r.seen = true; requestAnimationFrame(() => lookAt(r, 0.62)); }   // 처음엔 일하는 자리(업무 구역) 쪽
+        return;
+      }
+      const k = Math.max(opts.mini ? 0.2 : 0.6, Math.min((wrap.clientWidth - 24) / BW, (wrap.clientHeight - 16) / r.h, 2.4)); r.el.style.zoom = ''; r.el.style.transform = 'scale(' + k.toFixed(3) + ')';
+    };
+    function lookAt(r, fx, smooth) {                     // 넓은 층에서 그림 가로 fx(0~1) 를 화면 가운데로
+      if (!r || !r.nav.top) return;
+      const left = fx * r.w * (r.k || 1) - wrap.clientWidth / 2 + bldg.offsetLeft;
+      wrap.scrollTo({ left: Math.max(0, left), behavior: smooth ? 'smooth' : 'auto' });
+    }
     const ro = new ResizeObserver(fit); ro.observe(wrap);
     function showFloor(f) { if (opts.mini) f = 0; curFloor = f; if (!opts.mini) try { localStorage.setItem('dnc-office-floor', String(f)); } catch (e) {} floors.forEach((x, i) => { x.el.hidden = i !== f; }); fit(); drawTabs(); }
     function drawTabs() {                                // 층 탭 — 그 층에 있는 캐릭터 얼굴을 작게. 아직 못 연 층은 🔒
@@ -271,17 +286,18 @@
       bldg.replaceChildren(); floors = [];
       for (let f = 0; f < n; f++) {
         const r = rooms[f], fl = E('div', 'of-room r-' + r.id), box = E('div', 'of-box-in'), ra = ROOM_ART[r.id];
-        const dy = ra ? Math.max(0, Math.ceil(-ra.y)) : 0;                  // 방 그림은 벽이 높아 위로 넘친다 — 그만큼 층을 키운다
-        fl.style.width = BW + 'px'; fl.style.height = (BH + dy) + 'px';
-        box.style.cssText = 'position:absolute;left:0;top:' + dy + 'px;width:' + BW + 'px;height:' + BH + 'px';
+        const dy = ra && !ra.top ? Math.max(0, Math.ceil(-ra.y)) : 0;       // 방 그림은 벽이 높아 위로 넘친다 — 그만큼 층을 키운다
+        const fw = ra && ra.top ? ra.w : BW, fh = ra && ra.top ? ra.h : BH;   // 12-05 넓은 층은 그림 크기 그대로
+        fl.style.width = fw + 'px'; fl.style.height = (fh + dy) + 'px';
+        box.style.cssText = 'position:absolute;left:0;top:' + dy + 'px;width:' + fw + 'px;height:' + fh + 'px';
         fl.append(box, E('div', 'of-plate', (f + 1) + 'F ' + r.name));
         if (ra && ra.tint) fl.style.setProperty('--tint', ra.tint);           // 방 조명색을 캐릭터에도
-        bldg.append(fl); floors[f] = { el: fl, box, room: r.id, h: BH + dy, nav: ra && ra.walk ? artNav(ra) : gridNav() };
+        bldg.append(fl); floors[f] = { el: fl, box, room: r.id, w: fw, h: fh + dy, nav: ra && ra.walk ? artNav(ra) : gridNav() };
         if (ra) {                                                           // 그림 한 장이 벽·바닥·가구 — 상자는 안 그린다
           const im = E('img', 'of-art'); im.src = '/emotes/rooms/' + ra.file; im.alt = ''; im.draggable = false;
           im.style.cssText = 'position:absolute;left:' + ra.x + 'px;top:' + ra.y + 'px;width:' + ra.w + 'px;z-index:0;pointer-events:none';
           box.append(im);
-          const k = ra.w / ART_W;
+          const k = ra.w / (ra.aw || ART_W);
           for (const fr of ra.front || []) {                              // 앞 가구 조각 — 같은 그림을 그 모양으로 잘라 발 y 기준으로 캐릭터 위에 덮는다
             const c = E('img', 'of-art of-front'); c.src = im.src; c.alt = ''; c.draggable = false;
             c.style.cssText = 'position:absolute;left:' + ra.x + 'px;top:' + ra.y + 'px;width:' + ra.w + 'px;pointer-events:none;z-index:' + (Math.round(fr.y) + 10);
@@ -378,6 +394,10 @@
       }
       drawTop(jobs);
       drawTabs();
+      if (follow && follow.floor === curFloor && floors[curFloor] && floors[curFloor].nav.top && !drag) {    // 12-05 넓은 층 — 따라가는 캐릭터가 화면 밖이면 따라 넘기기
+        const r = floors[curFloor], x = r.nav.screen(follow.gx, follow.gy)[0] * (r.k || 1) + bldg.offsetLeft - wrap.scrollLeft;
+        if (x < 60 || x > wrap.clientWidth - 60) lookAt(r, r.nav.screen(follow.gx, follow.gy)[0] / r.w, true);
+      }
       for (const p of team) if (p.md) { const t = doing(p); if (p.md.textContent !== t) p.md.textContent = t; }   // 팀원 「하는 일」 1초마다
       drawCard();
     }
@@ -386,7 +406,7 @@
     function select(p) {
       if (follow) follow.el.classList.remove('sel');
       follow = follow === p ? null : p;
-      if (follow) { follow.el.classList.add('sel'); if (follow.floor !== curFloor) showFloor(follow.floor); }
+      if (follow) { follow.el.classList.add('sel'); if (follow.floor !== curFloor) showFloor(follow.floor); const r = floors[follow.floor]; if (r && r.nav.top) lookAt(r, r.nav.screen(follow.gx, follow.gy)[0] / r.w, true); }
       drawCard(); if (off) drawSide();
     }
     function drawCard() {                                // 따라가는 캐릭터 카드 — 얼굴 · 이름 · 하는 일 · 단추
@@ -403,10 +423,17 @@
     wrap.addEventListener('click', e => { if (follow && e.target.closest('.of-room')) select(follow); });   // 빈 곳 누르면 따라가기 끝
     let wheelAt = 0;
     wrap.addEventListener('wheel', e => {                // 휠로 층 오르내리기(위로 = 위층)
+      const r = floors[curFloor];
+      if (r && r.nav.top && !e.ctrlKey) { e.preventDefault(); wrap.scrollLeft += (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY); return; }   // 12-05 넓은 층은 옆으로 넘기기(층은 탭·키보드)
       if (e.ctrlKey || Math.abs(e.deltaY) < 4 || floors.length < 2) return;
       e.preventDefault(); if (performance.now() - wheelAt < 280) return; wheelAt = performance.now();
       const f = Math.max(0, Math.min(floors.length - 1, curFloor + (e.deltaY < 0 ? 1 : -1))); if (f !== curFloor) { if (follow) select(follow); showFloor(f); }
     }, { passive: false });
+    let drag = null, dragged = false;                    // 12-05 넓은 층 — 빈 곳을 끌어 옆으로 넘기기
+    wrap.addEventListener('pointerdown', e => { const r = floors[curFloor]; if (!r || !r.nav.top || opts.mini || e.button || e.target.closest('.of-pet,.of-card,button')) return; drag = { x: e.clientX, l: wrap.scrollLeft }; dragged = false; });
+    window.addEventListener('pointermove', e => { if (!drag) return; const dx = e.clientX - drag.x; if (Math.abs(dx) > 4) { dragged = true; wrap.classList.add('dragging'); } if (dragged) wrap.scrollLeft = drag.l - dx; });
+    window.addEventListener('pointerup', () => { drag = null; wrap.classList.remove('dragging'); });
+    wrap.addEventListener('click', e => { if (dragged) { dragged = false; e.stopPropagation(); } }, true);   // 끌기 끝의 클릭은 「빈 곳 누르기」가 아니다
     function onKey(e) {                                  // ←/→·PageUp/Down 층 · 1~0 층 바로 · N 이름표 · Esc 따라가기 끝 → 닫기
       if (!root.isConnected || !root.offsetParent || e.ctrlKey || e.metaKey || e.altKey) return;
       const t = e.target; if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
@@ -421,13 +448,14 @@
     function names(on) { root.classList.toggle('names', on); try { localStorage.setItem('dnc-office-names', on ? '1' : ''); } catch (e) {} if (off) sync(); }
     try { root.classList.toggle('names', !!localStorage.getItem('dnc-office-names')); } catch (e) {}
     function restSpot(p) {                               // 쉬러 갈 층·자리 — 한 자리에 둘이 겹치지 않게
-      const n = floors.length, fs = floors.map((f, i) => i).filter(i => floors[i].room !== 'work' || n === 1);
+      const n = floors.length, fs = floors.map((f, i) => i).filter(i => floors[i].room !== 'work' || n === 1 || floors[i].nav.top);
       // 12-03 반쯤은 같은 방 안에서 다른 자리로(왔다 갔다), 나머지는 다른 층으로 놀러 간다
       const here = fs.includes(p.floor) && floors[p.floor] && floors[p.floor].nav.spots && Math.random() < 0.5;
       const fi = here ? p.floor : pick(fs.length ? fs : [0]), room = floors[fi].room, nav = floors[fi].nav;
       const list = nav.spots || (nav.art ? [nav.door] : SPOTS[room]) || [[4, 3]];
       const taken = new Set(team.filter(q => q !== p && q.spot).map(q => q.spot)), open = list.filter(q => !taken.has(q));
-      return { fi, room, nav, sp: pick(open.length ? open : list) };
+      const sp = pick(open.length ? open : list);
+      return { fi, room: sp[4] || room, nav, sp };             // 12-05 넓은 층 자리는 [x, y, 자세, zy, 구역] — 구역(탕비실·회의실…)이 방 노릇
     }
     function chooseRest(p) {
       const { fi, room, nav, sp } = restSpot(p), j = sp[2] === 'sit' || sp[2] === 'lie' ? 0 : nav.jitter;
