@@ -213,7 +213,7 @@
     let BODY = {};                                        // 12-03 그림 방 전신 그림 — 캐릭터마다 있는 자세(room-<자세>.png)
     fetch('/emotes/room-sprites.json').then(r => r.ok ? r.json() : {}).then(j => { BODY = j || {}; }).catch(() => {});
     fetch('/emotes/props/props.json').then(r => r.ok ? r.json() : {}).then(j => { art = j || {}; if (floors.length) build(); }).catch(() => {});
-    fetch('/emotes/rooms/rooms.json').then(r => r.ok ? r.json() : {}).then(j => { ROOM_ART = j || {}; roomsIn = true; if (floors.length) build(); scatter(); }).catch(() => { roomsIn = true; scatter(); });
+    fetch('/emotes/rooms/rooms.json').then(r => r.ok ? r.json() : {}).then(j => { ROOM_ART = j || {}; roomsIn = true; build(); scatter(); }).catch(() => { roomsIn = true; build(); scatter(); });
 
     function petEl(p) {
       const d = E('button', 'of-pet'), im = E('img'), fx = E('span', 'of-fx'), bub = E('img', 'of-bub');
@@ -285,6 +285,10 @@
     }
 
     function build() {                                    // 층 다시 그리기 — Lv 이나 가구 그림이 바뀔 때만
+      if (!roomsIn) {                                     // 12-05 방 그림 자료가 오기 전엔 그리지 않는다 — 먼저 그리면 몇 초 빈 화면이었다(사용자 「방이 없던데」)
+        const l = E('div', 'of-loading', '사무실 불러오는 중…'); l.style.cssText = 'margin:auto;color:#fff;opacity:.75;font-size:14px';
+        bldg.replaceChildren(l); return;
+      }
       const lv = off ? off.lv : 1, rooms = off ? off.rooms : [{ id: 'work', name: '업무방' }], n = Math.min(lv, rooms.length);
       bldg.replaceChildren(); floors = [];
       for (let f = 0; f < n; f++) {
