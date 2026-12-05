@@ -86,8 +86,11 @@ def ship_office(out):
         shutil.copytree(os.path.join(src, 'props'), os.path.join(dst, 'props'),
                         ignore=lambda d, names: [n for n in names if not (n.endswith('.png') or n == 'props.json')])
     if os.path.isdir(os.path.join(src, 'rooms')):                    # 🏢 방 그림(12-03) — rooms.json 에 적힌 방 + 그 그림
+        # 12-05 rooms.json 에 적힌 그림만(.webp 포함) — .png 만 올려서 새 방 그림(.webp)이 폰에서 빠졌었다
+        with open(os.path.join(src, 'rooms', 'rooms.json'), encoding='utf-8') as fp:
+            used = {v.get('file') for v in json.load(fp).values() if isinstance(v, dict)} | {'rooms.json'}
         shutil.copytree(os.path.join(src, 'rooms'), os.path.join(dst, 'rooms'),
-                        ignore=lambda d, names: [n for n in names if not (n.endswith('.png') or n == 'rooms.json')])
+                        ignore=lambda d, names: [n for n in names if n not in used])
     js = open(os.path.join(ROOT, 'pc', 'office.js'), encoding='utf-8').read()
     if "'/emotes/" not in js:
         sys.exit("pc/office.js 에 '/emotes/ 주소가 없습니다 — 그림 주소 바꾸기를 다시 봐야 합니다")
