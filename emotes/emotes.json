@@ -1,0 +1,158 @@
+{
+ "chars": [
+  {
+   "id": "otter",
+   "name": "수달"
+  },
+  {
+   "id": "hamster",
+   "name": "햄스터"
+  },
+  {
+   "id": "shiba",
+   "name": "시바"
+  },
+  {
+   "id": "glasses",
+   "name": "안경 회사원"
+  },
+  {
+   "id": "bob",
+   "name": "단발"
+  },
+  {
+   "id": "penguin",
+   "name": "펭귄"
+  },
+  {
+   "id": "hoodie",
+   "name": "노란 후드"
+  },
+  {
+   "id": "bun",
+   "name": "똥머리"
+  }
+ ],
+ "emotes": [
+  {
+   "id": "like",
+   "name": "좋아요",
+   "emoji": "👍"
+  },
+  {
+   "id": "ok",
+   "name": "확인",
+   "emoji": "✅"
+  },
+  {
+   "id": "seen",
+   "name": "봤어요",
+   "emoji": "👀"
+  },
+  {
+   "id": "thanks",
+   "name": "고마워요",
+   "emoji": "🙏"
+  },
+  {
+   "id": "congrats",
+   "name": "축하",
+   "emoji": "🎉"
+  },
+  {
+   "id": "question",
+   "name": "질문",
+   "emoji": "❓"
+  },
+  {
+   "id": "important",
+   "name": "중요",
+   "emoji": "❗"
+  },
+  {
+   "id": "cheer",
+   "name": "힘내요",
+   "emoji": "💪"
+  },
+  {
+   "id": "sorry",
+   "name": "미안해요",
+   "emoji": "🙇"
+  },
+  {
+   "id": "wait",
+   "name": "잠깐만",
+   "emoji": "✋"
+  },
+  {
+   "id": "wow",
+   "name": "대박",
+   "emoji": "🤩"
+  },
+  {
+   "id": "sleepy",
+   "name": "졸려요",
+   "emoji": "😴"
+  },
+  {
+   "id": "angry",
+   "name": "화남",
+   "emoji": "😠"
+  },
+  {
+   "id": "sad",
+   "name": "슬퍼요",
+   "emoji": "😢"
+  },
+  {
+   "id": "laugh",
+   "name": "웃음",
+   "emoji": "😂"
+  },
+  {
+   "id": "best",
+   "name": "최고",
+   "emoji": "🏆"
+  },
+  {
+   "id": "please",
+   "name": "부탁해요",
+   "emoji": "🥺"
+  },
+  {
+   "id": "done",
+   "name": "완료",
+   "emoji": "😌"
+  },
+  {
+   "id": "yes",
+   "name": "OK",
+   "emoji": "⭕"
+  },
+  {
+   "id": "no",
+   "name": "NO",
+   "emoji": "❌"
+  },
+  {
+   "id": "thinking",
+   "name": "생각 중",
+   "emoji": "🤔"
+  },
+  {
+   "id": "surprised",
+   "name": "놀람",
+   "emoji": "😮"
+  },
+  {
+   "id": "heart",
+   "name": "하트",
+   "emoji": "❤️"
+  },
+  {
+   "id": "hi",
+   "name": "안녕",
+   "emoji": "👋"
+  }
+ ]
+}
