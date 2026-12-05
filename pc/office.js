@@ -167,12 +167,15 @@
     const stage = E('div', 'of-stage'), tabs = E('div', 'of-tabs');
     wrap.append(bldg); stage.append(tabs, wrap); main.append(stage, side); root.append(top, main); host.replaceChildren(root);
     let curFloor = 0; try { curFloor = +localStorage.getItem('dnc-office-floor') || 0; } catch (e) {}
+    let wantFloor = curFloor;                            // 12-05 기억한 층 — 사무실 자료(Lv)가 오기 전 1층만 있을 때 덮어쓰지 않게
     if (opts.mini) { root.classList.add('mini'); curFloor = 0; root.title = '누르면 메신저 사무실'; root.onclick = () => window.open('/?office=1', '_blank'); }   // D&C 홈의 작은 업무방 — 1층만
     const fit = () => {
       const r = floors[curFloor]; if (!r) return;
       bldg.classList.toggle('wide', !!r.nav.top);
       if (r.nav.top) {                                   // 12-05 넓은 한 층(위에서 보기) — 높이에 맞추고 옆으로는 끌기·휠로 넘겨 본다
-        const pad = opts.mini ? 4 : 48, k = Math.max(opts.mini ? 0.3 : 0.8, Math.min((wrap.clientHeight - pad) / r.h, 1.25));   // 2.4배는 책상 셋만 보였다 — 1.25배면 반 층쯤
+        const pad = opts.mini ? 4 : 48, wide = r.w > 700;   // 넓은 층(1층)은 높이에 맞춰 옆으로 넘기고, 방 하나짜리(2층~)는 화면에 다 들어오게
+        const k = wide ? Math.max(opts.mini ? 0.3 : 0.8, Math.min((wrap.clientHeight - pad) / r.h, 1.25))   // 2.4배는 책상 셋만 보였다 — 1.25배면 반 층쯤
+          : Math.max(opts.mini ? 0.2 : 0.6, Math.min((wrap.clientWidth - 24) / r.w, (wrap.clientHeight - pad) / r.h, 2.4));
         r.el.style.transform = ''; r.el.style.zoom = k.toFixed(3); r.k = k;
         if (!r.seen) { r.seen = true; requestAnimationFrame(() => lookAt(r, 0.62)); }   // 처음엔 일하는 자리(업무 구역) 쪽
         return;
@@ -326,6 +329,7 @@
         if (!p.el) petEl(p); floors[p.floor].box.append(p.el); put(p);
         if (moved && p.key && p.desk >= 0) go(p, 0, ...SEAT(p.desk));     // 일하던 캐릭터는 엘리베이터 앞에서 다시 자기 책상으로
       }
+      if (off && wantFloor != null) { if (wantFloor < n) curFloor = wantFloor; wantFloor = null; }
       if (curFloor >= n) curFloor = 0;
       showFloor(curFloor);
     }
@@ -448,9 +452,9 @@
     function names(on) { root.classList.toggle('names', on); try { localStorage.setItem('dnc-office-names', on ? '1' : ''); } catch (e) {} if (off) sync(); }
     try { root.classList.toggle('names', !!localStorage.getItem('dnc-office-names')); } catch (e) {}
     function restSpot(p) {                               // 쉬러 갈 층·자리 — 한 자리에 둘이 겹치지 않게
-      const n = floors.length, fs = floors.map((f, i) => i).filter(i => floors[i].room !== 'work' || n === 1 || floors[i].nav.top);
+      const n = floors.length, fs = floors.map((f, i) => i).filter(i => floors[i].room !== 'work' || n === 1);
       // 12-03 반쯤은 같은 방 안에서 다른 자리로(왔다 갔다), 나머지는 다른 층으로 놀러 간다
-      const here = fs.includes(p.floor) && floors[p.floor] && floors[p.floor].nav.spots && Math.random() < 0.5;
+      const here = floors[p.floor] && (fs.includes(p.floor) || floors[p.floor].nav.top) && floors[p.floor].nav.spots && Math.random() < 0.5;   // 12-05 넓은 1층도 그 안에선 쉬지만, 다른 층으로 갈 땐 위층으로
       const fi = here ? p.floor : pick(fs.length ? fs : [0]), room = floors[fi].room, nav = floors[fi].nav;
       const list = nav.spots || (nav.art ? [nav.door] : SPOTS[room]) || [[4, 3]];
       const taken = new Set(team.filter(q => q !== p && q.spot).map(q => q.spot)), open = list.filter(q => !taken.has(q));
