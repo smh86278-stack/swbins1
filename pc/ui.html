@@ -254,6 +254,18 @@ button.of-chip:hover{box-shadow:0 2px 6px rgba(80,60,30,.2),0 0 0 1px #D9C4A0}
 .of-ach span{border-radius:999px;padding:2px 8px}
 .of-chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;min-width:0}.of-chips::-webkit-scrollbar{display:none}.of-chip{flex:none;white-space:nowrap}
 .of-bldg.one .of-plate{font-size:6px;padding:0 5px;left:5px;top:5px}   /* 방 하나짜리 층은 방째로 2배 넘게 키워서 이름표가 가구를 가렸다 */
+/* 12-06 어두운 모드 — 위 밝은 카드 색이 어두운 글자색과 겹쳐 안 보이던 것 */
+:root[data-theme=dark] .of-top{background:var(--panel);border-bottom-color:var(--line)}
+:root[data-theme=dark] .of-tabs{background:var(--panel);border-bottom-color:var(--line)}
+:root[data-theme=dark] :is(.of-tab,.of-chip,.of-note,.of-mem,.of-card){background:var(--solid);color:var(--text);box-shadow:0 1px 3px rgba(0,0,0,.4),0 0 0 1px var(--line)}
+:root[data-theme=dark] .of-tab.on{background:color-mix(in srgb,#E9874A 22%,var(--solid));box-shadow:0 0 0 2px #E9A04A}
+:root[data-theme=dark] .of-side{background:var(--panel)}
+:root[data-theme=dark] .of-lv{background:color-mix(in srgb,#E9874A 25%,var(--solid));color:var(--text)}
+:root[data-theme=dark] :is(.of-exp,.of-qbar){background:var(--soft)}
+:root[data-theme=dark] .of-mem img{background:var(--soft)}
+:root[data-theme=dark] .of-mem.sel{background:color-mix(in srgb,#E9874A 18%,var(--solid))}
+:root[data-theme=dark] .of-note .qr{background:color-mix(in srgb,#E9874A 25%,var(--solid));color:#F2B544}
+:root[data-theme=dark] .of-bldg .of-room{box-shadow:0 10px 30px rgba(0,0,0,.5),0 0 0 4px var(--solid),0 0 0 6px var(--line)}
 @media (max-width:900px){.of-main{flex-direction:column}.of-side{width:auto;border-left:0;border-top:1px solid var(--line);max-height:40%}}
 .row .rx button.pic{padding:2px;border-radius:8px;line-height:0}
 .row .rx img.emo{width:56px;height:56px;object-fit:contain;display:block}
