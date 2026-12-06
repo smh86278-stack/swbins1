@@ -171,7 +171,7 @@
     if (opts.mini) { root.classList.add('mini'); curFloor = 0; root.title = '누르면 메신저 사무실'; root.onclick = () => window.open('/?office=1', '_blank'); }   // D&C 홈의 작은 업무방 — 1층만
     const fit = () => {
       const r = floors[curFloor]; if (!r) return;
-      bldg.classList.toggle('wide', !!r.nav.top);
+      bldg.classList.toggle('wide', !!r.nav.top); bldg.classList.toggle('one', !!r.nav.top && r.w <= 700);   // 방 하나짜리 층(2층~)
       if (r.nav.top) {                                   // 12-05 넓은 한 층(위에서 보기) — 높이에 맞추고 옆으로는 끌기·휠로 넘겨 본다
         const pad = opts.mini ? 4 : 48, wide = r.w > 700;   // 넓은 층(1층)은 높이에 맞춰 옆으로 넘기고, 방 하나짜리(2층~)는 화면에 다 들어오게
         const k = wide ? Math.max(opts.mini ? 0.3 : 0.8, Math.min((wrap.clientHeight - pad) / r.h, 2))   // 12-06 화면 높이에 꽉 차게(최대 2배) — 1.25배는 위아래가 비고 캐릭터가 콩알만 했다(사용자 「허접함」)
@@ -610,7 +610,7 @@
       const tm = E('div', 'of-team');
       for (const p of team) {
         const r = E('button', 'of-mem'), im = E('img'), st = off.pets[p.c.id] || { lv: 1, today: 0 };
-        im.src = src(p.c, p.face); im.alt = '';
+        im.src = src(p.c, p.face || 'hi'); im.alt = ''; im.onerror = () => { im.onerror = null; im.src = src(p.c, 'hi'); };   // 12-06 물 마시는 중 등에서 얼굴이 비던 것
         const tx = E('div', 'mt'); p.md = E('div', 'md', doing(p)); tx.append(E('b', '', p.c.name + ' '), E('small', '', 'Lv ' + st.lv + ' · 오늘 ' + st.today + '건'), p.md);
         if (p === follow) r.classList.add('sel');
         r.title = '누르면 ' + p.c.name + ' 따라가기' + (p.key ? ' · 두 번 누르면 그 대화' : '');
