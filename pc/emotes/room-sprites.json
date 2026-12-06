@@ -2,16 +2,6 @@
  "bob": [
   "dance",
   "drink",
-  "run",
-  "sing",
-  "sit",
-  "sleep",
-  "stand",
-  "type",
-  "wave"
- ],
- "bun": [
-  "dance",
   "eat",
   "read",
   "run",
@@ -19,21 +9,13 @@
   "sit",
   "sleep",
   "stand",
+  "talk",
   "type",
   "wave",
   "workout"
  ],
- "glasses": [
+ "bun": [
   "dance",
-  "eat",
-  "read",
-  "sing",
-  "sit",
-  "stand",
-  "type",
-  "workout"
- ],
- "hoodie": [
   "drink",
   "eat",
   "read",
@@ -43,11 +25,44 @@
   "sleep",
   "stand",
   "talk",
+  "type",
+  "wave",
+  "workout"
+ ],
+ "glasses": [
+  "dance",
+  "drink",
+  "eat",
+  "read",
+  "run",
+  "sing",
+  "sit",
+  "sleep",
+  "stand",
+  "talk",
+  "type",
+  "wave",
+  "workout"
+ ],
+ "hoodie": [
+  "dance",
+  "drink",
+  "eat",
+  "read",
+  "run",
+  "sing",
+  "sit",
+  "sleep",
+  "stand",
+  "talk",
+  "wave",
   "workout"
  ],
  "koala": [
   "dance",
+  "drink",
   "eat",
+  "read",
   "run",
   "sit",
   "sleep",
@@ -58,7 +73,9 @@
   "workout"
  ],
  "otter": [
+  "dance",
   "drink",
+  "eat",
   "read",
   "run",
   "sing",
@@ -72,8 +89,10 @@
  "penguin": [
   "dance",
   "drink",
+  "eat",
   "read",
   "run",
+  "sing",
   "sit",
   "sleep",
   "stand",
@@ -84,10 +103,15 @@
  "shiba": [
   "dance",
   "drink",
+  "eat",
   "read",
+  "run",
+  "sing",
   "sit",
   "sleep",
   "stand",
-  "type"
+  "type",
+  "wave",
+  "workout"
  ]
 }
