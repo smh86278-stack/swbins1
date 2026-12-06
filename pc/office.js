@@ -289,7 +289,7 @@
         const l = E('div', 'of-loading', '사무실 불러오는 중…'); l.style.cssText = 'margin:auto;color:#fff;opacity:.75;font-size:14px';
         bldg.replaceChildren(l); return;
       }
-      const lv = off ? off.lv : 1, rooms = off ? off.rooms : [{ id: 'work', name: '업무방' }], n = Math.min(lv, rooms.length);
+      const lv = off ? off.lv : 1, rooms = off ? off.rooms : [{ id: 'work', name: '업무방' }], n = rooms.length;   // 12-06 모든 층 바로 열기(사용자) — 레벨·경험치는 그대로 오르고 층 잠금만 없앰
       bldg.replaceChildren(); floors = [];
       for (let f = 0; f < n; f++) {
         const r = rooms[f], fl = E('div', 'of-room r-' + r.id), box = E('div', 'of-box-in'), ra = ROOM_ART[r.id];
@@ -570,7 +570,7 @@
       const run = jobs.filter(t => t.status === 'running').length, wait = jobs.filter(t => t.status === 'ask' || t.status === 'confirm').length;
       const lv = off ? off.lv : 1, pct = off ? Math.round((off.exp - off.cur) / Math.max(1, off.next - off.cur) * 100) : 0;
       top.replaceChildren();
-      const name = E('div', 'of-title'); name.append(E('b', '', 'D&C 빌딩'), E('span', 'of-lv', 'Lv ' + lv + ' · ' + Math.min(lv, off ? off.rooms.length : 1) + '층'));
+      const name = E('div', 'of-title'); name.append(E('b', '', 'D&C 빌딩'), E('span', 'of-lv', 'Lv ' + lv));
       const bar = E('div', 'of-exp'), fill = E('i'); fill.style.width = pct + '%'; bar.append(fill); bar.title = off ? '경험치 ' + off.exp + ' / 다음 층 ' + off.next : '';
       const chips = E('div', 'of-chips');
       const chip = (k, v, c, go, tip) => { const s = E(go ? 'button' : 'span', 'of-chip' + (c ? ' ' + c : '')); s.append(E('small', '', k), E('b', '', String(v))); if (go) { s.onclick = go; s.title = tip; } chips.append(s); };
@@ -593,7 +593,7 @@
       drawSide();
     }
     function toastUp(lv) {
-      const t = E('div', 'of-up', 'Lv ' + lv + ' — ' + (off.rooms[lv - 1] ? off.rooms[lv - 1].name + ' 완공!' : '레벨 업!'));
+      const t = E('div', 'of-up', 'Lv ' + lv + ' — ' + '레벨 업!');
       root.append(t); setTimeout(() => t.remove(), 4000);
     }
     function drawSide() {
