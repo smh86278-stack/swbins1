@@ -301,6 +301,9 @@ textarea:focus,input:focus{border-color:var(--spine)}
   display:flex;flex-direction:column;align-items:center;justify-content:space-between;
   padding:calc(env(safe-area-inset-top) + 16px) 0 calc(env(safe-area-inset-bottom) + 12px);user-select:none;-webkit-user-select:none;overflow:hidden;pointer-events:none}
 .spine .vt{writing-mode:vertical-rl;text-orientation:upright;letter-spacing:.12em;font-family:var(--display);font-weight:400;font-size:15px}
+.spine .sptabs{display:flex;flex-direction:column;gap:14px;align-items:center}
+.spine button.vt{pointer-events:auto;border:0;border-radius:0;background:transparent;color:inherit;padding:4px 0;margin:0;opacity:.55;box-shadow:none;cursor:pointer}
+.spine button.vt.on{opacity:1;font-weight:700;border-right:3px solid currentColor;padding-right:3px}
 .spine small{writing-mode:vertical-rl;font-size:10px;font-weight:400;letter-spacing:.1em;opacity:.85}
 /* 단추 — 누르면 책을 빼듯 왼쪽으로 6px, 등이 넓어진다 */
 :is(.send,.btn,.icon-btn,.chip,.opt,.pick,.clip,.stopbtn,.room,.swatches button){transition:transform .15s,box-shadow .15s,background-color .15s}
@@ -594,7 +597,8 @@ button.of-chip{cursor:pointer;font:inherit;color:inherit}button.of-chip:hover{bo
 <div id="officePane" hidden></div>
 <div id="notesPane" hidden></div>
 <div id="toast"></div>
-<div class="spine" aria-hidden="true"><b class="vt">메신저</b><small>D&amp;C</small></div>
+<!-- 12-07 책등 = 탭 두 개(사용자 「사무실 탭 분리」) — 메신저 · 사무실 -->
+<div class="spine"><div class="sptabs" role="tablist"><button class="vt on" id="spChat" role="tab">메신저</button><button class="vt" id="spOffice" role="tab">사무실</button></div><small aria-hidden="true">D&amp;C</small></div>
 <!-- 펫(pet/)은 12-02 「사무실」로 바꿔 더는 싣지 않는다(PC 메신저와 같게) -->
 <script src="app.js"></script>
 </body>

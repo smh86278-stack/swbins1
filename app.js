@@ -1238,9 +1238,8 @@ function drawSum(rooms) {
     mk('saved', '저장', gsaved.length || null, ''), mk('archived', '보관', a || null, ''));
   const gb = el('button', grpOn() ? 'on' : '', '묶음'); gb.title = '상태별로 묶어 보기(답할 것 · 작업 중 · 대기 · 오류 · 완료)'; gb.onclick = () => { store.set('grpOn', !grpOn()); draw(); };
   const gr = el('button', '', '그래프'); gr.title = '대화끼리 이어진 모양'; gr.onclick = graphOpen;
-  const of = el('button', '', '사무실'); of.title = 'D&C 빌딩 — 캐릭터들이 맡긴 일을 하는 사무실, 끝낸 일로 층이 오른다'; of.onclick = () => officeShow(true);
   const nt = el('button', '', '노트'); nt.title = '노트 — 마크다운 메모 · [[링크]] · 백링크 · 오늘 노트(이 기기에만)'; nt.onclick = () => notesShow(true);
-  bar.append(gb, gr, nt, of);
+  bar.append(gb, gr, nt);   // 사무실은 12-07 책등 탭으로 뗐다
 }
 
 /* ---- 12-02 저장한 말 · 반응 · 답장(PC 메신저 d4772aa·9b30661 과 같은 규칙 — 폰은 이 기기에만) ----
@@ -1465,8 +1464,11 @@ function officeState() {                                 // = chat.py office_sta
     recent: seen.slice(-12).reverse().map(x => ({ key: x.key, title: x.title, at: x.at, ok: x.ok, pet: x.pet })) };
 }
 let officeRun = null;
+$('#spChat').onclick = () => officeShow(false);   // 12-07 책등 탭 — 메신저 · 사무실
+$('#spOffice').onclick = () => officeShow(true);
 function officeShow(on) {
   const p = $('#officePane');
+  $('#spOffice').classList.toggle('on', !!on); $('#spChat').classList.toggle('on', !on);   // 책등 탭 표시
   if (!on) { if (officeRun) { officeRun.stop(); officeRun = null; } p.hidden = true; return; }
   closeEmo(); if (typeof notesShow === 'function') notesShow(false); p.hidden = false;
   const start = () => {

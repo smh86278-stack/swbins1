@@ -891,6 +891,10 @@ body.embed main{display:flex!important}
 body.mini{grid-template-columns:minmax(0,1fr)!important;padding:0!important;background:transparent}
 body.mini>aside,body.mini>.spine,body.mini .toast{display:none!important}
 body.mini main{display:flex!important;border:0}
+/* 🏢 사무실 탭(?office=1) — 사무실만 */
+body.officetab{grid-template-columns:minmax(0,1fr)!important;padding-right:0!important}
+body.officetab>aside,body.officetab>.spine,body.officetab #newPane,body.officetab #threadPane{display:none!important}
+body.officetab main{display:flex!important}
 .of.mini{cursor:pointer}.of.mini .of-top,.of.mini .of-side,.of.mini .of-tabs,.of.mini .of-plate{display:none!important}
 .of.mini .of-wrap{padding:2px;overflow:hidden}.of.mini .of-pet{pointer-events:none}
 .petstage{flex:none;display:flex;justify-content:center;align-items:flex-end;gap:4px;padding:2px 10px 10px;border-top:1px solid var(--line)}
@@ -1137,6 +1141,9 @@ const $ = s => document.querySelector(s);
 // 🏢 D&C 홈에 심는 작은 업무방(12-03) — /?office=1&mini=1 이면 사무실 1층만, 알림·소리 없이(누르면 메신저 사무실을 연다)
 const MINI = new URLSearchParams(location.search).get('mini') === '1';
 if (MINI) document.body.classList.add('mini');
+// 🏢 사무실 탭(12-07 사용자 「사무실 탭 분리」) — /?office=1 이면 목록·대화 없이 사무실만, 알림·소리는 메신저 탭이 맡는다(두 번 울리지 않게)
+const OFFICE_TAB = !MINI && new URLSearchParams(location.search).get('office') === '1';
+if (OFFICE_TAB) { document.body.classList.add('officetab'); document.title = 'D&C 사무실'; }
 const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
 const pad = n => String(n).padStart(2, '0');
 const STATUS = { ask: '답할 차례', confirm: '실행 확인', sent: '보냄', queued: '대기', running: '작업 중', done: '완료', error: '오류' };
@@ -1643,11 +1650,15 @@ function officeShow(on) {
   boardShow(false); notesShow(false); sel = null; cur = null; drawList(); document.body.classList.remove('list');
   $('#newPane').style.display = 'none'; $('#threadPane').classList.remove('grid'); $('#threadPane').style.display = 'none'; p.style.display = 'flex'; $('#officeBtn').classList.add('lookon');
   const start = () => { if (officeRun || p.style.display !== 'flex') return; officeRun = window.Office.mount(p, { threads: () => state.threads, api: path => api(path),
-    emo: () => EMO, mini: MINI, open: key => openThread(key), close: () => { officeShow(false); showNew(); } }); };
+    emo: () => EMO, mini: MINI, open: key => OFFICE_TAB ? openChat('/?thread=' + encodeURIComponent(key)) : openThread(key),
+    close: OFFICE_TAB || MINI ? null : () => { officeShow(false); showNew(); } }); };
   emoReady.then(() => { if (window.Office) return start(); const s = document.createElement('script'); s.src = '/office.js'; s.onload = start; document.head.append(s); });
 }
-$('#officeBtn').onclick = () => officeShow($('#officePane').style.display !== 'flex');
-if (new URLSearchParams(location.search).get('office') === '1') setTimeout(() => officeShow(true), 300);   // 허브 트레이 「사무실」이 ?office=1 로 연다
+// 12-07 사무실은 따로 뗀 탭(사용자) — 메신저 안에 겹쳐 열지 않고 /?office=1 을 연다(D&C 창은 🏢 사무실 탭, 브라우저는 새 탭 하나를 다시 씀)
+const openOffice = () => window.open('/?office=1', 'dnc-office');
+const openChat = path => window.open(path, 'dnc-chat');
+$('#officeBtn').onclick = openOffice;
+if (MINI || OFFICE_TAB) setTimeout(() => officeShow(true), 300);   // ?office=1 = 사무실 탭(따로), &mini=1 = D&C 홈 작은 업무방
 /* 📝 노트 — 마크다운 메모 · [[링크]] · 백링크 · 오늘 노트(notes.js, 서버 notes.py) */
 var notesRun = null;
 function notesShow(on, then) {
@@ -1706,7 +1717,7 @@ function palCmds() {
     ['노트 모두 내보내기 (zip)', '문서 › D&C 내보내기 폴더에', () => exportAct({ notes_all: 1 })],
     ['노트 폴더 열기', '.md 파일들 — 메모장·옵시디언으로도', () => exportAct({ open: 'notes' }, () => {})],
     ['내보내기 폴더 열기', '문서 › D&C 내보내기', () => exportAct({ open: 'export' }, () => {})],
-    ['사무실', 'D&C 빌딩', () => officeShow(true)],
+    ['사무실', 'D&C 빌딩', openOffice],
     ['비용 내역', '', () => $('#costBtn').click()],
     ['설정 — 메일 계정 · 작업 폴더', '', () => $('#setBtn').click()],
     ['목록: 전체', '', f('all')], ['목록: 답할 것', '', f('wait')], ['목록: 진행 중', '', f('busy')], ['목록: 급건', '', f('urgent')], ['목록: 오류', '', f('error')],
@@ -2559,7 +2570,7 @@ function mutedFolders() { return lsGet(MUTE_KEY, '').split(/[,\s]+/).map(x => x.
 function noteMuted(t) { const f = (t.folder || '').toLowerCase(); return mutedFolders().includes(f || '기본'); }
 const SOUNDS = { ding: [[880, 0, .18], [1320, .12, .3]], tok: [[520, 0, .07]], bell: [[660, 0, .6], [990, 0, .6], [1320, .05, .5]] };
 function noteSound(kind) {
-  if (MINI) return;
+  if (MINI || OFFICE_TAB) return;
   kind = kind || lsGet(SND_KEY, 'none'); if (!SOUNDS[kind]) return;
   try {
     const ac = new (window.AudioContext || window.webkitAudioContext)(), vol = Number(lsGet(VOL_KEY, '0.5')) || 0.5;
@@ -3781,7 +3792,7 @@ $('#awakeAuto').onchange = async e => { try { moreV.awake = await api('/api/awak
 $('#osNote').onchange = e => { try { localStorage.setItem(NOTE_KEY, e.target.checked ? '1' : '0'); } catch (err) {} if (e.target.checked) noteAsk(); };
 document.addEventListener('pointerdown', noteAsk, {once: true});   // 권한은 한 번 누른 뒤에 묻는다(손짓 없이 물으면 조용히 막는 브라우저가 있다)
 function osNotify(s) {
-  if (MINI) return;
+  if (MINI || OFFICE_TAB) return;
   const first = noteSeen === null; noteSeen = noteSeen || {};
   const away = document.hidden || !document.hasFocus();
   const can = noteOn() && window.Notification && Notification.permission === 'granted';
@@ -3911,10 +3922,11 @@ if (EMBED) {
     newTask: pre => { showNew(); document.body.classList.remove('list'); const ta = $('#newText'); if (pre && !ta.value.trim()) { ta.value = pre; ta.setSelectionRange(pre.length, pre.length); } ta.focus(); },
   };
 }
-const EMBED_THREAD = EMBED ? new URLSearchParams(location.search).get('thread') : '';
-if (EMBED_THREAD) openThread(EMBED_THREAD); else showNew();
-if (!EMBED) document.body.classList.add('list');            // 좁은 창이면 목록부터(넓으면 이 표시는 아무 일도 안 한다)
-if (boardOn && !EMBED) boardShow(true);                        // 칸반으로 보던 화면이면 칸반부터(이 PC 에 기억)
+const EMBED_THREAD = new URLSearchParams(location.search).get('thread') || '';   // 12-07 사무실 탭이 /?thread=key 로 그 대화를 메신저 탭에 연다
+if (EMBED_THREAD && !EMBED) { const u = new URL(location.href); u.searchParams.delete('thread'); history.replaceState(history.state, '', u.pathname + u.search + u.hash); }   // 새로고침 때 다시 안 열리게
+if (EMBED_THREAD && !OFFICE_TAB) openThread(EMBED_THREAD); else showNew();
+if (!EMBED && !EMBED_THREAD && !OFFICE_TAB) document.body.classList.add('list');   // 좁은 창이면 목록부터(넓으면 이 표시는 아무 일도 안 한다)
+if (boardOn && !EMBED && !EMBED_THREAD && !OFFICE_TAB) boardShow(true);            // 칸반으로 보던 화면이면 칸반부터(이 PC 에 기억)
 poll(true); setInterval(() => poll(false), 4000);
 setInterval(pollProgress, 2000);
 </script>

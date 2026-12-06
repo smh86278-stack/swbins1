@@ -585,7 +585,7 @@
       const nm = E('button', 'iconbtn' + (root.classList.contains('names') ? ' on' : ''), '이름표'); nm.title = '캐릭터 이름 늘 보이기 (N)'; nm.onclick = () => names(!root.classList.contains('names'));
       const help = E('span', 'of-keys', '⌨'); help.title = '캐릭터 누르기: 따라가기 · 두 번: 그 대화 열기\n← →·휠: 층 오르내리기 · 1~0: 그 층으로\nN: 이름표 · Esc: 따라가기 끝 → 닫기';
       const x = E('button', 'iconbtn', '닫기'); x.title = 'Esc'; x.onclick = () => opts.close && opts.close();
-      top.append(name, bar, chips, nm, help, x);
+      top.append(name, bar, chips, nm, help); if (opts.close) top.append(x);   // 12-07 따로 뗀 사무실 탭엔 닫기 없음
     }
 
     async function refresh() {
