@@ -830,6 +830,41 @@ button.worked:hover{color:var(--text);text-decoration:underline}
 #infoPane ul.leftov li{display:block;grid-template-columns:none}
 #infoPane .sideq{padding-left:0;margin-left:0}
 #graphBox{grid-column:1/-1;align-self:stretch;min-width:0;width:100%}   /* 칸반 4열 격자를 한 칸으로 */
+/* 12-06 메신저 전체 다듬기(사용자 「전체 디자인 퀄리티 업, 너무 허접함」) — 종이 색은 그대로, 납작한 네모·검은 책등 줄 대신 둥근 모서리·부드러운 그림자 */
+:root{--r:10px;--r-lg:14px;--sh:0 1px 2px rgba(40,30,20,.08),0 2px 8px rgba(40,30,20,.06);--sh-h:0 3px 12px rgba(40,30,20,.14)}
+.newbtn,.ghost,.send,#toast{border-radius:999px;box-shadow:var(--sh)}
+.newbtn{padding:4px 12px;font-weight:600}
+.ghost{background:var(--solid);box-shadow:var(--sh),0 0 0 1px var(--line);transition:box-shadow .15s,transform .15s}
+.ghost:hover:not(:disabled){box-shadow:var(--sh-h),0 0 0 1px var(--field);transform:translateY(-1px)}
+.send{font-weight:700;padding:9px 22px;box-shadow:0 2px 8px color-mix(in srgb,var(--spine) 35%,transparent)}
+.send:hover:not(:disabled){filter:brightness(1.06);transform:translateY(-1px)}
+:is(.send,.newbtn,.ghost):active:not(:disabled){box-shadow:var(--sh);transform:translateY(0)}
+.item{width:calc(100% - 16px);margin:3px 8px;border:0;border-radius:var(--r);padding:9px 12px;border-left:3px solid transparent;transition:background .12s,box-shadow .12s}
+.item:hover{background:var(--solid);box-shadow:var(--sh)}
+.item.sel{box-shadow:0 3px 10px color-mix(in srgb,var(--spine) 30%,transparent)}
+.item.urgent{border-left-color:var(--bad)}
+.item .tagc,.tagref,.item .held,.item .prn{border-radius:999px}
+.chip{border-radius:999px;padding:4px 12px;background:var(--solid)}
+.chip.on{box-shadow:0 1px 4px color-mix(in srgb,var(--spine) 35%,transparent)}
+.composer{padding:12px 20px 16px}
+textarea{border:0;border-radius:var(--r-lg);padding:11px 14px;box-shadow:var(--sh),0 0 0 1px var(--line);transition:box-shadow .15s}
+textarea:focus{box-shadow:var(--sh-h),0 0 0 2px color-mix(in srgb,var(--spine) 55%,transparent)}
+input[type=text],input[type=search],input[type=password],input[type=email],input[type=number],select{border:0;border-radius:8px;padding:6px 10px;box-shadow:0 0 0 1px var(--line)}
+input:focus,select:focus{box-shadow:0 0 0 2px color-mix(in srgb,var(--spine) 55%,transparent)}
+.head{border-bottom:1px solid var(--line);box-shadow:0 1px 6px rgba(40,30,20,.05)}
+.bubble{border-radius:16px;padding:10px 14px;box-shadow:var(--sh)}
+.me .bubble{border-radius:16px 16px 4px 16px;background:color-mix(in srgb,var(--spine) 14%,var(--solid));box-shadow:var(--sh)}
+.bot .bubble{border-radius:16px 16px 16px 4px;border:0;box-shadow:var(--sh),0 0 0 1px var(--line)}
+.bot.err .bubble{box-shadow:var(--sh),0 0 0 1px var(--bad);border-left:3px solid var(--bad)}
+.row.held .bubble{border-radius:16px}
+.opt{border-radius:var(--r)}.opt.on{box-shadow:0 0 0 2px var(--spine)}
+#sidePane .shead,#infoPane{background:var(--panel)}
+.dlg{border-radius:var(--r-lg);box-shadow:0 20px 60px rgba(20,15,10,.3)}
+#palList button{border-radius:8px}#palList button.on{box-shadow:none}
+#infoPane .needsyou{border-radius:var(--r);border:0;box-shadow:0 0 0 1px color-mix(in srgb,var(--bad) 55%,transparent)}
+#infoPane .task{border-radius:var(--r)}
+#infoPane .sec{font-weight:700}
+.head button,.head .hbtn{border-radius:999px}
 </style>
 <!-- 펫 그림(/pet/pets.css)은 12-02 「사무실」로 바꿔 더는 싣지 않는다 -->
 <style>
