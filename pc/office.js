@@ -174,7 +174,7 @@
       bldg.classList.toggle('wide', !!r.nav.top);
       if (r.nav.top) {                                   // 12-05 넓은 한 층(위에서 보기) — 높이에 맞추고 옆으로는 끌기·휠로 넘겨 본다
         const pad = opts.mini ? 4 : 48, wide = r.w > 700;   // 넓은 층(1층)은 높이에 맞춰 옆으로 넘기고, 방 하나짜리(2층~)는 화면에 다 들어오게
-        const k = wide ? Math.max(opts.mini ? 0.3 : 0.8, Math.min((wrap.clientHeight - pad) / r.h, 1.25))   // 2.4배는 책상 셋만 보였다 — 1.25배면 반 층쯤
+        const k = wide ? Math.max(opts.mini ? 0.3 : 0.8, Math.min((wrap.clientHeight - pad) / r.h, 2))   // 12-06 화면 높이에 꽉 차게(최대 2배) — 1.25배는 위아래가 비고 캐릭터가 콩알만 했다(사용자 「허접함」)
           : Math.max(opts.mini ? 0.2 : 0.6, Math.min((wrap.clientWidth - 24) / r.w, (wrap.clientHeight - pad) / r.h, 2.4));
         r.el.style.transform = ''; r.el.style.zoom = k.toFixed(3); r.k = k;
         if (!r.seen) { r.seen = true; requestAnimationFrame(() => lookAt(r, 0.62)); }   // 처음엔 일하는 자리(업무 구역) 쪽

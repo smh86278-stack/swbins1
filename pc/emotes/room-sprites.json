@@ -33,14 +33,6 @@
   "type",
   "workout"
  ],
- "hamster": [
-  "drink",
-  "sit",
-  "sleep",
-  "stand",
-  "type",
-  "wave"
- ],
  "hoodie": [
   "drink",
   "eat",
@@ -51,6 +43,18 @@
   "sleep",
   "stand",
   "talk",
+  "workout"
+ ],
+ "koala": [
+  "dance",
+  "eat",
+  "run",
+  "sit",
+  "sleep",
+  "stand",
+  "talk",
+  "type",
+  "wave",
   "workout"
  ],
  "otter": [
