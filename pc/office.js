@@ -566,7 +566,9 @@
       return moving(p) ? '이동 중' : DOING[p.room] || '쉬는 중';
     }
 
+    let lastJobs = [];
     function drawTop(jobs) {
+      lastJobs = jobs;
       const run = jobs.filter(t => t.status === 'running').length, wait = jobs.filter(t => t.status === 'ask' || t.status === 'confirm').length;
       const lv = off ? off.lv : 1, pct = off ? Math.round((off.exp - off.cur) / Math.max(1, off.next - off.cur) * 100) : 0;
       top.replaceChildren();
@@ -591,6 +593,7 @@
       if (off.lv !== lastLv) { const was = lastLv; lastLv = off.lv; build(); if (was && off.lv > was) toastUp(off.lv); }
       scatter();
       drawSide();
+      drawTop(lastJobs);   // 12-07 위쪽 Lv·경험치 막대가 사무실 자료가 오기 전 값(Lv 1)으로 남던 것
     }
     function toastUp(lv) {
       const t = E('div', 'of-up', 'Lv ' + lv + ' — ' + '레벨 업!');
