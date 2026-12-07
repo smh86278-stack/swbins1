@@ -284,6 +284,28 @@ button.of-chip:hover{box-shadow:0 2px 6px rgba(80,60,30,.2),0 0 0 1px #D9C4A0}
 #emoPanel .name{font-size:12px;color:var(--muted);padding:0 8px 6px;min-height:18px}
 #emoPanel .hint{padding:12px}
 .row.flash .bubble{outline:2px solid var(--spine);outline-offset:2px}
+/* 12-07 묶음 B — 서랍(사진·파일·링크) · 예약 보내기 · 링크 미리 보기 */
+.bubble a.ulink{color:var(--spine);text-decoration:underline;word-break:break-all;cursor:pointer}
+.lprev{display:flex;gap:10px;margin-top:8px;width:100%;max-width:420px;padding:0;border:1px solid var(--line);border-radius:10px;background:var(--bg);overflow:hidden;cursor:pointer;text-align:left;color:var(--text);white-space:normal;font:inherit}
+.lprev:hover{border-color:var(--spine)}
+.lprev img{width:96px;height:auto;min-height:72px;max-height:110px;object-fit:cover;flex:none;background:var(--panel)}
+.lprev .lt{padding:8px 10px 8px 0;min-width:0;display:flex;flex-direction:column;gap:2px}
+.lprev .lt:first-child{padding-left:10px}
+.lprev b{font-size:13px;line-height:1.35;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.lprev small{font-size:12px;line-height:1.35;color:var(--muted);overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.lprev i{font-style:normal;font-size:11px;color:var(--muted)}
+.drw-tabs{display:flex;gap:6px}
+.dmodal .drw-tabs button.on{border-color:var(--spine);color:var(--spine);font-weight:700}
+.drw-body{overflow:auto;min-height:140px}
+.drw-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px}
+.drw-grid figure{margin:0;display:flex;flex-direction:column;gap:3px;min-width:0}
+.drw-grid img{width:100%;aspect-ratio:1;object-fit:cover;border:1px solid var(--line);border-radius:8px;cursor:zoom-in;background:var(--panel)}
+.drw-grid figcaption{font-size:11px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.drw-empty{color:var(--muted);font-size:13px;padding:28px 4px;text-align:center}
+.b-scheduled{--c:var(--spine)}
+dialog.fwd .fq2{display:flex;flex-wrap:wrap;gap:6px;margin:0 16px 10px}
+dialog.fwd .fq2 button{padding:3px 10px;font-size:12px;border-radius:999px}
+dialog.fwd .fn{margin:0 16px;font-size:12px;color:var(--muted)}
 /* 12-07 묶음 A — 대화 안에서 찾기 · 공지 고정 · 말 전달 · 사진 크게 보기 */
 #threadPane > .head{flex-wrap:wrap}
 #tbars{flex-basis:100%;display:flex;flex-direction:column;gap:6px}#tbars:empty{display:none}
@@ -1052,6 +1074,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--spine)}
         <button class="ghost filebtn" data-for="newText" title="이 PC 파일 붙이기 — 사진·pdf·문서·표(xlsx·csv)·텍스트, 5개·하나 10MB 까지">파일</button>
         <span class="snipwrap"><button class="ghost snipbtn" data-for="newText" title="저장해 두는 답 — 자주 쓰는 말을 넣습니다">답 모음</button><div class="snip"></div></span>
         <span class="snipwrap"><button class="ghost" id="tplBtn" title="지시 템플릿 — 저장해 둔 지시를 빈칸({{날짜}}·{{입력:…}})을 채워 넣습니다">템플릿</button><div class="snip tplpop" id="tplBox"></div></span>
+        <button class="ghost" id="newLater" disabled title="⏰ 예약 보내기 — 이 지시를 정한 시각에 보냅니다">예약</button>
         <button class="send" id="newSend" disabled>보내기</button>
       </div>
       <div id="doneBox"><textarea id="doneText" rows="2" placeholder="완료 기준 — 한 줄에 하나 (예: 시험 모두 통과 · 바뀐 화면 캡처)"></textarea></div>
@@ -1065,6 +1088,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--spine)}
       <button class="iconbtn" id="backBtn" style="display:none">←</button>
       <span class="no" id="tNo"></span><h2 id="tTitle"></h2><span id="tMode"></span><span id="tStatus"></span>
       <button class="iconbtn" id="urgBtn" style="margin-left:auto" title="급건 표시 — 목록 맨 위에 고정합니다(이 PC 에서만)">급건</button>
+      <button class="iconbtn" id="drawerBtn" title="서랍 — 이 대화에 오간 사진 · 파일 · 링크 모아 보기">서랍</button>
       <button class="iconbtn" id="infoBtn" title="오른쪽 상세 — 상태 · 맡긴 일 · 활동 기록 (이 PC 에 기억)">상세</button>
       <button class="iconbtn" id="arcBtn" title="보관 — 목록에서 치웁니다. 새 말이 오면 다시 나옵니다(이 PC 에서만)">보관</button>
       <button class="iconbtn" id="delBtn" title="이 대화 지우기 — 메일은 그대로, 이 화면 목록에서만 뺍니다">지우기</button>
@@ -1079,6 +1103,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--spine)}
         <span class="snipwrap"><button class="ghost snipbtn" data-for="sayText" title="저장해 두는 답 — 자주 쓰는 말을 넣습니다">답 모음</button><div class="snip"></div></span>
         <span class="snipwrap"><button class="ghost" id="tplBtn2" title="지시 템플릿 — 저장해 둔 지시를 빈칸({{날짜}}·{{입력:…}})을 채워 이 대화에 이어서 넣습니다">템플릿</button><div class="snip tplpop" id="tplBox2"></div></span>
         <button class="ghost" id="stopBtn" title="하던 일을 정리하고 멈추게 합니다">멈춤</button>
+        <button class="ghost" id="sayLater" disabled title="⏰ 예약 보내기 — 이 말을 정한 시각에 이 대화로 보냅니다">예약</button>
         <button class="send" id="saySend" disabled>보내기</button>
       </div>
       <div class="filechips" id="sayTextFiles"></div>
@@ -1184,7 +1209,7 @@ const OFFICE_TAB = !MINI && new URLSearchParams(location.search).get('office') =
 if (OFFICE_TAB) { document.body.classList.add('officetab'); document.title = 'D&C 사무실'; }
 const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
 const pad = n => String(n).padStart(2, '0');
-const STATUS = { ask: '답할 차례', confirm: '실행 확인', sent: '보냄', queued: '대기', running: '작업 중', done: '완료', error: '오류' };
+const STATUS = { ask: '답할 차례', confirm: '실행 확인', sent: '보냄', queued: '대기', running: '작업 중', done: '완료', error: '오류', scheduled: '예약' };
 let state = { threads: [] }, sel = null, cur = null, filter = 'all', newMode = 'read', folder = '', lastVer = -1, curTs = 0, busy = false;
 
 function toast(t) { const e = $('#toast'); e.textContent = t; e.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('show'), 3200); }
@@ -1403,8 +1428,8 @@ function tbarsDraw(t) {
   want.forEach((c, i) => { if (box.children[i] !== c) box.insertBefore(c, box.children[i] || null); });
 }
 /* 🖼 사진 크게 보기 — 대화 속 그림을 누르면 화면 가득, ← → 넘기기 · 휠/누르기 확대 · Esc 닫기 */
-function lbOpen(img) {
-  const imgs = [...document.querySelectorAll('#msgs .arts img')]; let i = Math.max(0, imgs.indexOf(img)), z = 1, ox = 0, oy = 0;
+function lbOpen(img, list) {
+  const imgs = list ? list() : [...document.querySelectorAll('#msgs .arts img')]; let i = Math.max(0, imgs.indexOf(img)), z = 1, ox = 0, oy = 0;
   const lb = el('div', 'lb'), im = el('img'), bar = el('div', 'lbbar'), cnt = el('span', ''), raw = el('button', '', '새 창으로'), x = el('button', '', '닫기 (Esc)'), cap = el('div', 'lbcap');
   const pv = el('button', 'lbnav p', '‹'), nx = el('button', 'lbnav n', '›');
   bar.append(cnt, raw, x); lb.append(im, bar, cap);
@@ -1733,9 +1758,11 @@ function richInto(node, text, mi) {
     if (li) node.append('\n');
     let host = node;
     if (mi >= 0 && HEAD_RE.test(line)) { host = el('span', 'hd'); host.id = 'oh-' + mi + '-' + (k++); node.append(host); }
-    const re = new RegExp(TREF_RE.source + '|' + TAG_RX.source, 'g');
+    const re = new RegExp('(https?:\\/\\/[^\\s<>"\'`]+)|' + TREF_RE.source + '|' + TAG_RX.source, 'g');
     let at = 0, m;
     while ((m = re.exec(line))) {
+      if (m[1]) { const u = urlTrim(m[1]), a = el('a', 'ulink', u); a.title = '브라우저로 열기'; a.onclick = e => { e.stopPropagation(); openUrl(u); }; host.append(line.slice(at, m.index), a); at = m.index + u.length; re.lastIndex = at; continue; }
+      m = [m[0], m[2], m[3]]; m.index = re.lastIndex - m[0].length;
       const t = m[1] ? state.threads.find(x => x.no === +m[1] && (!cur || x.key !== cur.key)) : null;
       if (m[1] && !t) continue;
       host.append(line.slice(at, m.index));
@@ -1778,6 +1805,7 @@ function infoExtra(box, t) {
 }
 /* ② 일하는 중에 보낸 말 — 메신저가 맡아 뒀다가 지금 일이 끝나면 같은 대화로 보낸다 */
 function heldRow(t, h, i, n) {
+  if (h.sched) return schedRow(t, h);
   const paused = i === 0 && t.held_paused;
   const row = el('div', 'row me held'), b = el('div', 'bubble', h.text || '(빈 메시지)'),
     meta = el('div', 'meta', (n > 1 ? (i + 1) + '/' + n + ' · ' : '') + (paused ? '멈춤 — 지난 일이 오류로 끝나 대기열을 세웠습니다' : h.until ? '한도 풀리면 보냄 ' + hm(h.until) + ' — 사용 한도에 닿아 쉬는 중' : h.go && i === 0 ? '다음 차례 — 지금 일이 멈추면 바로 보냄' : '대기 중 — 지금 일 끝나면 이어서'));
@@ -1787,6 +1815,15 @@ function heldRow(t, h, i, n) {
   if (i < n - 1) act('↓', '한 칸 뒤로', { move: 1 });
   if (!(i === 0 && h.go)) act('지금 끼워 넣기', '맨 앞으로 옮기고, 하던 일이 있으면 멈추게 한 뒤 이 말을 먼저 보냅니다', { jump: true }, r => r.stopped ? '하던 일을 멈추게 했습니다 — 멈추면 이 말을 먼저 보냅니다' : '맨 앞으로 옮겼습니다');
   act('취소', '맡아 둔 이 말을 보내지 않습니다', {}, '대기 중인 말을 지웠습니다');
+  row.append(b, meta); return row;
+}
+/* ⏰ 예약한 말 — 그 시각에 보낸다 · 지금 보내기 · 취소 */
+function schedRow(t, h) {
+  const row = el('div', 'row me held'), b = el('div', 'bubble', h.text || '(빈 메시지)'), meta = el('div', 'meta', '⏰ ' + hm(h.until) + ' 에 보냄' + (t.no ? '' : ' — 새 대화로'));
+  const act = (label, title, body, msg, ask) => { const x = el('button', '', label); x.title = title; x.onclick = async () => { if (ask && !confirm(ask)) return; try { await api('/api/held', Object.assign({ key: t.key, id: h.id }, body)); toast(msg); poll(true); } catch (e) { toast(e.message); } }; meta.append(x); };
+  const live = ['sent', 'queued', 'running'].includes(t.status);
+  act('지금 보내기', live ? '하던 일을 멈추게 하고 이 말을 먼저 보냅니다' : '기다리지 않고 바로 보냅니다', { jump: true }, '곧 보냅니다', live ? '지금 하던 일을 멈추고 이 말을 먼저 보낼까요?' : '');
+  act('취소', '예약한 이 말을 보내지 않습니다', {}, '예약을 취소했습니다');
   row.append(b, meta); return row;
 }
 /* ① 이 작업 전으로 되돌리기 — 그 작업이 바꾼 파일만(작업 뒤 또 고친 파일은 건너뜀), 커밋·브랜치는 그대로 */
@@ -1885,6 +1922,7 @@ function palCmds() {
     ['칸반 보기 켜기/끄기', '대기·작업 중·답할 것·완료', () => boardShow(!boardVisible())],
     ['대화 찾기', '/', () => { document.body.classList.add('list'); $('#findQ').focus(); }],
     ['이 대화에서 찾기', 'Ctrl+F · 열린 대화', () => { if (cur) findOpen(); else toast('대화를 먼저 여세요'); }],
+    ['서랍 — 사진 · 파일 · 링크', '열린 대화에 오간 것 모아 보기', () => drawerOpen(cur)],
     ['급건 표시 바꾸기', '열린 대화', () => $('#urgBtn').click(), () => !!cur],
     ['보관 · 보관 풀기', '열린 대화', () => $('#arcBtn').click(), () => !!cur],
     ['안 읽은 대화 보기', '거르기', f('unread')],
@@ -2315,6 +2353,7 @@ function drawThread(scroll) {
     const b = el('div', 'bubble'); richInto(b, m.text || (m.bot ? '' : '(빈 메시지)'), m.bot ? i : -1);
     if (m.bot && m.foot) b.append(el('div', 'foot', m.foot));
     if (m.bot) artifactsInto(b, t, m); else if (!m.pending && t.no) forkInto(b, t, i);
+    if (!m.pending) linkCards(b, m.text);
     row.append(b);
     if (!m.pending) { const rr = rxRow(t, m); if (rr) row.append(rr); }
     const meta = el('div', 'meta', (m.pending ? '보내는 중 · ' : '') + pad(d.getHours()) + ':' + pad(d.getMinutes()));
@@ -2409,11 +2448,11 @@ async function sendSay(extra) {
   const body = Object.assign({ key: cur.key, text: '' }, extra);
   busy = true; refreshBtns();
   try { const r = await api('/api/send', body); $('#sayText').value = ''; grow($('#sayText')); draftSave(); if (body.files) fileClear('sayText');
-    toast(r.held ? '지금 하던 일이 끝나면 이어서 보냅니다 (대기 ' + r.held + ')' : '보냈습니다'); await poll(true); }
+    toast(r.scheduled ? '⏰ ' + hm(r.scheduled) + ' 에 이 대화로 보냅니다' : r.held ? '지금 하던 일이 끝나면 이어서 보냅니다 (대기 ' + r.held + ')' : '보냈습니다'); await poll(true); }
   catch (e) { toast(e.message); }
   finally { busy = false; refreshBtns(); }
 }
-$('#saySend').onclick = async () => { let files; try { files = await fileData('sayText'); } catch (e) { return toast(e.message); } sendSay(Object.assign({ text: $('#sayText').value.trim() }, files)); };
+$('#saySend').onclick = async () => { const at = takeAt(); let files; try { files = await fileData('sayText'); } catch (e) { return toast(e.message); } sendSay(Object.assign({ text: $('#sayText').value.trim() }, files, at)); };
 /* ---------- 파일 붙이기 — 고른 파일을 base64 로 보내면 메신저가 지시 메일에 붙이고, 게이트웨이(직접 실행)가 저장해 경로를 지시문에 넣는다 ---------- */
 const FILE_EXTS = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'pdf', 'txt', 'csv', 'tsv', 'log', 'md', 'json', 'xml', 'html', 'htm', 'yaml', 'yml', 'sql', 'xlsx', 'xls', 'docx', 'pptx'];
 const FILE_MAX = 5, FILE_BYTES = 10 * 1048576, FILE_TOTAL = 20 * 1048576, pend = { newText: [], sayText: [] };
@@ -2542,16 +2581,16 @@ $('#gwSave').onclick = async () => {
 };
 async function sendNew(body, after) {
   if (busy) return; busy = true; refreshBtns();
-  try { await api('/api/send', body); after(); toast('보냈습니다 — 회신이 오면 목록에 번호가 붙습니다'); await poll(true); }
+  try { const r = await api('/api/send', body); after(); toast(r.scheduled ? '⏰ ' + hm(r.scheduled) + ' 에 보냅니다 — 그때까지 목록에 「예약」으로 보여요' : '보냈습니다 — 회신이 오면 목록에 번호가 붙습니다'); await poll(true); }
   catch (e) { toast(e.message); }
   finally { busy = false; refreshBtns(); }
 }
-$('#newSend').onclick = async () => { let files; try { files = await fileData('newText'); } catch (e) { return toast(e.message); }
+$('#newSend').onclick = async () => { const at = takeAt(); let files; try { files = await fileData('newText'); } catch (e) { return toast(e.message); }
   const two = $('#twoChip').classList.contains('on'), wt = two || $('#wtChip').classList.contains('on');
   const reset = () => { $('#newText').value = ''; $('#doneText').value = ''; for (const c of ['#askChip', '#planChip', '#splitChip', '#wtChip', '#twoChip']) $(c).classList.remove('on'); $('#roleSel').value = ''; $('#modelSel').value = ''; addDirs = []; window.__dirDraw(); fileClear('newText'); };
   newHistAdd($('#newText').value.trim());
   const base = optMark(withCrit(roleAdd(splitFirst(planFirst(askFirst($('#newText').value.trim()))))));
-  if (!two) return sendNew(Object.assign({ text: wt ? wtMark(base) : base, mode: wt ? 'write' : newMode, folder }, files), reset);
+  if (!two) return sendNew(Object.assign({ text: wt ? wtMark(base) : base, mode: wt ? 'write' : newMode, folder }, files, at), reset);
   if (!confirm('같은 지시를 따로 두 번(시도 A · B) 돌려 나란히 비교합니다.\n\n· 비용이 두 배로 듭니다.\n· 각각 떨어진 작업 공간(git worktree)에서 돌고, 끝나면 상세 패널에서 하나만 「이걸로 합치기」 — 다른 시도는 버립니다.')) return;
   const tag = '#시도' + Math.random().toString(16).slice(2, 6), i = base.indexOf('\n'), title = i < 0 ? base : base.slice(0, i), rest = i < 0 ? '' : base.slice(i);
   await sendNew(Object.assign({ text: wtMark(title + ' · 시도 A ' + tag + rest), mode: 'write', folder }, files), () => {});
@@ -3379,6 +3418,7 @@ function grow(t) { t.style.height = 'auto'; t.style.height = Math.min(t.scrollHe
 function refreshBtns() {
   $('#newSend').disabled = busy || !$('#newText').value.trim();
   $('#saySend').disabled = busy || !$('#sayText').value.trim() || !(cur && cur.no);
+  $('#newLater').disabled = $('#newSend').disabled; $('#sayLater').disabled = $('#saySend').disabled;
   const live = !!(cur && cur.no && ['sent', 'queued', 'running'].includes(cur.status));   // 멈출 일이 있을 때만 보인다
   $('#stopBtn').hidden = !live;
   $('#stopBtn').disabled = busy || !live;
@@ -4127,6 +4167,115 @@ if (!EMBED && !EMBED_THREAD && !OFFICE_TAB) document.body.classList.add('list');
 if (boardOn && !EMBED && !EMBED_THREAD && !OFFICE_TAB) boardShow(true);            // 칸반으로 보던 화면이면 칸반부터(이 PC 에 기억)
 poll(true); setInterval(() => poll(false), 4000);
 setInterval(pollProgress, 2000);
+
+/* ---------- 12-07 묶음 B ---------- */
+/* 주소 — 말풍선에서 누를 수 있게 · 미리 보기 카드 · 서랍 링크 칸 */
+var URL_RX = /https?:\/\/[^\s<>"'`]+/g;
+function urlTrim(u) { u = u.replace(/[.,;:!?。、」』'"\]}>]+$/, ''); while (u.endsWith(')') && (u.match(/\(/g) || []).length < (u.match(/\)/g) || []).length) u = u.slice(0, -1); return u; }
+function urlsOf(text) { return [...new Set((String(text || '').match(URL_RX) || []).map(urlTrim))]; }
+function openUrl(u) { if (/^https?:\/\//i.test(u)) window.open(u, '_blank', 'noopener'); }
+const lpCache = new Map(), lpDone = new Map();
+function lpGet(u) {
+  if (!lpCache.has(u)) lpCache.set(u, api('/api/linkpreview', { url: u }).catch(() => ({ url: u, error: 'x' })).then(p => { lpDone.set(u, p); return p; }));
+  return lpCache.get(u);
+}
+function linkCards(b, text) {                                // 말풍선 아래 — 주소 두 개까지 제목·설명·그림 카드
+  for (const u of urlsOf(text).slice(0, 2)) {
+    const slot = el('span'); b.append(slot);
+    lpGet(u).then(p => {
+      if (!p || p.error || !(p.title || p.image)) return slot.remove();
+      const c = el('button', 'lprev'); c.type = 'button'; c.title = u + ' — 브라우저로 열기';
+      if (p.image) { const im = el('img'); im.alt = ''; im.loading = 'lazy'; im.referrerPolicy = 'no-referrer'; im.onerror = () => im.remove(); im.src = p.image; c.append(im); }
+      const tx = el('span', 'lt'); if (p.title) tx.append(el('b', '', p.title)); if (p.desc) tx.append(el('small', '', p.desc)); tx.append(el('i', '', p.site || ''));
+      c.append(tx); c.onclick = e => { e.stopPropagation(); openUrl(u); }; slot.replaceWith(c);
+    });
+  }
+}
+/* 🗂 서랍 — 이 대화에 오간 사진·파일·링크를 한곳에. 대화 글에서 모은다(답에 나온 결과물 경로 · 내가 붙인 📎 · 주소) */
+function drawerOpen(t) {
+  if (!t) return toast('대화를 먼저 여세요');
+  const pics = [], files = [], links = [], seenA = new Set(), seenL = new Set();
+  for (const m of t.msgs || []) {
+    const text = String(m.text || ''), by = m.bot ? 'Claude' : '나';
+    if (m.bot && t.job && state.local) for (const p of text.match(ART_RE) || []) {
+      const k = p.replace(/\\/g, '/'); if (seenA.has(k) || /^https?:/i.test(p) || text.includes('//' + p)) continue; seenA.add(k);
+      const url = '/api/file?job=' + encodeURIComponent(t.job) + '&path=' + encodeURIComponent(p), name = p.split(/[\\/]/).pop();
+      (/\.(png|jpe?g|gif|webp)$/i.test(p) ? pics : files).push({ name, path: p, url, ts: m.ts, by });
+    }
+    if (!m.bot) for (const line of text.split('\n')) if (line.startsWith('📎 ')) for (const n of line.slice(2).split(', ')) { const nm = n.trim(); if (nm) files.push({ name: nm, ts: m.ts, by, sent: true }); }
+    for (const u of urlsOf(text)) if (!seenL.has(u)) { seenL.add(u); links.push({ url: u, ts: m.ts, by }); }
+  }
+  const { box, close } = dModal('🗂 서랍 — ' + (t.no ? 'T' + t.no + ' ' : '') + t.title);
+  const tabs = el('div', 'drw-tabs'), body = el('div', 'drw-body');
+  let on = pics.length ? 'pics' : files.length ? 'files' : links.length ? 'links' : 'pics';
+  const go = ts => { close(); gotoMsg(t.key, String(ts)); };
+  const row = (title, sub, acts) => { const r = el('div', 'drow'), l = el('div'), a = el('div', 'acts'); l.append(el('b', '', title), el('small', '', sub)); for (const [label, fn, tip] of acts) { const x = el('button', '', label); if (tip) x.title = tip; x.onclick = fn; a.append(x); } r.append(l, a); return r; };
+  const draw = () => {
+    tabs.replaceChildren(...[['pics', '사진 ' + pics.length], ['files', '파일 ' + files.length], ['links', '링크 ' + links.length]].map(([k, label]) => { const b = el('button', k === on ? 'on' : '', label); b.onclick = () => { on = k; draw(); }; return b; }));
+    body.replaceChildren();
+    if (on === 'pics') {
+      if (!pics.length) return body.append(el('div', 'drw-empty', t.job && !state.local ? '그림은 작업을 돌린 PC(게이트웨이·직접 실행)에서만 볼 수 있어요' : '이 대화의 답에 나온 그림이 없어요'));
+      const g = el('div', 'drw-grid');
+      for (const p of pics) {
+        const fg = el('figure'), im = el('img'); im.alt = p.name; im.title = p.path + ' — 누르면 크게'; im.loading = 'lazy'; im.onerror = () => fg.remove(); im.src = p.url;
+        im.onclick = () => lbOpen(im, () => [...g.querySelectorAll('img')]);
+        const cap = el('figcaption', '', p.name + ' · ' + hm(p.ts)); cap.title = '그 말로 가기'; cap.style.cursor = 'pointer'; cap.onclick = () => go(p.ts);
+        fg.append(im, cap); g.append(fg);
+      }
+      return body.append(g);
+    }
+    if (on === 'files') {
+      if (!files.length) return body.append(el('div', 'drw-empty', '이 대화에 오간 파일이 없어요'));
+      for (const f of files.slice().reverse()) body.append(row(f.name, (f.sent ? '내가 붙여 보냄 · ' : 'Claude 결과물 · ') + hm(f.ts) + (f.path && f.path !== f.name ? ' · ' + f.path : ''),
+        (f.url ? [['열기', () => window.open(f.url, '_blank'), '새 창으로(작업 폴더 안의 파일만)']] : []).concat([['말로 가기', () => go(f.ts)]])));
+      return;
+    }
+    if (!links.length) return body.append(el('div', 'drw-empty', '이 대화에 나온 주소가 없어요'));
+    for (const l of links.slice().reverse()) {
+      const p = lpDone.get(l.url), r = row(p && p.title ? p.title : l.url, (p && p.title ? l.url + ' · ' : '') + l.by + ' · ' + hm(l.ts),
+        [['열기', () => openUrl(l.url), '브라우저로 열기'], ['복사', () => copyText(l.url).then(() => toast('주소를 복사했어요'), () => {})], ['말로 가기', () => go(l.ts)]]);
+      body.append(r);
+      if (!p) lpGet(l.url).then(q => { if (q && q.title && on === 'links' && r.isConnected) { r.querySelector('b').textContent = q.title; r.querySelector('small').textContent = l.url + ' · ' + l.by + ' · ' + hm(l.ts); } });
+    }
+  };
+  box.append(tabs, body); draw();
+}
+/* ⏰ 예약 보내기 — 언제 보낼지 묻는다. 고른 시각(초), 취소면 null */
+function askWhen(what) {
+  return new Promise(done => {
+    const d = document.createElement('dialog'); d.className = 'fwd';
+    const f = el('form'), inp = el('input'), quick = el('div', 'fq2'), acts = el('div', 'fa'), no = el('button', 'ghost', '취소'), ok = el('button', 'send', '예약');
+    no.type = 'button'; ok.type = 'submit'; inp.type = 'datetime-local';
+    const loc = x => new Date(x.getTime() - x.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+    const at = (h, mi, day) => { const x = new Date(); x.setDate(x.getDate() + (day || 0)); x.setHours(h, mi, 0, 0); return x; };
+    const def = new Date(Date.now() + 3600e3); def.setMinutes(Math.ceil(def.getMinutes() / 5) * 5, 0, 0); inp.value = loc(def); inp.min = loc(new Date());
+    for (const [label, v] of [['30분 뒤', new Date(Date.now() + 30 * 60e3)], ['1시간 뒤', new Date(Date.now() + 3600e3)], ['오늘 18:00', at(18, 0)], ['내일 09:00', at(9, 0, 1)], ['내일 14:00', at(14, 0, 1)], ['월요일 09:00', at(9, 0, ((8 - new Date().getDay()) % 7) || 7)]]) {
+      if (v.getTime() <= Date.now() + 60e3) continue;
+      const b = el('button', 'ghost', label); b.type = 'button'; b.onclick = () => { inp.value = loc(v); inp.focus(); }; quick.append(b);
+    }
+    acts.append(no, ok);
+    f.append(el('div', 'fh', '⏰ 예약 보내기'), el('div', 'fq', what), quick, inp, el('p', 'fn', '이 PC 의 메신저가 그 시각에 보냅니다 — 메신저가 꺼져 있었으면 켜지자마자 보내요. 보낼 때까지 대화에 「⏰」로 보이고 취소할 수 있어요.'), acts);
+    d.append(f); document.body.append(d);
+    let val = null;
+    f.onsubmit = e => { e.preventDefault(); const ms = new Date(inp.value).getTime(); if (!ms || ms < Date.now() + 60e3) return toast('지금부터 1분 넘게 뒤인 시각을 고르세요'); val = Math.floor(ms / 1000); d.close(); };
+    no.onclick = () => d.close();
+    d.onclose = () => { d.remove(); done(val); };
+    d.showModal(); ok.focus();
+  });
+}
+let sendAt = 0;                                              // ⏰ 다음 「보내기」 한 번에 붙일 예약 시각
+function takeAt() { const a = sendAt; sendAt = 0; return a ? { at: a } : {}; }
+$('#newLater').onclick = async () => {
+  const txt = $('#newText').value.trim(); if (!txt) return toast('먼저 보낼 지시를 쓰세요');
+  if ($('#twoChip').classList.contains('on')) return toast('시도 A·B 는 예약할 수 없어요');
+  const at = await askWhen(txt.split('\n')[0]); if (!at) return; sendAt = at; $('#newSend').click();
+};
+$('#sayLater').onclick = async () => {
+  if (!cur || !cur.no) return toast('번호가 붙은 대화에서만 예약할 수 있어요');
+  const txt = $('#sayText').value.trim(); if (!txt) return toast('먼저 보낼 말을 쓰세요');
+  const at = await askWhen(txt.split('\n')[0]); if (!at) return; sendAt = at; $('#saySend').click();
+};
+$('#drawerBtn').onclick = () => drawerOpen(cur);
 </script>
 </body>
 </html>

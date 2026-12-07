@@ -927,7 +927,7 @@ function md(src) {
 const opened = new Set();                              // '더 보기' 로 펼친 답(다시 그려도 펼친 채로)
 function mdBubble(b, text, id, plain, last) {          // 말풍선 — 길면 접고 '더 보기'(plain: 내 말, 마크다운 없이 글 그대로 · last: 맨 끝 말은 접지 않는다)
   if (!plain) b.classList.add('md');
-  const body = el('div', 'mdbody'); if (plain) body.textContent = text; else body.innerHTML = md(text); b.append(body);
+  const body = el('div', 'mdbody'); if (plain) body.innerHTML = linkHtml(esc(text)); else body.innerHTML = linkHtml(md(text)); b.append(body);   // 12-07 주소 누르기
   if (!last && (text.length > 700 || text.split('\n').length > 16)) {
     const f0 = !opened.has(id);
     body.classList.toggle('fold', f0);
@@ -1040,6 +1040,7 @@ function roomBar(r) {                                  // 머리줄 · 입력부
   curRoom = r || null; document.querySelector('header .ttl').classList.toggle('tap', inRoom);
   draftLoad(inRoom ? r.key : 'new');                   // 12-07 쓰던 글 — 방마다(목록은 「새 지시」 칸)
   $('#findBtn').style.display = inRoom ? '' : 'none';
+  $('#drawerBtn').style.display = inRoom ? '' : 'none';
   if (pFindOn && (!inRoom || pFindKey !== r.key)) pFindClose(true);   // 다른 방으로 가면 찾기 닫기
   if (!inRoom) $('#roomBars').replaceChildren();
   if (inRoom && $('#infoDlg').open && infoRoom && infoRoom.key === r.key) openInfo(r);
@@ -1836,3 +1837,46 @@ $('#clearSent').addEventListener('click', () => {
 
 // 암호 단어 보기·가리기(설정 화면)
 $('#setKeyShow').onclick = e => { const k = $('#setKey'); k.type = k.type === 'password' ? 'text' : 'password'; e.target.textContent = k.type === 'password' ? '보기' : '가리기'; };
+
+/* ---- 12-07 묶음 B(PC 메신저와 같은 규칙) — 주소 누르기 · 🗂 서랍. 링크 미리 보기·예약은 PC 메신저 서버가 하는 일이라 폰엔 없음 ---- */
+function linkHtml(h) {                                  // esc 한 글 → 주소를 누를 수 있게(따옴표·< 는 이미 바뀌어 있다)
+  return h.replace(/https?:\/\/(?:[^\s<&]|&amp;)+/g, u0 => {
+    const u = u0.replace(/[.,;:!?。、」』\]}>)]+$/, ''), rest = u0.slice(u.length);
+    return '<a class="ulink" href="' + u + '" target="_blank" rel="noopener noreferrer">' + u + '</a>' + rest;
+  });
+}
+function pUrls(text) { return [...new Set((String(text || '').match(/https?:\/\/[^\s<>"'`]+/g) || []).map(u => u.replace(/[.,;:!?。、」』'"\]}>)]+$/, '')))]; }
+function drawerOpen(r) {
+  if (!r) return;
+  const links = [], files = [], seen = new Set();
+  for (const m of r.msgs || []) {
+    const text = String(m.text || m.rest || ''), by = m.bot ? 'Claude' : '나', mid = msgKey(m);
+    for (const u of pUrls(text)) if (!seen.has(u)) { seen.add(u); links.push({ u, by, mid, ts: m.ts }); }
+    if (!m.bot) for (const line of text.split('\n')) if (line.startsWith('📎 ')) for (const n of line.slice(2).split(', ')) if (n.trim()) files.push({ name: n.trim(), by, mid, ts: m.ts });
+  }
+  const d = el('dialog', 'fwd'), tabs = el('div', 'ftabs'), list = el('div', 'fl'), acts = el('div', 'fa'), no = el('button', '', '닫기');
+  d.append(el('div', 'fh', '🗂 서랍 — ' + (r.no ? 'T' + r.no + ' ' : '') + (r.title || '')), tabs, list, acts); acts.append(no);
+  let on = links.length || !files.length ? 'links' : 'files';
+  const tm = ts => { const x = new Date((ts || 0) * 1000); return ts ? (x.getMonth() + 1) + '/' + x.getDate() + ' ' + String(x.getHours()).padStart(2, '0') + ':' + String(x.getMinutes()).padStart(2, '0') : ''; };
+  const go = mid => { d.close(); gotoMsg({ mid }); };
+  const draw1 = () => {
+    tabs.replaceChildren(...[['links', '링크 ' + links.length], ['files', '파일 ' + files.length]].map(([k, l]) => { const b = el('button', k === on ? 'on' : '', l); b.type = 'button'; b.onclick = () => { on = k; draw1(); }; return b; }));
+    list.replaceChildren();
+    const arr = (on === 'links' ? links : files).slice().reverse();
+    if (!arr.length) return list.append(el('div', 'fe', on === 'links' ? '이 대화에 나온 주소가 없어요' : '이 대화에 붙인 파일이 없어요'));
+    for (const x of arr) {
+      const row = el('div', 'drw'), a = el('div', 'acts');
+      row.append(el('b', '', on === 'links' ? x.u : x.name), el('small', '', x.by + ' · ' + tm(x.ts) + (on === 'files' ? ' · 파일은 메일에 있어요' : '')));
+      if (on === 'links') {
+        const o = el('button', '', '열기'); o.type = 'button'; o.onclick = () => window.open(x.u, '_blank', 'noopener');
+        const c = el('button', '', '복사'); c.type = 'button'; c.onclick = () => { try { navigator.clipboard.writeText(x.u).then(() => toast('주소를 복사했어요'), () => toast('복사하지 못했어요')); } catch (e) { toast('복사하지 못했어요'); } };
+        a.append(o, c);
+      }
+      const g = el('button', '', '말로 가기'); g.type = 'button'; g.onclick = () => go(x.mid); a.append(g);
+      row.append(a); list.append(row);
+    }
+  };
+  draw1(); no.onclick = () => d.close(); d.addEventListener('close', () => d.remove());
+  document.body.append(d); d.showModal();
+}
+$('#drawerBtn').onclick = () => drawerOpen(curRoom);

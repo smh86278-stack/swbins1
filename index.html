@@ -362,6 +362,17 @@ textarea:focus,input:focus{border-color:var(--spine)}
 ::highlight(dncfindcur){background-color:#FFB547;color:#1d1d1d}
 .msg.pinned .bubble{border-top:3px solid var(--spine)}
 .room .rlast.draft{color:var(--spine)}
+/* 12-07 묶음 B — 주소 누르기 · 서랍 */
+.mdbody a.ulink{color:var(--spine);text-decoration:underline;word-break:break-all}
+dialog.fwd .fl .drw{display:flex;flex-direction:column;gap:2px;padding:10px 16px;border-bottom:1px solid var(--line)}
+dialog.fwd .fl .drw b{font-size:14px;font-weight:600;word-break:break-all}
+dialog.fwd .fl .drw small{font-size:12px;color:var(--muted)}
+dialog.fwd .fl .drw .acts{display:flex;gap:8px;margin-top:4px}
+dialog.fwd .fl .drw .acts button{width:auto;display:inline;padding:4px 10px;border:1px solid var(--line);border-radius:999px;font-size:13px}
+dialog.fwd .ftabs{display:flex;gap:6px;margin:0 16px 8px}
+dialog.fwd .ftabs button{padding:4px 12px;border:1px solid var(--line);border-radius:999px;background:transparent;color:var(--text);font:inherit;font-size:13px}
+dialog.fwd .ftabs button.on{border-color:var(--spine);color:var(--spine);font-weight:700}
+dialog.fwd .fe{padding:24px 16px;color:var(--muted);font-size:14px;text-align:center}
 dialog.fwd{width:min(440px,92vw);padding:0;border:1px solid var(--field);background:var(--bg);color:var(--text)}
 dialog.fwd::backdrop{background:rgba(0,0,0,.35)}
 dialog.fwd .fh{padding:14px 16px 8px;font-weight:700}
@@ -519,6 +530,7 @@ button.of-chip{cursor:pointer;font:inherit;color:inherit}button.of-chip:hover{bo
   <button class="back" id="backBtn" aria-label="대화 목록으로" style="display:none">‹</button>
   <div class="logo" id="logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12l16-8-6 16-3-7-7-1z"/></svg></div>
   <div class="ttl"><h1 id="ttl">D&amp;C 메신저</h1><div class="sub" id="who">메일로 일을 맡깁니다</div></div>
+  <button class="icon-btn" id="drawerBtn" aria-label="서랍 — 이 대화의 링크·파일" title="서랍 — 이 대화의 링크·파일" style="display:none"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="display:block"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 12h18M10 16h4"/></svg></button>
   <button class="icon-btn" id="findBtn" aria-label="이 대화에서 찾기" title="이 대화에서 찾기" style="display:none"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" style="display:block"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></svg></button>
   <button class="icon-btn" id="pinBtn" aria-label="이 대화 고정" style="display:none">고정</button>
   <button class="icon-btn" id="delBtn" aria-label="이 대화 지우기" style="display:none">지우기</button>

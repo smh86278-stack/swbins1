@@ -62,6 +62,7 @@ import dnc_extra                                          # 셋째 묶음 뒷부
 import ide                                                # 작업대(IDE, 12-01) — 작업 폴더 파일 트리·읽기
 import term                                               # 작업대 2단계 — 터미널(PTY + WebSocket)
 import lsp                                                # 작업대 ⓓ — 언어 서버 다리(자동 완성·정의로 가기)
+import linkprev                                           # 링크 미리 보기(12-07 묶음 B)
 import notes                                              # 📝 노트(12-03) — 마크다운 메모 · [[링크]] · 백링크 · 오늘 노트
 
 if len(sys.argv) > 2 and sys.argv[1] == "--term-hook":     # exe 판 — 작업대 터미널 claude 의 훅(ⓑ 상태)만 하고 바로 끝(창·서버 없음)
@@ -1039,6 +1040,53 @@ def hold_add(data, t):
     return {"ok": True, "held": n, "id": item["id"]}
 
 
+SCHED_MAX = 30 * 86400                               # ⏰ 예약 보내기는 30일 안쪽만
+
+
+def sched_add(data):
+    """⏰ 예약 보내기(12-07 묶음 B) — 이 말을 at(초) 에 보낸다. 맡아 둔 말 대기열(held.json)에 sched·until 로 넣고 hold_flush 가 그 시각에 보낸다.
+    이어 말하기는 그 대화 key 로, 새 지시는 「new:<id>」 로 — 새 지시는 그때까지 목록에 「예약」 대화로 보인다. 메신저가 꺼져 있던 동안 시각이 지나면 켜지자마자 보낸다."""
+    at = float(data.get("at") or 0)
+    if at > time.time() + SCHED_MAX:
+        raise ValueError("예약은 30일 안쪽으로만 할 수 있습니다")
+    clean_files(data.get("files"))                   # 형식·크기는 지금 막는다 — 그 시각에 실패하지 않게
+    keep = ("text", "picks", "files") if data.get("key") else ("text", "files", "mode", "folder")
+    item = {"id": secrets.token_hex(4), "ts": time.time(), "until": at, "sched": True, "data": {k: data[k] for k in keep if data.get(k)}}
+    if data.get("key"):
+        t = next((x for x in BOX.threads() if x["key"] == data["key"]), None)
+        if not t or not t.get("no"):
+            raise ValueError("아직 번호가 없는 대화입니다 — 첫 회신이 오면 예약할 수 있습니다")
+        key = t["key"]
+    else:
+        if not str(data.get("text") or "").strip():
+            raise ValueError("보낼 말이 없습니다")
+        key = "new:" + item["id"]
+    with HELD_LOCK:
+        h = load_held()
+        h.setdefault(key, []).append(item)
+        save_held(h)
+    BOX.version += 1
+    log("예약 %s — %s" % (key, datetime.fromtimestamp(at).strftime("%m-%d %H:%M")))
+    return {"ok": True, "scheduled": at, "key": key, "id": item["id"]}
+
+
+def sched_threads(held):
+    """새 지시 예약(new:…) — 목록에 보일 「예약」 대화. 메일이 아직 없으니 말은 비어 있고 맡아 둔 말 칸에만 나온다."""
+    out = []
+    for key, items in held.items():
+        if not key.startswith("new:") or not items:
+            continue
+        x, d = items[0], items[0].get("data") or {}
+        text = str(d.get("text") or "")
+        out.append({"key": key, "no": None, "title": (text.strip().split("\n")[0] or "(예약)")[:120], "mode": d.get("mode") or "read",
+                    "status": "scheduled", "ts": float(x.get("ts") or 0), "last": "⏰ " + datetime.fromtimestamp(float(x.get("until") or 0)).strftime("%m-%d %H:%M") + " 에 보냄",
+                    "last_bot": None, "progress": None, "urgent": False, "unread": False, "archived": False, "job": None, "msgs": [],
+                    "tags": [], "refs": [], "held": [{"id": x.get("id"), "ts": x.get("ts"), "until": x.get("until"), "go": bool(x.get("go")), "sched": True,
+                                                      "text": text[:400]}], "held_paused": False, "stall": 0, "now": None,
+                    "folder": str(d.get("folder") or "")})
+    return out
+
+
 def hold_cancel(key, hid):
     with HELD_LOCK:
         h = load_held()
@@ -1075,6 +1123,7 @@ def hold_action(data):
             x["go"] = True
             x.pop("until", None)
             x.pop("limit", None)
+            x.pop("sched", None)                       # ⏰ 예약도 「지금 보내기」면 시각을 버린다
             items.insert(0, x)
             t = next((y for y in BOX.threads() if y["key"] == key), None)
             stop = bool(t and t.get("no") and t.get("status") in HOLD_STATUSES)
@@ -1098,7 +1147,32 @@ def hold_flush():
     for key, items in h.items():
         if not items:
             continue
-        t, item = threads.get(key), items[0]
+        if key.startswith("new:"):                       # ⏰ 새 지시 예약 — 그 시각이 되면 새 대화로
+            item = items[0]
+            if float(item.get("until") or 0) > time.time():
+                continue
+            try:
+                send(dict(item.get("data") or {}, now=True))
+                sent += 1
+                log("예약한 새 지시 보냄 %s" % key)
+            except Exception as e:
+                tries = int(item.get("tries") or 0) + 1
+                log("예약한 새 지시 보내기 실패 %s (%d번째) — %s" % (key, tries, e))
+                if tries < 3:
+                    with HELD_LOCK:
+                        cur = load_held()
+                        for x in cur.get(key, []):
+                            if x.get("id") == item.get("id"):
+                                x["tries"] = tries
+                        save_held(cur)
+                    continue
+            hold_cancel(key, item.get("id"))
+            continue
+        t = threads.get(key)
+        # ⏰ 아직 시각이 안 된 예약은 건너뛰고 그 뒤의 맡아 둔 말부터 — 예약이 대기열을 막지 않게
+        item = next((x for x in items if not (x.get("sched") and float(x.get("until") or 0) > time.time())), None)
+        if item is None:
+            continue
         if float(item.get("until") or 0) > time.time():    # P7 한도 풀리면 보내기 — 그 시각까지 기다린다
             continue
         if not t:
@@ -1581,7 +1655,8 @@ def thread_extra(t, held):
         refs.update(int(x) for x in TREF_RE.findall(text))
     refs.discard(t.get("no"))
     items = held.get(t["key"], [])
-    hl = [{"id": x.get("id"), "ts": x.get("ts"), "until": x.get("until"), "go": bool(x.get("go")), "text": str((x.get("data") or {}).get("text") or "")[:400]}
+    hl = [{"id": x.get("id"), "ts": x.get("ts"), "until": x.get("until"), "go": bool(x.get("go")), "sched": bool(x.get("sched")),
+           "text": str((x.get("data") or {}).get("text") or "")[:400]}
           for x in items]
     first = next((m for m in t.get("msgs") or [] if not m.get("bot")), None)
     fm = re.match(r"^@([\w.\-]+)", str((first or {}).get("text") or ""))
@@ -1967,7 +2042,7 @@ class Box:
             t["stall"] = stall_minutes(t)
             t["now"] = job_now(t)
             out.append(t)
-        return out
+        return out + sched_threads(held)               # ⏰ 예약한 새 지시
 
 
 def load_hidden():
@@ -2467,6 +2542,8 @@ def clean_files(files):
 
 
 def send(data):
+    if data.get("at") and not data.get("now") and float(data["at"]) > time.time() + 20:
+        return sched_add(data)                      # ⏰ 예약 보내기 — 그 시각에 hold_flush 가 보낸다
     if data.get("key") and not (data.get("stop") or data.get("retry") or data.get("now")):
         # 일하는 중인 대화에 이어 말하면 — 지금 일이 끝날 때까지 맡아 뒀다가 같은 대화로 보낸다(hold_loop)
         t = next((x for x in BOX.threads() if x["key"] == data["key"]), None)
@@ -2825,6 +2902,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
         try:
             if u.path == "/api/send":
                 return self._send(200, send(data))
+            if u.path == "/api/linkpreview":                                       # 링크 미리 보기 {url} — 공개 주소만(linkprev.py)
+                try:
+                    return self._send(200, linkprev.fetch(data.get("url")))
+                except ValueError as e:
+                    return self._send(200, {"url": data.get("url"), "error": str(e), "skip": True})
             if u.path == "/api/hide":
                 return self._send(200, hide_thread(data.get("key")))
             if u.path == "/api/clear":                                              # 대화 전체 지우기 {undo}
