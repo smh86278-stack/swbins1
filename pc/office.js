@@ -48,14 +48,14 @@
   // 12-03 쉬는 동안 하는 짓 — [얼굴들(차례로), 움직임(data-s), 머리 위 글자, 초]
   const ACTS = { stretch: [['cheer', 'ok'], 'stretch', '~', 1.8], spin: [['laugh', 'wow'], 'spin', '✦', 1.3], hop: [['hi', 'laugh'], 'jump', '', 1.6],
     look: [['seen', 'question'], '', '?', 2.4], yawn: [['sleepy'], 'nod', '💤', 2.6], trip: [['surprised', 'sad', 'sorry'], 'trip', '!', 2.6],
-    wiggle: [['laugh', 'heart'], 'wiggle', '♪', 2.4] };
-  const SIT_ACTS = ['look', 'yawn', 'wiggle'];                      // 앉아서도 하는 것
+    wiggle: [['laugh', 'heart'], 'wiggle', '♪', 2.4], wave: [['hi', 'like'], 'wave', '👋', 2.2], sway: [['heart', 'laugh'], 'sway', '♪', 2.6] };
+  const SIT_ACTS = ['look', 'yawn', 'wiggle', 'wave', 'sway'];                      // 앉아서도 하는 것
   const ROOM_ACT = { gym: [['cheer', 'done'], 'squat', '💪', 3], karaoke: [['laugh', 'congrats', 'wow'], 'wiggle', '♪', 3], arcade: [['wow', 'surprised', 'laugh'], 'mash', '🎮', 3],
     library: [['thinking', 'seen'], 'read', '📖', 3.5], pantry: [['like', 'heart'], 'sip', '☕', 3], garden: [['heart', 'hi'], 'lean', '🌸', 2.6],
     meeting: [['thinking', 'ok'], 'nod', '💬', 3], lounge: [['laugh', 'heart'], 'chat', '♪', 2.6], nap: [['sleepy'], 'nap', 'z', 4], work: [['like', 'hi'], 'stretch', '', 2] };
   const CHAT = [[['hi', 'laugh', 'thinking', 'laugh'], 'chat', '💬', 4], [['laugh', 'ok', 'surprised', 'heart'], 'chat', '', 4]];
   const HIGH5 = [['hi', 'congrats'], 'jump', '✋', 1.6];
-  const ACT_TEXT = { stretch: '기지개', spin: '빙글빙글', hop: '깡충', look: '두리번두리번', yawn: '하품', trip: '꽈당!', wiggle: '들썩들썩', chat: '수다 떠는 중', high5: '하이파이브!' };
+  const ACT_TEXT = { stretch: '기지개', spin: '빙글빙글', hop: '깡충', look: '두리번두리번', yawn: '하품', trip: '꽈당!', wiggle: '들썩들썩', wave: '손 흔들기', sway: '흥얼흥얼', chat: '수다 떠는 중', high5: '하이파이브!' };
   const rnd = (a, b) => a + Math.random() * (b - a), pick = a => a[Math.floor(Math.random() * a.length)];
   const today = ts => ts && new Date(ts * 1000).toDateString() === new Date().toDateString();
   const E = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
@@ -219,6 +219,7 @@
       const d = E('button', 'of-pet'), im = E('img'), fx = E('span', 'of-fx'), bub = E('img', 'of-bub');
       im.alt = p.c.name; im.draggable = false; bub.alt = ''; bub.draggable = false;
       d.append(fx, im, bub); p.el = d; p.im = im; p.fx = fx; p.bub = bub; d.dataset.name = p.c.name;
+      d.style.setProperty('--ph', ((p.i * 1.37) % 3.2).toFixed(2));   // 12-07 숨쉬기·발걸음 박자를 캐릭터마다 다르게
       d.onclick = e => { e.stopPropagation(); select(p); };                            // 누르면 따라가기 · 두 번 누르면 그 대화
       d.ondblclick = e => { e.stopPropagation(); if (p.key && opts.open) opts.open(p.key); };
       return d;
@@ -253,7 +254,7 @@
     function setFace(p, f) { p.face = f; const u = src(p.c, f); if (p.want === u) return; p.want = u; clean(u).then(d => { if (p.want === u) p.im.src = d; }); }
     // 그림 방에선 전신 그림을 자세·동작에 맞춰 끼우고, 표정은 머리 위 작은 말풍선으로(바뀔 때 잠깐, 물을 땐 계속)
     const BODY_TEXT = { eat: '밥 먹는 중', drink: '물 마시는 중', talk: '회의 중', run: '달리는 중', workout: '운동 중', read: '책 읽는 중', sing: '노래 중', dance: '춤추는 중', sleep: '낮잠' };
-    const BODY_ACT = { squat: 'workout', read: 'read', sip: 'drink', mash: 'dance', jump: 'wave', stretch: 'wave' };
+    const BODY_ACT = { squat: 'workout', read: 'read', sip: 'drink', mash: 'dance', jump: 'wave', stretch: 'wave', wave: 'wave', sway: 'dance' };
     function bodyPose(p, mv, cls) {
       const fl = floors[p.floor], have = BODY[p.c.id], ok = k => have.includes(k) ? k : '';
       if (!have || !fl || !fl.nav.art) return '';
