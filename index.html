@@ -348,6 +348,31 @@ textarea:focus,input:focus{border-color:var(--spine)}
 .rx button.pic{padding:2px;line-height:0}
 .rx img.emo{width:48px;height:48px;object-fit:contain;display:block}
 .msg.flash .bubble{outline:2px solid var(--spine);outline-offset:2px}
+/* 12-07 묶음 A — 방 안 찾기 · 📌 공지 줄 · ↪ 전달 */
+#roomBars{display:flex;flex-direction:column;gap:6px;padding:8px 16px 0}#roomBars:empty{display:none}
+.tfind{display:flex;align-items:center;gap:6px}
+.tfind input{flex:1;min-width:0;padding:7px 8px;border:0;border-bottom:1px solid var(--field);background:transparent;color:var(--text);font:inherit;font-size:16px;border-radius:0}
+.tfind .n{font-size:12px;color:var(--muted);min-width:40px;text-align:center}
+.tfind button,.tpin button{border:1px solid var(--line);background:transparent;color:var(--muted);padding:3px 9px;font-size:13px;border-radius:0}
+.tpin{display:flex;align-items:center;gap:8px;padding:6px 10px;border:1px solid var(--line);background:var(--solid);font-size:14px}
+.tpin .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.msg.fhit .bubble{box-shadow:0 0 0 2px color-mix(in srgb,var(--spine) 40%,transparent)}
+.msg.fcur .bubble{box-shadow:0 0 0 3px var(--spine)}
+::highlight(dncfind){background-color:#FFE27A;color:#1d1d1d}
+::highlight(dncfindcur){background-color:#FFB547;color:#1d1d1d}
+.msg.pinned .bubble{border-top:3px solid var(--spine)}
+.room .rlast.draft{color:var(--spine)}
+dialog.fwd{width:min(440px,92vw);padding:0;border:1px solid var(--field);background:var(--bg);color:var(--text)}
+dialog.fwd::backdrop{background:rgba(0,0,0,.35)}
+dialog.fwd .fh{padding:14px 16px 8px;font-weight:700}
+dialog.fwd .fq{margin:0 16px 8px;padding:6px 10px;border-left:3px solid var(--line);color:var(--muted);font-size:13px;max-height:60px;overflow:hidden;white-space:pre-wrap}
+dialog.fwd input{margin:0 16px 8px;width:calc(100% - 32px);box-sizing:border-box;padding:7px 4px;border:0;border-bottom:1px solid var(--field);background:transparent;color:var(--text);font:inherit;font-size:16px;border-radius:0}
+dialog.fwd .fl{max-height:50vh;overflow:auto;border-top:1px solid var(--line)}
+dialog.fwd .fl button{display:flex;gap:8px;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:transparent;color:var(--text);padding:11px 16px;font:inherit;font-size:15px;border-radius:0}
+dialog.fwd .fl button:active{background:var(--face)}
+dialog.fwd .fl .no{color:var(--muted);font-size:12px;min-width:36px}
+dialog.fwd .fl .tt{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+dialog.fwd .fa{display:flex;justify-content:flex-end;padding:10px 16px}
 /* 반응 이모티콘 판 — 캐릭터 탭 + 24칸, 화면에 하나만 */
 #emoPanel{position:fixed;z-index:60;width:356px;max-width:calc(100vw - var(--spine-w) - 16px);background:var(--bg);border:1px solid var(--field);box-shadow:0 6px 24px rgba(0,0,0,.18);display:none;flex-direction:column}
 #emoPanel.open{display:flex}
@@ -494,11 +519,13 @@ button.of-chip{cursor:pointer;font:inherit;color:inherit}button.of-chip:hover{bo
   <button class="back" id="backBtn" aria-label="대화 목록으로" style="display:none">‹</button>
   <div class="logo" id="logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12l16-8-6 16-3-7-7-1z"/></svg></div>
   <div class="ttl"><h1 id="ttl">D&amp;C 메신저</h1><div class="sub" id="who">메일로 일을 맡깁니다</div></div>
+  <button class="icon-btn" id="findBtn" aria-label="이 대화에서 찾기" title="이 대화에서 찾기" style="display:none"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" style="display:block"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></svg></button>
   <button class="icon-btn" id="pinBtn" aria-label="이 대화 고정" style="display:none">고정</button>
   <button class="icon-btn" id="delBtn" aria-label="이 대화 지우기" style="display:none">지우기</button>
   <button class="icon-btn" id="setBtn" aria-label="설정">설정</button>
 </header>
 
+<div id="roomBars"></div>
 <div id="searchBar"><input type="search" id="q" placeholder="찾기 — 글자 · T12 · #태그 · status:완료 · folder:키" autocomplete="off" enterkeyhint="search"></div>
 <div id="gbar"><span id="gbarText"></span><button class="btn" id="gbarBtn">다시 연결</button></div>
 <div id="sumBar" role="group" aria-label="대화 요약"></div>

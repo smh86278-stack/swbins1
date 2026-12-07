@@ -498,7 +498,7 @@ $('#saySend').onclick = () => {
   const subject = head.join(' ') + ' ' + first.trim().slice(0, 90);
   const body = (first.trim().length > 90 ? first.trim() + '\n' : '') + rest.join('\n').trim();
   if (!openMail(subject, body, { kind: 'say', text, mode: m, files, thread: t > 0 ? t : '', label: (t > 0 ? 'T' + t + ' · ' : '') + (m === 'write' ? '수정' : '읽기') + (folder && !(t > 0) ? ' @' + folder : '') })) return;
-  $('#sayText').value = ''; $('#doneText').value = ''; grow($('#sayText')); attach = []; drawAttach(); refresh();
+  $('#sayText').value = ''; $('#doneText').value = ''; grow($('#sayText')); draftSave(); attach = []; drawAttach(); refresh();
   chipAfter();
 };
 
@@ -991,7 +991,7 @@ function gFollow(key, list) {                          // 방 번호가 바뀌�
 function openRoom(key) {
   room = key; picks.clear(); stop = false; pickN = 4;
   try { history.pushState({ room: key }, ''); } catch (e) {}
-  setTab('say'); $('#sayText').value = ''; draw();
+  setTab('say'); draw();                                // 12-07 입력 칸은 roomBar 가 그 방에 쓰던 글로 바꿔 끼운다
   const lg = $('#log'); lg.classList.remove('slide'); void lg.offsetWidth; lg.classList.add('slide');   // 책등 쪽에서 밀려 들어온다
 }
 function closeRoom() {
@@ -1038,6 +1038,10 @@ function roomBar(r) {                                  // 머리줄 · 입력부
   $('#delBtn').textContent = inRoom ? '지우기' : editing ? '완료' : '편집';
   $('#pinBtn').style.display = inRoom ? '' : 'none';
   curRoom = r || null; document.querySelector('header .ttl').classList.toggle('tap', inRoom);
+  draftLoad(inRoom ? r.key : 'new');                   // 12-07 쓰던 글 — 방마다(목록은 「새 지시」 칸)
+  $('#findBtn').style.display = inRoom ? '' : 'none';
+  if (pFindOn && (!inRoom || pFindKey !== r.key)) pFindClose(true);   // 다른 방으로 가면 찾기 닫기
+  if (!inRoom) $('#roomBars').replaceChildren();
   if (inRoom && $('#infoDlg').open && infoRoom && infoRoom.key === r.key) openInfo(r);
   if (inRoom) $('#pinBtn').textContent = gpin[r.key] ? '고정 해제' : '고정';
   $('#delBtn').style.display = inRoom ? '' : 'none';             // 목록에선 방이 있을 때 drawRooms 가 켠다
@@ -1083,7 +1087,9 @@ function drawQuick(r) {
 function drawGmail(box) {
   const list = gList(), rooms = gRooms(list); lastRooms = rooms;
   if (room && !rooms.some(r => r.key === room)) {
+    const was = room;
     room = gFollow(room, list);
+    if (room && draftKey === was) draftMove(was, room);   // 번호가 붙어 방 키가 바뀌어도 쓰던 글 따라가기
     try { history.replaceState(room ? { room } : null, ''); } catch (e) {}
   }
   const r = room && rooms.find(x => x.key === room);
@@ -1128,7 +1134,8 @@ function drawRooms(box, rooms) {
     if (gpin[r.key]) top.append(el('span', 'pin', '📌'));
     top.append(el('span', 'rtime', when(r.ts)));
     const firstLine = r.prog || (r.last || '').split('\n').map(x => x.replace(/^\s*(#+|[-*•]|\|)\s*/, '').replace(/\*\*|`/g, '').trim()).find(Boolean) || '';
-    bot.append(el('span', 'rlast', firstLine));          // 미리보기는 마크다운 기호를 뗀 첫 줄
+    const dr = draftKey !== r.key && !!drafts()[r.key];   // 12-07 쓰다 만 글이 있으면 카톡처럼
+    bot.append(dr ? el('span', 'rlast draft', '✎ 쓰던 글 있음') : el('span', 'rlast', firstLine));          // 미리보기는 마크다운 기호를 뗀 첫 줄
     if (r.st) bot.append(el('span', 'rst' + ({ '질문': ' ask', '실행 확인': ' ask', '오류': ' err', '일하는 중': ' busy', '보내는 중': ' busy', '전송됨': '' }[r.st] || ''), r.st));
     if (r.unread) bot.append(el('span', 'dot'));
     body.append(top, bot);
@@ -1169,6 +1176,7 @@ function drawRoom(box, r) {
     const w = el('div', 'msg' + (m.bot ? ' bot' : '')), b = el('div', 'bubble' + (m.bot ? ' bot' : ''));
     const last = i === r.msgs.length - 1;
     w.dataset.mid = msgKey(m);
+    { const pp = mpinGet(r.key); if (pp && pp.mid === msgKey(m)) w.classList.add('pinned'); }
     if (m.bot) mdBubble(b, m.text || '(빈 회신)', m.id || m.ts, false, last);
     else mdBubble(b, (m.text || m.rest || '(빈 메일)') + (m.photos ? '\n📷 사진 ' + m.photos + '장' : ''), 'me:' + (m.id || m.ts), true, last);
     const meta = el('div', 'meta');
@@ -1216,6 +1224,7 @@ function drawRoom(box, r) {
       : 'PC 가 아직 못 받았어요 — 회사 메일 스팸함에 걸렸는지 확인해 보세요'));
   gseen[r.key] = r.ts; store.set('gseen', gseen);
   box.scrollTop = box.scrollHeight;
+  pBars(r); if (pFindOn) pFindRun(false);              // 12-07 찾기 줄 · 📌 공지 줄
 }
 
 /* ---- 오르카 결(11-25) — 요약줄 · 걸린 시간 · 상세 시트 ---- */
@@ -1290,13 +1299,106 @@ function msgTools(r, m) {                               // 말풍선 아래 — 
     const ta = $('#sayText');
     if (ta.disabled) { toast('첫 답이 오면 이어서 말할 수 있어요'); return; }
     const q = String(m.text || m.rest || '').trim().split('\n').filter(Boolean).slice(0, 2).map(l => '> ' + (l.length > 120 ? l.slice(0, 120) + '…' : l)).join('\n');
-    setTab('say'); ta.value = q + '\n' + ta.value.replace(/^\s+/, ''); grow(ta); refresh(); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
+    setTab('say'); ta.value = q + '\n' + ta.value.replace(/^\s+/, ''); grow(ta); draftSave(); refresh(); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
   };
   s.onclick = () => { const on = savedToggle(r, m); redrawKeep(); toast(on ? '저장했습니다 — 목록 「저장」에 모입니다' : '저장을 뺐습니다'); };
   rx.onclick = e => { e.stopPropagation(); openEmo(rx, mid); };
-  mt.append(re, s, rx);
+  const pp = mpinGet(r.key), isPin = !!pp && pp.mid === mid;   // 12-07 ↪ 전달 · 📌 공지 고정
+  const fw = el('button', '', '↪'), pn = el('button', isPin ? 'on' : '', '📌');
+  fw.setAttribute('aria-label', '전달 — 새 대화나 다른 대화로'); pn.setAttribute('aria-label', isPin ? '공지 고정 풀기' : '공지로 고정');
+  fw.onclick = () => fwdOpen(r, m);
+  pn.onclick = () => { mpinSet(r.key, isPin ? null : { mid, text: String(m.text || m.rest || '').trim().slice(0, 300) }); redrawKeep(); toast(isPin ? '고정을 풀었습니다' : '대화 맨 위에 고정했습니다'); };
+  mt.append(re, s, rx, fw, pn);
   return mt;
 }
+/* ---- 12-07 묶음 A(PC 메신저와 같은 규칙, 폰은 이 기기에만) — ✎ 쓰던 글 · ↪ 전달 · 📌 공지 고정 · 방 안 찾기 ---- */
+let draftKey = null;
+function drafts() { const d = store.get('drafts', {}); return d && typeof d === 'object' ? d : {}; }
+function draftSave() { if (!draftKey) return; const d = drafts(), v = $('#sayText').value; if (v.trim()) d[draftKey] = v; else delete d[draftKey]; store.set('drafts', d); }
+function draftLoad(k) { if (k === draftKey) return; draftSave(); draftKey = k; const ta = $('#sayText'); ta.value = drafts()[k] || ''; grow(ta); refresh(); }
+function draftMove(a, b) { draftSave(); const d = drafts(); if (d[a] != null) { d[b] = d[a]; delete d[a]; store.set('drafts', d); } draftKey = b; }
+function draftPrepend(k, text) {                       // 전달 — 그 방(또는 새 지시) 쓰던 글 앞에 넣어 둔다
+  if (k === draftKey) draftSave();
+  const d = drafts(); d[k] = text + String(d[k] || '').replace(/^\s+/, ''); store.set('drafts', d);
+  if (k === draftKey) { const ta = $('#sayText'); ta.value = d[k]; grow(ta); refresh(); }
+}
+$('#sayText').addEventListener('input', draftSave);
+function mpinGet(k) { const a = store.get('mpins', {}) || {}, p = a[k]; return p && p.mid ? p : null; }
+function mpinSet(k, v) { const a = store.get('mpins', {}) || {}; if (v) a[k] = v; else delete a[k]; store.set('mpins', a); }
+function fwdText(r, m) {
+  const body = String(m.text || m.rest || '').trim(), cut = body.length > 4000 ? body.slice(0, 4000) + '\n…(뒤는 줄임)' : body;
+  return '↪ ' + (r.no ? 'T' + r.no + ' ' : '') + '「' + (r.title || '') + '」에서 옮긴 ' + (m.bot ? 'Claude 답' : '내 말') + ':\n' + cut.split('\n').map(l => '> ' + l).join('\n') + '\n\n';
+}
+function fwdOpen(r, m) {
+  const d = el('dialog', 'fwd'), q = el('div', 'fq', String(m.text || m.rest || '').trim().slice(0, 200)), inp = el('input'), list = el('div', 'fl'), acts = el('div', 'fa'), no = el('button', '', '닫기');
+  inp.type = 'search'; inp.placeholder = '대화 찾기 — 제목 · T번호';
+  d.append(el('div', 'fh', '이 말을 어디로 옮길까요?'), q, inp, list, acts); acts.append(no);
+  const go = k => {
+    d.close(); draftPrepend(k, fwdText(r, m));
+    if (k === 'new') { if (room) closeRoom(); else draw(); toast('새 지시 칸에 넣었습니다 — 덧붙여 보내세요'); }
+    else { openRoom(k); toast('그 대화 입력 칸에 넣었습니다 — 덧붙여 보내세요'); }
+  };
+  const draw1 = () => {
+    const w = inp.value.trim().toLowerCase().replace(/^t(?=\d)/, '');
+    const ts = lastRooms.filter(x => x.key !== r.key && x.no && (!w || String(x.no) === w || (x.title || '').toLowerCase().includes(w))).slice(0, 30);
+    list.replaceChildren();
+    [['new', '＋', '새 대화로']].concat(ts.map(x => [x.key, 'T' + x.no, x.title || '(제목 없음)'])).forEach(([k, n, tt]) => {
+      const b = el('button'); b.type = 'button'; b.append(el('span', 'no', n), el('span', 'tt', tt)); b.onclick = () => go(k); list.append(b);
+    });
+  };
+  draw1(); inp.oninput = draw1; no.onclick = () => d.close(); d.addEventListener('close', () => d.remove());
+  document.body.append(d); d.showModal();
+}
+let pFindOn = false, pFindIdx = 0, pFindEl = null, pFindKey = null;
+function pFindBar() {
+  if (pFindEl) return pFindEl;
+  const f = el('div', 'tfind'), inp = el('input'), n = el('span', 'n', ''), up = el('button', '', '↑'), dn = el('button', '', '↓'), x = el('button', '', '닫기');
+  inp.type = 'search'; inp.placeholder = '이 대화에서 찾기'; inp.id = 'pFind'; inp.setAttribute('enterkeyhint', 'search');
+  inp.oninput = () => { pFindIdx = 0; pFindRun(true); };
+  inp.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); pFindStep(e.shiftKey ? -1 : 1); } else if (e.key === 'Escape') pFindClose(); };
+  up.onclick = () => pFindStep(-1); dn.onclick = () => pFindStep(1); x.onclick = () => pFindClose();
+  f.append(inp, n, up, dn, x); pFindEl = f; return f;
+}
+function pFindOpen() { if (!curRoom) return; pFindOn = true; pFindKey = curRoom.key; pBars(curRoom); const i = $('#pFind'); i.focus(); if (i.value) pFindRun(true); }
+function pFindClose(quiet) {
+  pFindOn = false; if (window.CSS && CSS.highlights) { CSS.highlights.delete('dncfind'); CSS.highlights.delete('dncfindcur'); }
+  document.querySelectorAll('#log .msg.fhit').forEach(w => w.classList.remove('fhit', 'fcur'));
+  if (!quiet && curRoom) pBars(curRoom);
+}
+function pFindStep(dd) { const n = document.querySelectorAll('#log .msg.fhit').length; if (!n) return; pFindIdx = (pFindIdx + dd + n) % n; pFindRun(true); }
+function pFindRun(scroll) {
+  const inp = $('#pFind'); if (!pFindOn || !inp) return;
+  const q = inp.value.trim().toLowerCase(), ws = [...document.querySelectorAll('#log .msg')];
+  ws.forEach(w => w.classList.remove('fhit', 'fcur'));
+  const hl = window.CSS && CSS.highlights && window.Highlight, all = [], curR = [];
+  const hits = q ? ws.filter(w => { const b = w.querySelector('.bubble'); return b && b.textContent.toLowerCase().includes(q); }) : [];
+  if (pFindIdx >= hits.length) pFindIdx = 0;
+  hits.forEach((w, i) => {
+    w.classList.add('fhit'); if (i === pFindIdx) w.classList.add('fcur');
+    if (!hl) return;
+    const tw = document.createTreeWalker(w.querySelector('.bubble'), NodeFilter.SHOW_TEXT);
+    for (let nd = tw.nextNode(); nd; nd = tw.nextNode()) { const s = nd.nodeValue.toLowerCase(); let at = s.indexOf(q); while (at >= 0) { const rg = new Range(); rg.setStart(nd, at); rg.setEnd(nd, at + q.length); (i === pFindIdx ? curR : all).push(rg); at = s.indexOf(q, at + q.length); } }
+  });
+  if (hl) { CSS.highlights.set('dncfind', new Highlight(...all)); CSS.highlights.set('dncfindcur', new Highlight(...curR)); }
+  const n = pFindEl && pFindEl.querySelector('.n'); if (n) n.textContent = q ? (hits.length ? (pFindIdx + 1) + ' / ' + hits.length : '없음') : '';
+  if (scroll && hits[pFindIdx]) { const w = hits[pFindIdx], more = w.querySelector('.mdbody.fold') && w.querySelector('button.more'); if (more) more.click(); w.scrollIntoView({ block: 'center' }); }
+}
+function pBars(r) {                                      // 방 위 — 찾기 줄 · 📌 공지 줄(찾기 줄은 같은 요소를 그대로 둬 입력 중 키보드가 안 닫히게)
+  const box = $('#roomBars'), want = [];
+  if (pFindOn) want.push(pFindBar());
+  const p = mpinGet(r.key);
+  if (p) {
+    const live = r.msgs.find(m => msgKey(m) === p.mid), txt = String((live ? (live.text || live.rest) : p.text) || '').trim().split('\n').filter(Boolean)[0] || '(빈 말)';
+    const bar = el('div', 'tpin'), x = el('button', '', '풀기');
+    bar.append(el('span', '', '📌'), el('span', 't', txt), x);
+    bar.onclick = () => gotoMsg({ mid: p.mid });
+    x.onclick = e => { e.stopPropagation(); mpinSet(r.key, null); redrawKeep(); };
+    want.push(bar);
+  }
+  [...box.children].forEach(c => { if (!want.includes(c)) c.remove(); });
+  want.forEach((c, i) => { if (box.children[i] !== c) box.insertBefore(c, box.children[i] || null); });
+}
+$('#findBtn').onclick = () => pFindOn ? pFindClose() : pFindOpen();
 /* 반응 이모티콘 — 값은 「캐릭터/이름」, 옛 반응 이모지는 첫 캐릭터 그림으로. 그림 목록은 emotes.json(캐릭터는 늘어난다 — 고정하지 않는다) */
 const REACTS = ['👍', '✅', '👀', '❗', '❓', '❤️', '🎉'];
 const OLD_EMO = { '👍': 'like', '✅': 'ok', '👀': 'seen', '❗': 'important', '❓': 'question', '❤️': 'heart', '🎉': 'congrats' };
