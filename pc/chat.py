@@ -2744,7 +2744,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     r = ide.read_file(ide_root(arg("root")), arg("path"))
                     return self._send(200, dict(r, lang=ide.lang_of(arg("path").split("/")[-1])))
                 if u.path == "/api/ide/find":                                        # 이름·내용 찾기 {root, q, mode: name|text}
-                    return self._send(200, ide.find(ide_root(arg("root")), arg("q"), "text" if arg("mode") == "text" else "name"))
+                    return self._send(200, ide.find(ide_root(arg("root")), arg("q"), "text" if arg("mode") == "text" else "name",
+                                                    case=arg("case") == "1", word=arg("word") == "1", regex=arg("re") == "1"))
                 if u.path == "/api/ide/changes":                                     # 바뀐 파일(git)
                     return self._send(200, {"list": ide.changes(ide_root(arg("root")))})
                 if u.path == "/api/ide/info":                                        # 왼쪽 목록 — 폴더마다 브랜치·바뀜·올릴 것 {roots: "k1,k2"}

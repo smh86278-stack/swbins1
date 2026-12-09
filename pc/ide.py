@@ -6,6 +6,7 @@
 """
 import hashlib
 import os
+import re
 import subprocess
 import time
 
@@ -230,11 +231,14 @@ def _walk(root_path):
             yield (fn if rel_d == "." else rel_d + "/" + fn), os.path.join(d, fn)
 
 
-def find(root_path, q, mode="name"):
-    """이름 찾기(경로에 q, 이름에 들어 있으면 앞으로) · 내용 찾기(줄마다, 대소문자 무시) → {items, more, cut}."""
-    q = str(q or "").strip()
-    if len(q) < (1 if mode == "name" else 2):
+def find(root_path, q, mode="name", case=False, word=False, regex=False):
+    """이름 찾기(경로에 q, 이름에 들어 있으면 앞으로) · 내용 찾기(줄마다, 기본은 대소문자 무시) → {items, more, cut}.
+    내용 찾기 옵션 — case: 대소문자 구분 · word: 낱말 단위 · regex: 정규식(파이썬 re)."""
+    q = str(q or "") if regex else str(q or "").strip()
+    if len(q.strip()) < (1 if mode == "name" else 2):
         return {"items": [], "more": False}
+    if mode != "name" and (case or word or regex):
+        return _find_re(root_path, q, case, word, regex)
     ql, t0, items, more, cut = q.lower(), time.time(), [], False, False
     for rp, full in _walk(root_path):
         if time.time() - t0 > TIME_MAX:
@@ -269,6 +273,42 @@ def find(root_path, q, mode="name"):
         items.sort(key=lambda x: (not x["hit"], len(x["path"])))
         more = more or len(items) > FIND_MAX
         items = items[:FIND_MAX]
+    return {"items": items, "more": more, "cut": cut}
+
+
+def _find_re(root_path, q, case, word, regex):
+    """옵션이 붙은 내용 찾기 — 정규식 하나로 줄마다 본다(정규식이 틀리면 ValueError → 400)."""
+    pat = q if regex else re.escape(q)
+    if word:
+        pat = r"\b(?:" + pat + r")\b"
+    try:
+        rx = re.compile(pat, 0 if case else re.IGNORECASE)
+    except re.error as e:
+        raise ValueError("정규식이 틀렸습니다 — " + str(e))
+    t0, items, more, cut = time.time(), [], False, False
+    for rp, full in _walk(root_path):
+        if time.time() - t0 > TIME_MAX:
+            cut = True
+            break
+        try:
+            if os.path.getsize(full) > TEXT_FILE_MAX:
+                continue
+            with open(full, "rb") as f:
+                raw = f.read()
+        except OSError:
+            continue
+        dec = decode(raw)
+        if dec.get("binary") or not rx.search(dec["text"]):
+            continue
+        for i, line in enumerate(dec["text"].splitlines(), 1):
+            m = rx.search(line)
+            if m and m.end() > m.start():
+                items.append({"path": rp, "line": i, "col": m.start() + 1, "text": line.strip()[:200]})
+                if len(items) >= FIND_MAX:
+                    break
+        if len(items) >= FIND_MAX:
+            more = True
+            break
     return {"items": items, "more": more, "cut": cut}
 
 
