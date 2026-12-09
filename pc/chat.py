@@ -2768,6 +2768,18 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     return self._send(200, out)
                 if u.path == "/api/ide/base":                                        # diff 왼쪽 — HEAD 의 내용
                     return self._send(200, ide.head_text(ide_root(arg("root")), arg("path")))
+                if u.path == "/api/ide/log":                                         # Ⓘ2 커밋 목록 {root, path?, skip, all}
+                    return self._send(200, ide.git_log(ide_root(arg("root")), arg("path"), int(arg("skip") or 0) if arg("skip").isdigit() else 0, arg("all") == "1"))
+                if u.path == "/api/ide/commit":                                      # Ⓘ2 커밋 하나 — 메시지·바뀐 파일 {root, sha}
+                    return self._send(200, ide.git_commit_info(ide_root(arg("root")), arg("sha")))
+                if u.path == "/api/ide/at":                                          # Ⓘ2 그 판의 파일 {root, rev, path}
+                    return self._send(200, ide.git_file_at(ide_root(arg("root")), arg("rev"), arg("path")))
+                if u.path == "/api/ide/refs":                                        # Ⓘ2 브랜치·stash
+                    return self._send(200, ide.git_refs(ide_root(arg("root"))))
+                if u.path == "/api/ide/history":                                     # Ⓘ2 로컬 기록 — 저장 때 남긴 원본 목록 {root, path}
+                    return self._send(200, {"list": ide.local_history(os.path.join(LOCALDATA, "ide-backup"), ide_root(arg("root")), arg("path"))})
+                if u.path == "/api/ide/histread":                                    # Ⓘ2 로컬 기록 하나 {name}
+                    return self._send(200, ide.local_read(os.path.join(LOCALDATA, "ide-backup"), arg("name")))
             except ValueError as e:
                 return self._send(400, {"error": str(e)})
             return self._send(404, {"error": "없는 작업대 API"})
@@ -2972,6 +2984,19 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 except ValueError as e:
                     return self._send(400, {"error": str(e)})
                 log("[작업대] %s %s" % ("받은 것 되돌리기" if data.get("reset") else "덩어리 받기", data.get("path")))
+                return self._send(200, r)
+            if u.path in ("/api/ide/blame", "/api/ide/git"):                        # Ⓘ2 줄 이력 {root, path, text?, encoding, bom, eol} · git 바꾸기 {root, act, …}(확인 창 뒤)
+                if not ide_on():
+                    return self._send(403, {"error": "작업대가 꺼져 있습니다 — 메신저 설정에서 켜 주세요"})
+                try:
+                    rp = ide_root(data.get("root"))
+                    if u.path == "/api/ide/blame":
+                        return self._send(200, ide.git_blame(rp, data.get("path"), data.get("text"), data.get("encoding") or "utf-8",
+                                                             bool(data.get("bom")), data.get("eol") or "lf"))
+                    r = ide.git_act(rp, str(data.get("act") or ""), data)
+                except ValueError as e:
+                    return self._send(400, {"error": str(e)})
+                log("[작업대] git %s %s" % (data.get("act"), data.get("name") or data.get("ref") or data.get("path") or ""))
                 return self._send(200, r)
             if u.path == "/api/ide/write":                                          # 🧰 저장 {root, path, text, mtime_ns, encoding, bom, eol, force}
                 if not ide_on():

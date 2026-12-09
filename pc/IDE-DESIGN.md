@@ -77,7 +77,8 @@
 | **5 다듬기** (12-01 끝 — 상태 줄 한도는 허브에 한도를 정했을 때만, 맥판은 코드 검토만) | 상태 줄(세션·한도·절전·대기열) · 단축키(Ctrl+P 파일, Ctrl+` 터미널) · 맥판 확인 · 도움말 | |
 
 | **Ⓘ1 PhpStorm·VS Code 결** (12-10 끝) | 명령 찾기(Ctrl+Shift+P·F1, 「>」·「:줄」) · 최근 파일(Ctrl+E, Ctrl+P 빈칸) · 뒤로/앞으로(Alt+←→) · 모두 저장(Ctrl+K S) · 쓰는 곳·이름 바꾸기(여러 파일 → 탭으로)·구조(오른쪽 「구조」, Ctrl+Shift+O)·코드 정리·빠른 고치기(LSP) · 오른쪽 「문제」 · 폴더에서 바꾸기(대소문자·낱말·정규식 `/api/ide/find` case·word·re, 파일 체크) · TODO 모아 보기 · 북마크(Ctrl+Alt+K·F11, Shift+F11) | pyright·intelephense 로 시험(scratchpad 로컬 설치) |
-| Ⓘ2~Ⓘ5 (남음) | git(blame·로그·파일 이력·충돌 3단·브랜치·stash·로컬 히스토리) → 실행(실행 구성·테스트 트리·.http·미리 보기) → 디버거(DAP)·DB·설정 화면 → AI(고른 부분 고쳐 줘·밑줄 고치기·커밋 메시지) | |
+| **Ⓘ2 git** (12-10 끝) | 줄 끝 마지막 커밋(늘)·줄마다 blame(Ctrl+Alt+B, 저장 전 글도 `--contents`) · 로그 탭(Alt+9, 그래프·모든 브랜치·거르기·더 보기) → 커밋 → 파일 → 지난 판 diff(읽기 전용, 「이 판으로 되돌리기」) · 파일 이력 · 브랜치 바꾸기·새로(Ctrl+Shift+`, 위 「⎇」) · stash 넣기·꺼내기·지우기 · 충돌 CodeLens(내 것·들어온 것·둘 다, 색) → 저장 때 git add 물음 · 로컬 기록(ide-backup 이름에 경로 열쇠 8자). API: GET log·commit·at·refs·history·histread, POST blame·git{act} | Monaco 0.58 은 injected text(before/after content)를 그리지 않음 → `.bzN::after{content}` CSS 규칙으로 |
+| Ⓘ3~Ⓘ5 (남음) | 실행(실행 구성·테스트 트리·.http·미리 보기) → 디버거(DAP)·DB·설정 화면 → AI(고른 부분 고쳐 줘·밑줄 고치기·커밋 메시지) | |
 
 각 단계마다: 세 벌(swbins2·swbins1 pc·키트) 맞추기 · 시험 · exe 빌드. 새 .py 는 `pack.py` MAC_FILES 에도.
 

@@ -185,7 +185,7 @@ def write_file(root_path, rel, text, base_mtime_ns, encoding="utf-8", bom=False,
         return {"mtime_ns": str(st.st_mtime_ns), "mtime": int(st.st_mtime), "size": st.st_size, "same": True}
     if backup_dir:
         os.makedirs(backup_dir, exist_ok=True)
-        name = "%s-%s" % (time.strftime("%Y%m%d-%H%M%S"), os.path.basename(full))
+        name = "%s-%s-%s" % (time.strftime("%Y%m%d-%H%M%S"), _pkey(full), os.path.basename(full))   # Ⓘ2 로컬 기록 — 같은 이름 다른 파일을 가르려고 경로 열쇠
         with open(os.path.join(backup_dir, name), "wb") as f:
             f.write(old)
         _prune(backup_dir)
@@ -435,6 +435,224 @@ def unstage(root_path, rel):
     if code != 0:
         raise ValueError("되돌리기 실패: %s" % err[-300:])
     return {"ok": True}
+
+
+"""Ⓘ2 git — 줄 이력(blame)·로그·커밋 파일·그 판의 파일·브랜치·stash·충돌 해결 표시·로컬 기록.
+읽기는 모두 git 명령의 출력만 옮기고, 바꾸는 것(switch·stash·add)은 화면의 확인 창 뒤 git_act 하나로만 한다."""
+_SEP = "\x1f"
+_SHA = re.compile(r"^[0-9a-fA-F]{4,40}$")
+_REF = re.compile(r"^(?!-)[\w./@{}^~\-]{1,200}$")
+
+
+def _rel(root_path, rel):
+    resolve(root_path, rel)                              # 밖·.git 막기
+    return str(rel or "").replace("\\", "/").strip("/")
+
+
+def _pkey(full):
+    return hashlib.sha1(_norm(full).encode("utf-8", "replace")).hexdigest()[:8]
+
+
+def git_blame(root_path, rel, text=None, encoding="utf-8", bom=False, eol="lf"):
+    """줄마다 마지막으로 고친 커밋 → {lines: [커밋 번호(commits 의 자리) 또는 -1(아직 커밋 안 함)], commits: [{sha, a, t, s}]}.
+    text 가 오면 편집기의 지금 글(저장 전이어도)로 본다(git blame --contents -)."""
+    rel = _rel(root_path, rel)
+    if _g(root_path, "rev-parse", "--git-dir")[0] != 0:
+        raise ValueError("git 저장소가 아닙니다")
+    args = ["git", "-C", root_path, "blame", "--porcelain"] + (["--contents", "-"] if text is not None else []) + ["--", rel]
+    try:
+        p = subprocess.run(args, input=_encode(text, encoding, bom, eol) if text is not None else None,
+                           capture_output=True, timeout=60, creationflags=_NOWIN)
+    except (OSError, subprocess.SubprocessError) as e:
+        raise ValueError("git blame 실패: %s" % e)
+    if p.returncode != 0:
+        err = p.stderr.decode("utf-8", "replace")
+        raise ValueError("아직 커밋된 적 없는 파일입니다" if "no such path" in err or "no such ref" in err else "git blame 실패: %s" % err[-300:])
+    commits, idx, lines, cur = [], {}, [], None
+    for raw in p.stdout.split(b"\n"):
+        if raw.startswith(b"\t"):
+            if cur is not None:
+                lines.append(cur)
+            continue
+        s = raw.decode("utf-8", "replace")
+        parts = s.split(" ")
+        if len(parts) >= 3 and len(parts[0]) == 40 and _SHA.match(parts[0]):
+            sha = parts[0]
+            if set(sha) == {"0"}:
+                cur = -1
+            else:
+                if sha not in idx:
+                    idx[sha] = len(commits)
+                    commits.append({"sha": sha, "a": "", "t": 0, "s": ""})
+                cur = idx[sha]
+            continue
+        if cur is None or cur < 0:
+            continue
+        c = commits[cur]
+        if s.startswith("author ") and not c["a"]:
+            c["a"] = s[7:]
+        elif s.startswith("author-time "):
+            c["t"] = int(s[12:] or 0)
+        elif s.startswith("summary "):
+            c["s"] = s[8:]
+    return {"lines": lines, "commits": commits}
+
+
+def git_log(root_path, path="", skip=0, all_refs=False, n=200):
+    """커밋 목록(그래프 줄 포함) → {rows: [{g: 그래프 글자, sha, a, t, refs, s} 또는 {g}(그래프만)], more}.
+    path 가 있으면 그 파일 이력(이름이 바뀐 것까지 --follow, 그래프 없음)."""
+    if _g(root_path, "rev-parse", "--git-dir")[0] != 0:
+        raise ValueError("git 저장소가 아닙니다")
+    fmt = "--format=\x02%H" + _SEP + "%an" + _SEP + "%at" + _SEP + "%D" + _SEP + "%s"   # \x02 = 줄 머리(파이썬 strip 은 \x1f 를 공백으로 본다)
+    args = ["log", fmt, "--skip=%d" % max(0, int(skip or 0)), "-n", str(n + 1)]
+    if path:
+        args += ["--follow", "--", _rel(root_path, path)]
+    else:
+        args = ["log", "--graph", "--date-order"] + (["--all"] if all_refs else []) + args[1:]
+    code, out, err = _g(root_path, *args, timeout=60)
+    if code != 0:
+        if "does not have any commits" in err:
+            return {"rows": [], "more": False}
+        raise ValueError("git log 실패: %s" % err[-300:])
+    rows, cnt = [], 0
+    for line in out.split("\n"):
+        if "\x02" not in line:
+            if line.strip():
+                rows.append({"g": line.rstrip()})
+            continue
+        g, rest = line.split("\x02", 1)
+        sha, a, t, refs, s = (rest.split(_SEP, 4) + [""] * 5)[:5]
+        cnt += 1
+        if cnt > n:
+            break
+        rows.append({"g": g.rstrip(), "sha": sha, "a": a, "t": int(t or 0), "refs": refs, "s": s})
+    return {"rows": rows, "more": cnt > n}
+
+
+def git_commit_info(root_path, sha):
+    """커밋 하나 → {sha, a, e, t, msg, parent, files: [{path, st, old}]} — 파일은 첫 부모와 비교(작업 폴더 아래만)."""
+    if not _SHA.match(str(sha or "")):
+        raise ValueError("커밋 번호가 이상합니다")
+    code, out, err = _g(root_path, "show", "-s", "--format=%H%x1f%an%x1f%ae%x1f%at%x1f%P%x1f%B", sha)
+    if code != 0:
+        raise ValueError("커밋을 찾지 못했습니다: %s" % err[-200:])
+    full, a, e, t, par, msg = (out.split(_SEP, 5) + [""] * 6)[:6]
+    code, names, err = _g(root_path, "diff-tree", "-r", "-M", "--root", "--no-commit-id", "--name-status", "--relative", "-m", "--first-parent", full)
+    files = []
+    for ln in names.split("\n"):
+        bits = ln.split("\t")
+        if len(bits) >= 2:
+            st = bits[0][:1]
+            files.append({"st": st, "path": bits[-1], "old": bits[1] if st in "RC" and len(bits) > 2 else ""})
+    return {"sha": full, "a": a, "e": e, "t": int(t or 0), "msg": msg.strip(), "parent": (par.split() or [""])[0], "files": files[:500]}
+
+
+def git_file_at(root_path, rev, rel):
+    """그 판(커밋)의 파일 → decode 결과 · 그 판에 없으면 {missing: True}."""
+    rel = _rel(root_path, rel)
+    if not _REF.match(str(rev or "")):
+        raise ValueError("판 이름이 이상합니다")
+    raw = _show(root_path, "%s:./%s" % (rev, rel))
+    if raw is None:
+        return {"text": "", "missing": True}
+    if len(raw) > READ_MAX:
+        raise ValueError("파일이 너무 큽니다(2MB 까지)")
+    return decode(raw)
+
+
+def git_refs(root_path):
+    """브랜치·stash → {branch, local: [{name, up, t, cur}], remote: [{name, t}], stash: [{ref, s, t}]}."""
+    code, br, _ = _g(root_path, "rev-parse", "--abbrev-ref", "HEAD")
+    if code != 0:
+        raise ValueError("git 저장소가 아닙니다")
+    _c, out, _ = _g(root_path, "for-each-ref", "--sort=-committerdate",
+                    "--format=%(refname)%1f%(HEAD)%1f%(upstream:short)%1f%(committerdate:unix)", "refs/heads", "refs/remotes")
+    local, remote = [], []
+    for ln in out.split("\n"):
+        ref, head, up, t = (ln.split(_SEP) + [""] * 4)[:4]
+        if ref.startswith("refs/heads/"):
+            local.append({"name": ref[11:], "cur": head == "*", "up": up, "t": int(t or 0)})
+        elif ref.startswith("refs/remotes/") and not ref.endswith("/HEAD"):
+            remote.append({"name": ref[13:], "t": int(t or 0)})
+    _c, out, _ = _g(root_path, "stash", "list", "--format=%gd%x1f%s%x1f%at")
+    stash = []
+    for ln in out.split("\n"):
+        ref, s, t = (ln.split(_SEP) + [""] * 3)[:3]
+        if ref:
+            stash.append({"ref": ref, "s": s, "t": int(t or 0)})
+    return {"branch": br, "local": local[:200], "remote": remote[:300], "stash": stash[:100]}
+
+
+def git_act(root_path, act, data):
+    """바꾸기 — {act: switch(name)·branch(name)·stash(message)·unstash(ref, keep)·stashdrop(ref)·resolve(path)}. 모두 화면의 확인 창 뒤에만."""
+    def ref_ok(x, what):
+        x = str(x or "").strip()
+        if not _REF.match(x) or ".." in x:
+            raise ValueError("%s 이름이 이상합니다" % what)
+        return x
+    if act == "switch":
+        name = ref_ok(data.get("name"), "브랜치")
+        code, out, err = _g(root_path, "switch", name, timeout=120)
+        if code != 0 and data.get("remote"):            # origin/x → 같은 이름 로컬 브랜치를 만들어 따라가기
+            local = name.split("/", 1)[-1]
+            code, out, err = _g(root_path, "switch", "-c", ref_ok(local, "브랜치"), "--track", name, timeout=120)
+    elif act == "branch":
+        code, out, err = _g(root_path, "switch", "-c", ref_ok(data.get("name"), "브랜치"), timeout=120)
+    elif act == "stash":
+        msg = re.sub(r"\s+", " ", str(data.get("message") or "")).strip()[:120]
+        code, out, err = _g(root_path, "stash", "push", "-u", *(["-m", msg] if msg else []), timeout=120)
+        if code == 0 and "No local changes" in out:
+            raise ValueError("넣어 둘 바뀐 것이 없습니다")
+    elif act in ("unstash", "stashdrop"):
+        ref = str(data.get("ref") or "")
+        if not re.match(r"^stash@\{\d+\}$", ref):
+            raise ValueError("stash 이름이 이상합니다")
+        args = ["stash", "drop", ref] if act == "stashdrop" else ["stash", "apply" if data.get("keep") else "pop", ref]
+        code, out, err = _g(root_path, *args, timeout=120)
+    elif act == "resolve":
+        code, out, err = _g(root_path, "add", "--", _rel(root_path, data.get("path")), timeout=60)
+    else:
+        raise ValueError("모르는 요청입니다")
+    _GIT.pop(root_path, None)
+    if code != 0:
+        raise ValueError((err or out)[-500:] or "git 이 거절했습니다")
+    return {"ok": True, "log": (out or err)[-300:]}
+
+
+def local_history(backup_dir, root_path, rel):
+    """저장할 때 남긴 원본(ide-backup)에서 그 파일 것 → [{name, t, size, old}] 새것부터. old = 경로 열쇠 없는 옛 이름(이름만 같은 다른 파일일 수 있음)."""
+    full = resolve(root_path, rel)
+    key, base, out = _pkey(full), os.path.basename(full), []
+    try:
+        names = os.listdir(backup_dir)
+    except OSError:
+        return []
+    for n in names:
+        m = re.match(r"^(\d{8})-(\d{6})-(?:([0-9a-f]{8})-)?(.+)$", n)
+        if not m or m.group(4) != base or (m.group(3) and m.group(3) != key):
+            continue
+        p = os.path.join(backup_dir, n)
+        try:
+            st = os.stat(p)
+        except OSError:
+            continue
+        t = time.mktime(time.strptime(m.group(1) + m.group(2), "%Y%m%d%H%M%S"))
+        out.append({"name": n, "t": int(t), "size": st.st_size, "old": not m.group(3)})
+    return sorted(out, key=lambda x: x["t"], reverse=True)[:100]
+
+
+def local_read(backup_dir, name):
+    name = str(name or "")
+    if not re.match(r"^\d{8}-\d{6}-[^\\/]+$", name) or ".." in name:
+        raise ValueError("기록 이름이 이상합니다")
+    p = os.path.join(backup_dir, name)
+    if not os.path.isfile(p):
+        raise ValueError("그 기록이 없습니다(300개가 넘으면 오래된 것부터 지웁니다)")
+    with open(p, "rb") as f:
+        raw = f.read(READ_MAX + 1)
+    if len(raw) > READ_MAX:
+        raise ValueError("파일이 너무 큽니다(2MB 까지)")
+    return decode(raw)
 
 
 LANG = {".py": "python", ".js": "javascript", ".mjs": "javascript", ".cjs": "javascript", ".ts": "typescript", ".tsx": "typescript",

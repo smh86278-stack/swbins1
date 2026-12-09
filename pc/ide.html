@@ -149,6 +149,37 @@ main{grid-row:2;display:grid;grid-template-rows:32px minmax(0,1fr) auto;min-widt
 .qi .k{float:right;color:var(--muted);font:11px var(--mono);margin-left:12px}
 .qi small{color:var(--muted);margin-left:8px;font-family:var(--sans)}
 .bm-line{background:var(--edge);width:4px !important;margin-left:4px}
+/* Ⓘ2 git */
+.blame-after::after{color:var(--muted);font-style:italic;opacity:.75;margin-left:3em;white-space:pre}   /* 글은 .bzN::after{content} — 이 Monaco 판은 injected text 를 그리지 않는다 */
+.blame-before::before{display:inline-block;width:23ch;color:var(--muted);font-size:11px;white-space:pre;overflow:hidden;background:var(--soft);border-right:1px solid var(--line);margin-right:8px;vertical-align:top}
+.cf-ours{background:rgba(70,140,90,.14)}
+.cf-theirs{background:rgba(70,110,170,.14)}
+.cf-mark{background:rgba(120,120,120,.16);font-weight:700}
+#logView{position:absolute;inset:0;display:grid;grid-template-rows:auto minmax(0,1fr);background:var(--solid)}
+#logView[hidden]{display:none}
+.lbar{display:flex;gap:8px;align-items:center;padding:5px 10px;border-bottom:1px solid var(--line);font-size:12px}
+.lbar b{font-weight:700;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lbar label,.lbar button{white-space:nowrap;flex:none}
+.lbar input[type=search]{border:0;border-bottom:1px solid var(--field);background:transparent;padding:2px;outline:none;font-size:12px;width:180px}
+.lbody{display:grid;grid-template-columns:minmax(0,3fr) minmax(240px,2fr);min-height:0}
+#logList{overflow:auto;font-size:12px;border-right:1px solid var(--line)}
+.lr{display:flex;align-items:center;gap:8px;padding:1px 10px;white-space:nowrap;cursor:pointer;line-height:20px}
+.lr:hover{background:var(--soft)}
+.lr.on{background:var(--face)}
+.lr .gr{font:12px var(--mono);color:var(--muted);flex:none;white-space:pre}
+.lr .gr i{font-style:normal;color:var(--edge)}
+.lr .s{overflow:hidden;text-overflow:ellipsis;flex:1;min-width:0}
+.lr .rf{font:10px var(--mono);border:1px solid var(--edge);padding:0 4px;margin-right:4px;color:var(--text)}
+.lr .rf.h{background:var(--face)}
+.lr .a,.lr .t,.lr .h{color:var(--muted);flex:none;font-size:11px}
+.lr .h{font-family:var(--mono)}
+#logDetail{overflow:auto;padding:10px 14px;font-size:12.5px}
+#logDetail h3{font-size:13px;margin:0 0 4px;white-space:pre-wrap;word-break:break-word}
+#logDetail .meta{color:var(--muted);font-size:11.5px;margin-bottom:8px}
+#logDetail pre{white-space:pre-wrap;font:12px var(--mono);margin:0 0 10px;color:var(--text)}
+#revBar{position:absolute;left:0;right:0;top:0;height:32px;z-index:3;display:flex;gap:8px;align-items:center;padding:0 10px;border-bottom:1px solid var(--line);font-size:12px;background:var(--bg);color:var(--muted)}
+#revBar[hidden]{display:none}
+#revBar span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0}
 .fpath{padding:6px 10px 2px;font:700 11px var(--mono);color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:rtl;text-align:left}
 .fhit .ln{flex:none;width:34px;text-align:right;color:var(--muted);font:11px var(--mono);padding-right:6px}
 .fhit .nm{font:12px var(--mono)}
@@ -280,7 +311,9 @@ header .ib,header a.ib,.tbar .ib,#hunkBar .ib{white-space:nowrap;flex:none}
   <div id="ed"><div id="editor"></div><div id="diffEd" class="bar" hidden></div>
     <div id="hunkBar" hidden aria-label="바뀐 덩어리"><b id="hkPos">—</b><button class="ib" id="hkPrev" title="앞 덩어리 (Alt+↑)">↑</button><button class="ib" id="hkNext" title="다음 덩어리 (Alt+↓)">↓</button>
       <button class="ib ok" id="hkOk" title="이 덩어리 받기 — git 에 올려 두고(stage) 왼쪽으로 넘깁니다. 파일은 그대로 (Alt+Y)">✓ 받기</button><button class="ib no" id="hkNo" title="이 덩어리 버리기 — 왼쪽 내용으로 되돌리고 저장합니다. Ctrl+Z 로 되살림 (Alt+N)">✕ 버리기</button>
-      <span class="grow"></span><button class="ib ok" id="hkOkAll" title="남은 덩어리를 모두 받기">모두 받기</button><button class="ib no" id="hkNoAll" title="남은 덩어리를 모두 버리고 저장">모두 버리기</button><button class="ib" id="hkReset" title="받은 덩어리를 모두 git 에서 내립니다 — 파일 내용은 그대로">받은 것 되돌리기</button></div><iframe id="chatFrame" title="대화" hidden></iframe>
+      <span class="grow"></span><button class="ib ok" id="hkOkAll" title="남은 덩어리를 모두 받기">모두 받기</button><button class="ib no" id="hkNoAll" title="남은 덩어리를 모두 버리고 저장">모두 버리기</button><button class="ib" id="hkReset" title="받은 덩어리를 모두 git 에서 내립니다 — 파일 내용은 그대로">받은 것 되돌리기</button></div><div id="revBar" hidden><span id="revLbl"></span><button class="ib" id="revRestore" title="오른쪽 지금 파일을 이 판(왼쪽) 내용으로 바꿉니다 — 저장은 직접(Ctrl+S), Ctrl+Z 로 되돌림">이 판으로 되돌리기</button><button class="ib" id="revLog" title="이 커밋을 로그에서 보기">로그에서 보기</button></div>
+    <div id="logView" hidden><div class="lbar"><b id="logTitle">로그</b><label id="logAllL"><input type="checkbox" id="logAll"> 모든 브랜치</label><input id="logQ" type="search" placeholder="메시지·이름·번호로 거르기" autocomplete="off"><button class="ib" id="logReload" title="다시 읽기">다시 읽기</button></div>
+      <div class="lbody"><div id="logList"></div><div id="logDetail"></div></div></div><iframe id="chatFrame" title="대화" hidden></iframe>
     <div class="empty" id="empty"><div><h2>파일을 골라 보세요</h2><p>왼쪽에서 작업 폴더, 오른쪽 트리에서 파일을 누르면 여기 열립니다.</p><p>고쳐서 <kbd>Ctrl</kbd>+<kbd>S</kbd> 로 저장 — 그사이 claude 가 바꿨으면 덮어쓸지 묻습니다. 오른쪽 <b>바뀐 파일</b>을 누르면 마지막 커밋과 나란히 보고, 덩어리마다 <b>받기 · 버리기</b>를 고릅니다.</p><p>줄을 고르고 오른쪽 클릭 → <b>Claude 터미널로 보내기</b>(<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>K</kbd>) — 코멘트를 붙여 claude 입력 칸에 넣습니다.</p><p><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd> 명령 찾기 · <kbd>Ctrl</kbd>+<kbd>P</kbd> 파일 빨리 열기 · <kbd>Ctrl</kbd>+<kbd>E</kbd> 최근 파일 · <kbd>Ctrl</kbd>+<kbd>W</kbd> 탭 닫기 · <kbd>Ctrl</kbd>+<kbd>`</kbd> 터미널 열고 접기 · 위 <b>도움말</b></p></div></div>
   </div>
   <section id="term" class="fold" aria-label="터미널">
@@ -337,6 +370,9 @@ header .ib,header a.ib,.tbar .ib,#hunkBar .ib{white-space:nowrap;flex:none}
     <tr><td><kbd>Ctrl</kbd>+<kbd>F12</kbd> · <kbd>Alt</kbd>+<kbd>7</kbd></td><td>오른쪽 「구조」 — 클래스·함수 목록(<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd> 는 편집기 안 목록)</td></tr>
     <tr><td><kbd>Alt</kbd>+<kbd>6</kbd></td><td>오른쪽 「문제」 — 열린 파일들의 오류·경고</td></tr>
     <tr><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>K</kbd> · <kbd>Shift</kbd>+<kbd>F11</kbd></td><td>북마크 넣기·빼기 · 북마크 목록</td></tr>
+    <tr><td><kbd>Alt</kbd>+<kbd>9</kbd></td><td>git 로그 — 그래프, 커밋을 누르면 바뀐 파일, 파일을 누르면 그 커밋의 diff(명령 찾기 「이 파일 git 이력」)</td></tr>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>B</kbd></td><td>줄마다 누가·언제 고쳤나(blame) — 커서 줄 끝에는 늘 마지막 커밋이 흐리게(명령 찾기에서 끄기)</td></tr>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>`</kbd></td><td>브랜치 바꾸기·새로 만들기 (위 「⎇ 브랜치」 단추도) · 명령 찾기 「stash」 「로컬 기록」</td></tr>
     <tr><td><kbd>Ctrl</kbd>+<kbd>W</kbd></td><td>탭 닫기</td></tr><tr><td><kbd>Ctrl</kbd>+<kbd>`</kbd></td><td>터미널 열기·접기</td></tr>
     <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>K</kbd></td><td>고른 줄을 claude 입력 칸에(보내기는 직접 Enter)</td></tr>
     <tr><td><kbd>Alt</kbd>+<kbd>Y</kbd> · <kbd>Alt</kbd>+<kbd>N</kbd></td><td>diff 에서 이 덩어리 받기 · 버리기 (<kbd>Alt</kbd>+<kbd>↑</kbd><kbd>↓</kbd> 덩어리 옮기기)</td></tr>
@@ -349,6 +385,8 @@ header .ib,header a.ib,.tbar .ib,#hunkBar .ib{white-space:nowrap;flex:none}
     <li>터미널에 직접 친 명령은 막지 않습니다(일반 터미널과 같음). 위험 명령 가드는 메신저가 맡긴 claude 에만 걸립니다.</li>
     <li>저장할 때 그사이 다른 곳에서 바뀌었으면 묻습니다. 덮기 전 원본은 이 PC 에 300개까지 남깁니다(윈도 %LOCALAPPDATA%\DispatchChat\ide-backup · 맥 ~/Library/Application Support/DispatchChat/ide-backup).</li>
     <li>파일은 읽은 인코딩(UTF-8·CP949)·줄바꿈 그대로 저장합니다.</li>
+    <li><b>충돌</b>(&lt;&lt;&lt;&lt;&lt;&lt;&lt; … &gt;&gt;&gt;&gt;&gt;&gt;&gt;)이 있는 파일은 칸마다 색이 들고 위에 <b>내 것 받기 · 들어온 것 받기 · 둘 다</b>가 뜹니다. 다 풀고 저장하면 git 에 해결로 표시할지 묻습니다.</li>
+    <li><b>로컬 기록</b>은 작업대에서 저장할 때 덮어쓰기 전 원본입니다. 골라서 지금과 나란히 보고 <b>이 판으로 되돌리기</b>를 누를 수 있습니다(저장은 직접).</li>
     <li><b>자동 완성·정의로 가기·설명·오류 밑줄</b>은 Python(pyright)·PHP(intelephense) 언어 서버가 이 PC 에 있을 때 켜집니다. 없으면 아래 상태 줄 오른쪽 <b>「자동 완성 켜기」</b>로 터미널에서 무료로 설치합니다(Node.js 필요). JS·TS 는 처음부터 됩니다. 작업 폴더 밖 파일(표준 라이브러리 등)의 정의는 열지 않습니다.</li>
     <li>diff 의 <b>받기</b>는 그 덩어리를 git 에 올려 두는 것(stage)입니다 — 파일은 그대로이고, 왼쪽이 「받은 것까지」로 바뀌어 남은 덩어리만 보입니다. 커밋 단추는 받기와 상관없이 바뀐 것을 모두 담습니다. <b>버리기</b>는 왼쪽 내용으로 되돌리고 바로 저장합니다(원본은 위 백업에, Ctrl+Z 로도 되살림).</li></ul>
   <p class="r"><button class="ib" id="helpX">닫기</button></p></div></div>
@@ -465,11 +503,12 @@ function loadMonaco() {
         const common = { automaticLayout: true, fontFamily: 'Consolas, D2Coding, "Malgun Gothic", monospace', fontSize: 13, renderWhitespace: 'selection',
           scrollBeyondLastLine: false, theme: themeName(), unicodeHighlight: { ambiguousCharacters: false } };
         editor = monaco.editor.create($('#editor'), Object.assign({ minimap: { enabled: true } }, common));
-        editor.onDidChangeCursorPosition(e => { if (cur && cur.kind === 'file') { cur.pos = e.position; info(); navMove(e.position); } });
+        editor.onDidChangeCursorPosition(e => { if (cur && cur.kind === 'file') { cur.pos = e.position; info(); navMove(e.position); blameSoon(); } });
         diffEd = monaco.editor.createDiffEditor($('#diffEd'), Object.assign({ originalEditable: false, renderSideBySide: true, ignoreTrimWhitespace: false, renderMarginRevertIcon: false }, common));
         for (const ed of [editor, diffEd.getModifiedEditor()]) addActions(ed);
         hunkSetup();
         lspSetup();
+        conflictSetup();
         monaco.editor.onDidChangeMarkers(() => { clearTimeout(probT); probT = setTimeout(probDraw, 250); });
         ok();
       }, bad);
@@ -495,6 +534,10 @@ function addActions(ed) {
   ed.addAction({ id: 'dnc-problems', label: '문제 목록', keybindings: [KM.Alt | KC.Digit6], run: () => pane('prob') });
   ed.addAction({ id: 'dnc-bm', label: '북마크 넣기·빼기', keybindings: [KM.CtrlCmd | KM.Alt | KC.KeyK, KC.F11], run: () => bmToggle() });
   ed.addAction({ id: 'dnc-bm-list', label: '북마크 목록', keybindings: [KM.Shift | KC.F11], run: () => quickOpen('bm') });
+  ed.addAction({ id: 'dnc-blame', label: '줄마다 누가·언제 고쳤나(blame)', keybindings: [KM.CtrlCmd | KM.Alt | KC.KeyB], run: () => blameToggle('all') });
+  ed.addAction({ id: 'dnc-line-commit', label: '이 줄을 고친 커밋 보기', contextMenuGroupId: 'navigation', contextMenuOrder: 1, run: () => lineCommit() });
+  ed.addAction({ id: 'dnc-log', label: 'git 로그', keybindings: [KM.Alt | KC.Digit9], run: () => openLog() });
+  ed.addAction({ id: 'dnc-branch', label: '브랜치 바꾸기', keybindings: [KM.CtrlCmd | KM.Shift | KC.Backquote], run: () => quickOpen('branch') });
   alias('dnc-refs', '쓰는 곳 찾기', [KM.Alt | KC.F7], 'editor.action.referenceSearch.trigger');
   alias('dnc-rename', '이름 바꾸기', [KM.Shift | KC.F6], 'editor.action.rename');
   alias('dnc-format', '코드 정리', [KM.CtrlCmd | KM.Alt | KC.KeyL], 'editor.action.formatDocument');
@@ -524,10 +567,10 @@ async function loadFile(r, path, quiet) {                  // 파일 하나를 �
     await loadMonaco();
     f.model = monaco.editor.createModel(res.text, res.lang || 'plaintext', monaco.Uri.from({ scheme: 'dnc', path: '/' + encodeURIComponent(r.path) + '/' + path }));
     f.saved = f.model.getAlternativeVersionId();
-    let raf = 0; f.model.onDidChangeContent(() => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; drawTabs(); info(); }); clearTimeout(f.edT); f.edT = setTimeout(() => { bmSync(f); if (sidePane === 'sym' && cur && files[cur.id] === f) symDraw(); }, 700); });
+    let raf = 0; f.model.onDidChangeContent(() => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; drawTabs(); info(); }); clearTimeout(f.edT); f.edT = setTimeout(() => { bmSync(f); conflictPaint(f); if (cur && files[cur.id] === f) blameSoon(); if (sidePane === 'sym' && cur && files[cur.id] === f) symDraw(); }, 700); });
   }
   files[id] = f;
-  bmPaint(f);
+  bmPaint(f); conflictPaint(f);
   if (f.model) lspOpen(f);                                 // ⓓ 언어 서버가 있으면 알려 준다(기다리지 않음)
   return f;
 }
@@ -991,14 +1034,24 @@ async function show(t) {
   $('#empty').hidden = true;
   $('#chatFrame').hidden = t.kind !== 'chat';
   $('#hunkBar').hidden = t.kind !== 'diff';
+  $('#revBar').hidden = t.kind !== 'rdiff';
+  $('#logView').hidden = t.kind !== 'log';
   if (t.kind === 'chat') { $('#editor').hidden = $('#diffEd').hidden = true; chatShow(t); info(); return; }
+  if (t.kind === 'log') { $('#editor').hidden = $('#diffEd').hidden = true; logShow(t); info(); return; }
   if (t.kind === 'file' && f && f.r.binary) { $('#editor').hidden = $('#diffEd').hidden = true; $('#empty').hidden = false; $('#empty').firstElementChild.replaceChildren(el('h2', '', t.path.split('/').pop()), el('p', '', '그림·이진 파일이라 글로 보여 줄 수 없습니다')); info(); return; }
   try { await loadMonaco(); } catch (e) { toast(e.message); return; }
-  $('#editor').hidden = t.kind !== 'file'; $('#diffEd').hidden = t.kind !== 'diff';
+  $('#editor').hidden = t.kind !== 'file'; $('#diffEd').hidden = t.kind !== 'diff' && t.kind !== 'rdiff';
   if (t.kind === 'file') {
     editor.setModel(f.model);
     if (t.view) editor.restoreViewState(t.view);
     editor.focus();
+    blameSoon();
+  } else if (t.kind === 'rdiff') {
+    diffEd.setModel({ original: t.orig, modified: t.mod });
+    diffEd.getModifiedEditor().updateOptions({ readOnly: true });
+    diffEd.layout();
+    $('#revLbl').textContent = t.label; $('#revLbl').title = t.label;
+    $('#revRestore').hidden = !t.restore; $('#revLog').hidden = !t.sha;
   } else {
     diffEd.setModel({ original: t.orig, modified: f && f.model ? f.model : t.gone });
     diffEd.getModifiedEditor().updateOptions({ readOnly: !f });
@@ -1011,9 +1064,9 @@ function drawTabs() {
   for (const t of tabs) {
     const f = files[t.id], dirty = isDirty(f);
     const d = el('div', 'tab' + (t === cur ? ' on' : '') + (t.kind === 'diff' ? ' diff' : '') + (t.kind === 'chat' ? ' chat' : '') + (dirty ? ' dirty' : '')), x = el('button', '', dirty ? '●' : '×');
-    d.title = t.kind === 'chat' ? '대화 — ' + t.title : t.rootPath + ' · ' + t.path + (t.kind === 'diff' ? ' — 마지막 커밋(받은 것까지)과 비교 · 덩어리마다 받기·버리기' : '') + (dirty ? ' (저장 안 함)' : ''); d.setAttribute('role', 'tab');
+    d.title = t.kind === 'chat' ? '대화 — ' + t.title : t.kind === 'log' || t.kind === 'rdiff' ? t.rootPath + ' · ' + t.label : t.rootPath + ' · ' + t.path + (t.kind === 'diff' ? ' — 마지막 커밋(받은 것까지)과 비교 · 덩어리마다 받기·버리기' : '') + (dirty ? ' (저장 안 함)' : ''); d.setAttribute('role', 'tab');
     if (t.kind === 'chat' && t.need) d.append(el('i', 'need', '●'));
-    d.append(el('span', '', t.kind === 'chat' ? '💬 ' + t.label : (t.kind === 'diff' ? '≠ ' : '') + t.path.split('/').pop()), x);
+    d.append(el('span', '', t.kind === 'chat' ? '💬 ' + t.label : t.kind === 'log' ? '⎇ ' + t.tab : t.kind === 'rdiff' ? '◷ ' + t.tab : (t.kind === 'diff' ? '≠ ' : '') + t.path.split('/').pop()), x);
     d.onclick = () => show(t);
     d.onauxclick = e => { if (e.button === 1) close(t); };
     x.onclick = e => { e.stopPropagation(); close(t); };
@@ -1030,13 +1083,13 @@ function close(t) {
   const f = files[t.id], last = !tabs.some(x => x !== t && x.id === t.id);
   if (last && isDirty(f) && !confirm('「' + t.path.split('/').pop() + '」 고친 것을 저장하지 않았습니다. 버리고 닫을까요?')) return;
   tabs.splice(i, 1);
-  if (cur === t && t.kind === 'diff' && diffEd) diffEd.setModel(null);       // 버리기 전에 떼어 놓는다
-  if (t.orig) t.orig.dispose(); if (t.gone) t.gone.dispose();
+  if (cur === t && (t.kind === 'diff' || t.kind === 'rdiff') && diffEd) diffEd.setModel(null);       // 버리기 전에 떼어 놓는다
+  if (t.orig) t.orig.dispose(); if (t.gone) t.gone.dispose(); if (t.mod) t.mod.dispose();
   if (cur === t && t.kind === 'file' && editor) editor.setModel(null);
   dropFile(t.id);
   if (cur === t) {
     cur = tabs[i] || tabs[i - 1] || null;
-    if (cur) show(cur); else { curFile = ''; editor && editor.setModel(null); diffEd && diffEd.setModel(null); $('#editor').hidden = false; $('#diffEd').hidden = $('#chatFrame').hidden = $('#hunkBar').hidden = true; $('#empty').hidden = false; drawTabs(); info(); }
+    if (cur) show(cur); else { curFile = ''; editor && editor.setModel(null); diffEd && diffEd.setModel(null); $('#editor').hidden = false; $('#diffEd').hidden = $('#chatFrame').hidden = $('#hunkBar').hidden = $('#revBar').hidden = $('#logView').hidden = true; $('#empty').hidden = false; drawTabs(); info(); }
   } else drawTabs();
   saveTabs();
 }
@@ -1048,7 +1101,7 @@ async function save(f, force, quiet) {                     // quiet: 여러 파�
   try {
     const r = await post('/api/ide/write', { root: f.root, path: f.path, text: f.model.getValue(monaco.editor.EndOfLinePreference.LF), mtime_ns: f.r.mtime_ns,
       encoding: f.r.encoding, bom: f.r.bom, eol: f.r.eol, force: !!force });
-    Object.assign(f.r, { mtime_ns: r.mtime_ns, mtime: r.mtime, size: r.size }); f.saved = ver; lspSaved(f);
+    Object.assign(f.r, { mtime_ns: r.mtime_ns, mtime: r.mtime, size: r.size }); f.saved = ver; lspSaved(f); conflictSaved(f);
     if (quiet) return;
     toast(r.same ? '내용이 같아 그대로 두었습니다' : '저장했습니다 — ' + f.path.split('/').pop());
     dirCache = {}; drawTree(); if (sidePane === 'chg') loadChanges();
@@ -1080,6 +1133,7 @@ function info() {
   lspDraw();
   if (!cur) { $('#fInfo').textContent = '—'; $('#fGit').textContent = ''; $('#fSave').textContent = ''; return; }
   if (cur.kind === 'chat') { $('#fInfo').textContent = '대화 · ' + cur.title; $('#fGit').textContent = ''; $('#fSave').textContent = ''; return; }
+  if (cur.kind === 'log' || cur.kind === 'rdiff') { $('#fInfo').textContent = cur.label; $('#fGit').textContent = ''; $('#fSave').textContent = cur.kind === 'rdiff' ? '읽기 전용' : ''; return; }
   const f = files[cur.id];
   if (cur.kind === 'diff') {
     $('#fInfo').textContent = cur.path + ' · ' + (cur.base && cur.base.staged ? '받은 것까지' : '마지막 커밋') + '(왼쪽)과 지금(오른쪽)' + (cur.isNew ? ' · 새 파일' : '') + (cur.git === 'D' ? ' · 지운 파일' : '');
@@ -1368,6 +1422,270 @@ $('#fq').onkeydown = e => { if (e.key === 'Enter') { clearTimeout(findT); runFin
 $('#fmode').onchange = runFind;
 window.addEventListener('beforeunload', e => { if (Object.values(files).some(isDirty)) { e.preventDefault(); e.returnValue = ''; } });
 
+/* ---------- Ⓘ2 git — 줄 이력(blame) · 로그 · 지난 판 diff · 브랜치·stash · 충돌 · 로컬 기록 ---------- */
+const ago = s => { if (!s) return ''; const d = Date.now() / 1000 - s; if (d < 90) return '방금'; if (d < 3600) return Math.round(d / 60) + '분 전'; if (d < 86400) return Math.round(d / 3600) + '시간 전';
+  if (d < 86400 * 30) return Math.round(d / 86400) + '일 전'; const t = new Date(s * 1000); return t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0'); };
+const ymd = s => { const t = new Date(s * 1000); return t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0') + ' ' + String(t.getHours()).padStart(2, '0') + ':' + String(t.getMinutes()).padStart(2, '0'); };
+const rootOf = t => roots.find(x => x.key === t.root) || roots.find(x => x.path === t.rootPath);
+let blameLine = store.get('blameLine', true), blameAll = false, blameT = 0, blameDeco = null, blameAllDeco = null;
+const bzMap = new Map(); let bzSheet = null;
+function bz(txt, pseudo) {                                                   // 글마다 CSS 이름 하나 — .bzN::after{content:"…"}
+  const k = pseudo + '|' + txt; if (bzMap.has(k)) return bzMap.get(k);
+  if (!bzSheet) { const s = document.createElement('style'); document.head.append(s); bzSheet = s.sheet; }
+  const c = 'bz' + bzMap.size; bzMap.set(k, c);
+  bzSheet.insertRule('.' + c + '::' + pseudo + '{content:' + JSON.stringify(String(txt).replace(/[\r\n]+/g, ' ')) + '}', bzSheet.cssRules.length);
+  return c;
+}
+async function blameGet(f) {                                               // 편집기 판마다 한 번 — 저장 안 한 글이면 그 글로(git blame --contents)
+  const v = f.model.getAlternativeVersionId();
+  if (f.blame && f.blameVer === v) return f.blame;
+  if (f.blameBusy) return f.blameBusy;
+  f.blameBusy = post('/api/ide/blame', Object.assign({ root: f.root, path: f.path, encoding: f.r.encoding, bom: f.r.bom, eol: f.r.eol },
+    isDirty(f) ? { text: f.model.getValue(monaco.editor.EndOfLinePreference.LF) } : {}))
+    .then(r => r, e => ({ err: e.message }))
+    .then(r => { f.blame = r; f.blameVer = v; f.blameBusy = null; return r; });
+  return f.blameBusy;
+}
+function blameSoon() { clearTimeout(blameT); blameT = setTimeout(blameDraw, 350); }
+async function blameDraw() {
+  if (!editor) return;
+  if (!blameDeco) { blameDeco = editor.createDecorationsCollection([]); blameAllDeco = editor.createDecorationsCollection([]); }
+  const t = cur, f = t && t.kind === 'file' ? files[t.id] : null;
+  if (!f || !f.model || (!blameLine && !blameAll) || (info4[f.root] || {}).git === false) { blameDeco.clear(); blameAllDeco.clear(); return; }
+  const b = await blameGet(f);
+  if (cur !== t || editor.getModel() !== f.model) return;
+  if (!b || b.err || !b.lines) { blameDeco.clear(); blameAllDeco.clear(); if (b && b.err && blameAll) { toast(b.err); blameAll = false; } return; }
+  const p = editor.getPosition(), ln = p ? p.lineNumber : 1, ci = b.lines[ln - 1], c = b.commits[ci];
+  const max = f.model.getLineMaxColumn(Math.min(ln, f.model.getLineCount()));
+  blameDeco.set(blameLine && ci != null && !blameAll ? [{ range: new monaco.Range(ln, max, ln, max), options: { afterContentClassName: 'blame-after ' + bz(ci < 0 ? '아직 커밋 안 함' : c.a + ' · ' + ago(c.t) + ' · ' + c.s.slice(0, 80), 'after') } }] : []);
+  if (!blameAll) { blameAllDeco.clear(); return; }
+  const ds = [];                                                    // 왼쪽에 「1a2b3c4 이름 날짜」 — 같은 커밋이 이어지면 첫 줄에만
+  for (let i = 0; i < Math.min(b.lines.length, f.model.getLineCount()); i++) {
+    const k = b.lines[i], cc = b.commits[k], first = i === 0 || b.lines[i - 1] !== k;
+    const txt = !first ? '' : k < 0 ? '(저장 전·새 줄)' : cc.sha.slice(0, 7) + ' ' + cc.a.slice(0, 4) + ' ' + ago(cc.t);
+    ds.push({ range: new monaco.Range(i + 1, 1, i + 1, 1), options: { beforeContentClassName: 'blame-before ' + bz(txt, 'before'),
+      hoverMessage: k >= 0 && first ? { value: '**' + cc.s.replace(/[*_`]/g, '') + '**  \n' + cc.a + ' · ' + ymd(cc.t) + ' · ' + cc.sha.slice(0, 10) } : undefined } });
+  }
+  blameAllDeco.set(ds);
+}
+function blameToggle(which) {
+  if (which === 'all') { blameAll = !blameAll; toast(blameAll ? '줄마다 누가·언제 고쳤나 — 다시 누르면 숨김(Ctrl+Alt+B)' : '줄 이력을 숨겼습니다'); }
+  else { blameLine = !blameLine; store.set('blameLine', blameLine); toast(blameLine ? '커서 줄 끝에 마지막 커밋을 보여 줍니다' : '줄 끝 커밋 표시를 껐습니다'); }
+  blameDraw();
+}
+async function lineCommit() {                                               // 커서 줄을 마지막으로 고친 커밋 → 로그 탭에서
+  const f = cur && cur.kind === 'file' ? files[cur.id] : null; if (!f) return;
+  const b = await blameGet(f), ci = b && b.lines ? b.lines[editor.getPosition().lineNumber - 1] : null;
+  if (b && b.err) { toast(b.err); return; }
+  if (ci == null || ci < 0) { toast('이 줄은 아직 커밋되지 않았습니다'); return; }
+  openLog(rootOf(f), '', b.commits[ci].sha);
+}
+/* 로그 탭 — 그래프·메시지·이름·날짜, 누르면 오른쪽에 바뀐 파일, 파일을 누르면 그 커밋의 diff(읽기 전용) */
+async function openLog(R, path, sha) {
+  R = R || root; if (!R) { toast('왼쪽에서 작업 폴더를 먼저 고르세요'); return; }
+  drawer(null);
+  const id = 'log::' + R.path + '::' + (path || '');
+  let t = tabs.find(x => x.id === id);
+  if (!t) { t = { kind: 'log', id, root: R.key, rootPath: R.path, path: path || '', tab: path ? path.split('/').pop() + ' 이력' : '로그', label: path ? path + ' — git 이력' : 'git 로그 — ' + R.path, rows: null, all: false }; tabs.push(t); }
+  t.want = sha || t.want;
+  await show(t);
+}
+async function logLoad(t, more) {
+  const skip = more ? t.rows.filter(r => r.sha).length : 0;
+  let v; try { v = await get('/api/ide/log', { root: t.root, path: t.path, skip, all: t.all ? '1' : '' }); } catch (e) { $('#logList').replaceChildren(el('div', 'more', e.message)); return; }
+  t.rows = more ? t.rows.concat(v.rows) : v.rows; t.more = v.more;
+}
+async function logShow(t) {
+  $('#logTitle').textContent = t.path ? t.path + ' — 이력' : 'git 로그 · ' + t.rootPath.split(/[\\/]/).pop(); $('#logTitle').title = t.label; $('#logAll').checked = t.all; $('#logAllL').hidden = !!t.path;
+  if (!t.rows) { $('#logList').replaceChildren(el('div', 'more', '읽는 중…')); await logLoad(t); }
+  if (!t.sel && !t.want) $('#logDetail').replaceChildren(el('div', 'more', '커밋을 누르면 메시지·바뀐 파일이 여기 나옵니다' + (t.path ? ' · 두 번 누르면 그 커밋에서 이 파일이 바뀐 것' : '')));
+  if (cur !== t) return;
+  logDraw(t);
+  if (t.want) { const w = t.want; t.want = null; const r = t.rows.find(x => x.sha && x.sha.startsWith(w)); if (r) logPick(t, r.sha); else logPick(t, w); }
+  else if (t.sel) logPick(t, t.sel);
+}
+function logDraw(t) {
+  const box = $('#logList'), q = $('#logQ').value.trim().toLowerCase(); box.replaceChildren();
+  if (!t.rows.length) { box.append(el('div', 'more', '커밋이 없습니다')); return; }
+  let n = 0;
+  for (const r of t.rows) {
+    if (q && (!r.sha || !(r.s + ' ' + r.a + ' ' + r.sha + ' ' + r.refs).toLowerCase().includes(q))) continue;
+    const d = el('div', 'lr' + (r.sha && r.sha === t.sel ? ' on' : ''));
+    if (!t.path && !q) { const g = el('span', 'gr'); for (const ch of r.g) g.append(ch === '*' ? el('i', '', '●') : document.createTextNode(ch)); d.append(g); }
+    if (!r.sha) { box.append(d); continue; }
+    n++;
+    const s = el('span', 's');
+    for (const x of (r.refs || '').split(', ').filter(Boolean)) s.append(el('span', 'rf' + (/^HEAD/.test(x) ? ' h' : ''), x.replace(/^HEAD -> /, '▸ ')));
+    s.append(document.createTextNode(r.s));
+    d.append(s, el('span', 'a', r.a), el('span', 't', ago(r.t)), el('span', 'h', r.sha.slice(0, 7)));
+    d.title = r.s + '\n' + r.a + ' · ' + ymd(r.t) + ' · ' + r.sha.slice(0, 10);
+    d.onclick = () => logPick(t, r.sha);
+    if (t.path) d.ondblclick = () => openRev(t, r.sha, t.path);
+    box.append(d);
+  }
+  if (t.more && !q) { const b = el('button', 'ib', '더 보기'); b.onclick = async () => { await logLoad(t, true); logDraw(t); }; const w = el('div', 'more'); w.append(b); box.append(w); }
+  if (q && !n) box.append(el('div', 'more', '읽어 온 커밋 중엔 없습니다' + (t.more ? ' — 아래로 더 읽은 뒤 다시' : '')));
+}
+async function logPick(t, sha) {
+  t.sel = sha;
+  for (const d of document.querySelectorAll('#logList .lr')) d.classList.remove('on');
+  const box = $('#logDetail'); box.replaceChildren(el('div', 'more', '읽는 중…'));
+  let c; try { c = await get('/api/ide/commit', { root: t.root, sha }); } catch (e) { box.replaceChildren(el('div', 'more', e.message)); return; }
+  if (cur !== t || t.sel !== sha) return;
+  logDraw(t);
+  const on = [...document.querySelectorAll('#logList .lr')].find(d => d.title.endsWith(sha.slice(0, 10))); if (on) { on.classList.add('on'); on.scrollIntoView({ block: 'nearest' }); }
+  const [first, ...rest] = c.msg.split('\n');
+  box.replaceChildren(el('h3', '', first), el('div', 'meta', c.a + (c.e ? ' <' + c.e + '>' : '') + ' · ' + ymd(c.t) + ' · ' + c.sha.slice(0, 10)));
+  if (rest.join('\n').trim()) box.append(el('pre', '', rest.join('\n').trim()));
+  box.append(el('div', 'more', '바뀐 파일 ' + c.files.length + (c.files.length ? ' — 누르면 그 커밋의 diff' : '')));
+  for (const fl of c.files) {
+    const g = fl.st === 'A' ? 'A' : fl.st === 'D' ? 'D' : 'M', n = el('div', 'node g' + g);
+    n.append(el('span', 'nm', fl.path + (fl.old ? ' ← ' + fl.old : '')), el('span', 'g ' + g, fl.st));
+    n.title = fl.path; n.onclick = () => openRev(t, c.sha, fl.path, c.parent, fl);
+    box.append(n);
+  }
+}
+async function openRev(t, sha, path, parent, fl) {                          // 그 커밋에서 그 파일이 어떻게 바뀌었나(부모 ↔ 그 커밋) — 읽기 전용
+  if (parent == null) { try { parent = (await get('/api/ide/commit', { root: t.root, sha })).parent; } catch (e) { toast(e.message); return; } }
+  const id = 'rd::' + t.rootPath + '::' + sha + '::' + path;
+  let x = tabs.find(y => y.id === id);
+  if (!x) {
+    await loadMonaco();
+    const old = fl && fl.old ? fl.old : path;
+    let a, b; try {
+      [a, b] = await Promise.all([parent ? get('/api/ide/at', { root: t.root, rev: parent, path: old }) : { text: '', missing: true }, get('/api/ide/at', { root: t.root, rev: sha, path })]);
+    } catch (e) { toast(e.message); return; }
+    if (a.binary || b.binary) { toast('그림·이진 파일은 차이를 글로 보여 줄 수 없습니다'); return; }
+    const lang = await langOf(path);
+    x = { kind: 'rdiff', id, root: t.root, rootPath: t.rootPath, path, sha, tab: path.split('/').pop() + ' @' + sha.slice(0, 7),
+      label: path + ' — 커밋 ' + sha.slice(0, 7) + ' 에서 바뀐 것(왼쪽 그 전 · 오른쪽 그 커밋)', restore: b.missing ? null : b.text,
+      orig: monaco.editor.createModel(a.text || '', lang), mod: monaco.editor.createModel(b.text || '', lang) };
+    tabs.push(x);
+  }
+  await show(x);
+}
+async function openLocal(f, h) {                                            // 로컬 기록 하나 ↔ 지금 편집기 글
+  const id = 'lh::' + h.name;
+  let x = tabs.find(y => y.id === id);
+  if (!x) {
+    let a; try { a = await get('/api/ide/histread', { name: h.name }); } catch (e) { toast(e.message); return; }
+    if (a.binary) { toast('이진 파일입니다'); return; }
+    const lang = f.model.getLanguageId();
+    x = { kind: 'rdiff', id, root: f.root, rootPath: f.rootPath, path: f.path, tab: f.path.split('/').pop() + ' ' + ymd(h.t).slice(5),
+      label: f.path + ' — 로컬 기록 ' + ymd(h.t) + '(왼쪽, 그때 덮어쓰기 전) ↔ 지금(오른쪽)', restore: a.text,
+      orig: monaco.editor.createModel(a.text, lang), mod: monaco.editor.createModel(f.model.getValue(), lang) };
+    tabs.push(x);
+  }
+  await show(x);
+}
+$('#revRestore').onclick = async () => {
+  const t = cur; if (!t || t.kind !== 'rdiff' || t.restore == null) return;
+  const R = rootOf(t); if (!R) return;
+  if (!confirm('「' + t.path + '」 을(를) ' + (t.sha ? '커밋 ' + t.sha.slice(0, 7) + ' 때(오른쪽)' : '로컬 기록(왼쪽)') + ' 내용으로 바꿀까요?\n\n편집기에서만 바뀝니다 — 저장은 직접 Ctrl+S, Ctrl+Z 로 되돌림.')) return;
+  await openFile(t.path, true, 0, R);
+  const f = files[fid(R.path, t.path)]; if (!f || !f.model) { toast('지금 그 파일이 없습니다 — 지워졌으면 새로 만들어야 합니다'); return; }
+  f.model.pushStackElement(); f.model.pushEditOperations([], [{ range: f.model.getFullModelRange(), text: t.restore }], () => null); f.model.pushStackElement();
+  toast('되돌렸습니다 — 확인하고 Ctrl+S');
+};
+$('#revLog').onclick = () => { const t = cur; if (t && t.sha) openLog(rootOf(t), '', t.sha); };
+$('#logAll').onchange = async () => { const t = cur; if (!t || t.kind !== 'log') return; t.all = $('#logAll').checked; t.rows = null; await logShow(t); };
+$('#logQ').oninput = () => { if (cur && cur.kind === 'log' && cur.rows) logDraw(cur); };
+$('#logReload').onclick = async () => { const t = cur; if (!t || t.kind !== 'log') return; t.rows = null; await logShow(t); };
+/* 브랜치 · stash — 빨리 열기 상자에서 고르고, 바꾸는 건 확인 창 뒤 /api/ide/git */
+async function gitDo(body, ok) {
+  try { await post('/api/ide/git', Object.assign({ root: root.key }, body)); } catch (e) { toast(e.message); return false; }
+  toast(ok); dirCache = {}; drawTree(); await loadInfo(); if (sidePane === 'chg') loadChanges();
+  for (const f of Object.values(files)) if (f.rootPath === root.path && !isDirty(f)) await refreshQuiet(f);   // 브랜치·stash 로 디스크 파일이 바뀌었다
+  for (const t of tabs) if (t.kind === 'log' && t.rootPath === root.path) t.rows = null;
+  return true;
+}
+const dirtyHere = () => Object.values(files).filter(f => root && f.rootPath === root.path && isDirty(f)).length;
+async function refItems(mode, q) {
+  if (!root) return [];
+  let v; try { v = await get('/api/ide/refs', { root: root.key }); } catch (e) { return [{ label: e.message, run: () => {} }]; }
+  const warn = () => dirtyHere() ? '\n\n저장 안 한 파일 ' + dirtyHere() + '개가 있습니다 — 먼저 저장하세요(디스크 파일만 바뀝니다).' : '';
+  if (mode === 'stash') {
+    const out = [{ label: '＋ 지금 바뀐 것 넣어 두기', sub: ' git stash push -u (새 파일까지)', run: async () => {
+      const m = prompt('넣어 둘 이름(비워도 됨) — 바뀐 파일이 모두 마지막 커밋 상태로 돌아갑니다' + warn(), ''); if (m == null) return;
+      gitDo({ act: 'stash', message: m }, '넣어 두었습니다 — 「stash 꺼내기」로 되살립니다'); } }];
+    for (const s of v.stash) out.push({ label: s.ref, sub: ' ' + s.s, note: ago(s.t), run: async () => {
+      if (confirm(s.ref + ' 을(를) 꺼낼까요?(pop — 꺼내고 목록에서 지움)' + warn() + '\n\n[취소] 를 누르면 지우기를 묻습니다')) return gitDo({ act: 'unstash', ref: s.ref }, '꺼냈습니다');
+      if (confirm(s.ref + ' 을(를) 꺼내지 않고 지울까요? 되살릴 수 없습니다.')) gitDo({ act: 'stashdrop', ref: s.ref }, '지웠습니다');
+    } });
+    return out.filter(i => qoHit(q, i.label, i.sub || ''));
+  }
+  const out = [{ label: '＋ 새 브랜치 만들기', sub: ' 지금(' + v.branch + ')에서 갈라 바로 옮김', run: async () => {
+    const n = prompt('새 브랜치 이름 — ' + v.branch + ' 에서 갈라집니다', ''); if (!n || !n.trim()) return;
+    gitDo({ act: 'branch', name: n.trim() }, '새 브랜치 ' + n.trim() + ' 로 옮겼습니다'); } }];
+  const go = (name, remote) => async () => {
+    if (!confirm('브랜치를 「' + name + '」 (으)로 바꿀까요?' + (remote ? '\n같은 이름 로컬 브랜치를 만들어 따라갑니다.' : '') + '\n바뀐 파일과 겹치면 git 이 거절합니다(그땐 stash 로 넣어 두고).' + warn())) return;
+    gitDo({ act: 'switch', name, remote: !!remote }, '「' + name + '」 (으)로 바꿨습니다');
+  };
+  for (const b of v.local) out.push({ label: (b.cur ? '▸ ' : '') + b.name, sub: b.up ? ' ↔ ' + b.up : '', note: ago(b.t), run: b.cur ? () => toast('지금 브랜치입니다') : go(b.name) });
+  for (const b of v.remote) if (!v.local.some(l => l.up === b.name)) out.push({ label: b.name, sub: ' 원격', note: ago(b.t), run: go(b.name, true) });
+  return out.filter(i => qoHit(q, i.label, i.sub || ''));
+}
+async function histItems(q) {
+  const f = cur && cur.kind === 'file' ? files[cur.id] : null;
+  if (!f) return [{ label: '파일 탭에서 쓸 수 있습니다', run: () => {} }];
+  let v; try { v = await get('/api/ide/history', { root: f.root, path: f.path }); } catch (e) { return [{ label: e.message, run: () => {} }]; }
+  if (!v.list.length) return [{ label: '로컬 기록이 없습니다', sub: ' 작업대에서 저장할 때마다 덮어쓰기 전 원본이 남습니다(300개까지)', run: () => {} }];
+  return v.list.map(h => ({ label: ymd(h.t), sub: ' ' + f.path.split('/').pop() + ' · ' + (h.size >= 1024 ? Math.round(h.size / 1024) + 'KB' : h.size + 'B'), note: (h.old ? '이름만 같은 다른 파일일 수 있음 · ' : '') + ago(h.t),
+    run: () => openLocal(f, h) })).filter(i => qoHit(q, i.label, i.note));
+}
+/* 충돌 — <<<<<<< ======= >>>>>>> 위에 「내 것 · 들어온 것 · 둘 다」, 색으로 칸 나누기. 다 풀고 저장하면 git 에 해결 표시를 묻는다 */
+function conflicts(m) {
+  const L = m.getLinesContent(), out = []; let c = null;
+  for (let i = 0; i < L.length; i++) {
+    const s = L[i];
+    if (/^<{7}( |$)/.test(s)) c = { a: i + 1, base: 0, mid: 0 };
+    else if (c && /^\|{7}( |$)/.test(s) && !c.mid) c.base = i + 1;
+    else if (c && /^={7}$/.test(s) && !c.mid) c.mid = i + 1;
+    else if (c && c.mid && /^>{7}( |$)/.test(s)) { c.b = i + 1; out.push(c); c = null; }
+  }
+  return out;
+}
+function conflictPaint(f) {
+  if (!f || !f.model || f.model.isDisposed()) return;
+  const cs = conflicts(f.model), ds = [];
+  if (cs.length) f.hadConflict = true;
+  const whole = (a, b, cls) => { if (b >= a) ds.push({ range: new monaco.Range(a, 1, b, 1), options: { isWholeLine: true, className: cls, overviewRuler: cls === 'cf-mark' ? undefined : { color: cls === 'cf-ours' ? '#5a9' : '#58c', position: 4 } } }); };
+  for (const c of cs) {
+    whole(c.a, c.a, 'cf-mark'); whole(c.a + 1, (c.base || c.mid) - 1, 'cf-ours'); if (c.base) whole(c.base, c.mid - 1, 'cf-mark');
+    whole(c.mid, c.mid, 'cf-mark'); whole(c.mid + 1, c.b - 1, 'cf-theirs'); whole(c.b, c.b, 'cf-mark');
+  }
+  f.cfIds = f.model.deltaDecorations(f.cfIds || [], ds);
+}
+function conflictPick(m, line, how) {
+  const c = conflicts(m).find(x => x.a === line); if (!c) return;
+  const L = m.getLinesContent(), ours = L.slice(c.a, (c.base || c.mid) - 1), theirs = L.slice(c.mid, c.b - 1);
+  const keep = how === 'ours' ? ours : how === 'theirs' ? theirs : ours.concat(theirs);
+  const end = c.b < m.getLineCount() ? new monaco.Range(c.a, 1, c.b + 1, 1) : new monaco.Range(c.a, 1, c.b, m.getLineMaxColumn(c.b));
+  m.pushStackElement(); m.pushEditOperations([], [{ range: end, text: keep.length ? keep.join('\n') + (c.b < m.getLineCount() ? '\n' : '') : '' }], () => null); m.pushStackElement();
+}
+function conflictSetup() {
+  if (!monaco.editor.registerCommand) return;
+  monaco.editor.registerCommand('dnc.conflict', (_a, uri, line, how) => { const m = monaco.editor.getModel(monaco.Uri.parse(uri)); if (m) conflictPick(m, line, how); });
+  monaco.languages.registerCodeLensProvider('*', { provideCodeLenses(m) {
+    const lenses = [];
+    for (const c of conflicts(m)) {
+      const r = new monaco.Range(c.a, 1, c.a, 1), u = m.uri.toString();
+      lenses.push({ range: r, command: { id: 'dnc.conflict', title: '내 것 받기', arguments: [u, c.a, 'ours'] } },
+        { range: r, command: { id: 'dnc.conflict', title: '들어온 것 받기', arguments: [u, c.a, 'theirs'] } },
+        { range: r, command: { id: 'dnc.conflict', title: '둘 다', arguments: [u, c.a, 'both'] } });
+    }
+    return { lenses, dispose() {} };
+  }, resolveCodeLens: (_m, l) => l });
+}
+async function conflictSaved(f) {                                           // 충돌이 있던 파일을 다 풀고 저장하면 → git add 로 해결 표시
+  if (!f.hadConflict || conflicts(f.model).length) return;
+  f.hadConflict = false;
+  const R = rootOf(f); if (!R) return;
+  if (!confirm('「' + f.path + '」 충돌을 다 풀었습니다. git 에 해결로 표시할까요?(git add)')) return;
+  try { await post('/api/ide/git', { root: R.key, act: 'resolve', path: f.path }); toast('해결로 표시했습니다 — 다 끝나면 커밋'); } catch (e) { toast(e.message); }
+  dirCache = {}; drawTree(); if (sidePane === 'chg') loadChanges(); loadInfo();
+}
+
 /* ---------- 터미널 (xterm.js ↔ /ws/term, 서버 PTY) ---------- */
 let terms = [], curT = null, termOk = false, termWhy = '', hasClaude = false;
 async function post(path, body) {
@@ -1563,6 +1881,8 @@ function drawActs() {
   const g = info4[root.key] || {};
   if (!g.git) return;
   const add = (label, tip, fn, cls) => { const b = el('button', 'ib' + (cls ? ' ' + cls : ''), label); b.title = tip; b.onclick = fn; box.append(b); };
+  add('⎇ ' + g.branch, '브랜치 바꾸기·새로 만들기 (Ctrl+Shift+`)', () => quickOpen('branch'));
+  add('로그', 'git 로그 — 그래프·커밋마다 바뀐 파일 (Alt+9)', () => openLog());
   add('커밋' + (g.dirty ? ' ' + g.dirty : ''), '바뀐 파일을 모두 커밋(git add -A → commit) — 메시지를 묻고, 훅은 그대로 돕니다', doCommit);
   add('올리기' + (g.ahead ? ' ↑' + g.ahead : ''), (g.upstream ? g.upstream : 'origin/' + g.branch + '(처음 올림)') + ' 로 push — 확인 창을 거칩니다', doPush);
   if (root.kind === 'task' || root.kind === 'worktree') {
@@ -1704,10 +2024,10 @@ async function loadStatus() {
 }
 /* 빨리 열기 상자 하나로 — file(Ctrl+P, 비우면 최근) · recent(Ctrl+E) · cmd(Ctrl+Shift+P, 「>」) · bm(Shift+F11) · 「:줄」 */
 let qoItems = [], qoSel = 0, qoSeq = 0, qoT = 0, qoMode = 'file';
-const QO_HINT = { file: '파일 이름 — 비워 두면 최근 파일 · > 명령 · :줄 번호', recent: '최근 파일 — 이름으로 거르기', cmd: '명령 — 이름으로 찾기 (작업대 · 편집기)', bm: '북마크 — 거르기' };
+const QO_HINT = { file: '파일 이름 — 비워 두면 최근 파일 · > 명령 · :줄 번호', recent: '최근 파일 — 이름으로 거르기', cmd: '명령 — 이름으로 찾기 (작업대 · 편집기)', bm: '북마크 — 거르기', branch: '브랜치 — 고르면 바꿉니다(확인 창)', stash: 'stash — 넣어 두기·꺼내기', hist: '로컬 기록 — 저장 때 덮어쓰기 전 원본' };
 function quickOpen(mode) {
   qoMode = mode || 'file';
-  if (qoMode === 'file' && !root) { toast('왼쪽에서 작업 폴더를 먼저 고르세요'); return; }
+  if ((qoMode === 'file' || qoMode === 'branch' || qoMode === 'stash') && !root) { toast('왼쪽에서 작업 폴더를 먼저 고르세요'); return; }
   $('#qo').hidden = false; $('#qoIn').value = qoMode === 'cmd' ? '>' : ''; $('#qoIn').placeholder = QO_HINT[qoMode] + ' (Enter · ↑↓ · Esc)';
   qoItems = []; qoSel = 0; qoFind(); setTimeout(() => $('#qoIn').focus(), 0);
 }
@@ -1740,6 +2060,10 @@ function cmdItems() {
     T('파일 구조', 'Ctrl+F12', () => { drawer('side'); pane('sym'); }), T('문제 목록', 'Alt+6', () => { drawer('side'); pane('prob'); }),
     T('바뀐 파일', '', () => { drawer('side'); pane('chg'); }), T('파일 트리', '', () => { drawer('side'); pane('tree'); }),
     T('북마크 넣기·빼기', 'Ctrl+Alt+K', bmToggle), T('북마크 목록', 'Shift+F11', () => quickOpen('bm')),
+    T('git 로그', 'Alt+9', () => openLog()), T('이 파일 git 이력', '', () => { if (has()) openLog(rootOf(cur), cur.path); else toast('파일 탭에서 쓸 수 있습니다'); }),
+    T('줄마다 누가·언제 고쳤나(blame)', 'Ctrl+Alt+B', () => blameToggle('all')), T('커서 줄 끝 커밋 표시 ' + (blameLine ? '끄기' : '켜기'), '', () => blameToggle('line')),
+    T('이 줄을 고친 커밋 보기', '', lineCommit), T('브랜치 바꾸기', 'Ctrl+Shift+`', () => quickOpen('branch')),
+    T('stash — 넣어 두기·꺼내기', '', () => quickOpen('stash')), T('로컬 기록(저장 때 남은 판)', '', () => quickOpen('hist')),
     T('터미널 열기·접기', 'Ctrl+`', () => fold(!$('#term').classList.contains('fold'))), T('새 터미널', '', () => $('#tNew').click()), T('claude 열기', '', () => $('#tClaude').click()),
     T('다시 읽기', '', () => $('#reload').click()), T('도움말 · 단축키', '', () => { $('#help').hidden = false; }), T('메신저로', '', () => { location.href = '/'; }),
   ];
@@ -1758,6 +2082,12 @@ async function qoFind() {
     qoDraw(); return;
   }
   if (mode === 'cmd') { qoItems = cmdItems().filter(c => qoHit(q, c.label, c.sub, c.tip || '')).slice(0, 80); qoSel = 0; qoDraw(); if (!qoItems.length) $('#qoList').append(el('div', 'more', '없습니다')); return; }
+  if (mode === 'branch' || mode === 'stash' || mode === 'hist') {
+    const xs = mode === 'hist' ? await histItems(q) : await refItems(mode, q);
+    if (seq !== qoSeq) return;
+    qoItems = xs.slice(0, 200); qoSel = 0; qoDraw(); if (!qoItems.length) $('#qoList').append(el('div', 'more', '없습니다'));
+    return;
+  }
   if (mode === 'bm') {
     qoItems = bms.slice().reverse().filter(b => qoHit(q, b.path, b.text)).map(b => Object.assign(fileItem(b), { label: b.path.split('/').pop() + ':' + b.line, sub: ' ' + b.text }));
     qoSel = 0; qoDraw(); if (!qoItems.length) $('#qoList').append(el('div', 'more', bms.length ? '없습니다' : '북마크가 없습니다 — 줄에서 Ctrl+Alt+K(F11)'));
@@ -1799,6 +2129,7 @@ document.addEventListener('keydown', e => {
   if (e.defaultPrevented) return;                                             // 편집기가 이미 받은 키(같은 단축키를 편집기 쪽에도 걸어 둠)
   const C = e.ctrlKey || e.metaKey, k = e.key.toLowerCase(), inT = $('#term').contains(document.activeElement);
   if ((C && e.shiftKey && k === 'p') || (e.key === 'F1' && !inT)) { e.preventDefault(); quickOpen('cmd'); return; }
+  if (C && e.shiftKey && (e.key === '~' || e.code === 'Backquote')) { e.preventDefault(); quickOpen('branch'); return; }
   if (C && !e.shiftKey && k === 'p' && !inT) { e.preventDefault(); quickOpen(); return; }   // 터미널 안 Ctrl+P 는 셸 것(이전 명령)
   if (inT) return;                                                            // 터미널 안의 키는 터미널 것
   if (/^(input|textarea|select)$/i.test((document.activeElement || {}).tagName || '') && !C && !e.altKey && !/^F\d/.test(e.key)) return;   // 글 칸에선 보통 키는 칸 것
@@ -1806,6 +2137,7 @@ document.addEventListener('keydown', e => {
   if (e.altKey && !C && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !/^(input|textarea)$/i.test((document.activeElement || {}).tagName || '')) { e.preventDefault(); navGo(e.key === 'ArrowLeft' ? -1 : 1); return; }
   if (C && e.shiftKey && (k === 'f' || k === 'h')) { e.preventDefault(); findIn(k === 'h'); return; }
   if (e.altKey && !C && (e.key === '6' || e.key === '7')) { e.preventDefault(); drawer('side'); pane(e.key === '6' ? 'prob' : 'sym'); return; }
+  if (e.altKey && !C && e.key === '9') { e.preventDefault(); openLog(); return; }
   if (C && e.key === 'F12') { e.preventDefault(); drawer('side'); pane('sym'); return; }
   if (e.shiftKey && e.key === 'F11') { e.preventDefault(); quickOpen('bm'); return; }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); if (cur) save(files[cur.id]); return; }   // 편집기 밖에 초점이 있을 때도
