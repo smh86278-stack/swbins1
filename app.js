@@ -1495,7 +1495,13 @@ const OF_ST = { '보내는 중': 'sent', '전송됨': 'sent', '일하는 중': '
 const OF_ROOMS = [['work', '업무방'], ['pantry', '탕비실'], ['lounge', '휴게실'], ['arcade', '오락실'], ['garden', '옥상 정원'],
   ['meeting', '회의실'], ['nap', '낮잠방'], ['karaoke', '노래방'], ['gym', '헬스장'], ['library', '서재']];
 const OF_QUESTS = [['q3', '오늘 일 3건 끝내기', 20], ['q10', '오늘 일 10건 끝내기', 50], ['clean', '오류 없이 5건', 20], ['empty', '답할 것 비우기', 10]];
-const ofNeed = lv => 25 * lv * (lv - 1);                 // Lv 에 닿는 누적 경험치 — 2층 50(일 5건) · 3층 150 · 5층 500 · 10층 2250
+const OF_STAGES = [[1, '소기업', 4], [4, '중소기업', 5], [8, '중견기업', 6], [15, '대기업', 99]];   // 12-09 = chat.py OFFICE_STAGES(레벨업 = 기업 성장)
+function ofStage(lv) {
+  let i = 0; OF_STAGES.forEach((s, k) => { if (lv >= s[0]) i = k; });
+  const n = OF_STAGES[i + 1];
+  return { no: i + 1, name: OF_STAGES[i][1], staff: OF_STAGES[i][2], next: n ? { lv: n[0], name: n[1] } : null };
+}
+const ofNeed = lv => 25 * lv * (lv - 1);                // Lv 에 닿는 누적 경험치 — 2층 50(일 5건) · 3층 150 · 5층 500 · 10층 2250
 const ofDay = s => { const d = new Date(s * 1000); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
 function officeThreads() {                               // office.js 가 읽는 모양(PC 상태 이름 · 시각은 초)
   return lastRooms.map(r => ({ key: r.key, no: r.no, title: r.title, status: OF_ST[r.st] || '', ts: Math.floor(r.ts / 1000) }));
@@ -1562,6 +1568,7 @@ function officeState() {                                 // = chat.py office_sta
   for (const p of Object.values(pets)) { p.lv = 1; while (ofNeed(p.lv + 1) <= p.exp * 3) p.lv++; }   // 펫은 혼자 맡은 몫이라 세 배 빨리 오른다
   const durs = todays.filter(x => x.ok && x.dur > 0).map(x => x.dur);
   return { lv, exp, cur: ofNeed(lv), next: ofNeed(lv + 1), rooms: OF_ROOMS.map(([id, name]) => ({ id, name })),
+    floors: Math.min(lv, OF_ROOMS.length), stage: ofStage(lv),
     today: { done: okT, err: errT, avg: durs.length ? Math.floor(durs.reduce((a, b) => a + b, 0) / durs.length) : 0 }, streak, total,
     quests, ach: ach.map(([name, desc, g]) => ({ name, desc, got: !!g })), pets,
     recent: seen.slice(-12).reverse().map(x => ({ key: x.key, title: x.title, at: x.at, ok: x.ok, pet: x.pet })) };
