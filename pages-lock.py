@@ -88,9 +88,17 @@ def ship_office(out):
     if os.path.isdir(os.path.join(src, 'rooms')):                    # 🏢 방 그림(12-03) — rooms.json 에 적힌 방 + 그 그림
         # 12-05 rooms.json 에 적힌 그림만(.webp 포함) — .png 만 올려서 새 방 그림(.webp)이 폰에서 빠졌었다
         with open(os.path.join(src, 'rooms', 'rooms.json'), encoding='utf-8') as fp:
-            used = {v.get('file') for v in json.load(fp).values() if isinstance(v, dict)} | {'rooms.json'}
-        shutil.copytree(os.path.join(src, 'rooms'), os.path.join(dst, 'rooms'),
-                        ignore=lambda d, names: [n for n in names if n not in used])
+            rooms = [v for v in json.load(fp).values() if isinstance(v, dict)]
+        # 12-09 방 위 사물(props[].f·f2 — 12-08)도 — 바탕(file)만 올려서 폰 사물이 다 엑박이었다
+        used = {v.get('file') for v in rooms} | {p.get(k) for v in rooms for p in v.get('props') or [] for k in ('f', 'f2')} | {'rooms.json'}
+        used.discard(None); used.discard('')
+        dirs = {'/'.join(u.split('/')[:i]) for u in used for i in range(1, u.count('/') + 1)}   # 사물 그림이 든 하위 폴더(props-rpg/pantry …)
+        rbase = os.path.join(src, 'rooms')
+        def keep(d, names):
+            rel = os.path.relpath(d, rbase).replace(os.sep, '/')
+            rel = '' if rel == '.' else rel + '/'
+            return [n for n in names if rel + n not in used and rel + n not in dirs]
+        shutil.copytree(rbase, os.path.join(dst, 'rooms'), ignore=keep)
     js = open(os.path.join(ROOT, 'pc', 'office.js'), encoding='utf-8').read()
     if "'/emotes/" not in js:
         sys.exit("pc/office.js 에 '/emotes/ 주소가 없습니다 — 그림 주소 바꾸기를 다시 봐야 합니다")

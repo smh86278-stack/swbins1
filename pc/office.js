@@ -216,8 +216,17 @@
     }
     let off = null, level = 0, floors = [], timer = 0, slow = 0, nowT = 0, last = performance.now(), raf = 0, lastLv = 0, art = {};
     const chars = ((opts.emo && opts.emo()) || { chars: [] }).chars;
-    const team = chars.map((c, i) => ({ c, i, floor: 0, gx: 6 + (i % 2) * 0.6, gy: 2.4 + i * 0.35, key: null, role: null, desk: -1, event: null, eventUntil: 0,
+    const allTeam = chars.map((c, i) => ({ c, i, floor: 0, gx: 6 + (i % 2) * 0.6, gy: 2.4 + i * 0.35, key: null, role: null, desk: -1, event: null, eventUntil: 0,
       room: 'work', until: 0, path: [], face: 'hi', faceAt: 0, el: null, wait: 0, art: false, pose: '', zy: null, spot: null }));
+    const team = allTeam.slice(0, 4);                     // 12-09 레벨업 = 기업 성장 — 회사 단계(off.stage.staff)만큼만 출근한다. 소기업 4명에서 시작
+    let lastStage = '';
+    function hire() {                                     // 단계가 바뀌면 직원 수를 맞춘다 — 바뀌었으면 true
+      const n = Math.min(allTeam.length, off && off.stage ? off.stage.staff : 4);
+      if (team.length === n) return false;
+      for (const p of allTeam.slice(n)) if (p.el) p.el.remove();
+      team.splice(0, team.length, ...allTeam.slice(0, n));
+      return true;
+    }
     const src = (c, f) => '/emotes/' + c.id + '/' + f + '.png';
     let BODY = {};                                        // 12-03 그림 방 전신 그림 — 캐릭터마다 있는 자세(room-<자세>.png)
     fetch('/emotes/room-sprites.json').then(r => r.ok ? r.json() : {}).then(j => { BODY = j || {}; for (const id in BODY) for (const k of BODY[id]) ready('/emotes/' + id + '/room-' + k + '.png'); }).catch(() => {});
@@ -227,7 +236,8 @@
     function petEl(p) {
       const d = E('button', 'of-pet'), im = E('img'), fx = E('span', 'of-fx'), bub = E('img', 'of-bub');
       im.alt = p.c.name; im.draggable = false; bub.alt = ''; bub.draggable = false;
-      d.append(fx, im, bub); p.el = d; p.im = im; p.fx = fx; p.bub = bub; d.dataset.name = p.c.name;
+      d.append(E('i', 'of-dust'), fx, im, bub); p.el = d; p.im = im; p.fx = fx; p.bub = bub; d.dataset.name = p.c.name;
+      // of-dust = 12-09 뛸 때 발밑 먼지
       d.style.setProperty('--ph', ((p.i * 1.37) % 3.2).toFixed(2));   // 12-07 숨쉬기·발걸음 박자를 캐릭터마다 다르게
       d.onclick = e => { e.stopPropagation(); select(p); };                            // 누르면 따라가기 · 두 번 누르면 그 대화
       d.ondblclick = e => { e.stopPropagation(); if (p.key && opts.open) opts.open(p.key); };
@@ -269,6 +279,7 @@
       if (!have || !fl || !fl.nav.art) return '';
       if (mv && p.dir === 'down' && ok('walkfront')) return 'walkfront';     // 12-09 화면 아래로 = 다가오는 앞모습, 위로 = 멀어지는 뒷모습
       if (mv && p.dir === 'up' && ok('walkback')) return 'walkback';
+      if (mv && p.dir === 'down' && !p.hurry && ok('stand')) return 'stand';   // 12-09 앞모습 걷기 그림이 없을 땐 다가올 때 앞모습(서기)에 발걸음만
       if (mv) return ok('run') || ok('stand');                          // 걸을 땐 옆모습(오른쪽 보기 그림, 왼쪽으로 가면 뒤집기) — 정면 그림이면 뒷걸음질처럼 보였다(12-03)
       if (p.key && p.floor === 0) return ok('type') || ok('sit') || ok('stand');   // 책상에서 일하는 중 — 의자에 앉아 오른쪽 위 모니터를 보는 뒷모습
       if (p.pose === 'lie') return ok('sleep');                          // 없으면 옛 방식(얼굴 그림을 눕힘)
@@ -306,7 +317,7 @@
         const l = E('div', 'of-loading', '사무실 불러오는 중…'); l.style.cssText = 'margin:auto;color:#fff;opacity:.75;font-size:14px';
         bldg.replaceChildren(l); return;
       }
-      const lv = off ? off.lv : 1, rooms = off ? off.rooms : [{ id: 'work', name: '업무방' }], n = rooms.length;   // 12-06 모든 층 바로 열기(사용자) — 레벨·경험치는 그대로 오르고 층 잠금만 없앰
+      const lv = off ? off.lv : 1, rooms = off ? off.rooms : [{ id: 'work', name: '업무방' }], n = Math.min(rooms.length, off ? off.floors || rooms.length : 1);   // 12-09 다시 Lv 마다 한 층(기업 성장, 사용자) — 12-06 엔 모든 층을 열어 뒀었다
       bldg.replaceChildren(); floors = [];
       for (let f = 0; f < n; f++) {
         const r = rooms[f], fl = E('div', 'of-room r-' + r.id), box = E('div', 'of-box-in'), ra = ROOM_ART[r.id];
@@ -367,6 +378,7 @@
     function go(p, floor, gx, gy, spot) {                 // 다른 층이면 엘리베이터를 거쳐서 · 길은 그 층에 가서 찾는다(route)
       dropUse(p);                                         // 쓰던 사물은 놓고 간다
       p.path = []; p.pose = ''; p.zy = null; p.spot = spot || null;
+      p.hurry = !!p.key || floor !== p.floor;             // 12-09 일 받으러·다른 층으로 갈 땐 뛰고, 방 안에서 쉬러 갈 땐 천천히 걷는다
       if (floor !== p.floor) { p.path.push({ route: floors[p.floor].nav.door }); p.path.push({ floor }); }
       p.path.push({ route: [gx, gy] });
     }
@@ -381,7 +393,7 @@
       }
       const nav = floors[p.floor].nav;
       if (s.route) { p.path.splice(0, 1, ...nav.route([p.gx, p.gy], s.route).map(q => ({ gx: q[0], gy: q[1] }))); return; }
-      const dx = s.gx - p.gx, dy = s.gy - p.gy, d = Math.hypot(dx, dy), v = nav.speed * SPEED[level] * dt;
+      const dx = s.gx - p.gx, dy = s.gy - p.gy, d = Math.hypot(dx, dy), v = nav.speed * SPEED[level] * dt * (p.hurry ? 1.7 : 1);
       if (d <= v) { p.gx = s.gx; p.gy = s.gy; p.path.shift(); } else { p.gx += dx / d * v; p.gy += dy / d * v; }
       const sx = nav.sx(dx, dy); if (Math.abs(sx) > 0.01) p.el.classList.toggle('flip', sx < 0);   // 왼쪽으로 걸으면 좌우 뒤집기
       if (d > 0.001) p.dir = nav.rpg && Math.abs(dy) > Math.abs(dx) * 1.3 ? (dy > 0 ? 'down' : 'up') : 'side';   // 12-09 위아래로 걸으면 앞·뒷모습(2D RPG 지도만)
@@ -530,7 +542,12 @@
         if (!p.key && !p.event && !moving(p) && nowT > p.until) chooseRest(p);
         stepPath(p, dt);
         const mv = moving(p), seated = p.key && !mv && p.floor === 0;
-        p.el.classList.toggle('walk', mv && nowT >= p.wait);
+        const wk = mv && nowT >= p.wait;
+        if (p.wk && !mv) { p.landAt = nowT; p.hurry = false; }                 // 12-09 멈출 때 한 번 꾹 눌렸다 펴지기
+        p.wk = mv;
+        p.el.classList.toggle('walk', wk); p.el.classList.toggle('run', wk && !!p.hurry);
+        p.el.classList.toggle('land', !mv && nowT - (p.landAt || -9) < 0.3);
+        p.el.dataset.d = wk ? p.dir || 'side' : '';
         let face = p.face, fx = '', cls = '';
         if (p.event === 'congrats') { face = nowT > p.eventUntil - 1 ? 'done' : 'congrats'; cls = 'jump'; fx = '✓'; }
         else if (p.event === 'sad') { face = 'sad'; fx = '…'; }
@@ -630,7 +647,8 @@
       const run = jobs.filter(t => t.status === 'running').length, wait = jobs.filter(t => t.status === 'ask' || t.status === 'confirm').length;
       const lv = off ? off.lv : 1, pct = off ? Math.round((off.exp - off.cur) / Math.max(1, off.next - off.cur) * 100) : 0;
       top.replaceChildren();
-      const name = E('div', 'of-title'); name.append(E('b', '', 'D&C 빌딩'), E('span', 'of-lv', 'Lv ' + lv));
+      const name = E('div', 'of-title'); name.append(E('b', '', 'D&C 빌딩'), E('span', 'of-lv', (off && off.stage ? off.stage.name + ' · ' : '') + 'Lv ' + lv));
+      if (off && off.stage) name.title = off.stage.name + ' · 직원 ' + team.length + '명 · ' + (off.floors || 1) + '층' + (off.stage.next ? ' — Lv ' + off.stage.next.lv + ' 이면 ' + off.stage.next.name : '');
       const bar = E('div', 'of-exp'), fill = E('i'); fill.style.width = pct + '%'; bar.append(fill); bar.title = off ? '경험치 ' + off.exp + ' / 다음 층 ' + off.next : '';
       const chips = E('div', 'of-chips');
       const chip = (k, v, c, go, tip) => { const s = E(go ? 'button' : 'span', 'of-chip' + (c ? ' ' + c : '')); s.append(E('small', '', k), E('b', '', String(v))); if (go) { s.onclick = go; s.title = tip; } chips.append(s); };
@@ -648,13 +666,16 @@
 
     async function refresh() {
       try { off = await opts.api('/api/office'); } catch (e) { return; }
-      if (off.lv !== lastLv) { const was = lastLv; lastLv = off.lv; build(); if (was && off.lv > was) toastUp(off.lv); }
+      const stg = off.stage ? off.stage.name : '', grew = lastStage && stg !== lastStage;
+      if (hire() | (off.lv !== lastLv)) { const was = lastLv; lastLv = off.lv; build(); if (was && off.lv > was) toastUp(off.lv, grew ? off.stage : null); }
+      lastStage = stg;
       scatter();
       drawSide();
       drawTop(lastJobs);   // 12-07 위쪽 Lv·경험치 막대가 사무실 자료가 오기 전 값(Lv 1)으로 남던 것
     }
-    function toastUp(lv) {
-      const t = E('div', 'of-up', 'Lv ' + lv + ' — ' + '레벨 업!');
+    function toastUp(lv, stage) {
+      const room = lv <= (off.rooms || []).length ? ' · ' + lv + 'F ' + off.rooms[lv - 1].name + ' 열림' : '';
+      const t = E('div', 'of-up', stage ? stage.name + '으로 성장! 직원 ' + team.length + '명' + room : 'Lv ' + lv + ' — 레벨 업!' + room);
       root.append(t); setTimeout(() => t.remove(), 4000);
     }
     function drawSide() {
