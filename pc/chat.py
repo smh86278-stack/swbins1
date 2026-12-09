@@ -2300,6 +2300,9 @@ def office_need(lv):
     return 25 * lv * (lv - 1)
 
 
+OFFICE_LIVE = {"at": 0, "pets": {}}       # 12-09 사무실 화면이 알려 준 캐릭터별 하는 일(POST /api/office/live)
+
+
 def office_state():
     st = _read_local(OFFICE_PATH, None)
     if not isinstance(st, dict) or not isinstance(st.get("seen"), dict):
@@ -2812,7 +2815,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if u.path == "/api/saved":                                                  # ☆ 저장한 말 목록
             return self._send(200, {"saved": load_saved(), "reacts": REACTS})
         if u.path == "/api/office":                                                 # 🏢 사무실 — Lv·경험치·퀘스트·기록
-            return self._send(200, office_state())
+            st = office_state()
+            if time.time() - OFFICE_LIVE["at"] < 60:                                # 사무실 화면이 열려 있으면 캐릭터마다 하는 일(D&C 창 「내 오피스」 사이드바용)
+                st["live"] = OFFICE_LIVE["pets"]
+            return self._send(200, st)
         if u.path == "/api/by-msgid":                                               # 보낸 메일 하나의 대화 요약(없으면 thread null)
             mid = (parse_qs(u.query).get("id") or [""])[0]
             return self._send(200, {"thread": find_by_msgid(BOX.threads(), mid) if mid else None})
@@ -2900,6 +2906,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self._send(400, {"error": "잘못된 요청"})
         u = urlparse(self.path)
         try:
+            if u.path == "/api/office/live":                                        # 12-09 사무실 화면(office.js)이 10초마다 — 캐릭터별 「하는 일」, 메모리에만
+                pets = data.get("pets") if isinstance(data.get("pets"), dict) else {}
+                OFFICE_LIVE["pets"] = {str(k)[:40]: {"text": str((v or {}).get("text") or "")[:80], "floor": int((v or {}).get("floor") or 0)}
+                                       for k, v in list(pets.items())[:40] if isinstance(v, dict)}
+                OFFICE_LIVE["at"] = time.time()
+                return self._send(200, {"ok": True})
             if u.path == "/api/send":
                 return self._send(200, send(data))
             if u.path == "/api/linkpreview":                                       # 링크 미리 보기 {url} — 공개 주소만(linkprev.py)

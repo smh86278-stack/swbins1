@@ -1902,7 +1902,7 @@ function officeShow(on) {
   if (!on) { if (officeRun) { officeRun.stop(); officeRun = null; } p.style.display = 'none'; $('#officeBtn').classList.remove('lookon'); return; }
   boardShow(false); notesShow(false); sel = null; cur = null; drawList(); document.body.classList.remove('list');
   $('#newPane').style.display = 'none'; $('#threadPane').classList.remove('grid'); $('#threadPane').style.display = 'none'; p.style.display = 'flex'; $('#officeBtn').classList.add('lookon');
-  const start = () => { if (officeRun || p.style.display !== 'flex') return; officeRun = window.Office.mount(p, { threads: () => state.threads, api: path => api(path),
+  const start = () => { if (officeRun || p.style.display !== 'flex') return; officeRun = window.Office.mount(p, { threads: () => state.threads, api: (path, body) => api(path, body),
     emo: () => EMO, mini: MINI, open: key => OFFICE_TAB ? openChat('/?thread=' + encodeURIComponent(key)) : openThread(key),
     close: OFFICE_TAB || MINI ? null : () => { officeShow(false); showNew(); } }); };
   emoReady.then(() => { if (window.Office) return start(); const s = document.createElement('script'); s.src = '/office.js'; s.onload = start; document.head.append(s); });

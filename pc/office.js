@@ -428,9 +428,14 @@
         if (x < 60 || x > wrap.clientWidth - 60) lookAt(r, r.nav.screen(follow.gx, follow.gy)[0] / r.w, true);
       }
       for (const p of team) if (p.md) { const t = doing(p); if (p.md.textContent !== t) p.md.textContent = t; }   // 팀원 「하는 일」 1초마다
+      if (Date.now() - liveAt > 10000) {                     // 12-09 D&C 창 「내 오피스」 사이드바가 「모두 쉬는 중」만 보이던 것 — 사무실의 하는 일을 서버에 10초마다 알린다
+        liveAt = Date.now(); const pets = {};
+        for (const p of team) if (p.c) pets[p.c.id] = { text: doing(p), floor: p.floor + 1 };
+        opts.api('/api/office/live', { pets }).catch(() => {});
+      }
       drawCard();
     }
-    let follow = null;
+    let follow = null, liveAt = 0;
     const card = E('div', 'of-card'); card.hidden = true; wrap.append(card);
     function select(p) {
       if (follow) follow.el.classList.remove('sel');
