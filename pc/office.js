@@ -56,6 +56,15 @@
   const CHAT = [[['hi', 'laugh', 'thinking', 'laugh'], 'chat', '💬', 4], [['laugh', 'ok', 'surprised', 'heart'], 'chat', '', 4]];
   const HIGH5 = [['hi', 'congrats'], 'jump', '✋', 1.6];
   const ACT_TEXT = { stretch: '기지개', spin: '빙글빙글', hop: '깡충', look: '두리번두리번', yawn: '하품', trip: '꽈당!', wiggle: '들썩들썩', wave: '손 흔들기', sway: '흥얼흥얼', chat: '수다 떠는 중', high5: '하이파이브!' };
+  // 12-08 사용자 「냉장고도 열리고 · 물도 나오고 싱크대 · 음료도 뽑아 먹고」 — 사물 앞에 가서 쓰기: [쓰는 동안 표정, 동작, 효과, 초, 다 쓰고 나서 동작(없으면 끝), 글]
+  const USE = {
+    fridge: [['thinking', 'wow'], 'peek', '🧃', 2.6, 'sip', '냉장고 여는 중'], vending: [['thinking', 'ok', 'wow'], 'press', '🥤', 2.8, 'sip', '음료 뽑는 중'],
+    cooler: [['ok'], 'press', '💧', 2.2, 'sip', '물 받는 중'], counter: [['thinking', 'ok'], 'wash', '💧', 3.2, 'sip', '커피 내리는 중'],
+    arcade: [['wow', 'surprised', 'laugh'], 'mash', '🎮', 4, '', '오락하는 중'], printer: [['thinking', 'ok'], 'press', '📄', 2.4, '', '출력하는 중'],
+    treadmill: [['cheer', 'done'], 'squat', '🏃', 4, '', '달리기'], shelf: [['thinking', 'ok'], 'peek', '📖', 2.4, 'read', '책 고르는 중'],
+  };
+  const USE_NAME = { fridge: '냉장고', vending: '자판기', cooler: '정수기', counter: '싱크대', arcade: '오락기', printer: '프린터', treadmill: '러닝머신', shelf: '책장' };
+  const CH_SIZE = { penguin: 0.8, otter: 0.84, shiba: 0.84, koala: 0.88 };   // 12-08 그림은 모두 칸에 꽉 차 동물이 사람보다 컸다 — RPG 지도에선 사람 키에 맞춰 줄인다
   const rnd = (a, b) => a + Math.random() * (b - a), pick = a => a[Math.floor(Math.random() * a.length)];
   const today = ts => ts && new Date(ts * 1000).toDateString() === new Date().toDateString();
   const E = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
@@ -115,7 +124,7 @@
       if (from[g] < 0 && s !== g) return null;
       const out = []; for (let n = g; n !== s; n = from[n]) out.unshift(ctr(n)); return out;
     }
-    return { art: true, top: !!ra.top, scale: ra.scale || 1, speed: (ra.top ? 80 : 57) / k, jitter: ra.top ? 14 : 8, door: ra.door || [ART_W / 2, ART_W * 0.8], spots: ra.spots || null, sx: dx => dx,
+    return { art: true, top: !!ra.top, rpg: !!ra.rpg, scale: ra.scale || 1, speed: ra.spd || (ra.rpg ? 95 : (ra.top ? 80 : 57) / k), /* 12-08 2D RPG 지도(rpg)는 칸 걸음 속도 */ jitter: ra.top ? 14 : 8, door: ra.door || [ART_W / 2, ART_W * 0.8], spots: ra.spots || null, sx: dx => dx,
       screen: (x, y) => [ra.x + x * k, ra.y + y * k, Math.round(y) + 10],
       route(a, b) {                                       // 바닥 안에서 가구를 돌아가는 길 — 끝점(소파·침대 위)은 가구 안이어도 된다
         if (!walk) return [b];
@@ -282,7 +291,7 @@
       const nav = floors[p.floor] ? floors[p.floor].nav : gridNav(), [x, y, z] = nav.screen(p.gx, p.gy), el = p.el;
       el.style.left = x.toFixed(1) + 'px'; el.style.top = y.toFixed(1) + 'px';
       el.style.zIndex = p.zy != null && !moving(p) ? nav.screen(p.gx, p.zy)[2] : z;
-      const sz = Math.round(58 * nav.scale) + 'px'; if (el.style.width !== sz) { el.style.width = sz; el.style.height = sz; }
+      const sz = Math.round(58 * nav.scale * (nav.rpg ? CH_SIZE[p.c.id] || 1 : 1)) + 'px'; if (el.style.width !== sz) { el.style.width = sz; el.style.height = sz; }
     }
 
     function build() {                                    // 층 다시 그리기 — Lv 이나 가구 그림이 바뀔 때만
@@ -312,6 +321,16 @@
             c.style.clipPath = 'polygon(' + fr.poly.map(q => (q[0] * k).toFixed(1) + 'px ' + (q[1] * k).toFixed(1) + 'px').join(',') + ')';
             box.append(c);
           }
+          floors[f].props = [];
+          for (const p of ra.props || []) {                               // 12-08 바탕 위에 따로 그린 가구·소품 — 발 y 로 인물과 앞뒤
+            const c = E('img', 'of-art of-front'); c.src = '/emotes/rooms/' + p.f; c.alt = ''; c.draggable = false;
+            c.style.cssText = 'position:absolute;left:' + (ra.x + p.x * k).toFixed(1) + 'px;top:' + (ra.y + p.y * k).toFixed(1) + 'px;width:' + (p.w * k).toFixed(1) + 'px;pointer-events:none;z-index:' + p.z;
+            box.append(c);
+            if (USE[p.kind] && p.h) {                                     // 12-08 쓸 수 있는 사물 — 앞에 가서 쓰면 「쓰는 중」 그림·효과
+              if (p.f2) new Image().src = '/emotes/rooms/' + p.f2;          // 미리 받아 둔다(바꿀 때 깜빡임 없게)
+              floors[f].props.push({ el: c, kind: p.kind, f: '/emotes/rooms/' + p.f, f2: p.f2 ? '/emotes/rooms/' + p.f2 : '', at: [p.x + p.w / 2, p.y + p.h + 12], busy: null });
+            }
+          }
           continue;
         }
         box.append(shell(r.id));
@@ -339,6 +358,7 @@
       showFloor(curFloor);
     }
     function go(p, floor, gx, gy, spot) {                 // 다른 층이면 엘리베이터를 거쳐서 · 길은 그 층에 가서 찾는다(route)
+      dropUse(p);                                         // 쓰던 사물은 놓고 간다
       p.path = []; p.pose = ''; p.zy = null; p.spot = spot || null;
       if (floor !== p.floor) { p.path.push({ route: floors[p.floor].nav.door }); p.path.push({ floor }); }
       p.path.push({ route: [gx, gy] });
@@ -508,6 +528,7 @@
           cls = level >= 3 && face === 'sleepy' ? 'nod' : 'type'; fx = level >= 1 && p.role !== 'help' && Math.floor(nowT + p.i) % 3 === 0 ? '💦' : p.role === 'help' ? '+' : '';
         } else if (!mv && !p.key) {
           if (p.meet) { const q = p.meet; p.meet = null; if (free4(q) && q.floor === p.floor) together(p, q); }   // 말 걸러 왔다
+          if (p.use) useStep(p);
           if (p.act && nowT >= p.act.until) p.act = null;
           if (!p.act && p.pose !== 'lie' && nowT > (p.nextAct || 0)) { p.nextAct = nowT + rnd(2.5, 6) / SPEED[level]; pickAct(p); }
           if (p.act) {
@@ -540,9 +561,30 @@
       else { startAct(p, 'chat', CHAT[0]); startAct(q, 'chat', CHAT[1], p.act.until); }
       p.until = Math.max(p.until, p.act.until + 1); q.until = Math.max(q.until, p.act.until + 1);
     }
+    function useProp(p) {                                  // 12-08 이 층에서 쓸 수 있는 사물(비어 있는 것) 하나로 걸어가 쓴다
+      const fl = floors[p.floor]; if (!fl || !fl.props || p.pose === 'lie') return false;
+      const free = fl.props.filter(q => !q.busy); if (!free.length) return false;
+      const q = pick(free);
+      go(p, p.floor, q.at[0] + rnd(-4, 4), q.at[1]); q.busy = p; p.use = { q, on: false }; p.until = nowT + 30;
+      return true;
+    }
+    function useStep(p) {                                  // 사물 앞에 도착 → 「쓰는 중」 그림·효과 → 다 쓰면 원래 그림, 마시기·읽기로 이어감
+      const u = p.use, d = USE[u.q.kind];
+      if (!u.on) {
+        u.on = true; u.q.el.classList.add('using', 'use-' + u.q.kind); if (u.q.f2) u.q.el.src = u.q.f2;
+        p.el.classList.remove('flip'); startAct(p, 'use', d); p.act.text = d[5];
+        p.until = Math.max(p.until, p.act.until + 4); return;
+      }
+      if (nowT < p.act.until) return;
+      u.q.el.classList.remove('using', 'use-' + u.q.kind); if (u.q.f2) u.q.el.src = u.q.f; u.q.busy = null; p.use = null;
+      if (d[4]) { const after = d[4] === 'sip' ? [['laugh', 'ok'], 'sip', '', 3] : [['thinking', 'ok'], 'read', '', 3.5]; startAct(p, 'after', after); }
+      else p.act = null;
+    }
+    function dropUse(p) { if (!p.use) return; const q = p.use.q; q.el.classList.remove('using', 'use-' + q.kind); if (q.f2) q.el.src = q.f; q.busy = null; p.use = null; }
     function pickAct(p) {
       const r = Math.random();
       if (r < 0.25 && social(p)) return;
+      if (r < 0.55 && useProp(p)) return;                     // 앉아 있던 캐릭터도 일어나서 간다(눕기는 useProp 이 거름)
       if (r < 0.65 && ROOM_ACT[p.room] && (p.pose !== 'sit' || ['read', 'sip', 'nod', 'chat', 'wiggle'].includes(ROOM_ACT[p.room][1]))) { startAct(p, 'room', ROOM_ACT[p.room]); return; }
       const name = pick(p.pose === 'sit' ? SIT_ACTS : Object.keys(ACTS)); startAct(p, name, ACTS[name]);
     }
@@ -558,6 +600,8 @@
       return true;
     }
     function doing(p) {
+      if (!p.key && p.act && p.act.text) return p.act.text;                            // 12-08 사물 쓰는 중(냉장고·자판기…)
+      if (!p.key && p.use && moving(p)) return (USE_NAME[p.use.q.kind] || '') + ' 쪽으로 가는 중';
       if (!p.key && !moving(p) && BODY_TEXT[p.bp]) return BODY_TEXT[p.bp];           // 전신 그림이 하는 일 그대로
       if (p.act && !p.key) return p.act.name === 'room' ? DOING[p.room] || '쉬는 중' : ACT_TEXT[p.act.name] || '쉬는 중';
       if (p.event === 'congrats') return '일 끝! 축하 중';

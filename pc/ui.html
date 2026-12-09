@@ -135,6 +135,10 @@ aside{display:flex;flex-direction:column;min-height:0;border-right:1px solid var
 .of-pet.flip img{scale:-1 1}
 .of-pet img{position:relative;width:100%;height:100%;object-fit:contain;display:block;transform-origin:50% 100%;filter:var(--tint,none)}
 .of-pet.ride{opacity:0;transition:opacity .45s}
+.of-art.using{animation:of-use .3s ease-in-out infinite alternate;transform-origin:50% 100%}
+.of-art.use-arcade,.of-art.use-treadmill{animation:of-glow .5s ease-in-out infinite alternate}
+@keyframes of-use{from{transform:translateY(0) rotate(0)}to{transform:translateY(-1px) rotate(.6deg)}}
+@keyframes of-glow{from{filter:brightness(1)}to{filter:brightness(1.22) drop-shadow(0 0 6px rgba(120,220,255,.7))}}
 .of-pet.walk img{animation:ofwalk calc(.35s / var(--spd,1)) steps(2) infinite}
 .of-pet[data-s=type] img{animation:oftype calc(.5s / var(--spd,1)) steps(2) infinite}
 .of-pet[data-s=nod] img{animation:ofnod 2.4s ease-in-out infinite}
