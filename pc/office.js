@@ -220,7 +220,7 @@
       room: 'work', until: 0, path: [], face: 'hi', faceAt: 0, el: null, wait: 0, art: false, pose: '', zy: null, spot: null }));
     const src = (c, f) => '/emotes/' + c.id + '/' + f + '.png';
     let BODY = {};                                        // 12-03 그림 방 전신 그림 — 캐릭터마다 있는 자세(room-<자세>.png)
-    fetch('/emotes/room-sprites.json').then(r => r.ok ? r.json() : {}).then(j => { BODY = j || {}; }).catch(() => {});
+    fetch('/emotes/room-sprites.json').then(r => r.ok ? r.json() : {}).then(j => { BODY = j || {}; for (const id in BODY) for (const k of BODY[id]) ready('/emotes/' + id + '/room-' + k + '.png'); }).catch(() => {});
     fetch('/emotes/props/props.json').then(r => r.ok ? r.json() : {}).then(j => { art = j || {}; if (floors.length) build(); }).catch(() => {});
     fetch('/emotes/rooms/rooms.json').then(r => r.ok ? r.json() : {}).then(j => { ROOM_ART = j || {}; roomsIn = true; build(); scatter(); }).catch(() => { roomsIn = true; build(); scatter(); });
 
@@ -283,9 +283,14 @@
       const a = cls === 'play' ? { gym: 'workout', karaoke: 'sing' }[p.room] || 'dance' : cls === 'wiggle' && p.room === 'karaoke' ? 'sing' : BODY_ACT[cls];
       return (a && ok(a)) || ok('stand');
     }
+    const READY = new Map();                              // 전신 그림 미리 받기 — 받고 풀어 둔 것만 화면에 넣는다
+    function ready(u) {
+      if (!READY.has(u)) { const im = new Image(); im.src = u; READY.set(u, (im.decode ? im.decode() : Promise.resolve()).catch(() => {}).then(() => im)); }
+      return READY.get(u);
+    }
     function setBody(p, b, f, keep) {
       const u = '/emotes/' + p.c.id + '/room-' + b + '.png';
-      if (p.want !== u) { p.want = u; p.im.src = u; }
+      if (p.want !== u) { p.want = u; ready(u).then(() => { if (p.want === u) p.im.src = u; }); }   // 12-09 다 받은 뒤에 바꾼다 — 바로 넣으면 받는 동안 빈 칸(투명)으로 보였다(사용자)
       if (p.face !== f || !p.bubOn) { p.face = f; p.bubOn = true; p.bubUntil = nowT + 2.6; const v = src(p.c, f); p.bubWant = v; clean(v).then(d => { if (p.bubWant === v) p.bub.src = d; }); }
       p.bub.classList.toggle('on', keep || nowT < p.bubUntil);
     }
