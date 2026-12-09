@@ -1486,7 +1486,7 @@ def term_action(data):
             raise ValueError("작업 폴더가 없습니다")
         inst, name = lsp.install_cmd(data.get("lang"))
         cwd, title = r["path"], "설치 " + name
-    elif kind in ("shell", "claude"):
+    elif kind in ("shell", "claude", "run"):
         r = next((x for x in ide_roots() if x["key"] == data.get("root")), None)
         if not r:
             raise ValueError("작업 폴더 목록에 없는 폴더입니다 — 목록을 다시 불러 주세요")
@@ -1494,10 +1494,12 @@ def term_action(data):
         if not os.path.isdir(cwd):
             raise ValueError("폴더가 아닙니다")
         title = "claude" if kind == "claude" else (os.path.basename(cwd.rstrip("\\/")) or cwd)
+        if kind == "run":                                   # Ⓘ3 실행 구성 — 보통 셸을 열고, 명령은 화면이 사람이 친 것처럼 넣는다
+            title = "▶ " + (re.sub(r"\s+", " ", str(data.get("title") or "")).strip()[:30] or "실행")
     else:
         raise ValueError("모르는 터미널 종류입니다")
     tid, state_file = term.new_id(), ""
-    if kind == "shell":
+    if kind in ("shell", "run"):
         argv = term.default_shell()
     elif kind == "install":
         argv = term.shell_running(inst)
@@ -2780,6 +2782,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     return self._send(200, {"list": ide.local_history(os.path.join(LOCALDATA, "ide-backup"), ide_root(arg("root")), arg("path"))})
                 if u.path == "/api/ide/histread":                                    # Ⓘ2 로컬 기록 하나 {name}
                     return self._send(200, ide.local_read(os.path.join(LOCALDATA, "ide-backup"), arg("name")))
+                if u.path == "/api/ide/runhints":                                    # Ⓘ3 실행 구성 추천 {root}
+                    rp = ide_root(arg("root"))
+                    return self._send(200, {"list": ide.run_hints(rp), "tests": ide.test_kinds(rp)})
+                if u.path == "/api/ide/test":                                        # Ⓘ3 테스트 진행·결과 {id}
+                    tr = ide.TestRun.RUNS.get(arg("id"))
+                    return self._send(200, tr.info()) if tr else self._send(404, {"error": "그 테스트 실행이 없습니다(메신저가 다시 떴을 수 있음)"})
+                if u.path == "/api/ide/raw":                                         # Ⓘ3 그림 미리 보기 {root, path}
+                    data, ct = ide.raw_image(ide_root(arg("root")), arg("path"))
+                    return self._send(200, data, ct)
             except ValueError as e:
                 return self._send(400, {"error": str(e)})
             return self._send(404, {"error": "없는 작업대 API"})
@@ -2985,6 +2996,23 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     return self._send(400, {"error": str(e)})
                 log("[작업대] %s %s" % ("받은 것 되돌리기" if data.get("reset") else "덩어리 받기", data.get("path")))
                 return self._send(200, r)
+            if u.path in ("/api/ide/test", "/api/ide/http"):                        # Ⓘ3 테스트 돌리기 {root, kind, targets} · 멈추기 {id, stop} · .http 요청 {method, url, headers, body}
+                if not ide_on():
+                    return self._send(403, {"error": "작업대가 꺼져 있습니다 — 메신저 설정에서 켜 주세요"})
+                try:
+                    if u.path == "/api/ide/http":
+                        log("[작업대] http %s %s" % (data.get("method"), str(data.get("url"))[:120]))
+                        return self._send(200, ide.http_send(data.get("method"), data.get("url"), data.get("headers") or {}, data.get("body")))
+                    if data.get("stop"):
+                        tr = ide.TestRun.RUNS.get(data.get("id"))
+                        if tr:
+                            tr.stop()
+                        return self._send(200, {"ok": True})
+                    tr = ide.TestRun(ide_root(data.get("root")), str(data.get("kind") or ""), data.get("targets") or [])
+                    log("[작업대] 테스트 %s %s" % (tr.kind, " ".join(tr.targets)[:120]))
+                    return self._send(200, {"id": tr.id})
+                except ValueError as e:
+                    return self._send(400, {"error": str(e)})
             if u.path in ("/api/ide/blame", "/api/ide/git"):                        # Ⓘ2 줄 이력 {root, path, text?, encoding, bom, eol} · git 바꾸기 {root, act, …}(확인 창 뒤)
                 if not ide_on():
                     return self._send(403, {"error": "작업대가 꺼져 있습니다 — 메신저 설정에서 켜 주세요"})

@@ -1,0 +1,1 @@
+marked 18.4.1 (MIT) — npm lib/marked.umd.js 그대로. 작업대 마크다운 미리 보기(sandbox iframe 안에만 그림). 받은 날 2026-12-10

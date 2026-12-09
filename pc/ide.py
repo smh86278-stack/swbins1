@@ -655,6 +655,269 @@ def local_read(backup_dir, name):
     return decode(raw)
 
 
+"""Ⓘ3 실행 — 실행 구성 추천 · 테스트(pytest·unittest·phpunit → 나무) · .http 요청 · 그림 미리 보기.
+테스트·요청은 작업대 API(127.0.0.1·토큰·작업대 켜짐)로만 — 터미널과 같은 무게라 따로 더 막지 않는다."""
+import json
+import shutil
+import tempfile
+import threading
+import urllib.error
+import urllib.request
+import xml.etree.ElementTree as ET
+
+
+def _py():
+    return shutil.which("python") or shutil.which("py") or "python"
+
+
+def run_hints(root_path):
+    """실행 구성 추천 → [{name, cmd, kind}] — package.json·composer.json scripts, 테스트 도구."""
+    out = []
+    pj = os.path.join(root_path, "package.json")
+    try:
+        with open(pj, encoding="utf-8") as f:
+            for k in (json.load(f).get("scripts") or {}):
+                out.append({"name": "npm run " + k, "cmd": "npm run " + k, "kind": "npm"})
+    except (OSError, ValueError, AttributeError):
+        pass
+    cj = os.path.join(root_path, "composer.json")
+    try:
+        with open(cj, encoding="utf-8") as f:
+            for k in (json.load(f).get("scripts") or {}):
+                out.append({"name": "composer run " + k, "cmd": "composer run-script " + k, "kind": "composer"})
+    except (OSError, ValueError, AttributeError):
+        pass
+    for kind in test_kinds(root_path):
+        out.append({"name": "테스트 — " + kind, "cmd": "", "kind": "test:" + kind})
+    return out[:60]
+
+
+def test_kinds(root_path):
+    """이 폴더에서 돌릴 만한 테스트 도구 — 있는 것부터."""
+    ks = []
+    has = lambda *ps: any(os.path.exists(os.path.join(root_path, p)) for p in ps)   # noqa: E731
+    if has("phpunit.xml", "phpunit.xml.dist") or has(os.path.join("vendor", "bin", "phpunit")):
+        ks.append("phpunit")
+    if has("pytest.ini", "conftest.py", "tox.ini") or _has_text(os.path.join(root_path, "pyproject.toml"), "[tool.pytest") \
+            or _has_text(os.path.join(root_path, "setup.cfg"), "[tool:pytest"):
+        ks.append("pytest")
+    if has("tests", "test") and "pytest" not in ks:
+        ks += ["unittest", "pytest"] if shutil.which("pytest") else ["unittest"]
+    return ks
+
+
+def _has_text(p, s):
+    try:
+        with open(p, encoding="utf-8", errors="replace") as f:
+            return s in f.read(200000)
+    except OSError:
+        return False
+
+
+class TestRun:
+    """테스트 한 번 — 따로 프로세스로 돌리고(15분까지) 끝나면 JUnit XML(또는 unittest -v 글)을 나무로."""
+    RUNS = {}
+    LOCK = threading.Lock()
+
+    def __init__(self, root_path, kind, targets):
+        self.root, self.kind, self.targets = root_path, kind, [str(x) for x in (targets or []) if str(x).strip()][:200]
+        self.id = "%x" % int(time.time() * 1000)
+        self.state, self.out, self.result, self.err, self.code, self.t0 = "running", "", None, "", None, time.time()
+        self.xml = os.path.join(tempfile.gettempdir(), "dnc-test-%s.xml" % self.id)
+        self.p = None
+        with TestRun.LOCK:
+            for k in [k for k, v in TestRun.RUNS.items() if v.state != "running" and time.time() - v.t0 > 3600]:
+                TestRun.RUNS.pop(k, None)
+            TestRun.RUNS[self.id] = self
+        threading.Thread(target=self._go, daemon=True, name="ide-test").start()
+
+    def argv(self):
+        for t in self.targets:
+            if t.startswith("-"):
+                raise ValueError("대상 이름이 이상합니다: %s" % t)
+        if self.kind == "pytest":
+            return [_py(), "-m", "pytest", "-q", "-rN", "--junitxml=" + self.xml, "-o", "junit_family=xunit1"] + self.targets
+        if self.kind == "unittest":
+            return [_py(), "-m", "unittest"] + (["-v"] + self.targets if self.targets else ["discover", "-v"])
+        if self.kind == "phpunit":
+            local = os.path.join(self.root, "vendor", "bin", "phpunit" + (".bat" if IS_WIN else ""))
+            exe = local if os.path.exists(local) else shutil.which("phpunit")
+            if not exe:
+                raise ValueError("phpunit 을 찾지 못했습니다(vendor/bin/phpunit 또는 PATH)")
+            filt = ["--filter", "|".join(re.escape(t) for t in self.targets)] if self.targets else []
+            return [exe, "--log-junit", self.xml] + filt
+        raise ValueError("모르는 테스트 도구입니다")
+
+    def _go(self):
+        try:
+            env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUTF8="1")
+            self.p = subprocess.Popen(self.argv(), cwd=self.root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env, creationflags=_NOWIN)
+            buf = []
+            for raw in iter(self.p.stdout.readline, b""):
+                buf.append(raw.decode("utf-8", "replace"))
+                self.out = "".join(buf)[-200000:]
+                if time.time() - self.t0 > 900:
+                    self.p.kill()
+                    self.err = "15분이 넘어 멈췄습니다"
+                    break
+            self.code = self.p.wait()
+            self.result = self._parse()
+            self.state = "done"
+        except (OSError, ValueError, subprocess.SubprocessError) as e:
+            self.err, self.state = str(e), "error"
+        finally:
+            try:
+                os.remove(self.xml)
+            except OSError:
+                pass
+
+    def stop(self):
+        if self.p and self.p.poll() is None:
+            self.p.kill()
+            self.err = "멈췄습니다"
+
+    def info(self):
+        return {"id": self.id, "kind": self.kind, "state": self.state, "out": self.out[-20000:], "err": self.err, "code": self.code,
+                "sec": round(time.time() - self.t0, 1), "result": self.result}
+
+    def _parse(self):
+        if self.kind == "unittest":
+            return _parse_unittest(self.root, self.out)
+        try:
+            tree = ET.parse(self.xml)
+        except (OSError, ET.ParseError):
+            return {"cases": [], "note": "결과 파일이 없습니다 — 아래 출력을 보세요"}
+        cases = []
+        for tc in tree.iter("testcase"):
+            st, msg = "pass", ""
+            for tag in ("failure", "error", "skipped"):
+                e = tc.find(tag)
+                if e is not None:
+                    st = {"failure": "fail", "error": "error", "skipped": "skip"}[tag]
+                    msg = ((e.get("message") or "") + "\n" + (e.text or "")).strip()[:20000]
+                    break
+            cls, name = tc.get("classname") or "", tc.get("name") or ""
+            f, line = tc.get("file") or "", tc.get("line")
+            if not f:
+                f, cls_in = _mod_file(self.root, cls)
+            else:
+                cls_in = cls.rsplit(".", 1)[-1] if cls and cls.rsplit(".", 1)[-1][:1].isupper() else ""
+            f = f.replace("\\", "/")
+            if os.path.isabs(f):
+                try:
+                    f = os.path.relpath(f, self.root).replace("\\", "/")
+                except ValueError:
+                    pass
+            if not line and f:
+                line = _find_def(self.root, f, name)
+            node = ""
+            if self.kind == "pytest" and f:
+                node = f + ("::" + cls_in if cls_in else "") + "::" + name
+            elif self.kind == "phpunit":
+                node = name
+            cases.append({"suite": cls or f, "name": name, "file": f, "line": int(line or 0), "status": st,
+                          "time": float(tc.get("time") or 0), "msg": msg, "node": node})
+        return {"cases": cases[:5000]}
+
+
+def _mod_file(root, dotted):
+    """pytest classname(a.b.test_x.TestY) → (a/b/test_x.py, TestY)."""
+    parts = [p for p in str(dotted or "").split(".") if p]
+    for i in range(len(parts), 0, -1):
+        cand = "/".join(parts[:i]) + ".py"
+        if os.path.isfile(os.path.join(root, cand)):
+            return cand, ".".join(parts[i:])
+    return "", ""
+
+
+def _find_def(root, rel, name):
+    base = re.sub(r"\[.*$", "", str(name or ""))                 # pytest 매개변수 test_x[1] → test_x
+    try:
+        with open(os.path.join(root, rel), encoding="utf-8", errors="replace") as f:
+            for i, ln in enumerate(f, 1):
+                if re.match(r"\s*(async\s+)?(def|function|public function|func)\s+" + re.escape(base) + r"\b", ln):
+                    return i
+    except (OSError, ValueError):
+        pass
+    return 0
+
+
+def _parse_unittest(root, out):
+    """python -m unittest -v 글 → 나무. 「test_x (a.b.C.test_x) ... ok」(3.11+) · 「test_x (a.b.C) ... ok」(옛)."""
+    cases, by = [], {}
+    out = out.replace("\r\n", "\n")
+    for m in re.finditer(r"^(\w+) \(([\w.]+)\)(?:\n.*?)?\s\.\.\.\s(ok|FAIL|ERROR|skipped.*|expected failure|unexpected success)\s*$", out, re.M):
+        name, dotted, res = m.group(1), m.group(2), m.group(3)
+        if dotted.endswith("." + name):
+            dotted = dotted[: -len(name) - 1]
+        st = "pass" if res in ("ok", "expected failure") else "fail" if res in ("FAIL", "unexpected success") else "error" if res == "ERROR" else "skip"
+        f, cls = _mod_file(root, dotted)
+        c = {"suite": dotted, "name": name, "file": f, "line": _find_def(root, f, name) if f else 0, "status": st, "time": 0, "msg": "", "node": dotted + "." + name}
+        cases.append(c)
+        by[(name, dotted)] = c
+    for m in re.finditer(r"^={20,}\n(FAIL|ERROR): (\w+) \(([\w.]+)\)\n-{20,}\n(.*?)(?=^={20,}|^-{20,}\nRan )", out, re.M | re.S):
+        name, dotted = m.group(2), m.group(3)
+        if dotted.endswith("." + name):
+            dotted = dotted[: -len(name) - 1]
+        c = by.get((name, dotted))
+        if c:
+            c["msg"] = m.group(4).strip()[:20000]
+    return {"cases": cases, "note": "" if cases else "unittest -v 결과를 읽지 못했습니다 — 아래 출력을 보세요"}
+
+
+HTTP_MAX = 2 * 1024 * 1024
+
+
+def http_send(method, url, headers=None, body=None, timeout=30):
+    """.http 요청 하나 — http·https 만, 응답은 2MB 까지 글로."""
+    method = str(method or "GET").upper()
+    if not re.match(r"^[A-Z]{3,10}$", method):
+        raise ValueError("메서드가 이상합니다")
+    url = str(url or "").strip()
+    if not re.match(r"^https?://", url, re.I):
+        raise ValueError("http:// 나 https:// 로 시작하는 주소만 보냅니다")
+    data = body.encode("utf-8") if isinstance(body, str) and body != "" else None
+    req = urllib.request.Request(url, data=data, method=method)
+    for k, v in (headers or {}).items():
+        if re.match(r"^[\w-]{1,100}$", str(k)):
+            req.add_header(str(k), str(v)[:8000])
+    t0 = time.time()
+    try:
+        resp = urllib.request.urlopen(req, timeout=timeout)
+        code, reason, hs = resp.status, resp.reason, resp.getheaders()
+        raw = resp.read(HTTP_MAX + 1)
+    except urllib.error.HTTPError as e:
+        code, reason, hs, raw = e.code, e.reason, list(e.headers.items()) if e.headers else [], e.read(HTTP_MAX + 1)
+    except (urllib.error.URLError, OSError, ValueError) as e:
+        raise ValueError("보내지 못했습니다: %s" % getattr(e, "reason", e))
+    ms = int((time.time() - t0) * 1000)
+    cut = len(raw) > HTTP_MAX
+    ctype = next((v for k, v in hs if k.lower() == "content-type"), "")
+    m = re.search(r"charset=([\w-]+)", ctype)
+    try:
+        text = raw[:HTTP_MAX].decode(m.group(1) if m else "utf-8", "replace")
+    except LookupError:
+        text = raw[:HTTP_MAX].decode("utf-8", "replace")
+    return {"status": code, "reason": str(reason or ""), "headers": [[k, v] for k, v in hs][:200], "body": text, "ms": ms,
+            "size": len(raw), "cut": cut, "type": ctype}
+
+
+IMG = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp",
+       ".bmp": "image/bmp", ".ico": "image/x-icon", ".svg": "image/svg+xml"}
+
+
+def raw_image(root_path, rel):
+    """그림 미리 보기 — 그림 종류만, 20MB 까지 → (bytes, content-type)."""
+    full = resolve(root_path, rel)
+    ct = IMG.get(os.path.splitext(full)[1].lower())
+    if not ct:
+        raise ValueError("그림 파일이 아닙니다")
+    if os.path.getsize(full) > 20 * 1024 * 1024:
+        raise ValueError("그림이 너무 큽니다(20MB 까지)")
+    with open(full, "rb") as f:
+        return f.read(), ct
+
+
 LANG = {".py": "python", ".js": "javascript", ".mjs": "javascript", ".cjs": "javascript", ".ts": "typescript", ".tsx": "typescript",
         ".jsx": "javascript", ".json": "json", ".html": "html", ".htm": "html", ".css": "css", ".scss": "scss", ".less": "less",
         ".md": "markdown", ".php": "php", ".java": "java", ".cs": "csharp", ".go": "go", ".rs": "rust", ".sql": "sql",
