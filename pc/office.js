@@ -267,6 +267,8 @@
     function bodyPose(p, mv, cls) {
       const fl = floors[p.floor], have = BODY[p.c.id], ok = k => have.includes(k) ? k : '';
       if (!have || !fl || !fl.nav.art) return '';
+      if (mv && p.dir === 'down' && ok('walkfront')) return 'walkfront';     // 12-09 화면 아래로 = 다가오는 앞모습, 위로 = 멀어지는 뒷모습
+      if (mv && p.dir === 'up' && ok('walkback')) return 'walkback';
       if (mv) return ok('run') || ok('stand');                          // 걸을 땐 옆모습(오른쪽 보기 그림, 왼쪽으로 가면 뒤집기) — 정면 그림이면 뒷걸음질처럼 보였다(12-03)
       if (p.key && p.floor === 0) return ok('type') || ok('sit') || ok('stand');   // 책상에서 일하는 중 — 의자에 앉아 오른쪽 위 모니터를 보는 뒷모습
       if (p.pose === 'lie') return ok('sleep');                          // 없으면 옛 방식(얼굴 그림을 눕힘)
@@ -377,6 +379,7 @@
       const dx = s.gx - p.gx, dy = s.gy - p.gy, d = Math.hypot(dx, dy), v = nav.speed * SPEED[level] * dt;
       if (d <= v) { p.gx = s.gx; p.gy = s.gy; p.path.shift(); } else { p.gx += dx / d * v; p.gy += dy / d * v; }
       const sx = nav.sx(dx, dy); if (Math.abs(sx) > 0.01) p.el.classList.toggle('flip', sx < 0);   // 왼쪽으로 걸으면 좌우 뒤집기
+      if (d > 0.001) p.dir = nav.rpg && Math.abs(dy) > Math.abs(dx) * 1.3 ? (dy > 0 ? 'down' : 'up') : 'side';   // 12-09 위아래로 걸으면 앞·뒷모습(2D RPG 지도만)
       if (!p.path.length && p.spot) { p.pose = p.spot[2] || ''; p.zy = p.spot[3] != null ? p.spot[3] : null; }   // 도착 — 앉기·눕기·놀기
       put(p);
     }

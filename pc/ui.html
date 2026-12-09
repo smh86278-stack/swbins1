@@ -4188,6 +4188,13 @@ if (EMBED_THREAD && !EMBED) { const u = new URL(location.href); u.searchParams.d
 if (EMBED_THREAD && !OFFICE_TAB) openThread(EMBED_THREAD); else showNew();
 if (!EMBED && !EMBED_THREAD && !OFFICE_TAB) document.body.classList.add('list');   // 좁은 창이면 목록부터(넓으면 이 표시는 아무 일도 안 한다)
 if (boardOn && !EMBED && !EMBED_THREAD && !OFFICE_TAB) boardShow(true);            // 칸반으로 보던 화면이면 칸반부터(이 PC 에 기억)
+// 12-09 D&C 「빼꼼 메모」의 맡기기 — 그 글을 새 일 칸에 넣는다(보내기는 사람이). 이미 적던 게 있으면 아래 줄에 덧붙인다
+window.dncDraft = t => {
+  if (EMBED || OFFICE_TAB || typeof t !== 'string') return;
+  showNew(); const x = $('#newText');
+  x.value = (x.value.trim() ? x.value.replace(/\s*$/, '\n') : '') + t;
+  x.dispatchEvent(new Event('input', { bubbles: true })); x.focus(); x.setSelectionRange(x.value.length, x.value.length);
+};
 poll(true); setInterval(() => poll(false), 4000);
 setInterval(pollProgress, 2000);
 
