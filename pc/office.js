@@ -570,7 +570,7 @@
         const wk = mv && nowT >= p.wait;
         if (p.wk && !mv) { p.landAt = nowT; p.hurry = false; }                 // 12-09 멈출 때 한 번 꾹 눌렸다 펴지기
         p.wk = mv;
-        p.el.classList.toggle('walk', wk); p.el.classList.toggle('run', wk && !!p.hurry);
+        p.el.classList.toggle('walk', wk); p.el.classList.toggle('dash', wk && !!p.hurry);
         p.el.classList.toggle('land', !mv && nowT - (p.landAt || -9) < 0.3);
         p.el.dataset.d = wk ? p.dir || 'side' : '';
         let face = p.face, fx = '', cls = '';

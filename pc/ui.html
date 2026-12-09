@@ -209,10 +209,10 @@ aside{display:flex;flex-direction:column;min-height:0;border-right:1px solid var
 @keyframes ofwave{0%,100%{transform:rotate(0)}25%{transform:rotate(-7deg) translateY(-2px)}75%{transform:rotate(7deg) translateY(-2px)}}
 @keyframes ofsway{0%,100%{transform:rotate(-5deg)}50%{transform:rotate(5deg) translateY(-3px)}}
 /* 12-09 걷기·달리기 나누기 — 쉬러 갈 땐 천천히(작게 흔들), 일 받으러·다른 층으로 갈 땐 뛰기(앞으로 기울고 크게 튀고 먼지), 멈출 땐 꾹 */
-.of-pet.walk:not(.run) img:not(.of-bub){animation:ofstroll calc(.58s / var(--spd,1)) ease-in-out infinite;animation-delay:calc(var(--ph,0) * -.1s)}
-.of-pet.walk:not(.run)[data-d=down] img:not(.of-bub),.of-pet.walk:not(.run)[data-d=up] img:not(.of-bub){animation-name:ofstrollv}
-.of-pet.walk.run img:not(.of-bub){animation:ofrun calc(.3s / var(--spd,1)) ease-in-out infinite}
-.of-pet.walk.run::before{animation:ofshadow calc(.3s / var(--spd,1)) ease-in-out infinite}
+.of-pet.walk:not(.dash) img:not(.of-bub){animation:ofstroll calc(.58s / var(--spd,1)) ease-in-out infinite;animation-delay:calc(var(--ph,0) * -.1s)}
+.of-pet.walk:not(.dash)[data-d=down] img:not(.of-bub),.of-pet.walk:not(.dash)[data-d=up] img:not(.of-bub){animation-name:ofstrollv}
+.of-pet.walk.dash img:not(.of-bub){animation:ofrun calc(.3s / var(--spd,1)) ease-in-out infinite}
+.of-pet.walk.dash::before{animation:ofshadow calc(.3s / var(--spd,1)) ease-in-out infinite}
 .of-dust{display:none}
 /* 12-09 엘리베이터 문 — 바탕 그림의 문 위에 얹은 문짝이 양옆으로 열리고(안은 밝은 칸), 층 숫자 판이 깜빡 */
 .of-elev{position:absolute;z-index:1;overflow:hidden;pointer-events:none}
@@ -225,8 +225,8 @@ aside{display:flex;flex-direction:column;min-height:0;border-right:1px solid var
 .of-elev-n.ding{animation:ofding .5s steps(2) 2}
 @keyframes ofding{50%{color:#fff;text-shadow:0 0 4px #FFB648}}
 .of-pet img:not([src]),.of-pet img[src=""]{visibility:hidden}   /* 그림을 다 받기 전 빈 img 가 이름 글자(alt)·가는 선으로 보이던 것 */
-.of-pet.walk.run .of-dust{display:block;position:absolute;left:24%;bottom:0;width:9px;height:9px;border-radius:50%;background:rgba(236,226,210,.75);pointer-events:none;animation:ofdust calc(.3s / var(--spd,1)) linear infinite;--dx:-15px}
-.of-pet.walk.run.flip .of-dust{left:auto;right:24%;--dx:15px}
+.of-pet.walk.dash .of-dust{display:block;position:absolute;left:24%;bottom:0;width:9px;height:9px;border-radius:50%;background:rgba(236,226,210,.75);pointer-events:none;animation:ofdust calc(.3s / var(--spd,1)) linear infinite;--dx:-15px}
+.of-pet.walk.dash.flip .of-dust{left:auto;right:24%;--dx:15px}
 .of-pet.land.land[data-s] img:not(.of-bub){animation:ofland .3s ease-out}
 @keyframes ofstroll{0%,100%{transform:translateY(0) rotate(-1.5deg) scale(1.02,.98)}25%{transform:translateY(-3px) rotate(0) scale(.99,1.02)}50%{transform:translateY(0) rotate(1.5deg) scale(1.02,.98)}75%{transform:translateY(-3px) rotate(0) scale(.99,1.02)}}
 @keyframes ofstrollv{0%,100%{transform:translateY(0) rotate(-2.5deg) scale(1.02,.98)}25%{transform:translateY(-3px) scale(.99,1.02)}50%{transform:translateY(0) rotate(2.5deg) scale(1.02,.98)}75%{transform:translateY(-3px) scale(.99,1.02)}}
