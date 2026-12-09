@@ -208,7 +208,32 @@ aside{display:flex;flex-direction:column;min-height:0;border-right:1px solid var
 @keyframes ofnap2{0%,100%{transform:none}50%{transform:scale(1.03,.95) translateY(1px)}}
 @keyframes ofwave{0%,100%{transform:rotate(0)}25%{transform:rotate(-7deg) translateY(-2px)}75%{transform:rotate(7deg) translateY(-2px)}}
 @keyframes ofsway{0%,100%{transform:rotate(-5deg)}50%{transform:rotate(5deg) translateY(-3px)}}
-@media (prefers-reduced-motion:reduce){.of-pet img:not(.of-bub),.of-pet::before{animation:none!important}}
+/* 12-09 걷기·달리기 나누기 — 쉬러 갈 땐 천천히(작게 흔들), 일 받으러·다른 층으로 갈 땐 뛰기(앞으로 기울고 크게 튀고 먼지), 멈출 땐 꾹 */
+.of-pet.walk:not(.run) img:not(.of-bub){animation:ofstroll calc(.58s / var(--spd,1)) ease-in-out infinite;animation-delay:calc(var(--ph,0) * -.1s)}
+.of-pet.walk:not(.run)[data-d=down] img:not(.of-bub),.of-pet.walk:not(.run)[data-d=up] img:not(.of-bub){animation-name:ofstrollv}
+.of-pet.walk.run img:not(.of-bub){animation:ofrun calc(.3s / var(--spd,1)) ease-in-out infinite}
+.of-pet.walk.run::before{animation:ofshadow calc(.3s / var(--spd,1)) ease-in-out infinite}
+.of-dust{display:none}
+/* 12-09 엘리베이터 문 — 바탕 그림의 문 위에 얹은 문짝이 양옆으로 열리고(안은 밝은 칸), 층 숫자 판이 깜빡 */
+.of-elev{position:absolute;z-index:1;overflow:hidden;pointer-events:none}
+.of-elev i{position:absolute;top:0;bottom:0;display:block}
+.of-elev .in{left:0;right:0;background:linear-gradient(#FFF3D6,#EBD9B4 70%,#CDB68E);box-shadow:inset 0 0 0 2px #2B2F36,inset 0 6px 8px rgba(0,0,0,.18)}
+.of-elev .l,.of-elev .r{width:50%;background:linear-gradient(100deg,#C9CED6 0 30%,#DDE1E7 38%,#C9CED6 46%);border:1.5px solid #2B2F36;box-sizing:border-box;transition:transform .38s ease-in-out}
+.of-elev .l{left:0}.of-elev .r{right:0}
+.of-elev.open .l{transform:translateX(-94%)}.of-elev.open .r{transform:translateX(94%)}
+.of-elev-n{position:absolute;z-index:1;display:flex;align-items:center;justify-content:center;background:#2B2F36;color:#FFB648;border-radius:3px;font-weight:700;line-height:1;pointer-events:none;font-family:ui-monospace,Consolas,monospace}
+.of-elev-n.ding{animation:ofding .5s steps(2) 2}
+@keyframes ofding{50%{color:#fff;text-shadow:0 0 4px #FFB648}}
+.of-pet img:not([src]),.of-pet img[src=""]{visibility:hidden}   /* 그림을 다 받기 전 빈 img 가 이름 글자(alt)·가는 선으로 보이던 것 */
+.of-pet.walk.run .of-dust{display:block;position:absolute;left:24%;bottom:0;width:9px;height:9px;border-radius:50%;background:rgba(236,226,210,.75);pointer-events:none;animation:ofdust calc(.3s / var(--spd,1)) linear infinite;--dx:-15px}
+.of-pet.walk.run.flip .of-dust{left:auto;right:24%;--dx:15px}
+.of-pet.land.land[data-s] img:not(.of-bub){animation:ofland .3s ease-out}
+@keyframes ofstroll{0%,100%{transform:translateY(0) rotate(-1.5deg) scale(1.02,.98)}25%{transform:translateY(-3px) rotate(0) scale(.99,1.02)}50%{transform:translateY(0) rotate(1.5deg) scale(1.02,.98)}75%{transform:translateY(-3px) rotate(0) scale(.99,1.02)}}
+@keyframes ofstrollv{0%,100%{transform:translateY(0) rotate(-2.5deg) scale(1.02,.98)}25%{transform:translateY(-3px) scale(.99,1.02)}50%{transform:translateY(0) rotate(2.5deg) scale(1.02,.98)}75%{transform:translateY(-3px) scale(.99,1.02)}}
+@keyframes ofrun{0%,100%{transform:translateY(0) rotate(7deg) scale(1.06,.93)}50%{transform:translateY(-8px) rotate(4deg) scale(.95,1.07)}}
+@keyframes ofdust{0%{transform:translate(0,0) scale(.4);opacity:.8}100%{transform:translate(var(--dx),-7px) scale(1.4);opacity:0}}
+@keyframes ofland{0%{transform:scale(1.09,.89)}60%{transform:scale(.97,1.03)}100%{transform:none}}
+@media (prefers-reduced-motion:reduce){.of-pet img:not(.of-bub),.of-pet::before{animation:none!important}.of-dust{display:none!important}}
 .of-card{position:absolute;left:12px;bottom:12px;z-index:5;display:flex;gap:10px;align-items:center;max-width:calc(100% - 24px);background:var(--solid);border:1px solid var(--rule);padding:6px 10px;box-shadow:0 2px 8px rgba(0,0,0,.12)}
 .of-card[hidden]{display:none}
 .of-card img{width:44px;height:44px;object-fit:contain;flex:none}

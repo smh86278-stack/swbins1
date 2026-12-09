@@ -339,6 +339,13 @@
             c.style.clipPath = 'polygon(' + fr.poly.map(q => (q[0] * k).toFixed(1) + 'px ' + (q[1] * k).toFixed(1) + 'px').join(',') + ')';
             box.append(c);
           }
+          if (ra.rpg && ra.door) {                                        // 12-09 엘리베이터 문 — 바탕에 그린 문(build.py elevator: 문 지점 좌우 48, 위 38~144) 위에 여닫는 문짝을 얹는다
+            const [dx, dy] = ra.door, px = v => v.toFixed(1) + 'px', ev = E('div', 'of-elev'), num = E('b', 'of-elev-n', String(f + 1));
+            ev.style.left = px(ra.x + (dx - 48) * k); ev.style.top = px(ra.y + (dy - 144) * k); ev.style.width = px(96 * k); ev.style.height = px(105.6 * k);
+            ev.append(E('i', 'in'), E('i', 'l'), E('i', 'r'));
+            num.style.left = px(ra.x + (dx - 16) * k); num.style.top = px(ra.y + (dy - 158.7) * k); num.style.width = px(32 * k); num.style.height = px(11.5 * k); num.style.fontSize = px(10 * k);
+            box.append(ev, num); floors[f].elev = ev; floors[f].elevNum = num;
+          }
           floors[f].props = [];
           for (const p of ra.props || []) {                               // 12-08 바탕 위에 따로 그린 가구·소품 — 발 y 로 인물과 앞뒤
             const c = E('img', 'of-art of-front'); c.src = '/emotes/rooms/' + p.f; c.alt = ''; c.draggable = false;
@@ -379,16 +386,34 @@
       dropUse(p);                                         // 쓰던 사물은 놓고 간다
       p.path = []; p.pose = ''; p.zy = null; p.spot = spot || null;
       p.hurry = !!p.key || floor !== p.floor;             // 12-09 일 받으러·다른 층으로 갈 땐 뛰고, 방 안에서 쉬러 갈 땐 천천히 걷는다
-      if (floor !== p.floor) { p.path.push({ route: floors[p.floor].nav.door }); p.path.push({ floor }); }
+      if (floor !== p.floor) {                            // 12-09 문 앞 → 문 열림 → 안으로 → (다른 층) 문 열리고 걸어 나옴
+        const a = floors[p.floor], b = floors[floor];
+        p.path.push({ route: a.nav.door });
+        if (a.elev) p.path.push({ open: 1 }, { gx: a.nav.door[0], gy: a.nav.door[1] - 40 });
+        p.path.push({ floor });
+        if (b && b.elev) p.path.push({ gx: b.nav.door[0], gy: b.nav.door[1] });
+      }
       p.path.push({ route: [gx, gy] });
     }
     const moving = p => p.path.length > 0 || nowT < p.wait;
+    function openElev(fl, ms) {                           // 문 열고 ms 뒤 닫기 — 여럿이 타면 늦은 쪽에 맞춰 늘어난다(멈춘 채 열려 있지 않게 늘 시간으로 닫는다)
+      if (!fl || !fl.elev) return;
+      fl.elev.classList.add('open'); fl.elevNum.classList.remove('ding'); void fl.elevNum.offsetWidth; fl.elevNum.classList.add('ding');
+      clearTimeout(fl.elevT); fl.elevT = setTimeout(() => fl.elev.classList.remove('open'), ms);
+    }
     function stepPath(p, dt) {
       if (nowT < p.wait || !p.path.length) return;
       const s = p.path[0];
-      if (s.floor != null) {                              // 엘리베이터 — 잠깐 사라졌다 그 층에서 나온다
-        p.path.shift(); p.el.classList.add('ride'); p.wait = nowT + 1.1;
-        setTimeout(() => { p.floor = s.floor; const fl = floors[p.floor]; if (fl) { [p.gx, p.gy] = fl.nav.door; p.art = fl.nav.art; fl.box.append(p.el); put(p); } p.el.classList.remove('ride'); }, 550);
+      if (s.open) { p.path.shift(); openElev(floors[p.floor], 1900); p.wait = nowT + 0.45; return; }   // 문이 다 열릴 때까지 문 앞에서 잠깐
+      if (s.floor != null) {                              // 엘리베이터 — 안에서 사라지고(문 닫힘) 그 층에서 문이 열리며 나온다
+        const el0 = floors[p.floor] && floors[p.floor].elev, t = el0 ? 800 : 550;
+        p.path.shift(); p.el.classList.add('ride'); p.wait = nowT + (el0 ? 1.55 : 1.1);
+        if (el0) { const f0 = floors[p.floor]; clearTimeout(f0.elevT); f0.elevT = setTimeout(() => el0.classList.remove('open'), 450); }   // 안으로 사라지면 문 닫힘
+        setTimeout(() => {
+          p.floor = s.floor; const fl = floors[p.floor], el = p.el;
+          if (fl) { const d = fl.nav.door; [p.gx, p.gy] = fl.elev ? [d[0], d[1] - 40] : d; p.art = fl.nav.art; fl.box.append(el); put(p); if (fl.elev) openElev(fl, 1700); }
+          setTimeout(() => el.classList.remove('ride'), fl && fl.elev ? 250 : 0);
+        }, t);
         return;
       }
       const nav = floors[p.floor].nav;

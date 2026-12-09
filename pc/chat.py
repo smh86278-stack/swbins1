@@ -2295,6 +2295,17 @@ ROOMS = [("work", "업무방"), ("pantry", "탕비실"), ("lounge", "휴게실")
 QUESTS = [("q3", "오늘 일 3건 끝내기", 20), ("q10", "오늘 일 10건 끝내기", 50), ("clean", "오류 없이 5건", 20), ("empty", "답할 것 비우기", 10)]
 
 
+# 12-09 레벨업 = 기업 성장(사용자 「현재는 소기업이어야해」) — 층은 Lv 마다 하나씩(10층까지), 회사 단계마다 직원이 는다(대기업 = 모두)
+OFFICE_STAGES = [(1, "소기업", 4), (4, "중소기업", 5), (8, "중견기업", 6), (15, "대기업", 99)]
+
+
+def office_stage(lv):
+    i = max(k for k, s in enumerate(OFFICE_STAGES) if lv >= s[0])
+    nxt = OFFICE_STAGES[i + 1] if i + 1 < len(OFFICE_STAGES) else None
+    return {"no": i + 1, "name": OFFICE_STAGES[i][1], "staff": OFFICE_STAGES[i][2],
+            "next": {"lv": nxt[0], "name": nxt[1]} if nxt else None}
+
+
 def office_need(lv):
     """Lv 에 닿는 누적 경험치 — 2층 50(일 5건) · 3층 150 · 5층 500 · 10층 2250."""
     return 25 * lv * (lv - 1)
@@ -2378,6 +2389,7 @@ def office_state():
             p["lv"] += 1
     durs = [x["dur"] for x in todays if x["ok"] and x["dur"] > 0]
     return {"lv": lv, "exp": exp, "cur": office_need(lv), "next": office_need(lv + 1), "rooms": [{"id": r[0], "name": r[1]} for r in ROOMS],
+            "floors": min(lv, len(ROOMS)), "stage": office_stage(lv),
             "today": {"done": ok_t, "err": err_t, "avg": int(sum(durs) / len(durs)) if durs else 0}, "streak": streak, "total": total,
             "quests": quests, "ach": [{"name": a, "desc": b, "got": bool(c)} for a, b, c in ach], "pets": pets,
             "recent": [{"key": x["key"], "title": x["title"], "at": x["at"], "ok": x["ok"], "pet": x.get("pet")} for x in seen[-12:][::-1]]}
