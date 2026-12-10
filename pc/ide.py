@@ -128,7 +128,95 @@ def read_file(root_path, rel):
         raise ValueError("파일이 너무 큽니다(%dKB — 2MB 까지)" % (st.st_size // 1024))
     with open(full, "rb") as f:
         raw = f.read()
-    return dict(base, **decode(raw))
+    out = dict(base, **decode(raw))
+    try:
+        ec = editorconfig(root_path, full)
+        if ec:
+            out["ec"] = ec
+    except (OSError, ValueError, re.error):
+        pass
+    return out
+
+
+def _ec_rx(pat):
+    """EditorConfig 글로브 → 정규식(* · ** · ? · [..] · {a,b} · {1..3})."""
+    i, out, n = 0, "", len(pat)
+    while i < n:
+        c = pat[i]
+        if c == "*":
+            if pat[i:i + 2] == "**":
+                out += ".*"
+                i += 2
+                continue
+            out += "[^/]*"
+        elif c == "?":
+            out += "[^/]"
+        elif c == "[":
+            j = pat.find("]", i)
+            if j < 0:
+                out += "\\["
+            else:
+                body = pat[i + 1:j]
+                out += "[" + ("^" + re.escape(body[1:]) if body[:1] == "!" else re.escape(body)) + "]"
+                i = j
+        elif c == "{":
+            j = pat.find("}", i)
+            if j < 0:
+                out += "\\{"
+            else:
+                body = pat[i + 1:j]
+                m = re.match(r"^(-?\d+)\.\.(-?\d+)$", body)
+                if m:
+                    out += "(?:" + "|".join(str(k) for k in range(int(m.group(1)), int(m.group(2)) + 1)) + ")"
+                else:
+                    out += "(?:" + "|".join(_ec_rx(x) for x in body.split(",")) + ")"
+                i = j
+        else:
+            out += re.escape(c)
+        i += 1
+    return out
+
+
+def editorconfig(root_path, full):
+    """그 파일에 걸리는 .editorconfig 설정(가까운 것이 이김, root=true 에서 멈춤) — 작업 폴더 안에서만."""
+    root_n = os.path.normcase(os.path.realpath(root_path))
+    d, chain = os.path.dirname(full), []
+    while True:
+        p = os.path.join(d, ".editorconfig")
+        if os.path.isfile(p):
+            with open(p, encoding="utf-8", errors="replace") as f:
+                txt = f.read(200000)
+            chain.append((d, txt))
+            if re.search(r"^\s*root\s*=\s*true\s*$", txt.split("[", 1)[0], re.M | re.I):
+                break
+        if os.path.normcase(os.path.realpath(d)) == root_n:
+            break
+        nd = os.path.dirname(d)
+        if nd == d:
+            break
+        d = nd
+    res = {}
+    for d, txt in reversed(chain):
+        rel = os.path.relpath(full, d).replace("\\", "/")
+        sec = None
+        for ln in txt.splitlines():
+            ln = ln.strip()
+            if not ln or ln[0] in "#;":
+                continue
+            m = re.match(r"^\[(.+)\]$", ln)
+            if m:
+                pat = m.group(1)
+                if "/" not in pat:
+                    pat = "**/" + pat
+                elif pat.startswith("/"):
+                    pat = pat[1:]
+                sec = re.fullmatch(_ec_rx(pat), rel) or (pat.startswith("**/") and re.fullmatch(_ec_rx(pat[3:]), rel))
+                continue
+            if sec and "=" in ln:
+                k, v = [x.strip().lower() for x in ln.split("=", 1)]
+                if k in ("indent_style", "indent_size", "tab_width", "end_of_line", "charset", "trim_trailing_whitespace", "insert_final_newline", "max_line_length"):
+                    res[k] = v
+    return res
 
 
 def decode(raw):
@@ -900,6 +988,118 @@ def http_send(method, url, headers=None, body=None, timeout=30):
         text = raw[:HTTP_MAX].decode("utf-8", "replace")
     return {"status": code, "reason": str(reason or ""), "headers": [[k, v] for k, v in hs][:200], "body": text, "ms": ms,
             "size": len(raw), "cut": cut, "type": ctype}
+
+
+DB_EXT = (".db", ".sqlite", ".sqlite3", ".db3")
+DB_ROWS = 1000
+
+
+def _cell(v):
+    if isinstance(v, (bytes, bytearray, memoryview)):
+        b = bytes(v)
+        return "(이진 %dB) %s" % (len(b), b[:24].hex())
+    if v is None or isinstance(v, (int, float, str, bool)):
+        return v if not isinstance(v, str) else v[:20000]
+    return str(v)[:20000]
+
+
+def _sqlite(root_path, rel, write=False):
+    import sqlite3
+    full = resolve(root_path, rel)
+    if not os.path.isfile(full) or not full.lower().endswith(DB_EXT):
+        raise ValueError("SQLite 파일(.db · .sqlite · .sqlite3)이 아닙니다")
+    from urllib.parse import quote
+    uri = "file:" + quote(full.replace("\\", "/")) + ("?mode=rw" if write else "?mode=ro")
+    con = sqlite3.connect(uri, uri=True, timeout=5)
+    return con
+
+
+def _mysql(conn, write=False):
+    try:
+        import pymysql
+    except ImportError:
+        raise ValueError("MySQL 은 pymysql 이 있어야 합니다 — 터미널에서 pip install --user pymysql")
+    c = conn or {}
+    con = pymysql.connect(host=str(c.get("host") or "127.0.0.1"), port=int(c.get("port") or 3306), user=str(c.get("user") or ""),
+                          password=str(c.get("password") or ""), database=str(c.get("db") or "") or None, charset="utf8mb4",
+                          connect_timeout=8, read_timeout=60, write_timeout=60, autocommit=False)
+    if not write:
+        with con.cursor() as cur:
+            cur.execute("SET SESSION TRANSACTION READ ONLY")
+            cur.execute("START TRANSACTION READ ONLY")
+    return con
+
+
+def db_tables(kind, root_path="", rel="", conn=None):
+    """표·뷰 목록 + 열 → [{name, type, cols:[{name,type,pk}]}]."""
+    out = []
+    if kind == "sqlite":
+        con = _sqlite(root_path, rel)
+        try:
+            for name, typ in con.execute("SELECT name, type FROM sqlite_master WHERE type IN ('table','view') AND name NOT LIKE 'sqlite_%' ORDER BY type, name"):
+                cols = [{"name": r[1], "type": r[2] or "", "pk": bool(r[5])} for r in con.execute('PRAGMA table_info("%s")' % name.replace('"', '""'))]
+                out.append({"name": name, "type": typ, "cols": cols})
+        finally:
+            con.close()
+    elif kind == "mysql":
+        con = _mysql(conn)
+        try:
+            with con.cursor() as cur:
+                cur.execute("SELECT TABLE_NAME, TABLE_TYPE FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() ORDER BY TABLE_TYPE, TABLE_NAME")
+                tabs = cur.fetchall()
+                cur.execute("SELECT TABLE_NAME, COLUMN_NAME, COLUMN_TYPE, COLUMN_KEY FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() ORDER BY TABLE_NAME, ORDINAL_POSITION")
+                cols = {}
+                for tn, cn, ct, ck in cur.fetchall():
+                    cols.setdefault(tn, []).append({"name": cn, "type": ct, "pk": ck == "PRI"})
+            out = [{"name": n, "type": "view" if "VIEW" in (ty or "") else "table", "cols": cols.get(n, [])} for n, ty in tabs[:2000]]
+        finally:
+            con.rollback()
+            con.close()
+    else:
+        raise ValueError("모르는 DB 종류입니다")
+    return out
+
+
+def db_query(kind, sql, root_path="", rel="", conn=None, write=False):
+    """SQL 한 번 → {cols, rows(1000줄까지), more, count, ms}. 쓰기는 write=True 일 때만(SQLite 는 mode=ro 로, MySQL 은 READ ONLY 트랜잭션으로 막음)."""
+    sql = str(sql or "").strip()
+    if not sql:
+        raise ValueError("SQL 이 비었습니다")
+    t0 = time.time()
+    con = _sqlite(root_path, rel, write) if kind == "sqlite" else _mysql(conn, write) if kind == "mysql" else None
+    if con is None:
+        raise ValueError("모르는 DB 종류입니다")
+    try:
+        cur = con.cursor()
+        try:
+            cur.execute(sql)
+        except Exception as e:                                   # noqa: BLE001 — DB 마다 오류 종류가 달라 글로만 돌려준다
+            msg = str(e)
+            if not write and re.search(r"readonly|read.only|READ ONLY", msg, re.I):
+                msg += " — 읽기 전용입니다. 바꾸려면 「쓰기 허용」을 켜세요"
+            raise ValueError(msg)
+        cols = [d[0] for d in (cur.description or [])]
+        rows, more = [], False
+        if cols:
+            got = cur.fetchmany(DB_ROWS + 1)
+            more = len(got) > DB_ROWS
+            rows = [[_cell(v) for v in r] for r in got[:DB_ROWS]]
+        count = cur.rowcount if not cols else len(rows)
+        if write:
+            con.commit()
+        else:
+            con.rollback()
+        return {"cols": cols, "rows": rows, "more": more, "count": count, "ms": int((time.time() - t0) * 1000), "changed": bool(write and not cols)}
+    finally:
+        con.close()
+
+
+def db_has_mysql():
+    try:
+        import pymysql  # noqa: F401
+        return True
+    except ImportError:
+        return False
 
 
 IMG = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp",

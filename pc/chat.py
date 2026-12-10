@@ -62,6 +62,7 @@ import dnc_extra                                          # 셋째 묶음 뒷부
 import ide                                                # 작업대(IDE, 12-01) — 작업 폴더 파일 트리·읽기
 import term                                               # 작업대 2단계 — 터미널(PTY + WebSocket)
 import lsp                                                # 작업대 ⓓ — 언어 서버 다리(자동 완성·정의로 가기)
+import dap                                                # 작업대 Ⓘ4 — 디버거 다리(debugpy DAP)
 import linkprev                                           # 링크 미리 보기(12-07 묶음 B)
 import notes                                              # 📝 노트(12-03) — 마크다운 메모 · [[링크]] · 백링크 · 오늘 노트
 
@@ -1484,7 +1485,7 @@ def term_action(data):
         r = next((x for x in ide_roots() if x["key"] == data.get("root")), None) or (ide_roots() or [None])[0]
         if not r:
             raise ValueError("작업 폴더가 없습니다")
-        inst, name = lsp.install_cmd(data.get("lang"))
+        inst, name = dap.install_cmd() if data.get("lang") == "debugpy" else lsp.install_cmd(data.get("lang"))
         cwd, title = r["path"], "설치 " + name
     elif kind in ("shell", "claude", "run"):
         r = next((x for x in ide_roots() if x["key"] == data.get("root")), None)
@@ -1495,7 +1496,8 @@ def term_action(data):
             raise ValueError("폴더가 아닙니다")
         title = "claude" if kind == "claude" else (os.path.basename(cwd.rstrip("\\/")) or cwd)
         if kind == "run":                                   # Ⓘ3 실행 구성 — 보통 셸을 열고, 명령은 화면이 사람이 친 것처럼 넣는다
-            title = "▶ " + (re.sub(r"\s+", " ", str(data.get("title") or "")).strip()[:30] or "실행")
+            title = (re.sub(r"\s+", " ", str(data.get("title") or "")).strip()[:30] or "실행")
+            title = title if title.startswith("🐞") else "▶ " + title      # Ⓘ4 디버그 터미널은 🐞 만
     else:
         raise ValueError("모르는 터미널 종류입니다")
     tid, state_file = term.new_id(), ""
@@ -2716,6 +2718,21 @@ class Handler(http.server.BaseHTTPRequestHandler):
             term.ws_handshake(self, want)
             lsp.ws_serve(self, sess)
             return
+        if u.path == "/ws/dap":                                                      # Ⓘ4 디버거 WebSocket — 터미널과 같은 넷 검사 + 나눠 준 포트만
+            origin = self.headers.get("Origin", "")
+            protos = [p.strip() for p in self.headers.get("Sec-WebSocket-Protocol", "").split(",")]
+            want = "dnc." + TOKEN
+            if (origin not in ("http://127.0.0.1:%d" % PORT, "http://localhost:%d" % PORT) or want not in protos or not ide_on()
+                    or self.headers.get("Upgrade", "").lower() != "websocket"):
+                return self._send(403, {"error": "forbidden"})
+            try:
+                sess = dap.Session(int((parse_qs(u.query).get("port") or ["0"])[0]))
+            except ValueError as e:
+                return self._send(400, {"error": str(e)})
+            log("[작업대] 디버거 붙음 :%d" % sess.port)
+            term.ws_handshake(self, want)
+            dap.ws_serve(self, sess)
+            return
         if u.path.startswith("/api/ide"):                                            # 🧰 작업대 API — 토큰 · 켜짐일 때만
             if self.headers.get("X-Token") != TOKEN:
                 return self._send(403, {"error": "forbidden"})
@@ -2996,6 +3013,36 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     return self._send(400, {"error": str(e)})
                 log("[작업대] %s %s" % ("받은 것 되돌리기" if data.get("reset") else "덩어리 받기", data.get("path")))
                 return self._send(200, r)
+            if u.path == "/api/ide/db":                                             # Ⓘ4 DB 보기 {kind: sqlite|mysql, root, path | conn, sql | tables, write}
+                if not ide_on():
+                    return self._send(403, {"error": "작업대가 꺼져 있습니다 — 메신저 설정에서 켜 주세요"})
+                try:
+                    kind = str(data.get("kind") or "sqlite")
+                    rp = ide_root(data.get("root")) if kind == "sqlite" else ""
+                    conn = data.get("conn") if kind == "mysql" else None
+                    if data.get("tables"):
+                        return self._send(200, {"tables": ide.db_tables(kind, rp, data.get("path"), conn), "mysql": ide.db_has_mysql()})
+                    w = bool(data.get("write"))
+                    if w:
+                        log("[작업대] DB 쓰기 %s %s: %s" % (kind, data.get("path") or (conn or {}).get("host"), str(data.get("sql"))[:200]))
+                    return self._send(200, ide.db_query(kind, data.get("sql"), rp, data.get("path"), conn, w))
+                except ValueError as e:
+                    return self._send(400, {"error": str(e)})
+                except Exception as e:                                       # noqa: BLE001 — 접속 실패 등(pymysql 오류)도 글로
+                    return self._send(400, {"error": "DB: %s" % e})
+            if u.path == "/api/ide/debug":                                          # Ⓘ4 디버그 시작 준비 {root, path, args} → {port, cmd} · debugpy 없으면 {need}
+                if not ide_on():
+                    return self._send(403, {"error": "작업대가 꺼져 있습니다 — 메신저 설정에서 켜 주세요"})
+                try:
+                    full = ide.resolve(ide_root(data.get("root")), str(data.get("path") or ""))
+                    if not os.path.isfile(full) or not full.lower().endswith(".py"):
+                        raise ValueError("파이썬(.py) 파일만 디버그합니다")
+                    if not dap.debugpy_ok():
+                        return self._send(200, {"need": "debugpy"})
+                    port = dap.new_port()
+                    return self._send(200, {"port": port, "cmd": dap.launch_cmd(port, full, data.get("args")), "file": full})
+                except ValueError as e:
+                    return self._send(400, {"error": str(e)})
             if u.path in ("/api/ide/test", "/api/ide/http"):                        # Ⓘ3 테스트 돌리기 {root, kind, targets} · 멈추기 {id, stop} · .http 요청 {method, url, headers, body}
                 if not ide_on():
                     return self._send(403, {"error": "작업대가 꺼져 있습니다 — 메신저 설정에서 켜 주세요"})

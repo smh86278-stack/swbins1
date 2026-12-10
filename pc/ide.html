@@ -137,6 +137,26 @@ main{grid-row:2;display:grid;grid-template-rows:32px minmax(0,1fr) auto;min-widt
 .fpath input{margin:0 4px 0 0;vertical-align:-2px}
 .fpath.off{text-decoration:line-through;opacity:.6}
 #symBox,#probBox{padding:4px 0 20px;font-size:12.5px}
+#dbgBox{padding:4px 0 20px;font-size:12.5px}
+#dbgBox .dbar{display:flex;flex-wrap:wrap;gap:3px;padding:4px 8px;align-items:center}
+#dbgBox .dbar .ib{min-width:26px}
+#dbgBox select{border:1px solid var(--line);background:var(--solid);color:var(--text);font-size:11.5px;padding:1px 2px}
+#dbState{padding:2px 10px 4px;color:var(--muted);font-size:11.5px;word-break:break-all}
+#dbgBox .dsec{direction:ltr;margin-top:4px;border-top:1px solid var(--line);padding-top:6px}
+.dv .vn{flex:none;color:var(--edge);font-family:var(--mono);font-size:12px}
+.dv .vv{overflow:hidden;text-overflow:ellipsis;font-family:var(--mono);font-size:12px;margin-left:6px}
+.dv .vv.err,#dbLog .err{color:var(--gdel)}
+.ib.xs{padding:0 5px;min-width:0;margin-left:4px;flex:none}
+#dbEval{width:100%;margin:4px 8px 0;box-sizing:border-box;width:calc(100% - 16px)}
+#dbLog{font:11.5px var(--mono);padding:4px 10px;max-height:220px;overflow:auto;white-space:pre-wrap;word-break:break-all}
+#dbLog .in{color:var(--muted)}
+.bp-dot{background:#c8453a;border-radius:50%;width:10px !important;height:10px !important;margin:4px 0 0 5px}
+.bp-dot.cond{background:#d98a1c}
+.bp-dot.bad{background:transparent;box-shadow:inset 0 0 0 2px #c8453a}
+.bp-mini{flex:none;width:8px;height:8px;border-radius:50%;background:#c8453a}
+.bp-mini.cond{background:#d98a1c}
+.dbg-cur{background:rgba(224,160,0,.22)}
+.dbg-arrow::before{content:'➜';color:#c98a00;font-size:12px;margin-left:3px}
 .sym .k{flex:none;width:14px;font:700 10px var(--mono);color:var(--muted);text-align:center}
 .sym .dt{color:var(--muted);font-size:11px;margin-left:6px;overflow:hidden;text-overflow:ellipsis}
 .prob{align-items:flex-start;white-space:normal}
@@ -181,7 +201,29 @@ main{grid-row:2;display:grid;grid-template-rows:32px minmax(0,1fr) auto;min-widt
 #revBar[hidden]{display:none}
 /* Ⓘ3 실행 · 테스트 · 미리 보기 */
 #testView{position:absolute;inset:0;display:grid;grid-template-rows:auto minmax(0,1fr);background:var(--solid)}
-#testView[hidden],#prevFrame[hidden]{display:none}
+#testView[hidden],#prevFrame[hidden],#dbView[hidden],#setView[hidden]{display:none}
+#dbView{position:absolute;inset:0;display:grid;grid-template-rows:auto minmax(0,1fr);background:var(--solid)}
+#dbSrc{color:var(--muted);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
+#dbStat{color:var(--muted);font-size:12px;white-space:nowrap}
+.dbw{font-size:12px;white-space:nowrap;display:flex;align-items:center;gap:3px}
+#dbView .dbody{display:grid;grid-template-columns:220px minmax(0,1fr);min-height:0}
+#dbTables{overflow:auto;border-right:1px solid var(--line);font-size:12.5px;padding:4px 0 20px}
+#dbView .dmain{display:grid;grid-template-rows:130px minmax(0,1fr);min-width:0;min-height:0}
+#dbSql{resize:vertical;border:0;border-bottom:1px solid var(--line);background:var(--solid);color:var(--text);font:13px var(--mono);padding:8px 10px;outline:none}
+#dbGrid{overflow:auto;min-height:0}
+#dbGrid pre.err{color:var(--gdel);white-space:pre-wrap;padding:10px;margin:0;font:12px var(--mono)}
+.dgrid{border-collapse:collapse;font:12px var(--mono)}
+.dgrid th{position:sticky;top:0;background:var(--soft);text-align:left;font-weight:700;z-index:1}
+.dgrid th,.dgrid td{border:1px solid var(--line);padding:2px 8px;max-width:360px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dgrid td.num{text-align:right} .dgrid td.nul{color:var(--muted);font-style:italic} .dgrid .rn{color:var(--muted);text-align:right;background:var(--soft)}
+#setView{position:absolute;inset:0;overflow:auto;background:var(--solid)}
+#setBody{max-width:720px;padding:16px 28px 40px}
+#setBody h3{margin:18px 0 6px;font-size:14px;border-bottom:1px solid var(--line);padding-bottom:4px}
+.srow{display:grid;grid-template-columns:220px minmax(0,1fr);align-items:center;gap:4px 12px;padding:5px 0;font-size:13px}
+.srow small{grid-column:2;color:var(--muted);font-size:11.5px}
+.srow input[type=text],.srow input[type=number],.srow select{border:1px solid var(--line);background:var(--solid);color:var(--text);padding:3px 6px;font-size:13px;max-width:420px}
+.srow input[type=checkbox]{justify-self:start}
+.ecl{font:12px var(--mono);color:var(--muted);padding:2px 0}
 #testView select,#testView input[type=text]{border:1px solid var(--line);background:var(--solid);color:var(--text);font-size:12px;padding:1px 4px}
 #testView input[type=text]{width:220px}
 #testState{color:var(--muted);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -327,7 +369,9 @@ header .ib,header a.ib,.tbar .ib,#hunkBar .ib{white-space:nowrap;flex:none}
       <button class="ib ok" id="hkOk" title="이 덩어리 받기 — git 에 올려 두고(stage) 왼쪽으로 넘깁니다. 파일은 그대로 (Alt+Y)">✓ 받기</button><button class="ib no" id="hkNo" title="이 덩어리 버리기 — 왼쪽 내용으로 되돌리고 저장합니다. Ctrl+Z 로 되살림 (Alt+N)">✕ 버리기</button>
       <span class="grow"></span><button class="ib ok" id="hkOkAll" title="남은 덩어리를 모두 받기">모두 받기</button><button class="ib no" id="hkNoAll" title="남은 덩어리를 모두 버리고 저장">모두 버리기</button><button class="ib" id="hkReset" title="받은 덩어리를 모두 git 에서 내립니다 — 파일 내용은 그대로">받은 것 되돌리기</button></div><div id="revBar" hidden><span id="revLbl"></span><button class="ib" id="revRestore" title="오른쪽 지금 파일을 이 판(왼쪽) 내용으로 바꿉니다 — 저장은 직접(Ctrl+S), Ctrl+Z 로 되돌림">이 판으로 되돌리기</button><button class="ib" id="revLog" title="이 커밋을 로그에서 보기">로그에서 보기</button></div>
     <div id="logView" hidden><div class="lbar"><b id="logTitle">로그</b><label id="logAllL"><input type="checkbox" id="logAll"> 모든 브랜치</label><input id="logQ" type="search" placeholder="메시지·이름·번호로 거르기" autocomplete="off"><button class="ib" id="logReload" title="다시 읽기">다시 읽기</button></div>
-      <div class="lbody"><div id="logList"></div><div id="logDetail"></div></div></div><div id="testView" hidden><div class="lbar"><b>테스트</b><select id="testKind" title="테스트 도구"><option>unittest</option><option>pytest</option><option>phpunit</option></select>
+      <div class="lbody"><div id="logList"></div><div id="logDetail"></div></div></div><div id="dbView" hidden><div class="lbar"><b>DB</b><span id="dbSrc"></span><label class="dbw" title="끄면 읽기 전용(SQLite mode=ro · MySQL READ ONLY 트랜잭션)"><input type="checkbox" id="dbWrite"> 쓰기 허용</label><button class="ib" id="dbReload" title="표 목록 다시">↻</button><button class="ib" id="dbRun" title="실행 — Ctrl+Enter (고른 부분만)">▶ 실행</button><button class="ib" id="dbCsv" title="결과를 CSV 로 복사">CSV 복사</button><span id="dbStat"></span></div>
+      <div class="dbody"><div id="dbTables"></div><div class="dmain"><textarea id="dbSql" spellcheck="false" placeholder="SELECT … — Ctrl+Enter 실행 (고른 부분만 돌림)"></textarea><div id="dbGrid"></div></div></div></div>
+    <div id="setView" hidden><div id="setBody"></div></div><div id="testView" hidden><div class="lbar"><b>테스트</b><select id="testKind" title="테스트 도구"><option>unittest</option><option>pytest</option><option>phpunit</option></select>
         <input type="text" id="testTarget" placeholder="대상 — 비우면 모두 (파일·모듈·이름)" autocomplete="off"><button class="ib" id="testRun" title="돌리기 (Ctrl+Shift+F10 은 지금 파일)">▶ 돌리기</button><button class="ib" id="testFailed" title="실패한 것만 다시">실패만 다시</button><button class="ib" id="testStop" title="멈추기">■ 멈추기</button><span id="testState"></span></div>
       <div class="lbody"><div id="testList"></div><div id="testDetail"></div></div></div>
     <iframe id="prevFrame" title="미리 보기" sandbox="" hidden></iframe><iframe id="chatFrame" title="대화" hidden></iframe>
@@ -345,7 +389,7 @@ header .ib,header a.ib,.tbar .ib,#hunkBar .ib{white-space:nowrap;flex:none}
 </main>
 <section id="side" aria-label="파일 트리">
   <div class="top"><b id="treeName">파일</b>
-    <div class="panes" role="tablist"><button data-p="tree" class="on">파일</button><button data-p="find" title="이름·내용 찾기·바꾸기 (Ctrl+Shift+F · Ctrl+Shift+H)">찾기</button><button data-p="chg" title="git 으로 바뀐 파일 — 누르면 diff">바뀜</button><button data-p="sym" title="지금 파일의 구조 — 클래스·함수 (Ctrl+F12 · Alt+7)">구조</button><button data-p="prob" title="열린 파일들의 오류·경고 (Alt+6)">문제<span class="n" id="probN"></span></button></div>
+    <div class="panes" role="tablist"><button data-p="tree" class="on">파일</button><button data-p="find" title="이름·내용 찾기·바꾸기 (Ctrl+Shift+F · Ctrl+Shift+H)">찾기</button><button data-p="chg" title="git 으로 바뀐 파일 — 누르면 diff">바뀜</button><button data-p="sym" title="지금 파일의 구조 — 클래스·함수 (Ctrl+F12 · Alt+7)">구조</button><button data-p="prob" title="열린 파일들의 오류·경고 (Alt+6)">문제<span class="n" id="probN"></span></button><button data-p="dbg" title="디버거 — 호출 스택·변수·평가·중단점 (Alt+5 · 시작 Shift+F9 · F5)">디버그<span class="n" id="dbgN"></span></button></div>
     <input id="filter" type="search" placeholder="펼친 트리에서 이름 거르기" autocomplete="off"></div>
   <div class="paneBody">
     <div id="tree"></div>
@@ -357,6 +401,10 @@ header .ib,header a.ib,.tbar .ib,#hunkBar .ib{white-space:nowrap;flex:none}
     <div id="chgBox" hidden></div>
     <div id="symBox" hidden></div>
     <div id="probBox" hidden></div>
+    <div id="dbgBox" hidden><div class="dbar"><button class="ib" id="dbGo">▶ 디버그</button><button class="ib" id="dbOver" title="다음 줄 — F8 · F10">⤼</button><button class="ib" id="dbIn" title="들어가기 — F7 · F11">↘</button><button class="ib" id="dbOut" title="나오기 — Shift+F8 · Shift+F11">↗</button><button class="ib" id="dbPause" title="잠깐 멈추기">⏸</button><button class="ib" id="dbStop" title="멈추기 — Ctrl+F2 · Shift+F5">■</button>
+      <select id="dbExc" title="예외에서 멈추기"><option value="none">예외: 안 멈춤</option><option value="uncaught">처리 안 된 예외</option><option value="raised">모든 예외</option></select></div>
+      <div id="dbState"></div><div id="dbDyn"></div>
+      <div class="frow"><input id="dbEval" type="search" placeholder="식 — Enter 평가 · Ctrl+Enter 지켜보기에" autocomplete="off"></div><div id="dbLog"></div></div>
   </div>
 </section>
 <div id="off" hidden><div><h2>작업대가 꺼져 있습니다</h2><p>메신저 → 위 「화면」 → <b>작업대 켜기</b> 를 누르면 이 PC 의 작업 폴더를 여기서 볼 수 있습니다.</p><p>이 화면은 이 PC 에서만 열립니다(폰·메일로는 닿지 않음).</p><p><a href="/">메신저로 가기</a></p></div></div>
@@ -389,6 +437,9 @@ header .ib,header a.ib,.tbar .ib,#hunkBar .ib{white-space:nowrap;flex:none}
     <tr><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>K</kbd> · <kbd>Shift</kbd>+<kbd>F11</kbd></td><td>북마크 넣기·빼기 · 북마크 목록</td></tr>
     <tr><td><kbd>Alt</kbd>+<kbd>9</kbd></td><td>git 로그 — 그래프, 커밋을 누르면 바뀐 파일, 파일을 누르면 그 커밋의 diff(명령 찾기 「이 파일 git 이력」)</td></tr>
     <tr><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>B</kbd></td><td>줄마다 누가·언제 고쳤나(blame) — 커서 줄 끝에는 늘 마지막 커밋이 흐리게(명령 찾기에서 끄기)</td></tr>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>S</kbd> · <kbd>Ctrl</kbd>+<kbd>,</kbd></td><td>설정 — 글꼴·크기·줄 바꿈·미니맵·저장 때 정리, 저장소의 <code>.editorconfig</code> 따르기</td></tr>
+    <tr><td>DB</td><td>트리에서 .db·.sqlite 파일을 열면 DB 보기(표 목록·열·SQL Ctrl+Enter·CSV 복사). 읽기 전용이 기본 — 「쓰기 허용」을 켜야 바뀜. MySQL 은 명령 찾기 → 「DB — MySQL 연결」(pymysql 필요, 암호는 저장 안 함)</td></tr>
+    <tr><td><kbd>Shift</kbd>+<kbd>F9</kbd> · <kbd>F5</kbd></td><td>디버그 — 지금 .py 파일(없으면 마지막). 처음이면 debugpy 설치를 묻습니다. 중단점은 줄 번호 옆을 누르거나 <kbd>Ctrl</kbd>+<kbd>F8</kbd> · <kbd>F9</kbd>, 오른쪽 클릭이면 조건. 디버그 중에는 <kbd>F9</kbd>·<kbd>F5</kbd> 계속 · <kbd>F8</kbd>·<kbd>F10</kbd> 다음 줄 · <kbd>F7</kbd>·<kbd>F11</kbd> 들어가기 · <kbd>Shift</kbd>+<kbd>F8</kbd>·<kbd>Shift</kbd>+<kbd>F11</kbd> 나오기 · <kbd>Ctrl</kbd>+<kbd>F2</kbd>·<kbd>Shift</kbd>+<kbd>F5</kbd> 멈추기. 오른쪽 「디버그」(<kbd>Alt</kbd>+<kbd>5</kbd>)에 호출 스택·변수·지켜보기·평가, 멈춘 동안 낱말에 마우스를 올리면 값, <kbd>Alt</kbd>+<kbd>F8</kbd> 고른 식 평가</td></tr>
     <tr><td><kbd>Shift</kbd>+<kbd>F10</kbd> · <kbd>Ctrl</kbd>+<kbd>F5</kbd></td><td>실행 — 마지막 실행 구성(위 「▶」 단추). <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>F10</kbd> 고르기·만들기(package.json·composer 추천), <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F10</kbd> 지금 파일(테스트 파일이면 테스트). 터미널의 <b>파일:줄</b>을 누르면 그 줄로</td></tr>
     <tr><td>테스트 탭</td><td>unittest · pytest · phpunit 결과를 나무로 — 실패한 것 먼저, 두 번 누르면 그 줄, 「실패만 다시」</td></tr>
     <tr><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>R</kbd></td><td>.http 파일 요청 보내기(요청 위 「▶ 보내기」, <code>@이름 = 값</code> → <code>{{이름}}</code>, <code>###</code> 로 나눔) · 응답은 「⇠ 응답」 탭</td></tr>
@@ -531,6 +582,8 @@ function loadMonaco() {
         lspSetup();
         conflictSetup();
         httpSetup();
+        dbgSetup();
+        edApply();
         monaco.editor.onDidChangeMarkers(() => { clearTimeout(probT); probT = setTimeout(probDraw, 250); });
         ok();
       }, bad);
@@ -563,6 +616,12 @@ function addActions(ed) {
   ed.addAction({ id: 'dnc-run-last', label: '실행(마지막 구성)', keybindings: [KM.Shift | KC.F10, KM.CtrlCmd | KC.F5], run: () => runLast() });
   ed.addAction({ id: 'dnc-run-here', label: '지금 파일 실행·테스트', keybindings: [KM.CtrlCmd | KM.Shift | KC.F10], run: () => runHere() });
   ed.addAction({ id: 'dnc-run-pick', label: '실행 구성 고르기', keybindings: [KM.Alt | KM.Shift | KC.F10], run: () => quickOpen('run') });
+  ed.addAction({ id: 'dnc-settings', label: '설정', keybindings: [KM.CtrlCmd | KM.Alt | KC.KeyS, KM.CtrlCmd | KC.Comma], run: () => openSettings() });
+  ed.addAction({ id: 'dnc-debug', label: '디버그 시작(지금 .py 파일)', run: () => dbgStart() });
+  ed.addAction({ id: 'dnc-bp', label: '중단점 넣기·빼기', contextMenuGroupId: 'navigation', contextMenuOrder: 2, run: e => bpToggle(files[cur.id], e.getPosition().lineNumber) });
+  ed.addAction({ id: 'dnc-bp-cond', label: '조건 있는 중단점', run: e => bpCond(files[cur.id], e.getPosition().lineNumber) });
+  ed.addAction({ id: 'dnc-dbg-pane', label: '디버그 칸', keybindings: [KM.Alt | KC.Digit5], run: () => pane('dbg') });
+  ed.addAction({ id: 'dnc-dbg-eval', label: '고른 식 평가(디버그)', contextMenuGroupId: 'navigation', contextMenuOrder: 3, keybindings: [KM.Alt | KC.F8], run: e => { const s = e.getModel().getValueInRange(e.getSelection()) || (e.getModel().getWordAtPosition(e.getPosition()) || {}).word; pane('dbg'); dbgEval(s); } });
   ed.addAction({ id: 'dnc-preview', label: '마크다운 미리 보기', keybindings: [KM.CtrlCmd | KM.Shift | KC.KeyV], run: () => openPreview() });
   ed.addAction({ id: 'dnc-http', label: '.http 요청 보내기', keybindings: [KM.CtrlCmd | KM.Alt | KC.KeyR], run: e => { const m = e.getModel(); if (m && isHttp(m)) httpSend(m, e.getPosition().lineNumber); else toast('.http 파일에서 쓸 수 있습니다'); } });
   alias('dnc-refs', '쓰는 곳 찾기', [KM.Alt | KC.F7], 'editor.action.referenceSearch.trigger');
@@ -594,10 +653,10 @@ async function loadFile(r, path, quiet) {                  // 파일 하나를 �
     await loadMonaco();
     f.model = monaco.editor.createModel(res.text, res.lang || 'plaintext', monaco.Uri.from({ scheme: 'dnc', path: '/' + encodeURIComponent(r.path) + '/' + path }));
     f.saved = f.model.getAlternativeVersionId();
-    let raf = 0; f.model.onDidChangeContent(() => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; drawTabs(); info(); }); clearTimeout(f.edT); f.edT = setTimeout(() => { bmSync(f); conflictPaint(f); if (cur && files[cur.id] === f) blameSoon(); if (sidePane === 'sym' && cur && files[cur.id] === f) symDraw(); }, 700); });
+    let raf = 0; f.model.onDidChangeContent(() => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; drawTabs(); info(); }); clearTimeout(f.edT); f.edT = setTimeout(() => { bmSync(f); bpSync(f); conflictPaint(f); if (cur && files[cur.id] === f) blameSoon(); if (sidePane === 'sym' && cur && files[cur.id] === f) symDraw(); }, 700); });
   }
   files[id] = f;
-  bmPaint(f); conflictPaint(f);
+  ecApply(f); bmPaint(f); bpPaint(f); conflictPaint(f);
   if (f.model) lspOpen(f);                                 // ⓓ 언어 서버가 있으면 알려 준다(기다리지 않음)
   return f;
 }
@@ -611,6 +670,7 @@ function dropFile(id) {                                    // 어느 탭도 안 
 async function openFile(path, quiet, line, r0) {
   const R = r0 || root;
   if (!R) return;
+  if (DB_RX.test(path)) return openDb(R, path);                          // Ⓘ4 SQLite 파일은 DB 보기로
   if (!quiet) drawer(null);
   const id = fid(R.path, path);
   let t = tabs.find(x => x.kind === 'file' && x.id === id);
@@ -1063,8 +1123,8 @@ async function show(t) {
   $('#hunkBar').hidden = t.kind !== 'diff';
   $('#revBar').hidden = t.kind !== 'rdiff';
   $('#logView').hidden = t.kind !== 'log';
-  $('#testView').hidden = t.kind !== 'tests'; $('#prevFrame').hidden = t.kind !== 'prev';
-  if (t.kind === 'tests' || t.kind === 'prev') { $('#editor').hidden = $('#diffEd').hidden = true; t.kind === 'tests' ? testShow(t) : prevDraw(t); info(); return; }
+  $('#testView').hidden = t.kind !== 'tests'; $('#prevFrame').hidden = t.kind !== 'prev'; $('#dbView').hidden = t.kind !== 'db'; $('#setView').hidden = t.kind !== 'set';
+  if (['tests', 'prev', 'db', 'set'].includes(t.kind)) { $('#editor').hidden = $('#diffEd').hidden = true; ({ tests: testShow, prev: prevDraw, db: dbShow, set: setDraw })[t.kind](t); info(); return; }
   if (t.kind === 'chat') { $('#editor').hidden = $('#diffEd').hidden = true; chatShow(t); info(); return; }
   if (t.kind === 'log') { $('#editor').hidden = $('#diffEd').hidden = true; logShow(t); info(); return; }
   if (t.kind === 'file' && f && f.r.binary) { $('#editor').hidden = $('#diffEd').hidden = true; $('#empty').hidden = false; $('#empty').firstElementChild.replaceChildren(el('h2', '', t.path.split('/').pop()), el('p', '', '그림·이진 파일이라 글로 보여 줄 수 없습니다')); imgShow(t, f); info(); return; }
@@ -1090,7 +1150,7 @@ async function show(t) {
   }
   info();
 }
-const TAB_MARK = { log: '⎇ ', rdiff: '◷ ', tests: '▶ ', view: '⇠ ', prev: '◫ ' };
+const TAB_MARK = { log: '⎇ ', rdiff: '◷ ', tests: '▶ ', view: '⇠ ', prev: '◫ ', db: '⛁ ', set: '⚙ ' };
 function drawTabs() {
   const box = $('#tabs'); box.replaceChildren();
   for (const t of tabs) {
@@ -1121,7 +1181,7 @@ function close(t) {
   dropFile(t.id);
   if (cur === t) {
     cur = tabs[i] || tabs[i - 1] || null;
-    if (cur) show(cur); else { curFile = ''; editor && editor.setModel(null); diffEd && diffEd.setModel(null); $('#editor').hidden = false; $('#diffEd').hidden = $('#chatFrame').hidden = $('#hunkBar').hidden = $('#revBar').hidden = $('#logView').hidden = $('#testView').hidden = $('#prevFrame').hidden = true; $('#empty').hidden = false; drawTabs(); info(); }
+    if (cur) show(cur); else { curFile = ''; editor && editor.setModel(null); diffEd && diffEd.setModel(null); $('#editor').hidden = false; $('#diffEd').hidden = $('#chatFrame').hidden = $('#hunkBar').hidden = $('#revBar').hidden = $('#logView').hidden = $('#testView').hidden = $('#prevFrame').hidden = $('#dbView').hidden = $('#setView').hidden = true; $('#empty').hidden = false; drawTabs(); info(); }
   } else drawTabs();
   saveTabs();
 }
@@ -1129,6 +1189,7 @@ function saveTabs() { const ft = tabs.filter(t => t.kind === 'file'); store.set(
 async function save(f, force, quiet) {                     // quiet: 여러 파일을 한꺼번에(모두 저장·바꾸기) — 알림·트리 다시 그리기는 부른 쪽이
   if (!f || !f.model) return;
   if (!isDirty(f) && !force) { if (!quiet) toast('바뀐 것이 없습니다'); return; }
+  saveTidy(f);
   const ver = f.model.getAlternativeVersionId();
   try {
     const r = await post('/api/ide/write', { root: f.root, path: f.path, text: f.model.getValue(monaco.editor.EndOfLinePreference.LF), mtime_ns: f.r.mtime_ns,
@@ -1146,7 +1207,7 @@ async function save(f, force, quiet) {                     // quiet: 여러 파�
 async function refreshQuiet(f) {                           // 디스크가 바뀌었을 때만 다시 읽는다(탭 없이 읽어 둔 model)
   let res; try { res = await get('/api/ide/read', { root: f.root, path: f.path }); } catch (e) { return; }
   if (res.binary || !f.model || res.mtime_ns === f.r.mtime_ns) return;
-  f.r = res; f.model.setValue(res.text); f.saved = f.model.getAlternativeVersionId(); bmPaint(f);
+  f.r = res; f.model.setValue(res.text); f.saved = f.model.getAlternativeVersionId(); bmPaint(f); bpPaint(f);
 }
 async function saveAll() {
   const ds = Object.values(files).filter(isDirty);
@@ -1208,7 +1269,8 @@ function pane(p) {
   for (const b of document.querySelectorAll('.panes button')) b.classList.toggle('on', b.dataset.p === p);
   $('#tree').hidden = p !== 'tree'; $('#filter').hidden = p !== 'tree';
   $('#findBox').hidden = p !== 'find'; $('#chgBox').hidden = p !== 'chg';
-  $('#symBox').hidden = p !== 'sym'; $('#probBox').hidden = p !== 'prob';
+  $('#symBox').hidden = p !== 'sym'; $('#probBox').hidden = p !== 'prob'; $('#dbgBox').hidden = p !== 'dbg';
+  if (p === 'dbg') dbgDraw();
   if (p === 'find') setTimeout(() => $('#fq').focus(), 0);
   if (p === 'chg') loadChanges();
   if (p === 'sym') symDraw();
@@ -1776,14 +1838,19 @@ function termLinks(t) {
     cb(out.length ? out : undefined);
   } });
 }
-function openPathLine(t, p, ln) {
-  const norm = s => s.replace(/\\/g, '/').replace(/\/+$/, '');
-  let abs = norm(p);
-  if (!/^([A-Za-z]:)?\//.test(abs)) abs = norm(t.cwd) + '/' + abs.replace(/^\.\//, '');
+const pnorm = s => String(s || '').replace(/\\/g, '/').replace(/\/+$/, '');
+function absToRoot(p, cwd) {                                              // 절대(또는 cwd 기준) 경로 → {R, rel} — 작업 폴더 밖이면 null
+  let abs = pnorm(p);
+  if (!/^([A-Za-z]:)?\//.test(abs)) abs = pnorm(cwd) + '/' + abs.replace(/^\.\//, '');
   const parts = []; for (const x of abs.split('/')) { if (x === '..') parts.pop(); else if (x !== '.') parts.push(x); } abs = parts.join('/');
-  const R = roots.filter(r => (abs.toLowerCase() + '/').startsWith(norm(r.path).toLowerCase() + '/')).sort((a, b) => b.path.length - a.path.length)[0];
-  if (!R) { toast('작업 폴더 밖 파일이라 열지 않습니다 — ' + p); return; }
-  openFile(abs.slice(norm(R.path).length + 1), false, ln, R);
+  const R = roots.filter(r => (abs.toLowerCase() + '/').startsWith(pnorm(r.path).toLowerCase() + '/')).sort((a, b) => b.path.length - a.path.length)[0];
+  return R ? { R, rel: abs.slice(pnorm(R.path).length + 1) } : null;
+}
+function rootAbs(rootPath, rel) { const w = /\\/.test(rootPath); return pnorm(rootPath).replace(/\//g, w ? '\\' : '/') + (w ? '\\' : '/') + (w ? rel.replace(/\//g, '\\') : rel); }
+function openPathLine(t, p, ln) {
+  const h = absToRoot(p, t.cwd);
+  if (!h) { toast('작업 폴더 밖 파일이라 열지 않습니다 — ' + p); return; }
+  openFile(h.rel, false, ln, h.R);
 }
 /* 테스트 탭 — 돌리고(서버가 따로 프로세스) 0.7초마다 보고, 끝나면 나무 */
 async function openTests(R, kind, target) {
@@ -1947,6 +2014,468 @@ async function imgShow(t, f) {                                             // �
     img.onload = () => { if (cur === t) $('#empty').firstElementChild.replaceChildren(el('h2', '', t.path.split('/').pop()), img, el('p', '', img.naturalWidth + ' × ' + img.naturalHeight + ' · ' + (f.r.size >= 1024 ? Math.round(f.r.size / 1024) + 'KB' : f.r.size + 'B'))); };
   } catch (e) {}
 }
+
+/* ---------- Ⓘ4 디버거 — debugpy(DAP). 중단점(줄 번호 옆 · Ctrl+F8 · F9) · 오른쪽 「디버그」 칸 · PhpStorm/VS Code 단계 키 ---------- */
+let bps = store.get('bp', []);                                          // {rootPath, path, line, cond, text}
+const bpOf = f => bps.filter(b => b.rootPath === f.rootPath && b.path === f.path);
+function bpPaint(f) {
+  if (!f || !f.model || f.model.isDisposed()) return;
+  f.bpIds = f.model.deltaDecorations(f.bpIds || [], bpOf(f).filter(b => b.line <= f.model.getLineCount()).map(b => ({ range: new monaco.Range(b.line, 1, b.line, 1),
+    options: { isWholeLine: true, stickiness: 1, glyphMarginClassName: 'bp-dot' + (b.cond ? ' cond' : '') + (b.bad ? ' bad' : ''),
+      glyphMarginHoverMessage: { value: (b.bad ? '이 줄에선 멈출 수 없습니다(빈 줄·주석?) — ' : '') + (b.cond ? '조건 `' + b.cond.replace(/`/g, "'") + '` — ' : '') + '중단점 · 누르면 뺌 · 오른쪽 클릭 → 조건' },
+      overviewRuler: { color: '#c8453a', position: 4 } } })));
+}
+function bpSync(f) {
+  if (!f || !f.model || f.model.isDisposed() || !f.bpIds || !f.bpIds.length) return;
+  const mine = bpOf(f), lines = f.bpIds.map(id => f.model.getDecorationRange(id)).filter(Boolean).map(r => r.startLineNumber);
+  if (mine.length !== lines.length) return;
+  let ch = false; mine.forEach((b, i) => { if (b.line !== lines[i]) { b.line = lines[i]; b.text = f.model.getLineContent(b.line).trim().slice(0, 80); ch = true; } });
+  if (ch) { store.set('bp', bps); dbgSendBps(f.rootPath, f.path); }
+}
+function bpToggle(f, line, cond) {
+  f = f || (cur && cur.kind === 'file' ? files[cur.id] : null);
+  if (!f || !f.model) { toast('파일 탭에서 쓸 수 있습니다'); return; }
+  bpSync(f);
+  line = line || editor.getPosition().lineNumber;
+  const i = bps.findIndex(b => b.rootPath === f.rootPath && b.path === f.path && b.line === line);
+  const text = f.model.getLineContent(line).trim().slice(0, 80);
+  if (cond !== undefined) { if (i >= 0) bps[i].cond = cond; else bps.push({ rootPath: f.rootPath, path: f.path, line, text, cond }); }
+  else if (i >= 0) bps.splice(i, 1);
+  else bps.push({ rootPath: f.rootPath, path: f.path, line, text });
+  bps = bps.slice(-300); store.set('bp', bps); bpPaint(f); dbgSendBps(f.rootPath, f.path);
+  if (sidePane === 'dbg') dbgDraw();
+}
+function bpCond(f, line) {
+  f = f || (cur && cur.kind === 'file' ? files[cur.id] : null); if (!f) return;
+  line = line || editor.getPosition().lineNumber;
+  const b = bps.find(x => x.rootPath === f.rootPath && x.path === f.path && x.line === line);
+  const c = prompt('조건 — 참일 때만 멈춤 (예: i == 10). 비우면 조건 없이', b && b.cond || ''); if (c == null) return;
+  bpToggle(f, line, c.trim());
+}
+let dbg = null, dbgGone = null, dbgWatch = store.get('dbgWatch', []).map(expr => ({ expr, val: '' }));                                          // 지금 디버그 · 끝난 디버그(칸에 마지막 기록을 남기려고)
+const wsBase = () => (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host;
+async function dbgStart(path0, R0) {
+  if (dbg) { toast('디버그 중입니다 — 멈추고 다시(Ctrl+F2 · Shift+F5)'); return; }
+  let R = R0, path = path0;
+  if (!path && cur && cur.kind === 'file' && /\.py$/i.test(cur.path)) { R = rootOf(cur); path = cur.path; }
+  if (!path && root && store.get('dbgLast:' + root.path, '')) { R = root; path = store.get('dbgLast:' + root.path, ''); }
+  if (!path || !R) { toast('파이썬(.py) 파일 탭에서 디버그를 시작하세요 — Shift+F9 · F5'); return; }
+  for (const f of Object.values(files)) if (f.rootPath === R.path && isDirty(f)) await save(f, false, true);
+  let v; try { v = await post('/api/ide/debug', { root: R.key, path }); } catch (e) { toast(e.message); return; }
+  if (v.need) {
+    if (confirm('파이썬 디버거 debugpy(MIT·무료)가 이 PC 에 없습니다.\n터미널에서 「pip install --user debugpy」 로 설치할까요? 끝나면 다시 Shift+F9.')) openT({ root: R.key, cmd: 'install', lang: 'debugpy' });
+    return;
+  }
+  store.set('dbgLast:' + R.path, path);
+  const d = dbg = { R, path, port: v.port, seq: 1, pend: {}, state: 'starting', inited: false, threadId: null, frames: [], fi: 0, frameId: null, scopes: [], vars: {}, open: new Set(), log: [] };
+  dbgGone = null; pane('dbg'); drawer('side'); dbgDraw();
+  let t = terms.find(x => x.alive && (x.dbgKey === R.path + '::' + path || (x.title === '🐞 ' + path.split('/').pop() && pnorm(x.cwd).toLowerCase() === pnorm(R.path).toLowerCase())));   // 같은 파일을 디버그하던 터미널이 남아 있으면 거기서 다시
+  if (t) { fold(false); showT(t); tsend(t, 'i\x03'); setTimeout(() => tsend(t, 'i' + v.cmd + '\r'), 300); }
+  else {
+    t = await openT({ root: R.key, cmd: 'run', title: '🐞 ' + path.split('/').pop() });
+    if (!t) { dbg = null; dbgDraw(); return; }
+    t.dbgKey = R.path + '::' + path; t.pending = v.cmd;
+    if (t.ws && t.ws.readyState === 1) { tsend(t, 'i' + t.pending + '\r'); t.pending = null; }
+  }
+  d.term = t;
+  let ws; try { ws = new WebSocket(wsBase() + '/ws/dap?port=' + d.port, ['dnc.' + tok]); } catch (e) { dbgEnd('디버거에 붙지 못했습니다: ' + e.message); return; }
+  d.ws = ws;
+  ws.onopen = () => {
+    dbgReq('initialize', { clientID: 'dnc', clientName: 'D&C 작업대', adapterID: 'debugpy', locale: 'ko', linesStartAt1: true, columnsStartAt1: true, pathFormat: 'path', supportsVariableType: true })
+      .then(() => dbgReq('attach', { connect: { host: '127.0.0.1', port: d.port }, justMyCode: true }).catch(e => dbgLog('붙이기 실패: ' + e.message, 'err')))
+      .catch(e => dbgLog('시작 실패: ' + e.message, 'err'));
+  };
+  ws.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch (x) { return; } dbgOn(d, m); };
+  ws.onclose = () => { if (dbg === d) dbgEnd(d.state === 'starting' ? '프로그램에 붙지 못했습니다 — 터미널을 보세요' : '디버그가 끝났습니다'); };
+}
+function dbgReq(command, args) {
+  const d = dbg; if (!d || !d.ws || d.ws.readyState !== 1) return Promise.reject(new Error('디버그 중이 아닙니다'));
+  const seq = d.seq++;
+  return new Promise((ok, bad) => { d.pend[seq] = { ok, bad, command }; d.ws.send(JSON.stringify({ seq, type: 'request', command, arguments: args || {} })); });
+}
+function dbgLog(s, cls) { const d = dbg || dbgGone; if (!d) return; d.log.push({ s: String(s), cls: cls || '' }); if (d.log.length > 400) d.log.splice(0, d.log.length - 400); dbgLogDraw(); }
+async function dbgOn(d, m) {
+  if (m.type === 'response') {
+    const p = d.pend[m.request_seq]; if (!p) return; delete d.pend[m.request_seq];
+    if (m.success) p.ok(m.body || {}); else p.bad(new Error(m.message || (m.body && m.body.error && m.body.error.format) || p.command + ' 실패'));
+    return;
+  }
+  if (m.type !== 'event' || dbg !== d) return;
+  const b = m.body || {};
+  if (m.event === 'initialized') {
+    d.inited = true;
+    try { await dbgSendBpsAll(); await dbgExc(); await dbgReq('configurationDone'); } catch (e) { dbgLog(e.message, 'err'); }
+    if (d.state === 'starting') d.state = 'running';
+    dbgDraw();
+  } else if (m.event === 'stopped') {
+    d.state = 'stopped'; d.threadId = b.threadId || d.threadId;
+    d.reason = ({ breakpoint: '중단점', step: '한 걸음', exception: '예외', pause: '잠깐 멈춤', entry: '시작', 'function breakpoint': '함수 중단점' })[b.reason] || b.reason || '';
+    if (b.text || b.description) d.reason += ' — ' + (b.text || b.description);
+    await dbgStack();
+  } else if (m.event === 'continued') {
+    d.state = 'running'; dbgLineClear(); dbgDraw();
+  } else if (m.event === 'thread') {
+    if (b.reason === 'started' && !d.threadId) d.threadId = b.threadId;
+  } else if (m.event === 'output') {
+    if (b.category !== 'telemetry' && b.output) dbgLog(b.output.replace(/\n$/, ''), b.category === 'stderr' ? 'err' : '');
+  } else if (m.event === 'exited') {
+    dbgLog('프로그램 끝 — 끝 코드 ' + b.exitCode);
+  } else if (m.event === 'terminated') {
+    dbgEnd('디버그가 끝났습니다');
+  }
+}
+async function dbgExc() { const v = $('#dbExc').value; await dbgReq('setExceptionBreakpoints', { filters: v === 'none' ? [] : v === 'raised' ? ['raised', 'uncaught'] : ['uncaught'] }); }
+async function dbgSendBps(rootPath, path) {
+  const d = dbg; if (!d || !d.inited) return;
+  const mine = bps.filter(b => b.rootPath === rootPath && b.path === path);
+  try {
+    const r = await dbgReq('setBreakpoints', { source: { path: rootAbs(rootPath, path), name: path.split('/').pop() }, breakpoints: mine.map(b => Object.assign({ line: b.line }, b.cond ? { condition: b.cond } : {})), lines: mine.map(b => b.line) });
+    (r.breakpoints || []).forEach((x, i) => { if (mine[i]) mine[i].bad = x.verified === false; });
+    const f = files[fid(rootPath, path)]; if (f) bpPaint(f);
+  } catch (e) { dbgLog('중단점: ' + e.message, 'err'); }
+}
+async function dbgSendBpsAll() {
+  const seen = new Set(); for (const b of bps) { const k = b.rootPath + '\n' + b.path; if (!seen.has(k)) { seen.add(k); await dbgSendBps(b.rootPath, b.path); } }
+}
+async function dbgStack() {
+  const d = dbg; if (!d) return;
+  try { d.frames = (await dbgReq('stackTrace', { threadId: d.threadId, startFrame: 0, levels: 60 })).stackFrames || []; } catch (e) { d.frames = []; dbgLog(e.message, 'err'); }
+  const mine = d.frames.findIndex(fr => fr.source && fr.source.path && absToRoot(fr.source.path));
+  await dbgFrame(mine >= 0 ? mine : 0, true);
+  for (const w of dbgWatch) w.val = ''; for (const w of dbgWatch) dbgWatchEval(w);
+}
+async function dbgFrame(i, auto) {
+  const d = dbg; if (!d) return;
+  const fr = d.frames[i]; d.fi = i; d.frameId = fr ? fr.id : null; d.scopes = []; d.vars = {};
+  dbgDraw();
+  if (!fr) return;
+  const h = fr.source && fr.source.path ? absToRoot(fr.source.path) : null;
+  if (h) {
+    await openFile(h.rel, false, fr.line, h.R);
+    dbgLineClear();
+    const f = files[fid(h.R.path, h.rel)];
+    if (f && f.model) { f.dbgIds = f.model.deltaDecorations(f.dbgIds || [], [{ range: new monaco.Range(fr.line, 1, fr.line, 1), options: { isWholeLine: true, className: 'dbg-cur', glyphMarginClassName: 'dbg-arrow', overviewRuler: { color: '#e0a000', position: 7 } } }]); d.lineF = f; }
+  } else if (!auto) toast('작업 폴더 밖 파일이라 열지 않습니다 — ' + ((fr.source && (fr.source.path || fr.source.name)) || fr.name));
+  try {
+    d.scopes = (await dbgReq('scopes', { frameId: fr.id })).scopes || [];
+    for (const s of d.scopes) if (!s.expensive) { d.open.add(s.variablesReference); await dbgVars(s.variablesReference); }
+  } catch (e) { dbgLog(e.message, 'err'); }
+  dbgDraw();
+}
+async function dbgVars(ref) {
+  const d = dbg; if (!d || !ref || d.vars[ref]) return;
+  try { d.vars[ref] = ((await dbgReq('variables', { variablesReference: ref })).variables || []).slice(0, 500); } catch (e) { d.vars[ref] = [{ name: '(읽지 못함)', value: e.message, variablesReference: 0 }]; }
+}
+const srcName = fr => (fr.source && (fr.source.name || pnorm(fr.source.path).split('/').pop())) || '?';
+function dbgLineClear() { const d = dbg || dbgGone; if (d && d.lineF && d.lineF.model && !d.lineF.model.isDisposed()) d.lineF.dbgIds = d.lineF.model.deltaDecorations(d.lineF.dbgIds || [], []); }
+async function dbgStep(cmd) {
+  const d = dbg; if (!d) { if (cmd === 'continue') dbgStart(); return; }
+  if (cmd === 'pause') { if (d.state === 'running') dbgReq('pause', { threadId: d.threadId || 0 }).catch(e => toast(e.message)); return; }
+  if (d.state !== 'stopped') { toast(d.state === 'starting' ? '프로그램이 뜨는 중입니다' : '도는 중입니다 — 중단점에서 멈추면 쓸 수 있어요 (⏸ 로 잠깐 멈춤)'); return; }
+  d.state = 'running'; dbgLineClear(); dbgDraw();
+  dbgReq(cmd, { threadId: d.threadId }).catch(e => { toast(e.message); });
+}
+async function dbgStop() {
+  const d = dbg; if (!d) return;
+  try { await Promise.race([dbgReq('disconnect', { terminateDebuggee: true }), new Promise(r => setTimeout(r, 1500))]); } catch (e) {}
+  if (dbg === d) dbgEnd('멈췄습니다');
+}
+function dbgEnd(msg) {
+  const d = dbg; if (!d) return;
+  dbgLineClear(); dbg = null; d.state = 'ended'; dbgGone = d;
+  for (const k of Object.keys(d.pend)) d.pend[k].bad(new Error('디버그가 끝났습니다'));
+  try { d.ws && d.ws.close(); } catch (e) {}
+  for (const f of Object.values(files)) if (f.model && bpOf(f).some(b => b.bad)) { bpOf(f).forEach(b => { b.bad = false; }); bpPaint(f); }
+  dbgLog(msg); dbgDraw(); toast(msg);
+}
+async function dbgEval(expr, watch) {
+  const d = dbg; expr = String(expr || '').trim(); if (!expr) return;
+  if (watch) { const w = { expr, val: '' }; dbgWatch.push(w); store.set('dbgWatch', dbgWatch.map(x => x.expr)); if (d && d.state === 'stopped') await dbgWatchEval(w); dbgDraw(); return; }
+  if (!d || d.state !== 'stopped') { toast('멈춘 동안에만 평가할 수 있습니다'); return; }
+  dbgLog('› ' + expr, 'in');
+  try { const r = await dbgReq('evaluate', { expression: expr, frameId: d.frameId, context: 'repl' }); dbgLog(r.result + (r.type ? '   (' + r.type + ')' : '')); }
+  catch (e) { dbgLog(e.message, 'err'); }
+}
+async function dbgWatchEval(w) {
+  const d = dbg; if (!d || d.state !== 'stopped') return;
+  try { const r = await dbgReq('evaluate', { expression: w.expr, frameId: d.frameId, context: 'watch' }); w.val = r.result; w.err = false; } catch (e) { w.val = e.message; w.err = true; }
+  if (sidePane === 'dbg') dbgDraw();
+}
+function dbgLogDraw() { const d = dbg || dbgGone, box = $('#dbLog'); box.replaceChildren(...((d && d.log) || []).slice(-200).map(x => el('div', x.cls, x.s))); box.scrollTop = box.scrollHeight; }
+function dbgDraw() {
+  const d = dbg || dbgGone, live = !!dbg, st = dbg ? dbg.state : 'off';
+  $('#dbgN').textContent = st === 'stopped' ? '●' : st === 'running' || st === 'starting' ? '▸' : '';
+  $('#dbGo').textContent = live ? '▶ 계속' : '▶ 디버그';
+  $('#dbGo').title = live ? '계속 — F9 · F5' : '지금 .py 파일(없으면 마지막) 디버그 — Shift+F9 · F5';
+  for (const [id, on] of [['#dbOver', st === 'stopped'], ['#dbIn', st === 'stopped'], ['#dbOut', st === 'stopped'], ['#dbPause', st === 'running'], ['#dbStop', live]]) $(id).disabled = !on;
+  $('#dbGo').disabled = live && st !== 'stopped';
+  const fr = dbg && dbg.frames[dbg.fi];
+  $('#dbState').textContent = !d ? '디버그 안 함 — .py 파일에서 Shift+F9 · F5. 줄 번호 옆을 누르면 중단점'
+    : st === 'starting' ? '프로그램이 뜨는 중 … (' + d.path + ')' : st === 'running' ? '도는 중 — ' + d.path
+    : st === 'stopped' ? '멈춤' + (d.reason ? ' · ' + d.reason : '') + (fr ? ' — ' + srcName(fr) + ':' + fr.line : '') : '끝 — ' + d.path;
+  const box = $('#dbDyn'); box.replaceChildren();
+  const sec = s => box.append(el('div', 'fpath dsec', s));
+  if (dbg && st === 'stopped') {
+    sec('호출 스택');
+    dbg.frames.forEach((x, i) => {
+      const r = el('div', 'node' + (i === dbg.fi ? ' on' : '')), inRoot = x.source && x.source.path && absToRoot(x.source.path);
+      r.append(el('span', 'nm', x.name), el('span', 'g', srcName(x) + ':' + x.line));
+      if (!inRoot) r.style.opacity = '.6';
+      r.title = (x.source && x.source.path) || ''; r.onclick = () => dbgFrame(i); box.append(r);
+    });
+    sec('변수');
+    const draw = (vs, depth) => {
+      for (const v of vs) {
+        const r = el('div', 'node dv'), has = v.variablesReference > 0, open = has && dbg.open.has(v.variablesReference);
+        r.style.paddingLeft = (8 + depth * 14) + 'px';
+        r.append(el('span', 'tw', has ? (open ? '▾' : '▸') : ''), el('span', 'vn', v.name), el('span', 'vv', v.value));
+        r.title = v.name + (v.type ? ' : ' + v.type : '') + '\n' + v.value;
+        if (has) r.onclick = async () => { if (open) dbg.open.delete(v.variablesReference); else { dbg.open.add(v.variablesReference); await dbgVars(v.variablesReference); } dbgDraw(); };
+        box.append(r);
+        if (open && dbg.vars[v.variablesReference]) draw(dbg.vars[v.variablesReference], depth + 1);
+      }
+    };
+    for (const s of dbg.scopes) {
+      const has = dbg.open.has(s.variablesReference), r = el('div', 'node');
+      r.append(el('span', 'tw', has ? '▾' : '▸'), el('b', 'nm', s.name));
+      r.onclick = async () => { if (has) dbg.open.delete(s.variablesReference); else { dbg.open.add(s.variablesReference); await dbgVars(s.variablesReference); } dbgDraw(); };
+      box.append(r);
+      if (has && dbg.vars[s.variablesReference]) draw(dbg.vars[s.variablesReference], 1);
+    }
+  }
+  const ws = dbgWatch;
+  if (ws.length) {
+    sec('지켜보기');
+    ws.forEach((w, i) => {
+      const r = el('div', 'node dv'), x = el('button', 'ib xs', '×');
+      r.append(el('span', 'vn', w.expr), el('span', 'vv' + (w.err ? ' err' : ''), w.val || (live ? '' : '—')), x);
+      x.onclick = e => { e.stopPropagation(); ws.splice(i, 1); store.set('dbgWatch', ws.map(z => z.expr)); dbgDraw(); };
+      box.append(r);
+    });
+  }
+  sec('중단점 ' + bps.length);
+  if (!bps.length) box.append(el('div', 'more', '줄 번호 옆(왼쪽 빈칸)을 누르거나 Ctrl+F8 · F9'));
+  for (const b of bps) {
+    const r = el('div', 'node'), x = el('button', 'ib xs', '×');
+    r.append(el('span', 'bp-mini' + (b.cond ? ' cond' : '')), el('span', 'nm', b.path.split('/').pop() + ':' + b.line), el('span', 'g', b.cond ? 'if ' + b.cond : b.text || ''), x);
+    r.title = b.rootPath + ' · ' + b.path + ':' + b.line + (b.cond ? '\n조건: ' + b.cond : '');
+    r.onclick = () => { const R = roots.find(z => z.path === b.rootPath); if (R) openFile(b.path, false, b.line, R); };
+    x.onclick = e => { e.stopPropagation(); const f = files[fid(b.rootPath, b.path)]; bps.splice(bps.indexOf(b), 1); store.set('bp', bps); if (f) bpPaint(f); dbgSendBps(b.rootPath, b.path); dbgDraw(); };
+    box.append(r);
+  }
+  if (bps.length) { const all = el('button', 'ib', '모두 빼기'); all.onclick = () => { const ks = new Set(bps.map(b => b.rootPath + '\n' + b.path)); bps = []; store.set('bp', bps); for (const k of ks) { const [rp, p] = k.split('\n'); const f = files[fid(rp, p)]; if (f) bpPaint(f); dbgSendBps(rp, p); } dbgDraw(); }; const w = el('div', 'frow'); w.append(all); box.append(w); }
+  dbgLogDraw();
+}
+$('#dbGo').onclick = () => dbg ? dbgStep('continue') : dbgStart();
+$('#dbOver').onclick = () => dbgStep('next'); $('#dbIn').onclick = () => dbgStep('stepIn'); $('#dbOut').onclick = () => dbgStep('stepOut');
+$('#dbPause').onclick = () => dbgStep('pause'); $('#dbStop').onclick = () => dbgStop();
+$('#dbExc').value = store.get('dbgExc', 'uncaught');
+$('#dbExc').onchange = () => { store.set('dbgExc', $('#dbExc').value); if (dbg && dbg.inited) dbgExc().catch(e => toast(e.message)); };
+$('#dbEval').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); dbgEval(e.target.value, e.ctrlKey || e.metaKey); if (e.ctrlKey || e.metaKey) e.target.value = ''; } };
+/* 키 — 디버그 안 할 때: Shift+F9·F5 시작, F9·Ctrl+F8 중단점. 디버그 중: F9·F5 계속, F8·F10 다음 줄, F7·F11 들어가기, Shift+F8·Shift+F11 나오기, Ctrl+F2·Shift+F5 멈추기 */
+window.addEventListener('keydown', e => {
+  if (!/^F\d+$/.test(e.key) || e.altKey || !$('#qo').hidden || (e.target.closest && e.target.closest('.xterm'))) return;
+  const k = e.key, S = e.shiftKey, C = e.ctrlKey || e.metaKey;
+  let fn = null;
+  if (!dbg) {
+    if ((k === 'F9' && S && !C) || (k === 'F5' && !S && !C)) fn = () => dbgStart();
+    else if ((k === 'F9' && !S && !C) || (k === 'F8' && C && !S)) fn = () => bpToggle();
+  } else {
+    if ((k === 'F9' || k === 'F5') && !S && !C) fn = () => dbgStep('continue');
+    else if ((k === 'F8' || k === 'F10') && !S && !C) fn = () => dbgStep('next');
+    else if ((k === 'F7' || k === 'F11') && !S && !C) fn = () => dbgStep('stepIn');
+    else if ((k === 'F8' || k === 'F11') && S && !C) fn = () => dbgStep('stepOut');
+    else if ((k === 'F2' && C && !S) || (k === 'F5' && S && !C)) fn = () => dbgStop();
+    else if (k === 'F8' && C && !S) fn = () => bpToggle();
+  }
+  if (fn) { e.preventDefault(); e.stopPropagation(); fn(); }
+}, true);
+function dbgSetup() {
+  editor.updateOptions({ glyphMargin: true });
+  editor.onMouseDown(e => {
+    const T = monaco.editor.MouseTargetType;
+    if (!cur || cur.kind !== 'file' || !e.target.position || (e.target.type !== T.GUTTER_GLYPH_MARGIN && e.target.type !== T.GUTTER_LINE_DECORATIONS)) return;
+    if (e.event.rightButton) { bpCond(files[cur.id], e.target.position.lineNumber); return; }
+    if (e.event.leftButton) bpToggle(files[cur.id], e.target.position.lineNumber);
+  });
+  monaco.languages.registerHoverProvider('python', { async provideHover(m, pos) {           // 멈춘 동안 낱말 위에 마우스 → 값
+    const d = dbg; if (!d || d.state !== 'stopped' || !d.frameId) return null;
+    const s = m.getLineContent(pos.lineNumber); let hit = null;
+    for (const x of s.matchAll(/[A-Za-z_][\w]*(?:\.[A-Za-z_][\w]*)*/g)) if (pos.column >= x.index + 1 && pos.column <= x.index + x[0].length + 1) hit = x;
+    if (!hit || /^(def|class|return|if|else|elif|for|while|in|not|and|or|import|from|as|with|try|except|finally|raise|pass|None|True|False|lambda|yield|is)$/.test(hit[0])) return null;
+    const upto = hit[0].slice(0, hit[0].indexOf('.', pos.column - 1 - hit.index) < 0 ? undefined : hit[0].indexOf('.', pos.column - 1 - hit.index));
+    try {
+      const r = await dbgReq('evaluate', { expression: upto, frameId: d.frameId, context: 'hover' });
+      return { range: new monaco.Range(pos.lineNumber, hit.index + 1, pos.lineNumber, hit.index + 1 + upto.length), contents: [{ value: '**' + upto + '**' + (r.type ? ' · ' + r.type : '') }, { value: '```\n' + String(r.result).slice(0, 3000).replace(/```/g, 'ʼʼʼ') + '\n```' }] };
+    } catch (e) { return null; }
+  } });
+}
+
+/* ---------- Ⓘ4 DB 보기 — SQLite 파일(트리에서 .db·.sqlite 를 열면) · MySQL(pymysql 있으면, 암호는 이 창에만). 읽기 전용이 기본 ---------- */
+const DB_RX = /\.(db|sqlite3?|db3)$/i;
+async function openDb(R, path, conn) {
+  R = R || root;
+  const id = conn ? 'db::mysql::' + conn.user + '@' + conn.host + ':' + (conn.port || 3306) + '/' + (conn.db || '') : 'db::' + R.path + '::' + path;
+  let t = tabs.find(x => x.id === id);
+  if (!t) {
+    t = conn ? { kind: 'db', id, dbk: 'mysql', conn, root: R && R.key, rootPath: R ? R.path : '', tab: conn.db || conn.host, label: 'MySQL — ' + conn.user + '@' + conn.host + ':' + (conn.port || 3306) + '/' + (conn.db || '') + ' (읽기 전용이 기본)' }
+      : { kind: 'db', id, dbk: 'sqlite', root: R.key, rootPath: R.path, path, tab: path.split('/').pop(), label: path + ' — SQLite (읽기 전용이 기본)' };
+    t.sql = store.get('dbSql:' + id, ''); t.res = null; t.tables = null; t.openT = new Set();
+    tabs.push(t);
+  }
+  drawer(null); await show(t);
+  if (!t.tables) dbLoadTables(t);
+}
+const dbBody = t => Object.assign({ kind: t.dbk }, t.dbk === 'sqlite' ? { root: t.root, path: t.path } : { conn: t.conn });
+async function dbLoadTables(t) {
+  $('#dbStat').textContent = '표 목록 읽는 중…';
+  try { t.tables = (await post('/api/ide/db', Object.assign(dbBody(t), { tables: true }))).tables; $('#dbStat').textContent = '표 ' + t.tables.length + '개'; }
+  catch (e) { t.tables = []; $('#dbStat').textContent = e.message; }
+  if (cur === t) dbShow(t);
+}
+function dbShow(t) {
+  $('#dbSrc').textContent = t.label; $('#dbSql').value = t.sql || ''; $('#dbWrite').checked = !!t.write;
+  const box = $('#dbTables'); box.replaceChildren();
+  const q = t.dbk === 'mysql' ? n => '`' + n.replace(/`/g, '``') + '`' : n => '"' + n.replace(/"/g, '""') + '"';
+  for (const x of t.tables || []) {
+    const open = t.openT.has(x.name), r = el('div', 'node'), tw = el('span', 'tw', open ? '▾' : '▸');
+    r.append(tw, el('span', 'nm', x.name), el('span', 'g', x.type === 'view' ? '뷰' : ''));
+    r.title = '누르면 앞 200줄 · ▸ 열 보기'; tw.onclick = e => { e.stopPropagation(); if (open) t.openT.delete(x.name); else t.openT.add(x.name); dbShow(t); };
+    r.onclick = () => { t.sql = 'SELECT * FROM ' + q(x.name) + ' LIMIT 200'; $('#dbSql').value = t.sql; dbRun(t); };
+    box.append(r);
+    if (open) for (const c of x.cols) { const cr = el('div', 'node dv'); cr.style.paddingLeft = '30px'; cr.append(el('span', 'vn', (c.pk ? '🔑 ' : '') + c.name), el('span', 'vv', c.type)); box.append(cr); }
+  }
+  if (t.tables && !t.tables.length) box.append(el('div', 'more', '표가 없습니다'));
+  dbGrid(t);
+}
+async function dbRun(t) {
+  const ta = $('#dbSql'), sel = ta.value.slice(ta.selectionStart, ta.selectionEnd).trim();
+  t.sql = ta.value; store.set('dbSql:' + t.id, t.sql.slice(0, 20000));
+  const sql = sel || t.sql.trim(); if (!sql) return;
+  t.write = $('#dbWrite').checked;
+  if (t.write && !/^\s*(select|with|pragma|show|explain|desc)\b/i.test(sql) && !confirm('쓰기 허용으로 실행합니다 — 데이터가 바뀝니다.\n\n' + sql.slice(0, 400))) return;
+  $('#dbStat').textContent = '도는 중…';
+  try { t.res = await post('/api/ide/db', Object.assign(dbBody(t), { sql, write: t.write })); t.err = ''; }
+  catch (e) { t.res = null; t.err = e.message; }
+  if (t.res && t.res.changed) dbLoadTables(t);
+  if (cur === t) dbGrid(t);
+}
+function dbGrid(t) {
+  const g = $('#dbGrid'), r = t.res; g.replaceChildren();
+  if (t.err) { g.append(el('pre', 'err', t.err)); $('#dbStat').textContent = '오류'; return; }
+  if (!r) { g.append(el('div', 'more', '왼쪽 표를 누르거나 SQL 을 쓰고 Ctrl+Enter (고른 부분만 돌림)')); return; }
+  $('#dbStat').textContent = (r.cols.length ? r.rows.length + '줄' + (r.more ? '(1000줄까지만)' : '') : '바뀐 줄 ' + r.count) + ' · ' + r.ms + 'ms';
+  if (!r.cols.length) { g.append(el('div', 'more', r.changed ? '실행했습니다 — 바뀐 줄 ' + r.count : '결과 표가 없는 문장입니다')); return; }
+  const tb = el('table', 'dgrid'), hr = el('tr');
+  hr.append(el('th', 'rn', '#')); for (const c of r.cols) hr.append(el('th', '', c));
+  const th = el('thead'); th.append(hr); tb.append(th);
+  const body = el('tbody');
+  r.rows.forEach((row, i) => {
+    const tr = el('tr'); tr.append(el('td', 'rn', String(i + 1)));
+    for (const v of row) { const td = el('td', v == null ? 'nul' : typeof v === 'number' ? 'num' : '', v == null ? 'NULL' : String(v)); td.title = v == null ? 'NULL' : String(v).slice(0, 2000); tr.append(td); }
+    body.append(tr);
+  });
+  tb.append(body); g.append(tb);
+}
+function dbCsv(t) {
+  const r = t && t.res; if (!r || !r.cols.length) { toast('복사할 결과가 없습니다'); return; }
+  const q = v => v == null ? '' : /[",\n\r]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v);
+  navigator.clipboard.writeText([r.cols.map(q).join(',')].concat(r.rows.map(x => x.map(q).join(','))).join('\r\n')).then(() => toast('CSV 로 복사했습니다 — 엑셀에 붙여 넣기'), () => toast('복사하지 못했습니다'));
+}
+$('#dbRun').onclick = () => { if (cur && cur.kind === 'db') dbRun(cur); };
+$('#dbCsv').onclick = () => { if (cur && cur.kind === 'db') dbCsv(cur); };
+$('#dbReload').onclick = () => { if (cur && cur.kind === 'db') dbLoadTables(cur); };
+$('#dbSql').onkeydown = e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); if (cur && cur.kind === 'db') dbRun(cur); } else if (e.key === 'Tab') { e.preventDefault(); document.execCommand('insertText', false, '  '); } };
+$('#dbSql').oninput = () => { if (cur && cur.kind === 'db') cur.sql = $('#dbSql').value; };
+$('#dbWrite').onchange = () => { if (cur && cur.kind === 'db') { cur.write = $('#dbWrite').checked; if (cur.write) toast('쓰기 허용 — SELECT 가 아닌 문장은 실행 전에 한 번 더 묻습니다'); } };
+function mysqlItems(q) {
+  const saved = store.get('dbConns', []), out = [];
+  for (const c of saved) out.push({ label: 'MySQL — ' + c.user + '@' + c.host + ':' + (c.port || 3306) + '/' + (c.db || ''), sub: ' 암호는 열 때마다 물음(저장 안 함)', run: () => mysqlOpen(c) });
+  out.push({ label: '＋ MySQL 새 연결', sub: ' 사용자@호스트:포트/DB', run: () => {
+    const s = prompt('연결 — 사용자@호스트:포트/DB (예: root@127.0.0.1:3306/shop)', ''); if (!s) return;
+    const m = /^([^@\s]+)@([^:\/\s]+)(?::(\d+))?(?:\/(\S*))?$/.exec(s.trim()); if (!m) { toast('모양이 맞지 않습니다 — 사용자@호스트:포트/DB'); return; }
+    const c = { user: m[1], host: m[2], port: +(m[3] || 3306), db: m[4] || '' };
+    store.set('dbConns', [c].concat(saved.filter(x => !(x.user === c.user && x.host === c.host && x.port === c.port && x.db === c.db))).slice(0, 20)); mysqlOpen(c);
+  } });
+  return out.filter(i => qoHit(q, i.label, i.sub || ''));
+}
+function mysqlOpen(c) {
+  const pw = prompt('「' + c.user + '@' + c.host + '」 암호 — 이 창에만 들고 있고 저장하지 않습니다', ''); if (pw == null) return;
+  openDb(root, null, Object.assign({}, c, { password: pw }));
+}
+/* ---------- Ⓘ4 설정 — 편집기(글꼴·크기·줄 바꿈…) · 저장 때 정리 · EditorConfig 따르기 ---------- */
+const ED_DEF = { fontSize: 13, fontFamily: 'Consolas, D2Coding, "Malgun Gothic", monospace', lineHeight: 0, wordWrap: 'off', minimap: true, renderWhitespace: 'selection',
+  tabSize: 4, insertSpaces: true, ec: true, trimOnSave: false, finalNewline: false, stickyScroll: true, bracketPairs: true, cursorBlink: 'blink', fontLigatures: false, keyHelp: 'both' };
+let edSet = Object.assign({}, ED_DEF, store.get('edset', {}));
+function edApply() {
+  if (!editor) return;
+  const o = { fontSize: +edSet.fontSize || 13, fontFamily: edSet.fontFamily || ED_DEF.fontFamily, lineHeight: +edSet.lineHeight || 0, wordWrap: edSet.wordWrap,
+    renderWhitespace: edSet.renderWhitespace, stickyScroll: { enabled: !!edSet.stickyScroll }, bracketPairColorization: { enabled: !!edSet.bracketPairs },
+    cursorBlinking: edSet.cursorBlink, fontLigatures: !!edSet.fontLigatures };
+  editor.updateOptions(Object.assign({ minimap: { enabled: !!edSet.minimap } }, o));
+  if (diffEd) diffEd.updateOptions(o);
+  for (const f of Object.values(files)) ecApply(f);
+}
+function ecApply(f) {                                                   // 들여쓰기 — EditorConfig(켜져 있고 있으면) > 설정 > 파일 내용에서 짐작
+  if (!f || !f.model || f.model.isDisposed()) return;
+  const ec = (edSet.ec && f.r && f.r.ec) || {};
+  const o = {};
+  if (ec.indent_style) o.insertSpaces = ec.indent_style !== 'tab';
+  const sz = ec.indent_size === 'tab' ? +ec.tab_width : +ec.indent_size || +ec.tab_width;
+  if (sz) { o.tabSize = sz; o.indentSize = sz; }
+  if (o.insertSpaces == null && !sz) { o.tabSize = +edSet.tabSize || 4; o.insertSpaces = !!edSet.insertSpaces; f.model.detectIndentation(o.insertSpaces, o.tabSize); return; }
+  f.model.updateOptions(o);
+}
+function saveTidy(f) {                                                  // 저장 직전 — 줄 끝 공백 지우기 · 마지막 줄바꿈 (실행 취소로 되돌릴 수 있게 편집으로)
+  const ec = (edSet.ec && f.r && f.r.ec) || {}, m = f.model;
+  const trim = ec.trim_trailing_whitespace ? ec.trim_trailing_whitespace === 'true' : edSet.trimOnSave;
+  const fin = ec.insert_final_newline ? ec.insert_final_newline === 'true' : edSet.finalNewline;
+  if (!trim && !fin) return;
+  const eds = [], n = m.getLineCount();
+  if (trim) for (let i = 1; i <= n; i++) { const s = m.getLineContent(i), k = s.replace(/[ \t]+$/, '').length; if (k < s.length) eds.push({ range: new monaco.Range(i, k + 1, i, s.length + 1), text: '' }); }
+  if (fin && m.getLineContent(n) !== '') eds.push({ range: new monaco.Range(n, m.getLineMaxColumn(n), n, m.getLineMaxColumn(n)), text: m.getEOL() });
+  if (eds.length) m.pushEditOperations([], eds, () => null);
+}
+function openSettings() {
+  const id = 'settings';
+  let t = tabs.find(x => x.id === id);
+  if (!t) { t = { kind: 'set', id, tab: '설정', label: '작업대 설정 — 이 브라우저에 저장(localStorage)' }; tabs.push(t); }
+  drawer(null); show(t);
+}
+function setDraw() {
+  const box = $('#setBody'); box.replaceChildren();
+  const row = (label, input, help) => { const r = el('label', 'srow'); r.append(el('span', 'sl', label), input); if (help) r.append(el('small', '', help)); box.append(r); };
+  const num = (k, min, max) => { const i = el('input'); i.type = 'number'; i.min = min; i.max = max; i.value = edSet[k]; i.oninput = () => setPut(k, +i.value); return i; };
+  const txt = k => { const i = el('input'); i.type = 'text'; i.value = edSet[k]; i.onchange = () => setPut(k, i.value.trim()); return i; };
+  const chk = k => { const i = el('input'); i.type = 'checkbox'; i.checked = !!edSet[k]; i.onchange = () => setPut(k, i.checked); return i; };
+  const sel = (k, opts) => { const s = el('select'); for (const [v, l] of opts) { const o = el('option', '', l); o.value = v; s.append(o); } s.value = String(edSet[k]); s.onchange = () => setPut(k, s.value); return s; };
+  box.append(el('h3', '', '편집기'));
+  row('글자 크기', num('fontSize', 9, 32));
+  row('글꼴', txt('fontFamily'), '쉼표로 여러 개 — 앞에서부터 있는 것');
+  row('줄 높이', num('lineHeight', 0, 60), '0 = 자동');
+  row('글자 이음(리거처)', chk('fontLigatures'), 'Fira Code 같은 글꼴에서 => != 이어 보기');
+  row('줄 바꿈', sel('wordWrap', [['off', '안 함'], ['on', '창 너비에서'], ['bounded', '창 너비·120자 중 짧은 쪽']]));
+  row('미니맵', chk('minimap'));
+  row('공백 보이기', sel('renderWhitespace', [['none', '안 보임'], ['selection', '고른 곳만'], ['boundary', '낱말 사이 빼고'], ['all', '모두']]));
+  row('위에 붙는 함수 이름', chk('stickyScroll'), '긴 함수 안에서도 지금 함수·클래스가 위에');
+  row('괄호 짝 색', chk('bracketPairs'));
+  row('커서 깜빡임', sel('cursorBlink', [['blink', '깜빡'], ['smooth', '부드럽게'], ['phase', '천천히'], ['solid', '안 깜빡']]));
+  box.append(el('h3', '', '들여쓰기 · 저장'));
+  row('EditorConfig 따르기', chk('ec'), '저장소의 .editorconfig 가 아래 기본값보다 먼저 — 들여쓰기·줄 끝 공백·마지막 줄바꿈');
+  row('탭 크기(기본)', num('tabSize', 1, 16), '.editorconfig 가 없으면 파일 내용에서 짐작하고, 못 하면 이 값');
+  row('들여쓰기를 공백으로(기본)', chk('insertSpaces'));
+  row('저장 때 줄 끝 공백 지우기', chk('trimOnSave'));
+  row('저장 때 마지막 줄바꿈 넣기', chk('finalNewline'));
+  box.append(el('h3', '', '단축키'));
+  row('키 묶음', sel('keyHelp', [['both', 'PhpStorm + VS Code 둘 다(지금)'], ['phpstorm', 'PhpStorm 위주로 도움말'], ['vscode', 'VS Code 위주로 도움말']]), '작업대는 두 키를 다 받습니다 — 겹치는 키는 도움말(?)에');
+  box.append(el('h3', '', '지금 열린 파일의 EditorConfig'));
+  const ecs = tabs.filter(x => x.kind === 'file' && files[x.id] && files[x.id].r && files[x.id].r.ec).slice(0, 8);
+  if (!ecs.length) box.append(el('div', 'more', '열린 파일 중 .editorconfig 가 걸린 것이 없습니다'));
+  for (const x of ecs) box.append(el('div', 'ecl', x.path + ' — ' + Object.entries(files[x.id].r.ec).map(([k, v]) => k + '=' + v).join(' · ')));
+  const rs = el('button', 'ib', '기본값으로'); rs.onclick = () => { if (!confirm('작업대 설정을 기본값으로 되돌릴까요?')) return; edSet = Object.assign({}, ED_DEF); store.set('edset', {}); edApply(); setDraw(); };
+  const w = el('div', 'frow'); w.append(rs); box.append(w);
+}
+function setPut(k, v) { edSet[k] = v; const diff = {}; for (const x of Object.keys(edSet)) if (edSet[x] !== ED_DEF[x]) diff[x] = edSet[x]; store.set('edset', diff); edApply(); }
 
 /* ---------- 터미널 (xterm.js ↔ /ws/term, 서버 PTY) ---------- */
 let terms = [], curT = null, termOk = false, termWhy = '', hasClaude = false;
@@ -2290,7 +2819,7 @@ async function loadStatus() {
 }
 /* 빨리 열기 상자 하나로 — file(Ctrl+P, 비우면 최근) · recent(Ctrl+E) · cmd(Ctrl+Shift+P, 「>」) · bm(Shift+F11) · 「:줄」 */
 let qoItems = [], qoSel = 0, qoSeq = 0, qoT = 0, qoMode = 'file';
-const QO_HINT = { file: '파일 이름 — 비워 두면 최근 파일 · > 명령 · :줄 번호', recent: '최근 파일 — 이름으로 거르기', cmd: '명령 — 이름으로 찾기 (작업대 · 편집기)', bm: '북마크 — 거르기', branch: '브랜치 — 고르면 바꿉니다(확인 창)', stash: 'stash — 넣어 두기·꺼내기', hist: '로컬 기록 — 저장 때 덮어쓰기 전 원본', run: '실행 — 구성·추천·지금 파일', rundel: '지울 실행 구성' };
+const QO_HINT = { file: '파일 이름 — 비워 두면 최근 파일 · > 명령 · :줄 번호', recent: '최근 파일 — 이름으로 거르기', cmd: '명령 — 이름으로 찾기 (작업대 · 편집기)', bm: '북마크 — 거르기', branch: '브랜치 — 고르면 바꿉니다(확인 창)', stash: 'stash — 넣어 두기·꺼내기', hist: '로컬 기록 — 저장 때 덮어쓰기 전 원본', run: '실행 — 구성·추천·지금 파일', rundel: '지울 실행 구성', mysql: 'MySQL 연결 — 암호는 열 때마다' };
 function quickOpen(mode) {
   qoMode = mode || 'file';
   if (['file', 'branch', 'stash', 'run', 'rundel'].includes(qoMode) && !root) { toast('왼쪽에서 작업 폴더를 먼저 고르세요'); return; }
@@ -2331,6 +2860,8 @@ function cmdItems() {
     T('이 줄을 고친 커밋 보기', '', lineCommit), T('브랜치 바꾸기', 'Ctrl+Shift+`', () => quickOpen('branch')),
     T('stash — 넣어 두기·꺼내기', '', () => quickOpen('stash')), T('로컬 기록(저장 때 남은 판)', '', () => quickOpen('hist')),
     T('실행 — 마지막 구성', 'Shift+F10', runLast), T('실행 구성 고르기·만들기', 'Alt+Shift+F10', () => quickOpen('run')), T('지금 파일 실행·테스트', 'Ctrl+Shift+F10', runHere),
+    T('설정(편집기·EditorConfig)', 'Ctrl+Alt+S · Ctrl+,', openSettings), T('DB — MySQL 연결', '', () => quickOpen('mysql')), T('DB — SQLite 파일 열기', '트리에서 .db·.sqlite', () => quickOpen('file')),
+    T('디버그 시작', 'Shift+F9', () => dbgStart()), T('디버그 칸', 'Alt+5', () => pane('dbg')), T('중단점 모두 보기', '', () => pane('dbg')),
     T('테스트 탭', '', () => openTests()), T('마크다운 미리 보기', 'Ctrl+Shift+V', openPreview),
     T('터미널 열기·접기', 'Ctrl+`', () => fold(!$('#term').classList.contains('fold'))), T('새 터미널', '', () => $('#tNew').click()), T('claude 열기', '', () => $('#tClaude').click()),
     T('다시 읽기', '', () => $('#reload').click()), T('도움말 · 단축키', '', () => { $('#help').hidden = false; }), T('메신저로', '', () => { location.href = '/'; }),
@@ -2350,8 +2881,8 @@ async function qoFind() {
     qoDraw(); return;
   }
   if (mode === 'cmd') { qoItems = cmdItems().filter(c => qoHit(q, c.label, c.sub, c.tip || '')).slice(0, 80); qoSel = 0; qoDraw(); if (!qoItems.length) $('#qoList').append(el('div', 'more', '없습니다')); return; }
-  if (mode === 'branch' || mode === 'stash' || mode === 'hist' || mode === 'run' || mode === 'rundel') {
-    const xs = mode === 'hist' ? await histItems(q) : mode === 'run' || mode === 'rundel' ? await runItems(q, mode === 'rundel') : await refItems(mode, q);
+  if (mode === 'branch' || mode === 'stash' || mode === 'hist' || mode === 'run' || mode === 'rundel' || mode === 'mysql') {
+    const xs = mode === 'mysql' ? mysqlItems(q) : mode === 'hist' ? await histItems(q) : mode === 'run' || mode === 'rundel' ? await runItems(q, mode === 'rundel') : await refItems(mode, q);
     if (seq !== qoSeq) return;
     qoItems = xs.slice(0, 200); qoSel = 0; qoDraw(); if (!qoItems.length) $('#qoList').append(el('div', 'more', '없습니다'));
     return;
@@ -2405,6 +2936,7 @@ document.addEventListener('keydown', e => {
   if (e.altKey && !C && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !/^(input|textarea)$/i.test((document.activeElement || {}).tagName || '')) { e.preventDefault(); navGo(e.key === 'ArrowLeft' ? -1 : 1); return; }
   if (C && e.shiftKey && (k === 'f' || k === 'h')) { e.preventDefault(); findIn(k === 'h'); return; }
   if (e.altKey && !C && (e.key === '6' || e.key === '7')) { e.preventDefault(); drawer('side'); pane(e.key === '6' ? 'prob' : 'sym'); return; }
+  if (C && ((e.altKey && e.key.toLowerCase() === 's') || (!e.altKey && !e.shiftKey && e.key === ','))) { e.preventDefault(); openSettings(); return; }
   if (e.key === 'F10' && e.shiftKey) { e.preventDefault(); if (e.altKey) quickOpen('run'); else if (C) runHere(); else runLast(); return; }
   if (e.altKey && !C && e.key === '9') { e.preventDefault(); openLog(); return; }
   if (C && e.key === 'F12') { e.preventDefault(); drawer('side'); pane('sym'); return; }
