@@ -423,7 +423,7 @@
       }
       const nav = floors[p.floor].nav;
       if (s.route) { p.path.splice(0, 1, ...nav.route([p.gx, p.gy], s.route).map(q => ({ gx: q[0], gy: q[1] }))); return; }
-      const dx = s.gx - p.gx, dy = s.gy - p.gy, d = Math.hypot(dx, dy), v = nav.speed * SPEED[level] * dt * (p.hurry ? 1.7 : 1);
+      const dx = s.gx - p.gx, dy = s.gy - p.gy, d = Math.hypot(dx, dy), v = nav.speed * dt * (p.hurry ? 2.1 * Math.max(SPEED[level], 0.85) : SPEED[level]);   // 12-10 일 받으러 갈 땐 지쳐도 빨리(사용자 「위층→1층 책상 1분 넘게」 — 녹초 0.45배까지 느려지던 것)
       if (d <= v) { p.gx = s.gx; p.gy = s.gy; p.path.shift(); } else { p.gx += dx / d * v; p.gy += dy / d * v; }
       const sx = nav.sx(dx, dy); if (Math.abs(sx) > 0.01) p.el.classList.toggle('flip', sx < 0);   // 왼쪽으로 걸으면 좌우 뒤집기
       if (d > 0.001) p.dir = nav.rpg && Math.abs(dy) > Math.abs(dx) * 1.3 ? (dy > 0 ? 'down' : 'up') : 'side';   // 12-09 위아래로 걸으면 앞·뒷모습(2D RPG 지도만)
