@@ -74,6 +74,8 @@ a.ib{text-decoration:none}
 .root .rinfo .run{color:var(--gadd)}
 .sec{display:flex;align-items:center;gap:6px}
 .sec .newtask{margin-left:auto;padding:0 4px;font-size:11px}
+.root .rdel{float:right;padding:0 4px;color:var(--muted);font-weight:400;cursor:pointer}
+.root .rdel:hover{color:var(--bad)}
 .hint{color:var(--muted);font-size:11px;padding:2px 12px 6px 14px}
 #acts{display:flex;gap:2px}
 #acts .ib.warn{color:var(--bad)}
@@ -557,21 +559,46 @@ async function loadRoots() {
   lspInfo = v.lsp || {}; lspDraw();
   const box = $('#rootList'); box.replaceChildren();
   if (!roots.length) box.append(el('div', 'sec', '작업 폴더가 없습니다 — 메신저 설정의 작업 폴더를 정해 주세요'));
-  for (const [kind, title] of [['folder', '작업 폴더'], ['task', '작업'], ['worktree', '따로 해 보기(메신저)']]) {
+  for (const [kind, title] of [['folder', '작업 폴더'], ['task', '작업'], ['worktree', '따로 해 보기(메신저)'], ['remote', '원격(SSH)']]) {
     const list = roots.filter(r => r.kind === kind);
-    if (!list.length && kind !== 'task') continue;
+    if (!list.length && kind !== 'task' && kind !== 'remote') continue;
     const sec = el('div', 'sec', title);
     if (kind === 'task') { const nb = el('button', 'ib newtask', '＋ 새 작업'); nb.title = '고른 작업 폴더에서 따로 브랜치·폴더(git worktree)를 만들고 claude 를 엽니다'; nb.onclick = newTask; sec.append(nb); }
+    if (kind === 'remote') { const nb = el('button', 'ib newtask', '＋ 원격 폴더'); nb.title = '서버의 폴더를 SSH 키로 열기 — ~/.ssh/config 별칭·키를 씁니다(비밀번호는 받지 않음)'; nb.onclick = () => addRemote(); sec.append(nb); }
     box.append(sec);
-    if (!list.length) box.append(el('div', 'hint', '작업 폴더를 고르고 「＋ 새 작업」 — 따로 떨어진 폴더에서 claude 를 돌리고, 끝나면 합치거나 버립니다'));
+    if (!list.length) box.append(el('div', 'hint', kind === 'remote' ? '「＋ 원격 폴더」 — 서버 폴더를 SSH 키로 열어 파일·찾기·diff·저장·터미널을 씁니다' : '작업 폴더를 고르고 「＋ 새 작업」 — 따로 떨어진 폴더에서 claude 를 돌리고, 끝나면 합치거나 버립니다'));
     for (const r of list) {
       const b = el('button', 'root' + (root && root.path === r.path ? ' on' : '')); b.title = r.path; b.dataset.key = r.key;
       b.append(el('b', '', r.name), el('small', '', r.path), el('i', 'rinfo', '')); b.onclick = () => pickRoot(r); box.append(b);
+      if (kind === 'remote') { const x = el('span', 'rdel', '×'); x.title = '목록에서 빼기(서버 파일은 그대로)'; x.onclick = e => { e.stopPropagation(); delRemote(r); }; b.querySelector('b').append(x); }
     }
   }
   loadInfo();
   const want = root ? roots.find(r => r.path === root.path) : roots.find(r => r.path === store.get('root', '')) || roots[0];
   if (want) pickRoot(want, true); else { root = null; $('#tree').replaceChildren(); }
+}
+// Ⓘ9f 원격(SSH) 폴더 — 키 로그인만. 처음 보는 서버는 지문을 보여 주고 믿을지 묻는다
+async function addRemote(spec) {
+  spec = spec || await askText('서버 폴더 — 「SSH 별칭:/절대/경로」 또는 「user@host:/절대/경로」(예: myserver:/var/www/app). ~/.ssh/config 의 키로 로그인하고 비밀번호는 받지 않습니다', store.get('lastRemote', ''));
+  if (!spec || !spec.trim()) return;
+  store.set('lastRemote', spec.trim());
+  const go = () => fetch('/api/ide/remote', { method: 'POST', headers: { 'X-Token': tok, 'Content-Type': 'application/json' }, body: JSON.stringify({ act: 'add', spec: spec.trim() }) });
+  toast('서버에 접속하는 중…');
+  let r, j = {}; try { r = await go(); if (r.status === 403) { await get('/api/ide').catch(() => {}); r = await go(); } j = await r.json().catch(() => ({})); } catch (e) { toast(e.message); return; }
+  if (r.status === 409 && j.unknown_host) {
+    if (!confirm('처음 접속하는 서버입니다: ' + j.host + '\n\n서버 지문\n' + j.fingerprint + '\n\n서버 관리자에게 받은 지문과 같을 때만 [확인] — known_hosts 에 적고 다시 접속합니다.')) return;
+    try { await post('/api/ide/remote', { act: 'trust', spec: spec.trim(), fingerprint: j.fingerprint }); } catch (e) { alert(e.message); return; }
+    return addRemote(spec);
+  }
+  if (!r.ok) { alert(j.error || ('오류 ' + r.status)); return; }
+  await loadRoots(); const nr = roots.find(x => x.path === j.path); if (nr) pickRoot(nr);
+  toast('원격 폴더를 열었습니다 — 파일·찾기·바뀐 파일·diff·저장·터미널이 됩니다');
+}
+async function delRemote(r) {
+  if (!confirm('「' + r.name + '」 을(를) 목록에서 뺄까요?\n' + r.path + '\n\n서버의 파일은 그대로입니다.')) return;
+  try { await post('/api/ide/remote', { act: 'remove', key: r.key }); } catch (e) { toast(e.message); return; }
+  if (root && root.key === r.key) root = null;
+  loadRoots();
 }
 function pickRoot(r, keepTabs) {
   const changed = !root || root.path !== r.path;
@@ -911,7 +938,7 @@ function lspOn(s, txt) {
   }
 }
 function lspGet(f) {
-  const g = LSP_GROUP[f.r.lang]; if (!g || !lspInfo[g] || !lspInfo[g].ok) return null;
+  const g = LSP_GROUP[f.r.lang]; if (!g || !lspInfo[g] || !lspInfo[g].ok || /^ssh:\/\//.test(f.rootPath || '')) return null;   // Ⓘ9f 원격 폴더는 언어 서버 없이
   const k = f.rootPath + '|' + g; if (lspSess[k]) return lspSess[k];
   const s = { k, g, name: lspInfo[g].name, root: f.root, rootPath: f.rootPath, seq: 0, wait: {}, docs: {}, caps: {}, state: 'start' };
   lspSess[k] = s;
@@ -3178,7 +3205,7 @@ function drawInfo() {
       if (g.dirty) bits.push('바뀜 ' + g.dirty);
       if (g.ahead) bits.push('<span class="up">↑' + g.ahead + '</span>');
       if (g.behind) bits.push('↓' + g.behind);
-    } else if (g.git === false) bits.push('git 아님');
+    } else if (g.error) { bits.push('접속 안 됨'); box.title = g.error; } else if (g.git === false) bits.push('git 아님');
     const here = (typeof terms !== 'undefined' ? terms : []).filter(t => t.alive && under(t.cwd, r.path)), n = here.length;
     const wait = here.filter(t => t.claude && t.claude.state === 'waiting').length, work = here.filter(t => t.claude && t.claude.state === 'working').length;
     if (wait) bits.push('<span class="wait">답 기다림 ' + wait + '</span>');

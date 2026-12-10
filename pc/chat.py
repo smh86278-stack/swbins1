@@ -34,6 +34,7 @@ import email
 import email.header
 import email.policy
 import email.utils
+import hashlib
 import http.server
 import imaplib
 import json
@@ -62,6 +63,7 @@ import dnc_extra                                          # 셋째 묶음 뒷부
 import ide                                                # 작업대(IDE, 12-01) — 작업 폴더 파일 트리·읽기
 import dbgp                                               # Ⓘ6 PHP 디버거(Xdebug DBGp ↔ 화면 DAP)
 import refactor                                           # Ⓘ8 리팩터링(메서드·변수 뽑기, 인라인 — ast·php 토큰)
+import remote                                             # Ⓘ9f 원격(SSH) 작업 폴더 — paramiko SFTP·원격 명령, 키 로그인만
 import term                                               # 작업대 2단계 — 터미널(PTY + WebSocket)
 import lsp                                                # 작업대 ⓓ — 언어 서버 다리(자동 완성·정의로 가기)
 import dap                                                # 작업대 Ⓘ4 — 디버거 다리(debugpy DAP)
@@ -1352,7 +1354,60 @@ def ide_roots():
         src.append((tk.get("title") or tk["wt"].get("branch"), tk["wt"].get("path"), "task"))
     for w in worktrees_list().get("list", []):
         src.append(("따로 해 보기 · %s" % (w.get("branch") or ""), w.get("path"), "worktree"))
-    return ide.roots(src)
+    return ide.roots(src) + ide_remote_roots()
+
+
+def ide_remote_roots():
+    """Ⓘ9f 원격(SSH) 폴더 — config.json ide_remote [{spec, name}] → {key, name, path(ssh://…), kind: remote, spec}."""
+    out = []
+    own = read_json(OWN_CFG) or {}
+    for it in own.get("ide_remote") or [] if isinstance(own.get("ide_remote"), list) else []:
+        try:
+            sp = remote.parse_spec(it.get("spec"))
+        except (ValueError, AttributeError):
+            continue
+        url = remote.root_url(sp)
+        out.append({"key": "s" + hashlib.sha1(url.encode("utf-8")).hexdigest()[:10], "name": str(it.get("name") or sp["host"]),
+                    "path": url, "kind": "remote", "spec": remote.spec_text(sp)})
+    return out
+
+
+def ide_remote(key):
+    """원격 폴더 key → 접속 정보(sp) · 아니면 None."""
+    r = next((x for x in ide_remote_roots() if x["key"] == key), None)
+    return remote.parse_spec(r["spec"]) if r else None
+
+
+def ide_remote_action(data):
+    """🌐 {act: add, spec, name} · {act: trust, spec, fingerprint} · {act: remove, key}. 처음 보는 서버는 UnknownHost(→ 409, 지문)."""
+    act = data.get("act")
+    own = read_json(OWN_CFG) or {}
+    lst = [x for x in (own.get("ide_remote") or []) if isinstance(x, dict)]
+    if act == "remove":
+        keep = [x for x in lst if not any(r["key"] == data.get("key") and r["spec"] == remote.spec_text(remote.parse_spec(x.get("spec")))
+                                          for r in ide_remote_roots())]
+        own["ide_remote"] = keep
+        write_json(OWN_CFG, own)
+        log("[작업대] 원격 폴더 뺌 %s" % data.get("key"))
+        return {"ok": True}
+    sp = remote.parse_spec(data.get("spec"))
+    if act == "trust":
+        r = remote.trust(sp, data.get("fingerprint"))
+        log("[작업대] 원격 서버 믿음 %s %s" % (sp["host"], r["fingerprint"]))
+        return r
+    if act != "add":
+        raise ValueError("모르는 요청입니다")
+    if not remote.HAVE:
+        raise ValueError(remote.WHY)
+    remote.check(sp)                                            # 접속·폴더 확인 — 처음 보는 서버면 UnknownHost
+    spec = remote.spec_text(sp)
+    if not any(remote.spec_text(remote.parse_spec(x.get("spec"))) == spec for x in lst if x.get("spec")):
+        name = re.sub(r"\s+", " ", str(data.get("name") or "")).strip()[:40] or "%s · %s" % (sp["host"], sp["path"].rstrip("/").split("/")[-1] or "/")
+        lst.append({"spec": spec, "name": name})
+        own["ide_remote"] = lst
+        write_json(OWN_CFG, own)
+    log("[작업대] 원격 폴더 더함 %s" % spec)
+    return {"ok": True, "path": remote.root_url(sp)}
 
 
 IDE_TASKS = os.path.join(LOCALDATA, "ide-tasks.json")     # 작업대 「새 작업」 [{id, title, base, wt{repo,path,branch,links}, at}]
@@ -1435,6 +1490,8 @@ def ide_task_action(data):
 
 def ide_root(key):
     r = next((x for x in ide_roots() if x["key"] == key), None)
+    if r and r["kind"] == "remote":
+        raise ValueError("원격(SSH) 폴더에서는 아직 안 되는 기능입니다 — 파일·찾기·바뀐 파일·diff·저장·터미널만 됩니다")
     if not r:
         raise ValueError("작업 폴더 목록에 없는 폴더입니다 — 목록을 다시 불러 주세요")
     return r["path"]
@@ -1494,6 +1551,14 @@ def term_action(data):
         r = next((x for x in ide_roots() if x["key"] == data.get("root")), None)
         if not r:
             raise ValueError("작업 폴더 목록에 없는 폴더입니다 — 목록을 다시 불러 주세요")
+        if r["kind"] == "remote":                           # Ⓘ9f 이 PC 의 ssh 로 서버의 그 폴더에 — claude 는 서버에서 직접 치기
+            if kind == "claude":
+                raise ValueError("원격 폴더에서는 터미널을 열고 서버에서 claude 를 직접 실행해 주세요")
+            argv = remote.term_argv(remote.parse_spec(r["spec"]), data.get("path") or "")
+            title = "🌐 " + r["name"] if kind == "shell" else "▶ " + (re.sub(r"\s+", " ", str(data.get("title") or "")).strip()[:30] or "실행")
+            tm = TERMS.open(os.path.expanduser("~"), argv, title, data.get("cols"), data.get("rows"), r["path"], term.new_id(), "")
+            log("[작업대] 원격 터미널 열기 %s" % r["path"])
+            return tm.info()
         cwd = ide.resolve(r["path"], data.get("path") or "")
         if not os.path.isdir(cwd):
             raise ValueError("폴더가 아닙니다")
@@ -2791,6 +2856,18 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     "day": pick(lim.get("dayState")), "month": pick(lim.get("monthState")),
                     "awake": AWAKE.info(), "runner": RUNNER.summary().get("active")})
             try:
+                rs = ide_remote(arg("root")) if arg("root") else None              # Ⓘ9f 원격(SSH) 폴더 — 파일·찾기·바뀐 파일·diff 만
+                if rs and u.path in ("/api/ide/list", "/api/ide/read", "/api/ide/find", "/api/ide/changes", "/api/ide/base"):
+                    if u.path == "/api/ide/list":
+                        return self._send(200, remote.list_dir(rs, arg("path")))
+                    if u.path == "/api/ide/read":
+                        return self._send(200, dict(remote.read_file(rs, arg("path")), lang=ide.lang_of(arg("path").split("/")[-1])))
+                    if u.path == "/api/ide/find":
+                        return self._send(200, remote.find(rs, arg("q"), "text" if arg("mode") == "text" else "name",
+                                                           case=arg("case") == "1", word=arg("word") == "1", regex=arg("re") == "1"))
+                    if u.path == "/api/ide/changes":
+                        return self._send(200, {"list": remote.changes(rs)})
+                    return self._send(200, remote.head_text(rs, arg("path")))
                 if u.path == "/api/ide/list":
                     return self._send(200, ide.list_dir(ide_root(arg("root")), arg("path")))
                 if u.path == "/api/ide/read":
@@ -2807,6 +2884,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     tasks = {ide._norm(t["wt"]["path"]): t for t in ide_tasks()}
                     out = {}
                     for k in keys:
+                        if k in by and by[k]["kind"] == "remote":                   # Ⓘ9f 원격 — 접속 안 되면 그 줄만 오류
+                            try:
+                                out[k] = remote.git_info(remote.parse_spec(by[k]["spec"]))
+                            except ValueError as e:
+                                out[k] = {"git": False, "remote": True, "error": str(e)}
+                            continue
                         if k in by:
                             gi = ide.git_info(by[k]["path"])
                             tk = tasks.get(ide._norm(by[k]["path"]))
@@ -3035,6 +3118,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 if not ide_on():
                     return self._send(403, {"error": "작업대가 꺼져 있습니다 — 메신저 설정에서 켜 주세요"})
                 return self._send(200, term_action(data))
+            if u.path == "/api/ide/remote":                                         # Ⓘ9f 원격(SSH) 폴더 더하기·빼기·서버 믿기
+                if not ide_on():
+                    return self._send(403, {"error": "작업대가 꺼져 있습니다 — 메신저 설정에서 켜 주세요"})
+                try:
+                    return self._send(200, ide_remote_action(data))
+                except remote.UnknownHost as e:
+                    return self._send(409, {"error": str(e), "unknown_host": True, "host": e.host, "fingerprint": e.fingerprint})
+                except ValueError as e:
+                    return self._send(400, {"error": str(e)})
             if u.path == "/api/ide/task":                                           # 🧰 작업 새로·합치기·버리기·커밋·올리기 — 화면의 확인 창 뒤에만
                 if not ide_on():
                     return self._send(403, {"error": "작업대가 꺼져 있습니다 — 메신저 설정에서 켜 주세요"})
@@ -3107,8 +3199,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
                             return self._send(400, {"error": "파일이 너무 큽니다(2MB)"})
                         rk, cp = data.get("root"), str(data.get("path") or "")
 
+                        rrs = ide_remote(rk) if rk else None                   # Ⓘ9f 원격 폴더 — 다른 파일 고치기는 빼고 이 파일·옮길 파일만
+
                         def others(name, ext):
-                            if not rk:
+                            if not rk or rrs:
                                 return []
                             base, out, nb = ide_root(rk), [], name.lower().encode("utf-8")
                             for rel, full in ide._walk(base):
@@ -3133,6 +3227,16 @@ class Handler(http.server.BaseHTTPRequestHandler):
                             tg = data.get("target")
 
                             def read_target(rel):
+                                if rrs:
+                                    try:
+                                        d = remote.read_file(rrs, rel)
+                                    except ValueError as e:
+                                        if "없는" in str(e) or "거절" in str(e):
+                                            return None
+                                        raise
+                                    if d.get("binary"):
+                                        raise ValueError("글 파일이 아닙니다: %s" % rel)
+                                    return d["text"]
                                 if not rk:
                                     return None
                                 full = ide.resolve(ide_root(rk), rel)
@@ -3227,6 +3331,20 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if u.path == "/api/ide/write":                                          # 🧰 저장 {root, path, text, mtime_ns, encoding, bom, eol, force}
                 if not ide_on():
                     return self._send(403, {"error": "작업대가 꺼져 있습니다 — 메신저 설정에서 켜 주세요"})
+                rs = ide_remote(data.get("root"))                                       # Ⓘ9f 원격(SSH) 폴더 — SFTP 로
+                if rs:
+                    try:
+                        if data.get("create"):
+                            r = remote.create_file(rs, data.get("path"), data.get("text") or "")
+                        else:
+                            r = remote.write_file(rs, data.get("path"), data.get("text"), data.get("mtime_ns"), data.get("encoding") or "utf-8",
+                                                  bool(data.get("bom")), data.get("eol") or "lf", os.path.join(LOCALDATA, "ide-backup"), bool(data.get("force")))
+                    except ide.Conflict as e:
+                        return self._send(409, {"error": str(e), "conflict": True})
+                    except ValueError as e:
+                        return self._send(400, {"error": str(e)})
+                    log("[작업대] 원격 저장 %s" % data.get("path"))
+                    return self._send(200, r)
                 if data.get("create"):                                                  # Ⓘ9 새 파일(옮기기 대상) — 있으면 거절
                     try:
                         r = ide.create_file(ide_root(data.get("root")), data.get("path"), data.get("text") or "")
