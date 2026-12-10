@@ -3090,8 +3090,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 if not ide_on():
                     return self._send(403, {"error": "작업대가 꺼져 있습니다 — 메신저 설정에서 켜 주세요"})
                 try:
+                    if "maps" in data:                                              # Ⓘ7 경로 맞추기(도커·원격) [{remote, local}]
+                        dbgp.WEB.set_maps(data.get("maps") or [])
                     if "bps" in data:
                         return self._send(200, dbgp.WEB.set_bps(data.get("bps") or [], data.get("exc")))
+                    if "maps" in data:
+                        return self._send(200, dbgp.WEB.info())
+                    if data.get("guess"):                                           # Ⓘ7 서버 파일 경로 → 작업 폴더에서 짝 추측
+                        return self._send(200, {"map": dbgp.guess_map(str(data.get("guess")), ide_root(data.get("root")))})
                     if data.get("off"):
                         log("[작업대] PHP 웹 요청 받기 끔")
                         return self._send(200, dbgp.WEB.off())

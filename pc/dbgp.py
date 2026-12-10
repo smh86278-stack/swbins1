@@ -161,6 +161,68 @@ def _path(uri):
     return os.path.normpath(u) if u else ""
 
 
+# ---- Ⓘ7 경로 맞추기 — 도커·원격 서버의 경로(/var/www/html) ↔ 이 PC 폴더. maps = [(서버 경로, 이 PC 경로)]
+def _rpath(uri):
+    u = urllib.parse.unquote(str(uri or ""))
+    return u[7:] if u.startswith("file://") else u
+
+
+def _under(p, base, win):
+    a, b = (p.lower(), base.lower()) if win else (p, base)
+    b = b.rstrip("/\\")
+    return a == b or (a.startswith(b) and a[len(b)] in "/\\")
+
+
+def to_remote(path, maps=None):
+    lp = os.path.abspath(path)
+    for r, l in maps or []:
+        l = os.path.abspath(l)
+        if _under(lp, l, IS_WIN):
+            rest = lp[len(l.rstrip("/\\")):].replace("\\", "/").lstrip("/")
+            rp = r.rstrip("/") + ("/" + rest if rest else "")
+            if not rp.startswith("/"):
+                rp = "/" + rp                   # C:/x → /C:/x
+            return "file://" + urllib.parse.quote(rp, safe="/:")
+    return _uri(path)
+
+
+def to_local(uri, maps=None):
+    rp = _rpath(uri)
+    for r, l in maps or []:
+        r2 = r if r.startswith("/") else "/" + r
+        if _under(rp, r2, bool(re.match(r"^/[A-Za-z]:", r2))):
+            rest = rp[len(r2.rstrip("/")):].lstrip("/")
+            return os.path.normpath(os.path.join(l, *rest.split("/"))) if rest else os.path.normpath(l)
+    return _path(uri)
+
+
+def guess_map(remote, root, limit=30000):
+    """서버 파일 경로 하나와 작업 폴더로 짝을 추측 — 이름이 같은 파일 중 뒤쪽 폴더가 가장 많이 맞는 것."""
+    parts = [x for x in _rpath(remote).replace("\\", "/").split("/") if x]
+    if not parts or not os.path.isdir(root):
+        return None
+    name, best, n = parts[-1], None, 0
+    for d, dirs, fs in os.walk(root):
+        dirs[:] = [x for x in dirs if x not in (".git", "node_modules", ".idea", ".venv", "__pycache__")]
+        n += len(fs)
+        if n > limit:
+            break
+        if name not in fs:
+            continue
+        lp = os.path.relpath(os.path.join(d, name), root).replace("\\", "/").split("/")
+        k = 0
+        while k < min(len(lp), len(parts)) and lp[-1 - k] == parts[-1 - k]:
+            k += 1
+        if not best or k > best[0]:
+            best = (k, lp)
+    if not best:
+        return None
+    k, lp = best
+    rbase = "/" + "/".join(parts[:len(parts) - k])
+    lbase = os.path.normpath(os.path.join(root, *lp[:len(lp) - k])) if len(lp) > k else os.path.normpath(root)
+    return {"remote": rbase, "local": lbase}
+
+
 def _b64(s):
     return base64.b64encode(str(s).encode("utf-8")).decode("ascii")
 
@@ -193,6 +255,8 @@ class Session:
         self.bp_later = {}            # 도는 동안 바뀐 중단점 — 다음에 멈출 때
         self.exc, self.exc_ids, self.exc_later = [], [], None
         self.refs, self.frames, self.dseq = {}, {}, 0
+        self.kids = {}                # (부모 ref, 이름) → fullname — 값 고치기(setVariable)
+        self.maps = []                # Ⓘ7 경로 맞추기(웹 요청만)
         self.closed = False
 
     # ---- DBGp 보내기·받기
@@ -327,7 +391,7 @@ class Session:
             self._reply(req, err=e)
 
     def do_initialize(self, a):
-        return {"supportsConfigurationDoneRequest": True, "supportsConditionalBreakpoints": True, "supportsEvaluateForHovers": True,
+        return {"supportsConfigurationDoneRequest": True, "supportsConditionalBreakpoints": True, "supportsEvaluateForHovers": True, "supportsSetVariable": True,
                 "exceptionBreakpointFilters": [{"filter": "uncaught", "label": "처리 안 된 예외·치명 오류", "default": False},
                                                {"filter": "raised", "label": "모든 예외", "default": False}]}
 
@@ -357,7 +421,7 @@ class Session:
             ln = int(b.get("line") or 0)
             cond = str(b.get("condition") or "").strip()
             try:
-                r = self._cmd("breakpoint_set", "-t %s -f %s -n %d" % ("conditional" if cond else "line", _uri(path), ln), cond if cond else None)
+                r = self._cmd("breakpoint_set", "-t %s -f %s -n %d" % ("conditional" if cond else "line", to_remote(path, self.maps), ln), cond if cond else None)
                 ids.append(r.get("id"))
                 out.append({"verified": r.get("resolved") != "unresolved", "line": ln})
             except ValueError as e:
@@ -411,7 +475,7 @@ class Session:
             self._event("stopped", body)
 
     def _go(self, how):
-        self.state, self.last, self.refs, self.frames = "running", how, {}, {}
+        self.state, self.last, self.refs, self.frames, self.kids = "running", how, {}, {}, {}
         self._cmd(how, cb=self._after_go)
 
     def _after_go(self, x):
@@ -446,7 +510,7 @@ class Session:
         out = []
         for s in r.findall(NS + "stack"):
             lv = int(s.get("level") or 0)
-            p = _path(s.get("filename"))
+            p = to_local(s.get("filename"), self.maps)
             fid = lv + 1
             self.frames[fid] = lv
             out.append({"id": fid, "name": s.get("where") or "{main}", "line": int(s.get("lineno") or 0), "column": 1,
@@ -454,6 +518,9 @@ class Session:
         return {"stackFrames": out, "totalFrames": len(out)}
 
     def _ref(self, depth, ctx, full):
+        for k, v in self.refs.items():          # 같은 것은 같은 번호 — 값을 고친 뒤 다시 읽어도 펼친 채로
+            if v == (depth, ctx, full):
+                return k
         n = len(self.refs) + 1
         self.refs[n] = (depth, ctx, full)
         return n
@@ -509,7 +576,32 @@ class Session:
                 if len(out) >= int(top.get("numchildren") or 0) or not got:
                     break
             ps = out
-        return {"variables": [self._var(p, depth, ctx) for p in ps[:2000]]}
+        ref = int(a.get("variablesReference") or 0)
+        out = [self._var(p, depth, ctx) for p in ps[:2000]]
+        for v in out:
+            self.kids[(ref, v["name"])] = v["evaluateName"]
+        return {"variables": out}
+
+    def do_setVariable(self, a):
+        ref = int(a.get("variablesReference") or 0)
+        depth, ctx, _full = self.refs.get(ref, (0, 0, None))
+        full = self.kids.get((ref, str(a.get("name"))))
+        if not full:
+            raise ValueError("그 변수를 찾지 못했습니다 — 변수 칸을 다시 펼쳐 주세요")
+        if ctx == 2:
+            raise ValueError("상수는 바꿀 수 없습니다")
+        val = str(a.get("value") or "")
+        if not val.strip():
+            raise ValueError('새 값을 적어 주세요 (PHP 식 — 예: 42 · "글" · [1, 2] · null)')
+        q = full.replace("\\", "\\\\").replace('"', '\\"')
+        r = self._cmd("property_set", '-d %d -c %d -n "%s"' % (depth, ctx, q), val)
+        if r.get("success") == "0":
+            raise ValueError("바꾸지 못했습니다 — PHP 식이 맞는지 보세요 (글은 따옴표로)")
+        p = self._cmd("property_get", '-d %d -c %d -n "%s"' % (depth, ctx, q)).find(NS + "property")
+        if p is None:
+            return {"value": val}
+        v = self._var(p, depth, ctx)
+        return {"value": v["value"], "type": v["type"], "variablesReference": v["variablesReference"]}
 
     def do_evaluate(self, a):
         expr = str(a.get("expression") or "").strip()
@@ -585,6 +677,7 @@ class Web:
     def __init__(self):
         self.sock, self.port, self.seen, self.n, self.moved = None, 0, 0, 0, ""
         self.bps, self.exc, self.parked, self.live = {}, [], {}, set()
+        self.maps, self.last = [], None          # Ⓘ7 경로 맞추기 · 마지막으로 붙어 온 요청의 파일
         self.lock = threading.Lock()
 
     def on(self, port=9003):
@@ -634,12 +727,16 @@ class Web:
         self.seen += 1
         x = Session(conn=c)
         x.on_park = self._park
+        x.maps = self.maps
         with self.lock:
             self.live.add(x)
         threading.Thread(target=x.read_loop, args=(lambda m: None,), daemon=True).start()
         try:
             if not x.init_ok.wait(10):
                 raise ValueError("init 없음")
+            fu = getattr(x, "fileuri", "") or ""
+            if fu.startswith("file://"):              # 마지막 요청 파일 — 화면이 작업 폴더 밖이면 경로 맞추기를 권한다(도커·원격)
+                self.last = {"remote": _rpath(fu), "local": to_local(fu, x.maps), "exists": os.path.exists(to_local(fu, x.maps))}
             for k, v in (("max_depth", 1), ("max_children", 200), ("max_data", 8192), ("resolved_breakpoints", 1)):
                 try:
                     x._cmd("feature_set", "-n %s -v %s" % (k, v))
@@ -655,7 +752,7 @@ class Web:
     def _park(self, x):
         try:
             st = x._cmd("stack_get", "-d 0").find(NS + "stack")
-            x.where = (_path(st.get("filename")), int(st.get("lineno") or 0)) if st is not None else ("", 0)
+            x.where = (to_local(st.get("filename"), x.maps), int(st.get("lineno") or 0)) if st is not None else ("", 0)
         except (ValueError, OSError):
             x.where = ("", 0)
         try:
@@ -696,6 +793,16 @@ class Web:
             if getattr(x, "web_id", None) in self.parked and self.parked[x.web_id] is x:
                 self.parked.pop(x.web_id, None)
 
+    def set_maps(self, maps):
+        out = []
+        for m in maps or []:
+            r, l = str(m.get("remote") or "").strip().replace("\\", "/"), str(m.get("local") or "").strip()
+            if r and l and "\n" not in r + l:
+                out.append((r, l))
+        out.sort(key=lambda m: -len(m[0]))      # 긴 것 먼저
+        self.maps = out
+        return out
+
     def set_bps(self, items, exc=None):
         bps = {}
         for b in items or []:
@@ -710,7 +817,8 @@ class Web:
     def info(self):
         with self.lock:
             ps = [{"id": k, "file": x.where[0], "line": x.where[1], "req": x.req, "sec": round(time.time() - x.parked_at)} for k, x in self.parked.items()]
-        return {"on": bool(self.sock), "port": self.port, "moved": self.moved, "seen": self.seen, "parked": ps, "bps": sum(len(v) for v in self.bps.values())}
+        return {"on": bool(self.sock), "port": self.port, "moved": self.moved, "seen": self.seen, "parked": ps, "bps": sum(len(v) for v in self.bps.values()),
+                "maps": [{"remote": r, "local": l} for r, l in self.maps], "last": self.last}
 
 
 WEB = Web()
