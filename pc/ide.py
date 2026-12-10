@@ -1259,7 +1259,32 @@ def _numbered(text, first):
     return "\n".join("%5d| %s" % (first + i, ln) for i, ln in enumerate(str(text).split("\n")))
 
 
+AI_MARK = "<<<여기>>>"
+
+
+def ai_complete_prompt(d):
+    """Ⓘ9 이어 쓰기(Alt+\\) — 커서 앞·뒤 글을 주고 커서 자리에 넣을 글만 받는다."""
+    path, lang = str(d.get("path") or "")[:300], str(d.get("lang") or "")[:40]
+    before, after = str(d.get("before") or "")[-8000:], str(d.get("after") or "")[:3000]
+    if not before.strip() and not after.strip():
+        raise ValueError("빈 파일입니다")
+    return ("파일 `%s`(%s)의 %s 자리에 들어갈 코드를 이어 써 주세요.\n"
+            "규칙: 답은 그 자리에 그대로 끼울 글만 ``` 코드 블록 하나로. %s 앞·뒤에 이미 있는 글은 되풀이하지 말고, 설명·줄 번호 없이. "
+            "지금 쓰던 줄·블록을 자연스럽게 끝내는 만큼만(길어도 15줄). 들여쓰기는 그 자리 기준. 넣을 게 없으면 빈 코드 블록.\n\n"
+            "```%s\n%s%s%s\n```\n" % (path, lang, AI_MARK, AI_MARK, lang, before, AI_MARK, after))
+
+
+def ai_completion(text):
+    """이어 쓰기 답 → 끼울 글(코드 블록이 있으면 그 안, 없으면 답 그대로)."""
+    t = str(text or "")
+    m = re.search(r"```[^\n`]*\n(.*?)\n?```", t, re.S)
+    out = m.group(1) if m else t.strip()
+    return out.replace(AI_MARK, "")
+
+
 def ai_prompt(kind, d):
+    if kind == "complete":
+        return ai_complete_prompt(d)
     path, lang = str(d.get("path") or "")[:300], str(d.get("lang") or "")[:40]
     sel = str(d.get("sel") or "")[:AI_SEL_MAX]
     a = max(1, int(d.get("line") or 1))
@@ -1410,6 +1435,8 @@ class AiRun:
              "tools": self.tools, "err": self.err, "sec": round(time.time() - self.t0, 1), "cost": self.cost}
         if self.state == "done" and self.kind == "fix":
             r["code"] = ai_code(self.final)
+        if self.state == "done" and self.kind == "complete":
+            r["code"] = ai_completion(self.final)
         if self.state == "done" and self.kind == "commit":
             r["text"] = ai_commit_text(self.final)
         return r

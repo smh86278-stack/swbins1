@@ -380,6 +380,10 @@ header .ib,header a.ib,.tbar .ib,#hunkBar .ib{white-space:nowrap;flex:none}
 .mbox.help td{padding:2px 12px 2px 0;vertical-align:top}
 .mbox.help kbd{font:11px var(--mono);border:1px solid var(--line);padding:0 4px}
 .mbox.help .r{text-align:right;margin:10px 0 0}
+#askBox{position:fixed;inset:0;background:rgba(0,0,0,.25);z-index:20;display:flex;align-items:flex-start;justify-content:center;padding-top:14vh}
+#askBox[hidden]{display:none} #askBox .ab{background:var(--solid);color:var(--text);border:1px solid var(--line);box-shadow:0 8px 30px rgba(0,0,0,.25);width:min(620px,92vw);padding:12px 14px;display:grid;gap:8px}
+#askMsg{font-size:12.5px;white-space:pre-wrap;max-height:40vh;overflow:auto} #askIn{font:13px var(--mono);padding:6px 8px;border:1px solid var(--line);background:var(--solid);color:var(--text);outline:none;resize:vertical;min-height:30px}
+#askIn:focus{border-color:var(--spine)} #askBox .abb{display:flex;gap:6px;justify-content:flex-end;align-items:center} #askBox .abb .g{flex:1;color:var(--muted);font-size:11.5px}
 #toast{position:fixed;left:50%;bottom:36px;transform:translateX(-50%);background:var(--spine);color:var(--onspine);padding:7px 14px;font-size:12px;display:none;z-index:9}
 </style>
 </head>
@@ -470,6 +474,7 @@ header .ib,header a.ib,.tbar .ib,#hunkBar .ib{white-space:nowrap;flex:none}
     <tr><td><kbd>Shift</kbd>+<kbd>F12</kbd> · <kbd>Alt</kbd>+<kbd>F7</kbd></td><td>쓰는 곳(참조) 찾기</td></tr>
     <tr><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>M</kbd> · <kbd>V</kbd> · <kbd>N</kbd></td><td>리팩터링(파이썬·PHP) — 고른 줄을 <b>메서드로 뽑기</b>(쓰는 변수는 인자로, 뒤에서 쓰는 값은 돌려받게) · 고른 식을 <b>변수로 뽑기</b> · 커서의 변수를 <b>인라인</b>(쓰는 곳에 값을 넣고 그 줄을 지움). 오른쪽 클릭에도 있음, <kbd>Ctrl</kbd>+<kbd>Z</kbd> 한 번이면 되돌림. return·yield·밖의 반복문 break 가 든 부분, 여러 번 바뀌는 변수는 까닭을 말하고 하지 않습니다</td></tr>
     <tr><td><kbd>Ctrl</kbd>+<kbd>F6</kbd></td><td>인자 바꾸기(파이썬·PHP, 함수 머리에서) — 인자 목록을 고쳐 Enter: 순서 바꾸기·지우기, 새 인자는 <code>이름=기본값</code> 또는 <code>이름 := 부르는 곳에 넣을 값</code>. 이 파일과 작업 폴더의 부르는 곳을 함께 고치고 다른 파일은 탭으로 열어 둡니다(저장은 직접). *args·...$a 로 넘기는 곳은 건드리지 않고 알려 줍니다</td></tr>
+    <tr><td><kbd>Alt</kbd>+<kbd>\</kbd></td><td>AI 이어 쓰기 — 커서 앞뒤 글을 claude(빠른 모델, 파일 읽기 없이)에 보내 커서 자리에 넣을 글을 회색으로 보여 줍니다. <kbd>Tab</kbd> 받기 · <kbd>Esc</kbd> 버리기 · 도는 동안 다시 누르면 멈춤. 누를 때만 돕니다(치는 동안 저절로 부르지 않음 — 사용량)</td></tr>
     <tr><td><kbd>F6</kbd></td><td>다른 파일로 옮기기(파이썬, 맨 바깥 함수·클래스 머리에서) — 옮길 파일을 쓰면(없으면 새로 만듦) 쓰는 import 를 따라 옮기고, 원래 파일이 여전히 쓰면 원래 파일에 import 를, 작업 폴더의 <code>from 원래 import 이름</code> 은 새 모듈로 고칩니다. 두 파일이 서로 import 하게 되면(순환) 까닭을 말하고 하지 않습니다</td></tr>
     <tr><td><kbd>F2</kbd> · <kbd>Shift</kbd>+<kbd>F6</kbd></td><td>이름 바꾸기 — 다른 파일까지 바꾸고 그 파일들을 탭으로 엽니다(저장은 직접)</td></tr>
     <tr><td><kbd>Shift</kbd>+<kbd>Alt</kbd>+<kbd>F</kbd> · <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>L</kbd></td><td>코드 정리(언어 서버가 할 줄 알 때)</td></tr>
@@ -505,11 +510,26 @@ header .ib,header a.ib,.tbar .ib,#hunkBar .ib{white-space:nowrap;flex:none}
     <li>diff 의 <b>받기</b>는 그 덩어리를 git 에 올려 두는 것(stage)입니다 — 파일은 그대로이고, 왼쪽이 「받은 것까지」로 바뀌어 남은 덩어리만 보입니다. 커밋 단추는 받기와 상관없이 바뀐 것을 모두 담습니다. <b>버리기</b>는 왼쪽 내용으로 되돌리고 바로 저장합니다(원본은 위 백업에, Ctrl+Z 로도 되살림).</li></ul>
   <p class="r"><button class="ib" id="helpX">닫기</button></p></div></div>
 <div id="toast"></div>
+<div id="askBox" hidden><div class="ab"><div id="askMsg"></div><textarea id="askIn" rows="1" spellcheck="false"></textarea><input id="askPw" type="password" hidden autocomplete="off"><div class="abb"><span class="g" id="askTip"></span><button class="ib" id="askOk">확인</button><button class="ib" id="askNo">그만</button></div></div></div>
 <script>
 const TOKEN = '__TOKEN__';
 let tok = TOKEN;
 const $ = s => document.querySelector(s);
 const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
+// prompt() 대신 — D&C 창(Electron)은 prompt 를 못 써서 이 칸으로 묻는다. 확인 → 글, 그만·Esc → null. opt.pw 는 가려 받기, opt.multi 는 여러 줄(Ctrl+Enter 확인)
+function askText(msg, def, opt) {
+  opt = opt || {};
+  return new Promise(res => {
+    const box = $('#askBox'), ta = $('#askIn'), pw = $('#askPw'), inp = opt.pw ? pw : ta, prev = document.activeElement;
+    ta.hidden = !!opt.pw; pw.hidden = !opt.pw; $('#askMsg').textContent = msg; inp.value = def == null ? '' : String(def);
+    ta.rows = opt.multi ? 6 : 1; $('#askTip').textContent = opt.multi ? 'Ctrl+Enter 확인 · Esc 그만' : 'Enter 확인 · Esc 그만';
+    box.hidden = false; setTimeout(() => { inp.focus(); inp.select(); }, 0);
+    const done = v => { box.hidden = true; $('#askOk').onclick = $('#askNo').onclick = inp.onkeydown = box.onmousedown = null; pw.value = ''; try { prev && prev.focus && prev.focus(); } catch (e) {} res(v); };
+    $('#askOk').onclick = () => done(inp.value); $('#askNo').onclick = () => done(null);
+    box.onmousedown = e => { if (e.target === box) done(null); };
+    inp.onkeydown = e => { e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); done(null); } else if (e.key === 'Enter' && (!opt.multi || e.ctrlKey || e.metaKey) && !e.isComposing) { e.preventDefault(); done(inp.value); } };
+  });
+}
 function toast(s) { const t = $('#toast'); t.textContent = s; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => { t.style.display = 'none'; }, 2600); }
 async function get(path, params) {
   const qs = params ? '?' + new URLSearchParams(params) : '';
@@ -1299,12 +1319,12 @@ async function restoreTabs() {
   const t = c && tabs.find(x => x.rootPath === c.rootPath && x.path === c.path) || tabs[tabs.length - 1];
   if (t) show(t); else drawTabs();
 }
-function toClaude(ed) {                                    // 고른 줄 + 코멘트를 claude 터미널 입력 칸에 붙여 넣는다(보내기는 사람이 Enter)
+async function toClaude(ed) {                                    // 고른 줄 + 코멘트를 claude 터미널 입력 칸에 붙여 넣는다(보내기는 사람이 Enter)
   const t = (curT && curT.alive && /claude|이어 하기/.test(curT.title)) ? curT : terms.find(x => x.alive && /claude|이어 하기/.test(x.title));
   if (!t) { toast('claude 터미널이 없습니다 — 아래 「claude 열기」를 먼저 누르세요'); return; }
   const sel = ed.getSelection(), m = ed.getModel(); if (!sel || !m || !cur) return;
   const a = sel.startLineNumber, b = sel.endColumn === 1 && sel.endLineNumber > a ? sel.endLineNumber - 1 : sel.endLineNumber;
-  const note = prompt(cur.path + ':' + a + (b > a ? '-' + b : '') + ' 에 대한 코멘트 — claude 입력 칸에 붙여 넣습니다(보내기는 직접 Enter)', '');
+  const note = await askText(cur.path + ':' + a + (b > a ? '-' + b : '') + ' 에 대한 코멘트 — claude 입력 칸에 붙여 넣습니다(보내기는 직접 Enter)', '');
   if (note == null) return;
   const code = m.getValueInRange({ startLineNumber: a, startColumn: 1, endLineNumber: b, endColumn: m.getLineMaxColumn(b) });
   const text = '@' + cur.path + ' ' + a + (b > a ? '-' + b : '') + '번째 줄' + (note.trim() ? ': ' + note.trim() : '') + '\n```\n' + code.slice(0, 4000) + '\n```\n';
@@ -1346,7 +1366,7 @@ function aiNeed() {
 async function aiAsk(ed) {
   if (!aiNeed()) return;
   const f = files[cur.id], p = aiPick(ed, null, true);
-  const q = prompt(cur.path + (p.a === 1 && p.b === f.model.getLineCount() ? ' (파일 전체)' : ':' + p.a + (p.b > p.a ? '-' + p.b : '')) + ' 에 대해 claude 에 물을 말:', ''); if (!q || !q.trim()) return;
+  const q = await askText(cur.path + (p.a === 1 && p.b === f.model.getLineCount() ? ' (파일 전체)' : ':' + p.a + (p.b > p.a ? '-' + p.b : '')) + ' 에 대해 claude 에 물을 말:', ''); if (!q || !q.trim()) return;
   drawer('side'); pane('ai');
   aiRun({ kind: 'ask', root: f.root, path: f.path, lang: f.r.lang, sel: p.text, line: p.a, before: p.before, after: p.after, q, diag: p.diag },
     { kind: 'ask', q, path: f.path, a: p.a, b: p.b, rootPath: f.rootPath });
@@ -1356,7 +1376,7 @@ async function aiFix(ed, rng, q0) {
   if (aiPend) { toast('먼저 앞 제안을 받거나 버려 주세요 (Alt+Y · Alt+N)'); aiReveal(); return; }
   const f = files[cur.id], p = aiPick(ed, rng);
   let q = q0;
-  if (q == null) { q = prompt(cur.path + ':' + p.a + (p.b > p.a ? '-' + p.b : '') + ' — 어떻게 고칠까요? (비워 두면 ' + (p.diag.length ? '오류·경고 없애기' : '버그·실수 고치기') + ')', ''); if (q == null) return; }
+  if (q == null) { q = await askText(cur.path + ':' + p.a + (p.b > p.a ? '-' + p.b : '') + ' — 어떻게 고칠까요? (비워 두면 ' + (p.diag.length ? '오류·경고 없애기' : '버그·실수 고치기') + ')', ''); if (q == null) return; }
   const m = f.model, track = m.deltaDecorations([], [{ range: p.range, options: { isWholeLine: true, className: 'ai-busy', stickiness: 1 } }]);
   const item = { kind: 'fix', q: q || (p.diag.length ? '오류 고쳐 줘' : '고쳐 줘'), path: f.path, a: p.a, b: p.b, rootPath: f.rootPath };
   drawer('side'); pane('ai'); toast('claude 가 고치는 중… 오른쪽 「AI」 칸');
@@ -1418,10 +1438,55 @@ function aiAgain() {
   const b = r.startLineNumber + P.old.split('\n').length - 1;
   aiFix(editor, new monaco.Range(r.startLineNumber, 1, b, P.f.model.getLineMaxColumn(b)), P.q);
 }
+// Ⓘ9 AI 이어 쓰기(Alt+\\) — 부를 때만 claude(빠른 모델, 도구 없음)에 커서 앞뒤를 보내 커서 자리에 끼울 글을 받아 회색으로 보여 준다. Tab 받기 · Esc 버리기 · 다시 누르면 멈춤
+let aiInl = null, aiInlRun = null;
+async function aiInline(ed) {
+  if (aiInlRun) { post('/api/ide/ai', { id: aiInlRun, stop: 1 }).catch(() => {}); aiInlRun = null; toast('이어 쓰기를 멈췄습니다'); return; }
+  if (!aiNeed()) return;
+  const f = files[cur.id], m = ed.getModel(), pos = ed.getPosition(), LF = monaco.editor.EndOfLinePreference.LF, n = m.getLineCount();
+  const before = m.getValueInRange(new monaco.Range(Math.max(1, pos.lineNumber - 200), 1, pos.lineNumber, pos.column), LF);
+  const after = m.getValueInRange(new monaco.Range(pos.lineNumber, pos.column, Math.min(n, pos.lineNumber + 60), m.getLineMaxColumn(Math.min(n, pos.lineNumber + 60))), LF);
+  const ver = m.getAlternativeVersionId(); aiInl = null;
+  let r; try { r = await post('/api/ide/ai', { kind: 'complete', root: f.root, path: f.path, lang: f.r.lang, before, after }); } catch (e) { toast(e.message); return; }
+  aiInlRun = r.id; const t0 = Date.now(); toast('AI 가 이어 쓰는 중… (Alt+\\ 다시 누르면 멈춤)');
+  let v;
+  for (;;) {
+    await aiWait(500); if (aiInlRun !== r.id) return;
+    try { v = await get('/api/ide/ai', { id: r.id }); } catch (e) { v = { state: 'error', err: e.message }; }
+    if (v.state !== 'running') break;
+    if (Date.now() - t0 > 4000) $('#toast').style.display = 'block', $('#toast').textContent = 'AI 가 이어 쓰는 중… ' + Math.round((Date.now() - t0) / 1000) + '초';
+  }
+  aiInlRun = null;
+  if (v.state !== 'done') { toast('이어 쓰기 실패 — ' + (v.err || v.state)); return; }
+  let text = (v.code || '').replace(/\r\n/g, '\n');
+  const pre = m.getLineContent(pos.lineNumber).slice(0, pos.column - 1);
+  if (pre.trim() && text.startsWith(pre.trimStart())) text = text.slice(pre.trimStart().length);          // 쓰던 줄을 되풀이했으면 뺀다
+  else if (pre.trim() === '' && pre && text.startsWith(pre)) text = text.slice(pre.length);              // 들여쓰기를 또 넣었으면
+  if (after && text.endsWith(after.split('\n')[0]) && after.split('\n')[0].trim()) text = text.slice(0, text.length - after.split('\n')[0].length);
+  text = text.replace(/\n+$/, '');
+  const ind = (m.getLineContent(pos.lineNumber).match(/^[ \t]*/) || [''])[0], ls = text.split('\n');   // 뒷줄이 그 자리 들여쓰기 없이 왔으면 붙여 준다
+  if (ind && ls.length > 1 && ls.slice(1).filter(x => x.trim()).every(x => !x.startsWith(ind))) text = ls.map((x, i) => i && x.trim() ? ind + x : x).join('\n');
+  if (!text.trim()) { toast('넣을 만한 이어 쓰기가 없답니다'); return; }
+  if (m.isDisposed() || m.getAlternativeVersionId() !== ver || ed.getModel() !== m) { toast('그사이 글이 바뀌어 버렸습니다 — 다시 Alt+\\'); return; }
+  const p2 = ed.getPosition(); if (p2.lineNumber !== pos.lineNumber || p2.column !== pos.column) ed.setPosition(pos);
+  aiInl = { uri: m.uri.toString(), ver, line: pos.lineNumber, col: pos.column, text };
+  $('#toast').style.display = 'none'; ed.focus();
+  ed.trigger('dnc', 'editor.action.inlineSuggest.trigger', {});
+  toast('Tab 받기 · Esc 버리기' + (v.sec ? ' · ' + v.sec + '초' : ''));
+}
 function aiSetup() {
   aiKey = editor.createContextKey('dncAiPend', false);
   const KM = monaco.KeyMod, KC = monaco.KeyCode;
   editor.addAction({ id: 'dnc-ai-ok', label: 'AI 제안 받기', keybindings: [KM.Alt | KC.KeyY], precondition: 'dncAiPend', run: aiOk });
+  editor.addAction({ id: 'dnc-ai-inl', label: 'AI 이어 쓰기 (회색 글 → Tab 받기)', keybindings: [KM.Alt | KC.Backslash], run: e => aiInline(e) });
+  monaco.languages.registerInlineCompletionsProvider('*', {                  // Ⓘ9 이어 쓰기 — 받아 둔 답이 그 자리·그 글일 때만 회색으로
+    provideInlineCompletions(model, pos) {
+      const a = aiInl;
+      if (!a || a.uri !== model.uri.toString() || a.ver !== model.getAlternativeVersionId() || a.line !== pos.lineNumber || a.col !== pos.column) return { items: [] };
+      return { items: [{ insertText: a.text, range: new monaco.Range(pos.lineNumber, pos.column, pos.lineNumber, pos.column) }] };
+    },
+    freeInlineCompletions() {}, disposeInlineCompletions() {}
+  });
   editor.addAction({ id: 'dnc-ai-no', label: 'AI 제안 버리기', keybindings: [KM.Alt | KC.KeyN], precondition: 'dncAiPend', run: aiNo });
   editor.onDidChangeModel(() => setTimeout(aiZone, 0));
   if (monaco.editor.registerCommand) monaco.editor.registerCommand('dnc.aiFix', (_, a, b) => { if (cur && cur.kind === 'file') { const m = editor.getModel(); b = Math.min(b, m.getLineCount()); aiFix(editor, new monaco.Range(a, 1, b, m.getLineMaxColumn(b)), ''); } });
@@ -1912,7 +1977,7 @@ async function refItems(mode, q) {
   const warn = () => dirtyHere() ? '\n\n저장 안 한 파일 ' + dirtyHere() + '개가 있습니다 — 먼저 저장하세요(디스크 파일만 바뀝니다).' : '';
   if (mode === 'stash') {
     const out = [{ label: '＋ 지금 바뀐 것 넣어 두기', sub: ' git stash push -u (새 파일까지)', run: async () => {
-      const m = prompt('넣어 둘 이름(비워도 됨) — 바뀐 파일이 모두 마지막 커밋 상태로 돌아갑니다' + warn(), ''); if (m == null) return;
+      const m = await askText('넣어 둘 이름(비워도 됨) — 바뀐 파일이 모두 마지막 커밋 상태로 돌아갑니다' + warn(), ''); if (m == null) return;
       gitDo({ act: 'stash', message: m }, '넣어 두었습니다 — 「stash 꺼내기」로 되살립니다'); } }];
     for (const s of v.stash) out.push({ label: s.ref, sub: ' ' + s.s, note: ago(s.t), run: async () => {
       if (confirm(s.ref + ' 을(를) 꺼낼까요?(pop — 꺼내고 목록에서 지움)' + warn() + '\n\n[취소] 를 누르면 지우기를 묻습니다')) return gitDo({ act: 'unstash', ref: s.ref }, '꺼냈습니다');
@@ -1921,7 +1986,7 @@ async function refItems(mode, q) {
     return out.filter(i => qoHit(q, i.label, i.sub || ''));
   }
   const out = [{ label: '＋ 새 브랜치 만들기', sub: ' 지금(' + v.branch + ')에서 갈라 바로 옮김', run: async () => {
-    const n = prompt('새 브랜치 이름 — ' + v.branch + ' 에서 갈라집니다', ''); if (!n || !n.trim()) return;
+    const n = await askText('새 브랜치 이름 — ' + v.branch + ' 에서 갈라집니다', ''); if (!n || !n.trim()) return;
     gitDo({ act: 'branch', name: n.trim() }, '새 브랜치 ' + n.trim() + ' 로 옮겼습니다'); } }];
   const go = (name, remote) => async () => {
     if (!confirm('브랜치를 「' + name + '」 (으)로 바꿀까요?' + (remote ? '\n같은 이름 로컬 브랜치를 만들어 따라갑니다.' : '') + '\n바뀐 파일과 겹치면 git 이 거절합니다(그땐 stash 로 넣어 두고).' + warn())) return;
@@ -2027,9 +2092,9 @@ async function runItems(q, del) {
     if (h.kind.startsWith('test:')) out.push({ label: h.name, sub: ' 결과를 나무로', run: () => openTests(root, h.kind.slice(5)) });
     else if (!mine.some(c => c.cmd === h.cmd)) out.push({ label: h.name, sub: ' 추천 · 고르면 구성에 더하고 실행', run: () => { const c = { name: h.name, cmd: h.cmd }; store.set('runs:' + root.path, runsOf(root).concat([c])); runCfg(c); } });
   }
-  out.push({ label: '＋ 새 실행 구성', sub: ' 이름과 명령(이 폴더에서 터미널로)', run: () => {
-    const cmd = prompt('명령 — ' + root.path + ' 에서 돌립니다 (예: npm run dev · php artisan serve · python main.py)', ''); if (!cmd || !cmd.trim()) return;
-    const name = prompt('이름', cmd.trim().slice(0, 30)); if (name == null) return;
+  out.push({ label: '＋ 새 실행 구성', sub: ' 이름과 명령(이 폴더에서 터미널로)', run: async () => {
+    const cmd = await askText('명령 — ' + root.path + ' 에서 돌립니다 (예: npm run dev · php artisan serve · python main.py)', ''); if (!cmd || !cmd.trim()) return;
+    const name = await askText('이름', cmd.trim().slice(0, 30)); if (name == null) return;
     const c = { name: name.trim() || cmd.trim().slice(0, 30), cmd: cmd.trim() }; store.set('runs:' + root.path, runsOf(root).concat([c])); runCfg(c);
   } });
   if (mine.length) out.push({ label: '실행 구성 지우기…', run: () => quickOpen('rundel') });
@@ -2257,11 +2322,11 @@ function bpToggle(f, line, cond) {
   bps = bps.slice(-300); store.set('bp', bps); bpPaint(f); dbgSendBps(f.rootPath, f.path);
   if (sidePane === 'dbg') dbgDraw();
 }
-function bpCond(f, line) {
+async function bpCond(f, line) {
   f = f || (cur && cur.kind === 'file' ? files[cur.id] : null); if (!f) return;
   line = line || editor.getPosition().lineNumber;
   const b = bps.find(x => x.rootPath === f.rootPath && x.path === f.path && x.line === line);
-  const c = prompt('조건 — 참일 때만 멈춤 (예: i == 10). 비우면 조건 없이', b && b.cond || ''); if (c == null) return;
+  const c = await askText('조건 — 참일 때만 멈춤 (예: i == 10). 비우면 조건 없이', b && b.cond || ''); if (c == null) return;
   bpToggle(f, line, c.trim());
 }
 let dbg = null, dbgGone = null, dbgWatch = store.get('dbgWatch', []).map(expr => ({ expr, val: '' }));                                          // 지금 디버그 · 끝난 디버그(칸에 마지막 기록을 남기려고)
@@ -2844,16 +2909,16 @@ $('#dbWrite').onchange = () => { if (cur && cur.kind === 'db') { cur.write = $('
 function mysqlItems(q) {
   const saved = store.get('dbConns', []), out = [];
   for (const c of saved) out.push({ label: 'MySQL — ' + c.user + '@' + c.host + ':' + (c.port || 3306) + '/' + (c.db || ''), sub: ' 암호는 열 때마다 물음(저장 안 함)', run: () => mysqlOpen(c) });
-  out.push({ label: '＋ MySQL 새 연결', sub: ' 사용자@호스트:포트/DB', run: () => {
-    const s = prompt('연결 — 사용자@호스트:포트/DB (예: root@127.0.0.1:3306/shop)', ''); if (!s) return;
+  out.push({ label: '＋ MySQL 새 연결', sub: ' 사용자@호스트:포트/DB', run: async () => {
+    const s = await askText('연결 — 사용자@호스트:포트/DB (예: root@127.0.0.1:3306/shop)', ''); if (!s) return;
     const m = /^([^@\s]+)@([^:\/\s]+)(?::(\d+))?(?:\/(\S*))?$/.exec(s.trim()); if (!m) { toast('모양이 맞지 않습니다 — 사용자@호스트:포트/DB'); return; }
     const c = { user: m[1], host: m[2], port: +(m[3] || 3306), db: m[4] || '' };
     store.set('dbConns', [c].concat(saved.filter(x => !(x.user === c.user && x.host === c.host && x.port === c.port && x.db === c.db))).slice(0, 20)); mysqlOpen(c);
   } });
   return out.filter(i => qoHit(q, i.label, i.sub || ''));
 }
-function mysqlOpen(c) {
-  const pw = prompt('「' + c.user + '@' + c.host + '」 암호 — 이 창에만 들고 있고 저장하지 않습니다', ''); if (pw == null) return;
+async function mysqlOpen(c) {
+  const pw = await askText('「' + c.user + '@' + c.host + '」 암호 — 이 창에만 들고 있고 저장하지 않습니다', '', { pw: true }); if (pw == null) return;
   openDb(root, null, Object.assign({}, c, { password: pw }));
 }
 /* ---------- Ⓘ4 설정 — 편집기(글꼴·크기·줄 바꿈…) · 저장 때 정리 · EditorConfig 따르기 ---------- */
@@ -3142,7 +3207,7 @@ async function task(body) { return post('/api/ide/task', body); }
 async function newTask() {
   const base = root && root.kind === 'folder' ? root : roots.find(r => r.kind === 'folder' && r.path === store.get('root', ''));
   if (!base) { toast('왼쪽 「작업 폴더」에서 바탕이 될 폴더를 먼저 고르세요'); return; }
-  const title = prompt('새 작업 이름 — ' + base.path + ' 의 지금 커밋에서 따로 브랜치(dnc/ide-…)·폴더를 만들고 거기서 claude 를 엽니다', '');
+  const title = await askText('새 작업 이름 — ' + base.path + ' 의 지금 커밋에서 따로 브랜치(dnc/ide-…)·폴더를 만들고 거기서 claude 를 엽니다', '');
   if (title == null) return;
   let r; try { toast('작업 공간을 만드는 중…'); r = await task({ act: 'new', root: base.key, title }); } catch (e) { toast(e.message); return; }
   dirCache = {}; await loadRoots();
@@ -3154,12 +3219,12 @@ async function doCommit() {
   const g = info4[root.key] || {};
   if (!g.dirty) { toast('커밋할 바뀐 것이 없습니다'); return; }
   const list = (g.files || []).slice(0, 12).map(f => '  ' + (f.git === '?' ? 'U' : f.git) + ' ' + f.path).join('\n') + (g.dirty > 12 ? '\n  … ' + (g.dirty - 12) + '개 더' : '');
-  let msg = prompt('「' + g.branch + '」 에 파일 ' + g.dirty + '개를 커밋합니다(git add -A):\n' + list + '\n\n커밋 메시지' + (hasClaude ? ' — 비워 두고 확인하면 AI 가 제안합니다' : '') + ':', '');
+  let msg = await askText('「' + g.branch + '」 에 파일 ' + g.dirty + '개를 커밋합니다(git add -A):\n' + list + '\n\n커밋 메시지' + (hasClaude ? ' — 비워 두고 확인하면 AI 가 제안합니다' : '') + ':', '', { multi: true });
   if (msg === '' && hasClaude) {
     toast('claude 가 커밋 메시지를 쓰는 중… (오른쪽 「AI」 칸)');
     const v = await aiRun({ kind: 'commit', root: root.key }, { kind: 'commit', q: g.branch + ' · 파일 ' + g.dirty + '개' });
     if (v.state !== 'done' || !v.text) { alert('제안을 받지 못했습니다 — ' + (v.err || '빈 답')); return; }
-    msg = prompt('AI 가 제안한 커밋 메시지 — 고쳐서 확인하면 커밋합니다(git add -A):', v.text);
+    msg = await askText('AI 가 제안한 커밋 메시지 — 고쳐서 확인하면 커밋합니다(git add -A):', v.text, { multi: true });
   }
   if (!msg || !msg.trim()) return;
   try { const r = await task({ act: 'commit', root: root.key, message: msg }); toast('커밋했습니다 — ' + r.commit); } catch (e) { alert(e.message); }
@@ -3420,7 +3485,7 @@ function cmdItems() {
     T('설정(편집기·EditorConfig)', 'Ctrl+Alt+S · Ctrl+,', openSettings), T('DB — MySQL 연결', '', () => quickOpen('mysql')), T('DB — SQLite 파일 열기', '트리에서 .db·.sqlite', () => quickOpen('file')),
     T('디버그 시작', 'Shift+F9', () => dbgStart()), T('PHP 웹 요청 받기 ' + (phpWeb.on ? '끄기' : '켜기'), '', () => { pane('dbg'); phpWebToggle(); }), T('PHP 내장 웹 서버로 띄우기(디버그)', '', () => { pane('dbg'); phpServe(); }), T('PHP 웹 디버그 — php.ini 줄', '', phpIni), T('디버그 칸', 'Alt+5', () => pane('dbg')), T('중단점 모두 보기', '', () => pane('dbg')),
     T('AI — 고른 부분 claude 에 묻기', 'Ctrl+Alt+Q', () => editor && aiAsk(editor)), T('AI — 고른 부분 고쳐 줘', 'Ctrl+Alt+I', () => editor && aiFix(editor)), T('AI 칸', '', () => { drawer('side'); pane('ai'); }),
-    T('리팩터링 — 메서드 뽑기', 'Ctrl+Alt+M', () => editor && refactorDo(editor, 'method')), T('리팩터링 — 변수 뽑기', 'Ctrl+Alt+V', () => editor && refactorDo(editor, 'var')), T('리팩터링 — 변수 인라인', 'Ctrl+Alt+N', () => editor && refactorDo(editor, 'inline')), T('리팩터링 — 인자 바꾸기', 'Ctrl+F6', () => editor && sigDo(editor)), T('리팩터링 — 다른 파일로 옮기기', 'F6', () => editor && moveDo(editor)),
+    T('리팩터링 — 메서드 뽑기', 'Ctrl+Alt+M', () => editor && refactorDo(editor, 'method')), T('리팩터링 — 변수 뽑기', 'Ctrl+Alt+V', () => editor && refactorDo(editor, 'var')), T('리팩터링 — 변수 인라인', 'Ctrl+Alt+N', () => editor && refactorDo(editor, 'inline')), T('리팩터링 — 인자 바꾸기', 'Ctrl+F6', () => editor && sigDo(editor)), T('리팩터링 — 다른 파일로 옮기기', 'F6', () => editor && moveDo(editor)), T('AI 이어 쓰기', 'Alt+\\', () => editor && aiInline(editor)),
     T('테스트 탭', '', () => openTests()), T('마크다운 미리 보기', 'Ctrl+Shift+V', openPreview),
     T('터미널 열기·접기', 'Ctrl+`', () => fold(!$('#term').classList.contains('fold'))), T('새 터미널', '', () => $('#tNew').click()), T('claude 열기', '', () => $('#tClaude').click()),
     T('다시 읽기', '', () => $('#reload').click()), T('도움말 · 단축키', '', () => { $('#help').hidden = false; }), T('메신저로', '', () => { location.href = '/'; }),

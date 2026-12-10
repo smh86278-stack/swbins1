@@ -1871,12 +1871,16 @@ def ide_ai_start(data):
     kind, rp = str(data.get("kind") or ""), ide_root(data.get("root"))
     if kind == "commit":
         prompt, tools = ide.ai_commit_prompt(rp), []
+    elif kind == "complete":                                 # Ⓘ9 이어 쓰기 — 도구 없이 빠른 모델로(부를 때만 돈다)
+        prompt, tools = ide.ai_prompt(kind, data), []
     else:
         prompt, tools = ide.ai_prompt(kind, data), ["Read", "Glob", "Grep"]
     base = os.path.join(LOCALDATA, "ide-ai-" + secrets.token_hex(4))
     args = list(claude) + ["-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
                            "--permission-mode", "dontAsk", "--max-turns", "12" if tools else "2"]
     args += (["--allowedTools"] + tools) if tools else ["--tools", ""]
+    if kind == "complete":
+        args[args.index("-p"):args.index("-p")] = ["--model", "haiku"]
     guard = chat_runner.guard_settings(tools, base, sys.modules[__name__]) if tools else ""
     if guard:
         args[args.index("-p"):args.index("-p")] = ["--settings", guard]
