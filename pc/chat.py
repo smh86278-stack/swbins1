@@ -3098,7 +3098,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     return self._send(403, {"error": "작업대가 꺼져 있습니다 — 메신저 설정에서 켜 주세요"})
                 try:
                     pos = [int(data.get(k) or 1) for k in ("sl", "sc", "el", "ec")]
-                    if data.get("kind") == "sig":                                   # Ⓘ9 인자 바꾸기 {lang, text, sl, sc, params?, root, path}
+                    if data.get("kind") in ("sig", "move"):                         # Ⓘ9 인자 바꾸기 {params?} · 옮기기 {target?} — {lang, text, sl, sc, root, path}
                         if len(str(data.get("text") or "")) > 2000000:
                             return self._send(400, {"error": "파일이 너무 큽니다(2MB)"})
                         rk, cp = data.get("root"), str(data.get("path") or "")
@@ -3125,6 +3125,21 @@ class Handler(http.server.BaseHTTPRequestHandler):
                                 if len(out) >= refactor.SIG_FILES:
                                     break
                             return out
+                        if data.get("kind") == "move":
+                            tg = data.get("target")
+
+                            def read_target(rel):
+                                if not rk:
+                                    return None
+                                full = ide.resolve(ide_root(rk), rel)
+                                if not os.path.isfile(full):
+                                    return None
+                                dec = ide.read_file(ide_root(rk), rel)
+                                if dec.get("binary"):
+                                    raise ValueError("글 파일이 아닙니다: %s" % rel)
+                                return dec["text"]
+                            return self._send(200, refactor.move(str(data.get("lang")), data.get("text") or "", pos[0], pos[1],
+                                                                 None if tg is None else str(tg), cp, others if tg is not None else None, read_target))
                         prm = data.get("params")
                         return self._send(200, refactor.signature(str(data.get("lang")), data.get("text") or "", pos[0], pos[1],
                                                                   None if prm is None else str(prm), others if prm is not None else None, cp))
@@ -3208,6 +3223,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if u.path == "/api/ide/write":                                          # 🧰 저장 {root, path, text, mtime_ns, encoding, bom, eol, force}
                 if not ide_on():
                     return self._send(403, {"error": "작업대가 꺼져 있습니다 — 메신저 설정에서 켜 주세요"})
+                if data.get("create"):                                                  # Ⓘ9 새 파일(옮기기 대상) — 있으면 거절
+                    try:
+                        r = ide.create_file(ide_root(data.get("root")), data.get("path"), data.get("text") or "")
+                    except (ValueError, OSError) as e:
+                        return self._send(400, {"error": str(e)})
+                    log("[작업대] 새 파일 %s" % data.get("path"))
+                    return self._send(200, r)
                 try:
                     r = ide.write_file(ide_root(data.get("root")), data.get("path"), data.get("text"), data.get("mtime_ns"),
                                        data.get("encoding") or "utf-8", bool(data.get("bom")), data.get("eol") or "lf",

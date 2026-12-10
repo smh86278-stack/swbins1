@@ -290,6 +290,19 @@ def write_file(root_path, rel, text, base_mtime_ns, encoding="utf-8", bom=False,
     return {"mtime_ns": str(st.st_mtime_ns), "mtime": int(st.st_mtime), "size": st.st_size}
 
 
+def create_file(root_path, rel, text=""):
+    """Ⓘ9 새 파일 — 이미 있으면 거절, 폴더는 작업 폴더 안에서만 만든다. UTF-8·LF."""
+    full = resolve(root_path, rel)
+    if os.path.exists(full):
+        raise ValueError("이미 있는 파일입니다: %s" % rel)
+    os.makedirs(os.path.dirname(full), exist_ok=True)
+    with open(full, "xb") as f:
+        f.write(str(text or "").encode("utf-8"))
+    st = os.stat(full)
+    _GIT.pop(root_path, None)
+    return {"mtime_ns": str(st.st_mtime_ns), "mtime": int(st.st_mtime), "size": st.st_size, "created": True}
+
+
 def _prune(d):
     try:
         fs = sorted((os.path.join(d, x) for x in os.listdir(d)), key=os.path.getmtime)

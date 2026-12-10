@@ -1355,3 +1355,212 @@ def _php_sig(T, a, params, others, cur_path):
         msg += " · 뺀 인자: " + ", ".join(gone) + "(몸통에서 쓰던 곳은 직접)"
     return {"text": _apply(T, edits), "cursor": {"line": T.line(fn["fa"]), "col": 1}, "msg": msg,
             "files": [f[2] for f in files], "skipped": here_skip}
+
+
+# ======================================================================= Ⓘ9 다른 파일로 옮기기 (F6, 파이썬)
+# 맨 바깥 함수·클래스 하나를 다른 .py 로 — 쓰는 import 는 따라가고, 원래 파일의 것을 쓰면 「from 원래 import …」,
+# 원래 파일이 여전히 쓰면 원래 파일에 「from 새 import 이름」, 작업 폴더의 「from 원래 import 이름」 은 새 모듈로 고친다.
+
+import os.path as _osp  # noqa: E402
+
+
+def _modname(rel, importer_rel):
+    """rel 파일을 importer 가 부를 때 쓸 모듈 이름 — 같은 폴더면 파일 이름, 아니면 작업 폴더 기준 점 경로."""
+    rel = rel.replace("\\", "/")
+    d, fn = _osp.dirname(rel), _osp.basename(rel)
+    stem = fn[:-3] if fn.endswith(".py") else fn
+    if d == _osp.dirname(importer_rel.replace("\\", "/")):
+        return stem
+    parts = [x for x in d.split("/") if x] + ([] if stem == "__init__" else [stem])
+    return ".".join(parts)
+
+
+def _py_top(tree, T, a):
+    ln = T.line(a)
+    for n in tree.body:
+        s = n.decorator_list[0].lineno if getattr(n, "decorator_list", None) else n.lineno
+        if s <= ln <= n.end_lineno:
+            return n
+    return None
+
+
+def _imp_line(node, alias):
+    if isinstance(node, ast.Import):
+        return "import %s%s" % (alias.name, " as " + alias.asname if alias.asname else "")
+    return "from %s%s import %s%s" % ("." * node.level, node.module or "", alias.name, " as " + alias.asname if alias.asname else "")
+
+
+def _imp_insert_at(T, tree):
+    """import 를 넣을 줄(그 줄 앞에) — 마지막 맨 바깥 import 다음, 없으면 독스트링·__future__ 다음."""
+    last = 0
+    for i, n in enumerate(tree.body):
+        if isinstance(n, (ast.Import, ast.ImportFrom)):
+            last = n.end_lineno
+        elif i == 0 and isinstance(n, ast.Expr) and isinstance(getattr(n, "value", None), ast.Constant) and isinstance(n.value.value, str):
+            last = n.end_lineno
+        else:
+            break
+    return last + 1
+
+
+def _add_imports(T, tree, lines):
+    """없는 import 줄만 더한 새 글."""
+    have = set(x.strip() for x in T.s.split("\n"))
+    add = [x for x in lines if x not in have]
+    if not add:
+        return T.s, 0
+    ln = _imp_insert_at(T, tree)
+    at = T.lstart(ln) if ln <= len(T.starts) else len(T.s)
+    pre = T.s[:at]
+    if pre and not pre.endswith("\n"):
+        pre += "\n"
+    rest = T.s[at:]
+    blank = "\n" if rest.strip() and not rest.startswith(("\n", "import ", "from ")) else ""
+    return pre + "\n".join(add) + "\n" + blank + rest, len(add)
+
+
+def _rest_names(tree, n):
+    out = set()
+    for x in tree.body:
+        if x is not n:
+            out |= {y.id for y in ast.walk(x) if isinstance(y, ast.Name)}
+    return out
+
+
+def move(lang, text, line, col, target, cur_path, others=None, read_target=None):
+    """→ {text, cursor, msg, files:[{path, hash|None, text, create}]} · target 이 None 이면 {name, target(추천)}."""
+    if lang != "python":
+        raise ValueError("다른 파일로 옮기기는 아직 파이썬(.py)만 됩니다")
+    T = Text(str(text or ""))
+    tree, par = _py_parse(T)
+    n = _py_top(tree, T, T.off(line, col))
+    if not isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+        raise ValueError("맨 바깥 함수·클래스 머리에 커서를 두고 불러 주세요")
+    name, cur_path = n.name, (cur_path or "").replace("\\", "/")
+    d = _osp.dirname(cur_path)
+    if target is None:
+        return {"name": name, "target": (d + "/" if d else "") + name.lower() + ".py"}
+    target = str(target).strip().replace("\\", "/").strip("/")
+    if "/" not in target and d:
+        target = d + "/" + target
+    if not target.endswith(".py"):
+        target += ".py"
+    if target == cur_path:
+        raise ValueError("같은 파일입니다")
+    # 옮길 줄 — 바로 위에 붙은 주석 줄까지
+    s_ln = n.decorator_list[0].lineno if n.decorator_list else n.lineno
+    while s_ln > 1 and T.s[T.lstart(s_ln - 1):T.lend(s_ln - 1)].lstrip().startswith("#"):
+        s_ln -= 1
+    a, b = T.lstart(s_ln), T.lend(n.end_lineno)
+    block = T.s[a:b].rstrip("\n") + "\n"
+    # 원래 파일 맨 바깥 이름
+    imps, defs = {}, set()
+    for x in tree.body:
+        if isinstance(x, (ast.Import, ast.ImportFrom)):
+            for al in x.names:
+                if al.name != "*":
+                    imps[(al.asname or al.name).split(".")[0]] = (x, al)
+        elif isinstance(x, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            defs.add(x.name)
+        elif isinstance(x, (ast.Assign, ast.AnnAssign, ast.AugAssign)):
+            for t in (x.targets if isinstance(x, ast.Assign) else [x.target]):
+                for nm in ast.walk(t):
+                    if isinstance(nm, ast.Name):
+                        defs.add(nm.id)
+    used_in = {x.id for x in ast.walk(n) if isinstance(x, ast.Name) and isinstance(x.ctx, ast.Load)}
+    rest_used = set()
+    for x in tree.body:
+        if x is n:
+            continue
+        rest_used |= {y.id for y in ast.walk(x) if isinstance(y, ast.Name)}
+    notes = []
+    tmod_from_src = _modname(target, cur_path)
+    smod_from_tgt = _modname(cur_path, target)
+    # 새 파일에 넣을 import
+    need, rel_warn = [], False
+    for nm in sorted(used_in & set(imps)):
+        node, al = imps[nm]
+        if isinstance(node, ast.ImportFrom) and node.level and _osp.dirname(target) != d:
+            rel_warn = True
+        need.append(_imp_line(node, al))
+    back = sorted((used_in & defs) - {name})
+    if back and name in _rest_names(tree, n):
+        raise ValueError("%s 가 %s 를 쓰고 원래 파일도 %s 를 써서 두 파일이 서로 import 하게 됩니다(순환) — %s 를 먼저 옮기거나 따로 두세요"
+                         % (name, ", ".join(back), name, ", ".join(back)))
+    if back:
+        need.append("from %s import %s" % (smod_from_tgt, ", ".join(back)))
+    # 원래 파일: 덩어리 빼고, 아직 쓰면 import, 이제 안 쓰는 import 한 줄짜리는 지움
+    edits = [(a, b, "")]
+    for nm, (node, al) in imps.items():
+        if nm in used_in and nm not in rest_used and len(node.names) == 1 and node.lineno == node.end_lineno and node.col_offset == 0:
+            edits.append((T.lstart(node.lineno), T.lend(node.lineno), ""))
+    src = _apply(Text(T.s), [(x, y, z) for x, y, z in edits]).replace("\r\n", "\n")
+    src = re.sub(r"\n{4,}", "\n\n\n", src)
+    still = name in rest_used
+    if still:
+        T2 = Text(src)
+        try:
+            src, _ = _add_imports(T2, ast.parse(T2.s), ["from %s import %s" % (tmod_from_src, name)])
+        except SyntaxError:
+            raise ValueError("옮긴 뒤 원래 파일을 읽지 못했습니다")
+    # 새 파일
+    files = []
+    tgt_txt = read_target(target) if read_target else None
+    if tgt_txt is None:
+        head = "\n".join(need) + "\n\n\n" if need else ""
+        files.append({"path": target, "hash": None, "create": True, "text": head + block})
+    else:
+        TT = Text(tgt_txt)
+        try:
+            tt = ast.parse(TT.s)
+        except SyntaxError:
+            raise ValueError("%s 에 문법 오류가 있어 못 합니다" % target)
+        if any(isinstance(x, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and x.name == name for x in tt.body):
+            raise ValueError("%s 에 이미 %s 가 있습니다" % (target, name))
+        body, _ = _add_imports(TT, tt, need)
+        body = body.rstrip("\n") + ("\n\n\n" if body.strip() else "") + block
+        files.append({"path": target, "hash": _sha(tgt_txt), "create": False, "text": body.replace("\n", TT.nl) if TT.nl != "\n" else body})
+    # 다른 파일의 from 원래 import 이름
+    n_other = 0
+    if others:
+        for rp_, txt in others(name, ".py")[:SIG_FILES]:
+            if rp_ in (target, cur_path):
+                continue
+            Tx = Text(txt)
+            try:
+                tx = ast.parse(Tx.s)
+            except SyntaxError:
+                continue
+            smod = _modname(cur_path, rp_)
+            ed = []
+            for x in ast.walk(tx):
+                if not (isinstance(x, ast.ImportFrom) and any(al.name == name for al in x.names)):
+                    continue
+                if x.level or x.module not in (smod, _modname(cur_path, "")):
+                    if x.level:
+                        notes.append("%s:%d 상대 import 는 직접" % (rp_, x.lineno))
+                    continue
+                if x.lineno != x.end_lineno:
+                    notes.append("%s:%d 여러 줄 import 는 직접" % (rp_, x.lineno))
+                    continue
+                ind = Tx.s[Tx.lstart(x.lineno):Tx.bcol(x.lineno, x.col_offset)]
+                mine = [al for al in x.names if al.name == name]
+                left = [al for al in x.names if al.name != name]
+                new_mod = _modname(target, rp_)
+                lines = []
+                if left:
+                    lines.append(ind + _imp_line(x, left[0]).split(" import ")[0] + " import " + ", ".join(al.name + (" as " + al.asname if al.asname else "") for al in left))
+                lines.append(ind + "from %s import %s" % (new_mod, ", ".join(al.name + (" as " + al.asname if al.asname else "") for al in mine)))
+                ed.append((Tx.bcol(x.lineno, x.col_offset) - len(ind), Tx.bcol(x.end_lineno, x.end_col_offset), "\n".join(lines)))
+            if any(isinstance(y, ast.Attribute) and y.attr == name and isinstance(y.value, ast.Name) and y.value.id == smod.split(".")[-1] for y in ast.walk(tx)):
+                notes.append("%s 의 %s.%s 는 직접" % (rp_, smod.split(".")[-1], name))
+            if ed:
+                files.append({"path": rp_, "hash": _sha(txt), "create": False, "text": _apply(Tx, ed)})
+                n_other += 1
+    src = re.sub(r"\n{4,}", "\n\n\n", src)
+    if rel_warn:
+        notes.append("상대 import 를 그대로 옮겼으니 확인")
+    msg = "%s 를 %s 로 옮겼습니다%s%s" % (name, target, " · import 고친 파일 %d개" % n_other if n_other else "", " · " + " · ".join(notes[:5]) if notes else "")
+    out = src.replace("\n", T.nl) if T.nl != "\n" else src
+    cl = min(s_ln, out.count(T.nl) + 1)
+    return {"text": out, "cursor": {"line": max(cl, 1), "col": 1}, "msg": msg, "files": files, "notes": notes}
