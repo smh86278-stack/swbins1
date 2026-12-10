@@ -282,6 +282,10 @@
     function bodyPose(p, mv, cls) {
       const fl = floors[p.floor], have = BODY[p.c.id], ok = k => have.includes(k) ? k : '';
       if (!have || !fl || !fl.nav.art) return '';
+      if (mv) {                                                          // 12-10 방향마다 두 장(왼발·오른발) 번갈아 — 그림 있을 때만(사용자 「앞뒷 옆모습 걷는 모션」)
+        const w = p.dir === 'down' ? 'walkfront' : p.dir === 'up' ? 'walkback' : p.hurry && ok('run') ? '' : 'walkside';
+        if (w && ok(w + '1') && ok(w + '2')) return w + (1 + Math.floor(nowT * (p.hurry ? 6 : 3.5) + p.i * 0.5) % 2);
+      }
       if (mv && p.dir === 'down' && ok('walkfront')) return 'walkfront';     // 12-09 화면 아래로 = 다가오는 앞모습, 위로 = 멀어지는 뒷모습
       if (mv && p.dir === 'up' && ok('walkback')) return 'walkback';
       if (mv && p.dir === 'down' && !p.hurry && ok('stand')) return 'stand';   // 12-09 앞모습 걷기 그림이 없을 땐 다가올 때 앞모습(서기)에 발걸음만
