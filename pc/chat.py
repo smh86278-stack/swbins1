@@ -61,6 +61,7 @@ import dnc_more                                           # 넷째 묶음(11-30)
 import dnc_extra                                          # 셋째 묶음 뒷부분(11-26) — diff · 따로 해 보기 · 옆 질문 · 한도 · 남은 프로세스
 import ide                                                # 작업대(IDE, 12-01) — 작업 폴더 파일 트리·읽기
 import dbgp                                               # Ⓘ6 PHP 디버거(Xdebug DBGp ↔ 화면 DAP)
+import refactor                                           # Ⓘ8 리팩터링(메서드·변수 뽑기, 인라인 — ast·php 토큰)
 import term                                               # 작업대 2단계 — 터미널(PTY + WebSocket)
 import lsp                                                # 작업대 ⓓ — 언어 서버 다리(자동 완성·정의로 가기)
 import dap                                                # 작업대 Ⓘ4 — 디버거 다리(debugpy DAP)
@@ -3084,6 +3085,18 @@ class Handler(http.server.BaseHTTPRequestHandler):
                         return self._send(200, {"need": "debugpy"})
                     port = dap.new_port()
                     return self._send(200, {"port": port, "cmd": dap.launch_cmd(port, full, data.get("args")), "file": full})
+                except ValueError as e:
+                    return self._send(400, {"error": str(e)})
+            if u.path == "/api/ide/refactor":                                       # Ⓘ8 {kind method·var·inline, lang, text, sl, sc, el, ec, name} · {suggest:1, …}
+                if not ide_on():
+                    return self._send(403, {"error": "작업대가 꺼져 있습니다 — 메신저 설정에서 켜 주세요"})
+                try:
+                    pos = [int(data.get(k) or 1) for k in ("sl", "sc", "el", "ec")]
+                    if data.get("suggest"):
+                        return self._send(200, {"name": refactor.suggest(str(data.get("kind")), str(data.get("lang")), data.get("text") or "", *pos)})
+                    if len(str(data.get("text") or "")) > 2000000:
+                        return self._send(400, {"error": "파일이 너무 큽니다(2MB)"})
+                    return self._send(200, refactor.run(str(data.get("kind")), str(data.get("lang")), data.get("text") or "", *pos, name=data.get("name") or ""))
                 except ValueError as e:
                     return self._send(400, {"error": str(e)})
             if u.path == "/api/ide/phpweb":                                         # Ⓘ6 PHP 웹 요청 받기 {on, port} · {off} · {bps, exc} · {serve: root, http_port} · {ini}

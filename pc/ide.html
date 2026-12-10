@@ -461,6 +461,7 @@ header .ib,header a.ib,.tbar .ib,#hunkBar .ib{white-space:nowrap;flex:none}
     <tr><td><kbd>Ctrl</kbd>+<kbd>S</kbd> · <kbd>Ctrl</kbd>+<kbd>K</kbd> <kbd>S</kbd></td><td>저장 · 모두 저장</td></tr>
     <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> · <kbd>H</kbd></td><td>폴더에서 찾기 · 바꾸기(대소문자·낱말·정규식, 파일마다 체크로 빼기)</td></tr>
     <tr><td><kbd>Shift</kbd>+<kbd>F12</kbd> · <kbd>Alt</kbd>+<kbd>F7</kbd></td><td>쓰는 곳(참조) 찾기</td></tr>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>M</kbd> · <kbd>V</kbd> · <kbd>N</kbd></td><td>리팩터링(파이썬·PHP) — 고른 줄을 <b>메서드로 뽑기</b>(쓰는 변수는 인자로, 뒤에서 쓰는 값은 돌려받게) · 고른 식을 <b>변수로 뽑기</b> · 커서의 변수를 <b>인라인</b>(쓰는 곳에 값을 넣고 그 줄을 지움). 오른쪽 클릭에도 있음, <kbd>Ctrl</kbd>+<kbd>Z</kbd> 한 번이면 되돌림. return·yield·밖의 반복문 break 가 든 부분, 여러 번 바뀌는 변수는 까닭을 말하고 하지 않습니다</td></tr>
     <tr><td><kbd>F2</kbd> · <kbd>Shift</kbd>+<kbd>F6</kbd></td><td>이름 바꾸기 — 다른 파일까지 바꾸고 그 파일들을 탭으로 엽니다(저장은 직접)</td></tr>
     <tr><td><kbd>Shift</kbd>+<kbd>Alt</kbd>+<kbd>F</kbd> · <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>L</kbd></td><td>코드 정리(언어 서버가 할 줄 알 때)</td></tr>
     <tr><td><kbd>Ctrl</kbd>+<kbd>.</kbd> · <kbd>Alt</kbd>+<kbd>Enter</kbd></td><td>빠른 고치기(전구)</td></tr>
@@ -659,6 +660,9 @@ function addActions(ed) {
   ed.addAction({ id: 'dnc-http', label: '.http 요청 보내기', keybindings: [KM.CtrlCmd | KM.Alt | KC.KeyR], run: e => { const m = e.getModel(); if (m && isHttp(m)) httpSend(m, e.getPosition().lineNumber); else toast('.http 파일에서 쓸 수 있습니다'); } });
   ed.addAction({ id: 'dnc-ai-ask', label: 'AI — 고른 부분 claude 에 묻기', contextMenuGroupId: 'navigation', contextMenuOrder: 0.5, keybindings: [KM.CtrlCmd | KM.Alt | KC.KeyQ], run: e => aiAsk(e) });
   ed.addAction({ id: 'dnc-ai-fix', label: 'AI — 고른 부분 고쳐 줘', contextMenuGroupId: 'navigation', contextMenuOrder: 0.6, keybindings: [KM.CtrlCmd | KM.Alt | KC.KeyI], run: e => aiFix(e) });
+  ed.addAction({ id: 'dnc-rf-method', label: '리팩터링 — 메서드 뽑기', contextMenuGroupId: '1_modification', contextMenuOrder: 1, keybindings: [KM.CtrlCmd | KM.Alt | KC.KeyM], run: e => refactorDo(e, 'method') });
+  ed.addAction({ id: 'dnc-rf-var', label: '리팩터링 — 변수 뽑기', contextMenuGroupId: '1_modification', contextMenuOrder: 2, keybindings: [KM.CtrlCmd | KM.Alt | KC.KeyV], run: e => refactorDo(e, 'var') });
+  ed.addAction({ id: 'dnc-rf-inline', label: '리팩터링 — 변수 인라인', contextMenuGroupId: '1_modification', contextMenuOrder: 3, keybindings: [KM.CtrlCmd | KM.Alt | KC.KeyN], run: e => refactorDo(e, 'inline') });
   alias('dnc-refs', '쓰는 곳 찾기', [KM.Alt | KC.F7], 'editor.action.referenceSearch.trigger');
   alias('dnc-rename', '이름 바꾸기', [KM.Shift | KC.F6], 'editor.action.rename');
   alias('dnc-format', '코드 정리', [KM.CtrlCmd | KM.Alt | KC.KeyL], 'editor.action.formatDocument');
@@ -3176,7 +3180,45 @@ async function loadStatus() {
 }
 /* 빨리 열기 상자 하나로 — file(Ctrl+P, 비우면 최근) · recent(Ctrl+E) · cmd(Ctrl+Shift+P, 「>」) · bm(Shift+F11) · 「:줄」 */
 let qoItems = [], qoSel = 0, qoSeq = 0, qoT = 0, qoMode = 'file';
-const QO_HINT = { file: '파일 이름 — 비워 두면 최근 파일 · > 명령 · :줄 번호', recent: '최근 파일 — 이름으로 거르기', cmd: '명령 — 이름으로 찾기 (작업대 · 편집기)', bm: '북마크 — 거르기', branch: '브랜치 — 고르면 바꿉니다(확인 창)', stash: 'stash — 넣어 두기·꺼내기', hist: '로컬 기록 — 저장 때 덮어쓰기 전 원본', run: '실행 — 구성·추천·지금 파일', rundel: '지울 실행 구성', mysql: 'MySQL 연결 — 암호는 열 때마다' };
+const QO_HINT = { file: '파일 이름 — 비워 두면 최근 파일 · > 명령 · :줄 번호', recent: '최근 파일 — 이름으로 거르기', cmd: '명령 — 이름으로 찾기 (작업대 · 편집기)', bm: '북마크 — 거르기', branch: '브랜치 — 고르면 바꿉니다(확인 창)', stash: 'stash — 넣어 두기·꺼내기', hist: '로컬 기록 — 저장 때 덮어쓰기 전 원본', run: '실행 — 구성·추천·지금 파일', rundel: '지울 실행 구성', mysql: 'MySQL 연결 — 암호는 열 때마다', ask: '이름' };
+let qoAsk = null;                                                             // Ⓘ8 이름 묻기 {hint, cb}
+function askName(hint, def, cb) {
+  qoAsk = { hint, cb }; quickOpen('ask');
+  const i = $('#qoIn'); i.value = def || ''; i.placeholder = hint + ' (Enter 확인 · Esc 그만)';
+  qoFind(); setTimeout(() => { i.focus(); i.select(); }, 0);
+}
+// Ⓘ8 리팩터링 — 메서드 뽑기·변수 뽑기·인라인. 서버(refactor.py)가 지금 글(저장 안 한 것 포함)을 고쳐 돌려주면 바뀐 곳만 한 번에 넣는다(Ctrl+Z 한 번)
+const RF_NAME = { method: '메서드 뽑기', var: '변수 뽑기', inline: '변수 인라인' };
+async function refactorDo(ed, kind) {
+  const f = cur && cur.kind === 'file' && files[cur.id], m = ed && ed.getModel();
+  if (!f || !m || m !== f.model) { toast('파일 탭에서 쓸 수 있습니다'); return; }
+  const lang = m.getLanguageId();
+  if (lang !== 'python' && lang !== 'php') { toast(RF_NAME[kind] + '는 파이썬·PHP 파일에서 됩니다'); return; }
+  let s = ed.getSelection();
+  if (s.isEmpty() && kind === 'method') s = new monaco.Selection(s.startLineNumber, 1, s.startLineNumber, m.getLineMaxColumn(s.startLineNumber));
+  if (s.isEmpty() && kind === 'var') { toast('뽑을 식을 먼저 고르세요'); return; }
+  const body = { kind, lang, text: m.getValue(), sl: s.startLineNumber, sc: s.startColumn, el: s.endLineNumber, ec: s.endColumn };
+  const ver = m.getAlternativeVersionId();
+  const go = async name => {
+    let r; try { r = await post('/api/ide/refactor', Object.assign({ name }, body)); } catch (e) { toast(e.message); return; }
+    if (m.isDisposed() || m.getAlternativeVersionId() !== ver) { toast('그사이 글이 바뀌어 그만둡니다 — 다시 해 주세요'); return; }
+    rfApply(m, r.text);
+    if (r.cursor) { ed.setPosition({ lineNumber: r.cursor.line, column: r.cursor.col }); ed.revealLineInCenter(r.cursor.line); }
+    ed.focus(); toast((r.msg || RF_NAME[kind]) + ' — 되돌리기 Ctrl+Z');
+  };
+  if (kind === 'inline') return go('');
+  let def = kind === 'method' ? 'extracted' : '';
+  try { def = (await post('/api/ide/refactor', Object.assign({ suggest: 1 }, body))).name || def; } catch (e) {}
+  askName(RF_NAME[kind] + ' — ' + (kind === 'method' ? '새 ' + (lang === 'php' ? '메서드·함수' : '함수·메서드') + ' 이름' : '새 변수 이름'), def, go);
+}
+function rfApply(m, text) {                                                   // 앞뒤 같은 글은 두고 가운데만 바꾼다 — 접기·중단점·커서가 덜 흔들림
+  const old = m.getValue(); if (old === text) return;
+  const n = Math.min(old.length, text.length); let i = 0, j = 0;
+  while (i < n && old[i] === text[i]) i++;
+  while (j < n - i && old[old.length - 1 - j] === text[text.length - 1 - j]) j++;
+  const a = m.getPositionAt(i), b = m.getPositionAt(old.length - j);
+  m.pushStackElement(); m.pushEditOperations([], [{ range: new monaco.Range(a.lineNumber, a.column, b.lineNumber, b.column), text: text.slice(i, text.length - j) }], () => null); m.pushStackElement();
+}
 function quickOpen(mode) {
   qoMode = mode || 'file';
   if (['file', 'branch', 'stash', 'run', 'rundel'].includes(qoMode) && !root) { toast('왼쪽에서 작업 폴더를 먼저 고르세요'); return; }
@@ -3220,6 +3262,7 @@ function cmdItems() {
     T('설정(편집기·EditorConfig)', 'Ctrl+Alt+S · Ctrl+,', openSettings), T('DB — MySQL 연결', '', () => quickOpen('mysql')), T('DB — SQLite 파일 열기', '트리에서 .db·.sqlite', () => quickOpen('file')),
     T('디버그 시작', 'Shift+F9', () => dbgStart()), T('PHP 웹 요청 받기 ' + (phpWeb.on ? '끄기' : '켜기'), '', () => { pane('dbg'); phpWebToggle(); }), T('PHP 내장 웹 서버로 띄우기(디버그)', '', () => { pane('dbg'); phpServe(); }), T('PHP 웹 디버그 — php.ini 줄', '', phpIni), T('디버그 칸', 'Alt+5', () => pane('dbg')), T('중단점 모두 보기', '', () => pane('dbg')),
     T('AI — 고른 부분 claude 에 묻기', 'Ctrl+Alt+Q', () => editor && aiAsk(editor)), T('AI — 고른 부분 고쳐 줘', 'Ctrl+Alt+I', () => editor && aiFix(editor)), T('AI 칸', '', () => { drawer('side'); pane('ai'); }),
+    T('리팩터링 — 메서드 뽑기', 'Ctrl+Alt+M', () => editor && refactorDo(editor, 'method')), T('리팩터링 — 변수 뽑기', 'Ctrl+Alt+V', () => editor && refactorDo(editor, 'var')), T('리팩터링 — 변수 인라인', 'Ctrl+Alt+N', () => editor && refactorDo(editor, 'inline')),
     T('테스트 탭', '', () => openTests()), T('마크다운 미리 보기', 'Ctrl+Shift+V', openPreview),
     T('터미널 열기·접기', 'Ctrl+`', () => fold(!$('#term').classList.contains('fold'))), T('새 터미널', '', () => $('#tNew').click()), T('claude 열기', '', () => $('#tClaude').click()),
     T('다시 읽기', '', () => $('#reload').click()), T('도움말 · 단축키', '', () => { $('#help').hidden = false; }), T('메신저로', '', () => { location.href = '/'; }),
@@ -3232,6 +3275,7 @@ function cmdItems() {
 async function qoFind() {
   const raw = $('#qoIn').value, seq = ++qoSeq;
   let mode = qoMode, q = raw.trim();
+  if (mode === 'ask' && qoAsk) { const A = qoAsk; qoItems = [{ label: q ? '「' + q + '」' : '이름을 치세요', sub: ' ' + A.hint, run: () => { const v = $('#qoIn').value.trim(); if (v) A.cb(v); } }]; qoSel = 0; qoDraw(); return; }
   if (q.startsWith('>')) { mode = 'cmd'; q = q.slice(1).trim(); } else if (mode === 'cmd') mode = 'file';
   if (/^:\d*$/.test(q)) {
     const n = +q.slice(1); qoSel = 0;
