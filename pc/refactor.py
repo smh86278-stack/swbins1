@@ -889,3 +889,469 @@ def _top(ex):
         elif d == 0:
             out.append(t)
     return out
+
+
+# ======================================================================= Ⓘ9 인자 바꾸기 (Ctrl+F6)
+# 새 인자 목록을 글로 받는다: 순서 바꾸기·지우기·더하기. 새 인자는 「이름=기본값」 또는 「이름 := 부르는 곳에 넣을 값」.
+# 부르는 곳(이 파일 + 작업 폴더의 같은 언어 파일)의 인자를 새 순서로 다시 쓴다 — *args·**kw·...$a 로 넘기는 곳은 건드리지 않고 알려 준다.
+
+import hashlib  # noqa: E402
+
+SIG_FILES = 300
+
+
+def _sha(s):
+    return hashlib.sha1(s.replace("\r\n", "\n").encode("utf-8")).hexdigest()
+
+
+def _split_top(s):
+    """글을 맨 바깥 쉼표로 — 괄호·따옴표 안 쉼표는 그대로."""
+    out, d, q, cur, i = [], 0, "", "", 0
+    while i < len(s):
+        ch = s[i]
+        if q:
+            cur += ch
+            if ch == "\\" and i + 1 < len(s):
+                cur += s[i + 1]
+                i += 1
+            elif ch == q:
+                q = ""
+        elif ch in "'\"":
+            q = ch
+            cur += ch
+        elif ch in "([{":
+            d += 1
+            cur += ch
+        elif ch in ")]}":
+            d -= 1
+            cur += ch
+        elif ch == "," and d == 0:
+            out.append(cur)
+            cur = ""
+        else:
+            cur += ch
+        i += 1
+    if cur.strip():
+        out.append(cur)
+    elif out:
+        pass
+    return [x.strip() for x in out]
+
+
+def _take_callval(items):
+    """「이름 := 값」 → (깨끗한 항목들, {i: 값})."""
+    clean, cv = [], {}
+    for i, it in enumerate(items):
+        m = re.match(r"^(.*?)\s*:=\s*(.+)$", it, re.S)
+        if m:
+            clean.append(m.group(1).strip())
+            cv[i] = m.group(2).strip()
+        else:
+            clean.append(it)
+    return clean, cv
+
+
+def _sig_new(old, new):
+    """새 인자마다 new 표시·검사."""
+    on = {p["name"] for p in old}
+    for p in new:
+        p["new"] = p["name"] not in on
+        if not p["new"] and p.get("callval") is not None:
+            raise ValueError("이미 있는 인자 %s 엔 「:= 값」을 못 씁니다 — 새 인자에만" % p["name"])
+        if p["new"] and p.get("callval") is None and not p["default"]:
+            raise ValueError("새 인자 %s 는 부르는 곳에 넣을 값이 필요합니다 — 「%s := 값」 또는 「%s=기본값」" % (p["name"], p["name"], p["name"]))
+    gone = [p["name"] for p in old if p["name"] not in {q["name"] for q in new}]
+    return gone
+
+
+class _Calls:
+    """한 글 안의 부르는 곳들 — call: {lp, rp(닫는 괄호 위치), args:[{a,b,va,kw,star}], line} · 바꾼 글을 안쪽부터 끼워 넣는다."""
+
+    def __init__(self, T, calls, old, new, kwfmt):
+        self.T, self.calls, self.old, self.new, self.kwfmt = T, sorted(calls, key=lambda c: c["lp"]), old, new, kwfmt
+        self.skipped, self.done = [], 0
+        self.memo = {}
+
+    def splice(self, a, b):
+        s, out, p = self.T.s, [], a
+        for c in self.calls:
+            if c["lp"] < p or c["rp"] >= b:
+                continue
+            out.append(s[p:c["lp"]])
+            out.append(self.gen(c))
+            p = c["rp"] + 1
+        out.append(s[p:b])
+        return "".join(out)
+
+    def gen(self, c):
+        k = id(c)
+        if k in self.memo:
+            return self.memo[k]
+        r = self._gen(c)
+        self.memo[k] = r
+        return r
+
+    def _gen(self, c):
+        orig = lambda: "(" + self.splice(c["lp"] + 1, c["rp"]) + ")"  # noqa: E731
+        bound, pi = {}, 0
+        opos = [p for p in self.old if p["kind"] == "pos"]
+        names = {p["name"] for p in self.old}
+        for x in c["args"]:
+            if x["star"]:
+                self.skipped.append(c["line"])
+                return orig()
+            if x["kw"] is not None:
+                if x["kw"] not in names or x["kw"] in bound:
+                    self.skipped.append(c["line"])
+                    return orig()
+                bound[x["kw"]] = (self.splice(x["va"], x["b"]), "kw", self.splice(x["a"], x["b"]))
+            else:
+                if pi >= len(opos):
+                    self.skipped.append(c["line"])
+                    return orig()
+                bound[opos[pi]["name"]] = (self.splice(x["a"], x["b"]), "pos", None)
+                pi += 1
+        out, positional = [], True
+        for p in self.new:
+            if not p["new"] and p["name"] in bound:
+                v, form, full = bound[p["name"]]
+            elif p["new"] and p.get("callval") is not None:
+                v, form, full = p["callval"], "pos", None
+            else:
+                positional = False
+                continue
+            if positional and p["kind"] == "pos" and form == "pos":
+                out.append(v)
+            else:
+                positional = False
+                out.append(full if form == "kw" else self.kwfmt(p["name"], v))
+        if out == [self.splice(x["a"], x["b"]) for x in c["args"]]:
+            return orig()
+        self.done += 1
+        return "(" + ", ".join(out) + ")"
+
+    def edits(self):
+        res, p = [], -1
+        for c in self.calls:
+            if c["lp"] < p:
+                continue                                   # 바깥 부르는 곳 안에 든 것 — 바깥 것이 끼워 넣는다
+            g = self.gen(c)
+            if g != self.T.s[c["lp"]:c["rp"] + 1]:
+                res.append((c["lp"], c["rp"] + 1, g))
+            p = c["rp"] + 1
+        return res
+
+
+def signature(lang, text, line, col, params=None, others=None, cur_path=""):
+    """params 가 None 이면 {params, name} 만(이름 칸 기본값). 아니면 {text, cursor, msg, files:[{path, hash, text}], skipped}.
+    others(name, ext) → [(상대 경로, 글)] — 작업 폴더에서 같은 언어 파일 중 그 이름이 든 것."""
+    T = Text(str(text or ""))
+    a = T.off(line, col)
+    if lang == "python":
+        return _py_sig(T, a, params, others, cur_path)
+    if lang == "php":
+        return _php_sig(T, a, params, others, cur_path)
+    raise ValueError("파이썬·PHP 파일에서만 됩니다")
+
+
+def _one(s):
+    return re.sub(r"\s*\n\s*", " ", s).strip()
+
+
+def _sig_msg(name, here, files, skipped):
+    n_o = sum(x[1] for x in files)
+    m = "%s 인자를 바꿨습니다 — 이 파일 %d곳" % (name, here)
+    if files:
+        m += " · 다른 파일 %d개 %d곳(열어 두었으니 보고 저장)" % (len(files), n_o)
+    if skipped:
+        m += " · 못 바꾼 곳 %d(풀어서 넘기는 등): %s" % (len(skipped), ", ".join(skipped[:6]))
+    return m
+
+
+# ---------------------------------------------------------------- 파이썬
+
+def _py_def_at(tree, T, a):
+    best = None
+    for n in ast.walk(tree):
+        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            s = T.bcol(n.lineno, n.col_offset)
+            e = T.bcol(n.body[0].lineno, n.body[0].col_offset) if n.body else s
+            if s <= a <= e and (best is None or s > best[0]):
+                best = (s, n)
+    return best[1] if best else None
+
+
+def _py_params(args, skip_first):
+    if args.posonlyargs or args.vararg or args.kwarg:
+        raise ValueError("/ · *args · **kwargs 가 있는 함수는 아직 못 바꿉니다")
+    pos = list(args.args)[1 if skip_first else 0:]
+    nd = len(args.defaults)
+    allpos = list(args.args)
+    out = []
+    for p in pos:
+        i = allpos.index(p)
+        out.append({"name": p.arg, "kind": "pos", "default": i >= len(allpos) - nd, "node": p})
+    for p, d in zip(args.kwonlyargs, args.kw_defaults):
+        out.append({"name": p.arg, "kind": "kw", "default": d is not None, "node": p})
+    return out
+
+
+def _py_calls(T, tree, name, method, cls_name, mod=None):
+    """이 이름을 부르는 곳 — method 면 x.name(…), 아니면 name(…) (mod 가 있으면 mod.name(…) 도)."""
+    out = []
+    for n in ast.walk(tree):
+        if not isinstance(n, ast.Call):
+            continue
+        f = n.func
+        if method:
+            if not (isinstance(f, ast.Attribute) and f.attr == name):
+                continue
+            if cls_name and isinstance(f.value, ast.Name) and f.value.id == cls_name and method == "inst":
+                continue                                   # Class.method(obj, …) — 첫 인자가 self 라 건너뜀
+        else:
+            ok = (isinstance(f, ast.Name) and f.id == name) or (mod and isinstance(f, ast.Attribute) and f.attr == name
+                                                                 and isinstance(f.value, ast.Name) and f.value.id == mod)
+            if not ok:
+                continue
+        fb = T.bcol(f.end_lineno, f.end_col_offset)
+        lp = T.s.find("(", fb)
+        rp = T.bcol(n.end_lineno, n.end_col_offset) - 1
+        if lp < 0 or T.s[rp] != ")":
+            continue
+        args = []
+        for x in n.args:
+            s, e = _py_span(T, x)
+            args.append({"a": s, "b": e, "va": s, "kw": None, "star": isinstance(x, ast.Starred)})
+        for k in n.keywords:
+            s, e = T.bcol(k.lineno, k.col_offset), T.bcol(k.end_lineno, k.end_col_offset)
+            vs, _ = _py_span(T, k.value)
+            args.append({"a": s, "b": e, "va": vs, "kw": k.arg, "star": k.arg is None})
+        if len(n.args) == 1 and isinstance(n.args[0], ast.GeneratorExp) and not n.keywords:
+            args[0]["star"] = True                         # f(x for x in y) — 괄호를 같이 쓴다
+        args.sort(key=lambda x: x["a"])
+        out.append({"lp": lp, "rp": rp, "args": args, "line": "%d" % n.lineno})
+    return out
+
+
+def _py_sig(T, a, params, others, cur_path):
+    tree, par = _py_parse(T)
+    fn = _py_def_at(tree, T, a)
+    if not fn:
+        raise ValueError("함수 머리(def 줄)에 커서를 두고 불러 주세요")
+    deco = {d.id for d in fn.decorator_list if isinstance(d, ast.Name)}
+    owner = par.get(fn)
+    in_cls = isinstance(owner, ast.ClassDef)
+    first = fn.args.args[0].arg if fn.args.args else ""
+    method = None
+    if in_cls and "staticmethod" not in deco:
+        method = "cls" if "classmethod" in deco else "inst"
+        if not fn.args.args:
+            raise ValueError("self 가 없는 메서드입니다")
+    elif in_cls:
+        method = "static"
+    old = _py_params(fn.args, method in ("inst", "cls"))
+    hidden = fn.args.args[0] if method in ("inst", "cls") else None
+    # 고칠 자리
+    lp = T.s.find("(", T.bcol(fn.lineno, fn.col_offset) + len("def"))
+    ends = [_py_span(T, p["node"])[1] for p in old] + [_py_span(T, d)[1] for d in fn.args.defaults] + \
+           [_py_span(T, d)[1] for d in fn.args.kw_defaults if d is not None]
+    if hidden is not None:
+        ra = _py_span(T, hidden)[1]
+        hd = fn.args.defaults and len(fn.args.args) == len(fn.args.defaults)
+        if hd:
+            ra = _py_span(T, fn.args.defaults[0])[1]
+    elif old:
+        ra = _py_span(T, old[0]["node"])[0]
+        if old[0]["kind"] == "kw":
+            ra = T.s.rfind("*", lp, ra)
+    else:
+        ra = lp + 1
+    rb = max(ends) if old else ra
+    cur_txt = _one(T.s[ra:rb].lstrip(", ") if hidden is not None else T.s[ra:rb])
+    if params is None:
+        return {"params": cur_txt, "name": fn.name}
+    items, cv = _take_callval(_split_top(str(params)))
+    clean = ", ".join(items)
+    try:
+        nf = ast.parse("def _f(%s%s): pass" % ("self, " if hidden is not None else "", clean)).body[0]
+    except SyntaxError as e:
+        raise ValueError("새 인자 목록에 문법 오류가 있습니다: %s" % e.msg)
+    new = _py_params(nf.args, hidden is not None)
+    idx = [i for i, it in enumerate(items) if it != "*"]
+    if len(new) != len(idx):
+        raise ValueError("인자 하나에 하나씩 써 주세요(쉼표로)")
+    for i, p in zip(idx, new):
+        p["callval"] = cv.get(i)
+        p.pop("node", None)
+    gone = _sig_new(old, new)
+    kwf = lambda n, v: "%s=%s" % (n, v)  # noqa: E731
+    cls_name = owner.name if in_cls else None
+    C = _Calls(T, _py_calls(T, tree, fn.name, method if method in ("inst", "cls") else (method and "static"), cls_name), old, new, kwf)
+    edits = C.edits()
+    edits.append((ra, rb, (", " + clean if clean else "") if hidden is not None else clean))
+    files = []
+    if others:
+        stem = (cur_path.replace("\\", "/").rsplit("/", 1)[-1].rsplit(".", 1)[0]) if cur_path else ""
+        for rp_, txt in others(fn.name, ".py")[:SIG_FILES]:
+            try:
+                T2 = Text(txt)
+                t2 = ast.parse(T2.s)
+            except (SyntaxError, ValueError):
+                continue
+            if method:
+                calls = _py_calls(T2, t2, fn.name, method, cls_name)
+            else:
+                imp = any(isinstance(x, ast.ImportFrom) and any(al.name == fn.name and not al.asname for al in x.names) for x in ast.walk(t2))
+                if imp:
+                    calls = _py_calls(T2, t2, fn.name, None, None, stem or None)
+                elif stem:
+                    calls = [c for c in _py_calls(T2, t2, fn.name, None, None, stem)]
+                    calls = [c for c in calls if T2.s[:c["lp"]].rstrip().endswith(stem + "." + fn.name)]
+                else:
+                    calls = []
+            if not calls:
+                continue
+            C2 = _Calls(T2, calls, old, new, kwf)
+            e2 = C2.edits()
+            C.skipped += ["%s:%s" % (rp_, x) for x in C2.skipped]
+            if e2:
+                files.append((rp_, C2.done, {"path": rp_, "hash": _sha(txt), "text": _apply(T2, e2)}))
+    here_skip = [("%s줄" % x) for x in C.skipped if ":" not in x] + [x for x in C.skipped if ":" in x]
+    msg = _sig_msg(fn.name, C.done, [(f[0], f[1]) for f in files], here_skip)
+    if gone:
+        msg += " · 뺀 인자: " + ", ".join(gone) + "(몸통에서 쓰던 곳은 직접)"
+    return {"text": _apply(T, edits), "cursor": {"line": fn.lineno, "col": 1}, "msg": msg,
+            "files": [f[2] for f in files], "skipped": here_skip}
+
+
+# ---------------------------------------------------------------- PHP
+
+_PHP_CALLOP = ("T_OBJECT_OPERATOR", "T_NULLSAFE_OBJECT_OPERATOR", "T_DOUBLE_COLON")
+
+
+def _php_match(S, k):
+    """S[k] 가 ( 일 때 짝 ) 의 S 번호."""
+    d = 0
+    for j in range(k, len(S)):
+        x = S[j]["x"]
+        if x in ("(", "[") or S[j]["t"] in _OPEN:
+            d += 1
+        elif x in (")", "]", "}"):
+            d -= 1
+            if d == 0:
+                return j
+    return -1
+
+
+def _php_parts(S, k, j):
+    """( S[k] … S[j] ) 안을 맨 바깥 쉼표로 → [(첫 S 번호, 끝 S 번호)]."""
+    out, d, st = [], 0, k + 1
+    for m in range(k + 1, j):
+        x = S[m]["x"]
+        if x in ("(", "[") or S[m]["t"] in _OPEN:
+            d += 1
+        elif x in (")", "]", "}"):
+            d -= 1
+        elif x == "," and d == 0:
+            out.append((st, m - 1))
+            st = m + 1
+    if st <= j - 1:
+        out.append((st, j - 1))
+    return [(a, b) for a, b in out if a <= b]
+
+
+def _php_calls(T, toks, name, method):
+    S = _sig(toks)
+    ln, out = name.lower(), []
+    for k, t in enumerate(S):
+        if t["t"] not in ("T_STRING", "T_NAME_QUALIFIED", "T_NAME_FULLY_QUALIFIED"):
+            continue
+        if t["x"].lower().rsplit("\\", 1)[-1] != ln or k + 1 >= len(S) or S[k + 1]["x"] != "(":
+            continue
+        pv = S[k - 1]["t"] if k else ""
+        if method and pv not in _PHP_CALLOP:
+            continue
+        if not method and (pv in _PHP_CALLOP or pv in ("T_FUNCTION", "T_NEW", "T_CONST") or (pv == "&" and k > 1 and S[k - 2]["t"] == "T_FUNCTION")):
+            continue
+        if method and pv == "T_FUNCTION":
+            continue
+        j = _php_match(S, k + 1)
+        if j < 0:
+            continue
+        args = []
+        for a_, b_ in _php_parts(S, k + 1, j):
+            f = S[a_]
+            kw = None
+            va = f["a"]
+            if a_ + 1 <= b_ and S[a_ + 1]["x"] == ":" and re.match(r"^[A-Za-z_\x80-￿][\w\x80-￿]*$", f["x"]):
+                kw = "$" + f["x"]
+                va = S[a_ + 2]["a"] if a_ + 2 <= b_ else S[a_ + 1]["b"]
+            args.append({"a": f["a"], "b": S[b_]["b"], "va": va, "kw": kw, "star": f["t"] == "T_ELLIPSIS"})
+        out.append({"lp": S[k + 1]["a"], "rp": S[j]["a"], "args": args, "line": "%d" % T.line(t["a"])})
+    return out
+
+
+def _php_param_list(items):
+    out = []
+    for it in items:
+        m = re.search(r"\$([A-Za-z_\x80-￿][\w\x80-￿]*)", it)
+        if not m:
+            raise ValueError("인자에 $이름 이 없습니다: %s" % it)
+        if "..." in it[:m.start()]:
+            raise ValueError("...$가변 인자가 있는 함수는 아직 못 바꿉니다")
+        rest = it[m.end():]
+        out.append({"name": "$" + m.group(1), "kind": "pos", "default": bool(re.match(r"\s*=(?!=)", rest))})
+    if len({p["name"] for p in out}) != len(out):
+        raise ValueError("같은 이름 인자가 둘입니다")
+    return out
+
+
+def _php_sig(T, a, params, others, cur_path):
+    toks = _php_toks(T)
+    st = _php_struct(toks)
+    fs = [r for r in st if r["kind"] == "fn" and not r["closure"] and r["a"] <= a <= r["ba"]]
+    if not fs:
+        raise ValueError("함수 머리(function 줄)에 커서를 두고 불러 주세요")
+    fn = max(fs, key=lambda r: r["a"])
+    S = _sig(toks)
+    k = next(i for i, t in enumerate(S) if t["a"] >= fn["fa"] and t["x"] == "(")
+    j = _php_match(S, k)
+    lp, rp = S[k]["b"], S[j]["a"]
+    cur_txt = _one(T.s[lp:rp]).rstrip(",").strip()
+    if params is None:
+        return {"params": cur_txt, "name": fn["name"]}
+    old = _php_param_list([_one(T.s[S[x]["a"]:S[y]["b"]]) for x, y in _php_parts(S, k, j)])
+    items, cv = _take_callval(_split_top(str(params)))
+    new = _php_param_list(items)
+    for i, p in enumerate(new):
+        p["callval"] = cv.get(i)
+        if i and new[i - 1]["default"] and not p["default"]:
+            raise ValueError("기본값 있는 인자(%s) 뒤에 기본값 없는 인자(%s)를 둘 수 없습니다" % (new[i - 1]["name"], p["name"]))
+    gone = _sig_new(old, new)
+    kwf = lambda n, v: "%s: %s" % (n[1:], v)  # noqa: E731
+    method = bool(fn.get("cls"))
+    C = _Calls(T, [c for c in _php_calls(T, toks, fn["name"], method) if not (lp <= c["lp"] < rp)], old, new, kwf)
+    edits = C.edits()
+    edits.append((lp, rp, ", ".join(items)))
+    files = []
+    if others:
+        for rp_, txt in others(fn["name"], ".php")[:SIG_FILES]:
+            T2 = Text(txt)
+            try:
+                t2 = _php_toks(T2)
+            except ValueError:
+                continue
+            calls = _php_calls(T2, t2, fn["name"], method)
+            if not calls:
+                continue
+            C2 = _Calls(T2, calls, old, new, kwf)
+            e2 = C2.edits()
+            C.skipped += ["%s:%s" % (rp_, x) for x in C2.skipped]
+            if e2:
+                files.append((rp_, C2.done, {"path": rp_, "hash": _sha(txt), "text": _apply(T2, e2)}))
+    here_skip = [("%s줄" % x) for x in C.skipped if ":" not in x] + [x for x in C.skipped if ":" in x]
+    msg = _sig_msg(fn["name"], C.done, [(f[0], f[1]) for f in files], here_skip)
+    if gone:
+        msg += " · 뺀 인자: " + ", ".join(gone) + "(몸통에서 쓰던 곳은 직접)"
+    return {"text": _apply(T, edits), "cursor": {"line": T.line(fn["fa"]), "col": 1}, "msg": msg,
+            "files": [f[2] for f in files], "skipped": here_skip}

@@ -3098,6 +3098,36 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     return self._send(403, {"error": "작업대가 꺼져 있습니다 — 메신저 설정에서 켜 주세요"})
                 try:
                     pos = [int(data.get(k) or 1) for k in ("sl", "sc", "el", "ec")]
+                    if data.get("kind") == "sig":                                   # Ⓘ9 인자 바꾸기 {lang, text, sl, sc, params?, root, path}
+                        if len(str(data.get("text") or "")) > 2000000:
+                            return self._send(400, {"error": "파일이 너무 큽니다(2MB)"})
+                        rk, cp = data.get("root"), str(data.get("path") or "")
+
+                        def others(name, ext):
+                            if not rk:
+                                return []
+                            base, out, nb = ide_root(rk), [], name.lower().encode("utf-8")
+                            for rel, full in ide._walk(base):
+                                if rel == cp or not rel.lower().endswith(ext):
+                                    continue
+                                try:
+                                    if os.path.getsize(full) > ide.TEXT_FILE_MAX:
+                                        continue
+                                    with open(full, "rb") as f:
+                                        raw = f.read()
+                                except OSError:
+                                    continue
+                                if nb not in raw.lower():
+                                    continue
+                                dec = ide.decode(raw)
+                                if not dec.get("binary"):
+                                    out.append((rel, dec["text"]))
+                                if len(out) >= refactor.SIG_FILES:
+                                    break
+                            return out
+                        prm = data.get("params")
+                        return self._send(200, refactor.signature(str(data.get("lang")), data.get("text") or "", pos[0], pos[1],
+                                                                  None if prm is None else str(prm), others if prm is not None else None, cp))
                     if data.get("suggest"):
                         return self._send(200, {"name": refactor.suggest(str(data.get("kind")), str(data.get("lang")), data.get("text") or "", *pos)})
                     if len(str(data.get("text") or "")) > 2000000:

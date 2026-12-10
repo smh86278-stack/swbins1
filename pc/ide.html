@@ -469,6 +469,7 @@ header .ib,header a.ib,.tbar .ib,#hunkBar .ib{white-space:nowrap;flex:none}
     <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> · <kbd>H</kbd></td><td>폴더에서 찾기 · 바꾸기(대소문자·낱말·정규식, 파일마다 체크로 빼기)</td></tr>
     <tr><td><kbd>Shift</kbd>+<kbd>F12</kbd> · <kbd>Alt</kbd>+<kbd>F7</kbd></td><td>쓰는 곳(참조) 찾기</td></tr>
     <tr><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>M</kbd> · <kbd>V</kbd> · <kbd>N</kbd></td><td>리팩터링(파이썬·PHP) — 고른 줄을 <b>메서드로 뽑기</b>(쓰는 변수는 인자로, 뒤에서 쓰는 값은 돌려받게) · 고른 식을 <b>변수로 뽑기</b> · 커서의 변수를 <b>인라인</b>(쓰는 곳에 값을 넣고 그 줄을 지움). 오른쪽 클릭에도 있음, <kbd>Ctrl</kbd>+<kbd>Z</kbd> 한 번이면 되돌림. return·yield·밖의 반복문 break 가 든 부분, 여러 번 바뀌는 변수는 까닭을 말하고 하지 않습니다</td></tr>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>F6</kbd></td><td>인자 바꾸기(파이썬·PHP, 함수 머리에서) — 인자 목록을 고쳐 Enter: 순서 바꾸기·지우기, 새 인자는 <code>이름=기본값</code> 또는 <code>이름 := 부르는 곳에 넣을 값</code>. 이 파일과 작업 폴더의 부르는 곳을 함께 고치고 다른 파일은 탭으로 열어 둡니다(저장은 직접). *args·...$a 로 넘기는 곳은 건드리지 않고 알려 줍니다</td></tr>
     <tr><td><kbd>F2</kbd> · <kbd>Shift</kbd>+<kbd>F6</kbd></td><td>이름 바꾸기 — 다른 파일까지 바꾸고 그 파일들을 탭으로 엽니다(저장은 직접)</td></tr>
     <tr><td><kbd>Shift</kbd>+<kbd>Alt</kbd>+<kbd>F</kbd> · <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>L</kbd></td><td>코드 정리(언어 서버가 할 줄 알 때)</td></tr>
     <tr><td><kbd>Ctrl</kbd>+<kbd>.</kbd> · <kbd>Alt</kbd>+<kbd>Enter</kbd></td><td>빠른 고치기(전구)</td></tr>
@@ -669,6 +670,7 @@ function addActions(ed) {
   ed.addAction({ id: 'dnc-ai-fix', label: 'AI — 고른 부분 고쳐 줘', contextMenuGroupId: 'navigation', contextMenuOrder: 0.6, keybindings: [KM.CtrlCmd | KM.Alt | KC.KeyI], run: e => aiFix(e) });
   ed.addAction({ id: 'dnc-rf-method', label: '리팩터링 — 메서드 뽑기', contextMenuGroupId: '1_modification', contextMenuOrder: 1, keybindings: [KM.CtrlCmd | KM.Alt | KC.KeyM], run: e => refactorDo(e, 'method') });
   ed.addAction({ id: 'dnc-rf-var', label: '리팩터링 — 변수 뽑기', contextMenuGroupId: '1_modification', contextMenuOrder: 2, keybindings: [KM.CtrlCmd | KM.Alt | KC.KeyV], run: e => refactorDo(e, 'var') });
+  ed.addAction({ id: 'dnc-rf-sig', label: '리팩터링 — 인자 바꾸기', contextMenuGroupId: '1_modification', contextMenuOrder: 4, keybindings: [KM.CtrlCmd | KC.F6], run: e => sigDo(e) });
   ed.addAction({ id: 'dnc-rf-inline', label: '리팩터링 — 변수 인라인', contextMenuGroupId: '1_modification', contextMenuOrder: 3, keybindings: [KM.CtrlCmd | KM.Alt | KC.KeyN], run: e => refactorDo(e, 'inline') });
   alias('dnc-refs', '쓰는 곳 찾기', [KM.Alt | KC.F7], 'editor.action.referenceSearch.trigger');
   alias('dnc-rename', '이름 바꾸기', [KM.Shift | KC.F6], 'editor.action.rename');
@@ -3305,6 +3307,35 @@ async function refactorDo(ed, kind) {
   try { def = (await post('/api/ide/refactor', Object.assign({ suggest: 1 }, body))).name || def; } catch (e) {}
   askName(RF_NAME[kind] + ' — ' + (kind === 'method' ? '새 ' + (lang === 'php' ? '메서드·함수' : '함수·메서드') + ' 이름' : '새 변수 이름'), def, go);
 }
+// Ⓘ9 인자 바꾸기(Ctrl+F6) — 함수 머리에서. 새 목록을 글로: 순서 바꾸기·지우기, 새 인자는 「이름=기본값」 또는 「이름 := 부르는 곳 값」.
+// 부르는 곳은 이 파일 + 작업 폴더의 같은 언어 파일 — 다른 파일은 열어 고쳐 두고 저장은 사람이(이름 바꾸기와 같게)
+async function sigSha(s) { const b = await crypto.subtle.digest('SHA-1', new TextEncoder().encode(s.replace(/\r\n/g, '\n'))); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''); }
+async function sigDo(ed) {
+  const f = cur && cur.kind === 'file' && files[cur.id], m = ed && ed.getModel();
+  if (!f || !m || m !== f.model) { toast('파일 탭에서 쓸 수 있습니다'); return; }
+  const lang = m.getLanguageId();
+  if (lang !== 'python' && lang !== 'php') { toast('인자 바꾸기는 파이썬·PHP 파일에서 됩니다'); return; }
+  const p = ed.getPosition(), t0 = cur, R = rootOf(t0);
+  const body = { kind: 'sig', lang, text: m.getValue(), sl: p.lineNumber, sc: p.column, root: t0.root, path: t0.path };
+  let info; try { info = await post('/api/ide/refactor', body); } catch (e) { toast(e.message); return; }
+  const ver = m.getAlternativeVersionId();
+  askName('인자 바꾸기 ' + info.name + '() — 순서·지우기 · 새 인자는 이름=기본값 또는 이름 := 부르는 곳 값', info.params, async params => {
+    if (params === info.params) return;
+    let r; try { r = await post('/api/ide/refactor', Object.assign({ params }, body)); } catch (e) { toast(e.message); return; }
+    if (m.isDisposed() || m.getAlternativeVersionId() !== ver) { toast('그사이 글이 바뀌어 그만둡니다 — 다시 해 주세요'); return; }
+    const todo = [], bad = [];
+    for (const x of r.files || []) {
+      const g = R && await loadFile(R, x.path, true);
+      if (!g || !g.model || await sigSha(g.model.getValue()) !== x.hash) bad.push(x.path); else todo.push([g.model, x.text]);
+    }
+    if (bad.length && !confirm('이 파일은 디스크와 편집기 글이 달라 건너뜁니다(저장 안 한 고침이 있음):\n' + bad.join('\n') + '\n\n나머지만 바꿀까요?')) return;
+    rfApply(m, r.text);
+    for (const [gm, tx] of todo) rfApply(gm, tx);
+    if (todo.length) lspTouched(todo.map(([gm]) => ({ resource: gm.uri })));
+    if (r.cursor) { ed.setPosition({ lineNumber: r.cursor.line, column: r.cursor.col }); ed.revealLineInCenter(r.cursor.line); }
+    ed.focus(); toast(r.msg + (bad.length ? ' · 건너뛴 파일 ' + bad.length : '') + ' — 되돌리기 Ctrl+Z(파일마다)');
+  });
+}
 function rfApply(m, text) {                                                   // 앞뒤 같은 글은 두고 가운데만 바꾼다 — 접기·중단점·커서가 덜 흔들림
   const old = m.getValue(); if (old === text) return;
   const n = Math.min(old.length, text.length); let i = 0, j = 0;
@@ -3356,7 +3387,7 @@ function cmdItems() {
     T('설정(편집기·EditorConfig)', 'Ctrl+Alt+S · Ctrl+,', openSettings), T('DB — MySQL 연결', '', () => quickOpen('mysql')), T('DB — SQLite 파일 열기', '트리에서 .db·.sqlite', () => quickOpen('file')),
     T('디버그 시작', 'Shift+F9', () => dbgStart()), T('PHP 웹 요청 받기 ' + (phpWeb.on ? '끄기' : '켜기'), '', () => { pane('dbg'); phpWebToggle(); }), T('PHP 내장 웹 서버로 띄우기(디버그)', '', () => { pane('dbg'); phpServe(); }), T('PHP 웹 디버그 — php.ini 줄', '', phpIni), T('디버그 칸', 'Alt+5', () => pane('dbg')), T('중단점 모두 보기', '', () => pane('dbg')),
     T('AI — 고른 부분 claude 에 묻기', 'Ctrl+Alt+Q', () => editor && aiAsk(editor)), T('AI — 고른 부분 고쳐 줘', 'Ctrl+Alt+I', () => editor && aiFix(editor)), T('AI 칸', '', () => { drawer('side'); pane('ai'); }),
-    T('리팩터링 — 메서드 뽑기', 'Ctrl+Alt+M', () => editor && refactorDo(editor, 'method')), T('리팩터링 — 변수 뽑기', 'Ctrl+Alt+V', () => editor && refactorDo(editor, 'var')), T('리팩터링 — 변수 인라인', 'Ctrl+Alt+N', () => editor && refactorDo(editor, 'inline')),
+    T('리팩터링 — 메서드 뽑기', 'Ctrl+Alt+M', () => editor && refactorDo(editor, 'method')), T('리팩터링 — 변수 뽑기', 'Ctrl+Alt+V', () => editor && refactorDo(editor, 'var')), T('리팩터링 — 변수 인라인', 'Ctrl+Alt+N', () => editor && refactorDo(editor, 'inline')), T('리팩터링 — 인자 바꾸기', 'Ctrl+F6', () => editor && sigDo(editor)),
     T('테스트 탭', '', () => openTests()), T('마크다운 미리 보기', 'Ctrl+Shift+V', openPreview),
     T('터미널 열기·접기', 'Ctrl+`', () => fold(!$('#term').classList.contains('fold'))), T('새 터미널', '', () => $('#tNew').click()), T('claude 열기', '', () => $('#tClaude').click()),
     T('다시 읽기', '', () => $('#reload').click()), T('도움말 · 단축키', '', () => { $('#help').hidden = false; }), T('메신저로', '', () => { location.href = '/'; }),
