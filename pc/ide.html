@@ -166,6 +166,9 @@ main{grid-row:2;display:grid;grid-template-rows:32px minmax(0,1fr) auto;min-widt
 .dv .vv{overflow:hidden;text-overflow:ellipsis;font-family:var(--mono);font-size:12px;margin-left:6px}
 .dv .vv.err,#dbLog .err{color:var(--gdel)}
 .ib.xs{padding:0 5px;min-width:0;margin-left:4px;flex:none}
+#dbWebOn.on{border-color:var(--gadd);color:var(--gadd)}
+#dbWebSt{padding:0 10px 2px;color:var(--muted);font-size:11.5px;word-break:break-all}
+#dbWebSt a{color:var(--edge)}
 #dbEval{width:100%;margin:4px 8px 0;box-sizing:border-box;width:calc(100% - 16px)}
 #dbLog{font:11.5px var(--mono);padding:4px 10px;max-height:220px;overflow:auto;white-space:pre-wrap;word-break:break-all}
 #dbLog .in{color:var(--muted)}
@@ -423,6 +426,8 @@ header .ib,header a.ib,.tbar .ib,#hunkBar .ib{white-space:nowrap;flex:none}
     <div id="aiBox" hidden></div>
     <div id="dbgBox" hidden><div class="dbar"><button class="ib" id="dbGo">▶ 디버그</button><button class="ib" id="dbOver" title="다음 줄 — F8 · F10">⤼</button><button class="ib" id="dbIn" title="들어가기 — F7 · F11">↘</button><button class="ib" id="dbOut" title="나오기 — Shift+F8 · Shift+F11">↗</button><button class="ib" id="dbPause" title="잠깐 멈추기">⏸</button><button class="ib" id="dbStop" title="멈추기 — Ctrl+F2 · Shift+F5">■</button>
       <select id="dbExc" title="예외에서 멈추기"><option value="none">예외: 안 멈춤</option><option value="uncaught">처리 안 된 예외</option><option value="raised">모든 예외</option></select></div>
+       <div class="dbar" id="dbWeb"><button class="ib" id="dbWebOn" title="PHP 웹 요청 받기 — Xdebug 가 붙어 오는 포트(9003)를 열어 두고, 중단점에 걸린 요청만 여기로 넘겨받습니다(PhpStorm 의 전화기 단추)">🌐 웹 요청 받기</button><button class="ib" id="dbServe" title="지금 작업 폴더를 PHP 내장 웹 서버(127.0.0.1:8000)로 Xdebug 와 같이 띄웁니다 — 모든 요청이 디버그 대상">내장 서버</button><button class="ib" id="dbIni" title="Apache·php-cgi 같은 웹 서버용 php.ini 줄 보기·복사">php.ini</button></div>
+       <div id="dbWebSt"></div>
       <div id="dbState"></div><div id="dbDyn"></div>
       <div class="frow"><input id="dbEval" type="search" placeholder="식 — Enter 평가 · Ctrl+Enter 지켜보기에" autocomplete="off"></div><div id="dbLog"></div></div>
   </div>
@@ -2272,7 +2277,10 @@ async function dbgStart(path0, R0) {
     if (t.ws && t.ws.readyState === 1) { tsend(t, 'i' + t.pending + '\r'); t.pending = null; }
   }
   d.term = t;
-  let ws; try { ws = new WebSocket(wsBase() + '/ws/dap?port=' + d.port, ['dnc.' + tok]); } catch (e) { dbgEnd('디버거에 붙지 못했습니다: ' + e.message); return; }
+  dbgConnect(d, '/ws/dap?port=' + d.port);
+}
+function dbgConnect(d, q) {
+  let ws; try { ws = new WebSocket(wsBase() + q, ['dnc.' + tok]); } catch (e) { dbgEnd('디버거에 붙지 못했습니다: ' + e.message); return; }
   d.ws = ws;
   ws.onopen = () => {
     dbgReq('initialize', { clientID: 'dnc', clientName: 'D&C 작업대', adapterID: d.php ? 'php' : 'debugpy', locale: 'ko', linesStartAt1: true, columnsStartAt1: true, pathFormat: 'path', supportsVariableType: true })
@@ -2280,8 +2288,78 @@ async function dbgStart(path0, R0) {
       .catch(e => dbgLog('시작 실패: ' + e.message, 'err'));
   };
   ws.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch (x) { return; } dbgOn(d, m); };
-  ws.onclose = () => { if (dbg === d) dbgEnd(d.state === 'starting' ? '프로그램에 붙지 못했습니다 — 터미널을 보세요' : '디버그가 끝났습니다'); };
+  ws.onclose = () => { if (dbg === d) dbgEnd(d.state === 'starting' ? (d.web ? '웹 요청을 넘겨받지 못했습니다(이미 끝났을 수 있음)' : '프로그램에 붙지 못했습니다 — 터미널을 보세요') : '디버그가 끝났습니다'); };
 }
+/* Ⓘ6 PHP 웹 요청 디버그 — 서버가 9003 을 열어 두고 요청마다 중단점을 걸어 돌린다. 걸린 요청만 「멈춘 요청」으로 들고 있다가 여기서 넘겨받는다(90초) */
+const phpWeb = { on: false, t: 0, info: null, sig: '' };
+const excFilters = () => { const v = $('#dbExc').value; return v === 'none' ? [] : v === 'raised' ? ['raised', 'uncaught'] : ['uncaught']; };
+async function phpNeed(v) {                                                    // Xdebug 가 없으면 받을지 묻고 받는다 — 받았으면 true
+  if (!v || !v.need) return false;
+  if (!v.can_get) { alert(v.msg); return null; }
+  if (!confirm(v.msg)) return null;
+  toast('Xdebug 받는 중…');
+  try { await post('/api/ide/debug', { get: 'xdebug' }); } catch (e) { alert(e.message); return null; }
+  return true;
+}
+async function phpWebToggle(quiet) {
+  if (phpWeb.on && !quiet) { try { await post('/api/ide/phpweb', { off: 1 }); } catch (e) { toast(e.message); } phpWeb.on = false; store.set('phpWeb', false); clearTimeout(phpWeb.t); phpWebDraw(); toast('PHP 웹 요청 받기를 껐습니다'); return; }
+  let v; try { v = await post('/api/ide/phpweb', { on: 1, port: store.get('phpWebPort', 9003) }); } catch (e) { if (!quiet) alert(e.message); return; }
+  const n = await phpNeed(v); if (n === null) return; if (n) return phpWebToggle(quiet);
+  phpWeb.on = true; phpWeb.sig = ''; store.set('phpWeb', true); phpWebPoll();
+  if (!quiet) toast('PHP 웹 요청을 기다립니다 — 포트 ' + v.port + (v.moved ? ' (' + v.moved + ')' : '') + ' · 중단점에 걸린 요청만 여기로 옵니다');
+}
+async function phpWebPoll() {
+  clearTimeout(phpWeb.t); if (!phpWeb.on) return;
+  const sig = JSON.stringify([bps, $('#dbExc').value]);
+  if (sig !== phpWeb.sig) { phpWeb.sig = sig; post('/api/ide/phpweb', { bps: bps.map(b => ({ path: rootAbs(b.rootPath, b.path), line: b.line, cond: b.cond || '' })), exc: excFilters() }).catch(() => { phpWeb.sig = ''; }); }
+  try { phpWeb.info = await get('/api/ide/phpweb'); } catch (e) { phpWeb.info = null; }
+  if (phpWeb.info && !phpWeb.info.on) { phpWeb.sig = ''; await phpWebToggle(true); return; }   // 메신저가 다시 떴다 — 다시 연다
+  const p = phpWeb.info && phpWeb.info.parked[0];
+  if (p && !dbg) dbgAdopt(p);
+  phpWebDraw();
+  phpWeb.t = setTimeout(phpWebPoll, 1200);
+}
+function phpWebDraw() {
+  $('#dbWebOn').classList.toggle('on', phpWeb.on);
+  $('#dbWebOn').textContent = phpWeb.on ? '🌐 웹 요청 받는 중' : '🌐 웹 요청 받기';
+  const i = phpWeb.info, box = $('#dbWebSt'); box.replaceChildren();
+  if (!phpWeb.on || !i) return;
+  box.append('포트 ' + i.port + (i.moved ? '(9003 은 다른 프로그램이 씀)' : '') + ' · 지금까지 요청 ' + i.seen + ' · 중단점 ' + i.bps + (i.parked.length ? ' · 멈춘 요청 ' + i.parked.length + (dbg ? '(지금 디버그가 끝나면 넘겨받음)' : '') : ''));
+  if (phpWeb.serve) { const a = el('a', '', ' · ' + phpWeb.serve); a.href = phpWeb.serve; a.target = '_blank'; box.append(a); }
+}
+function dbgAdopt(p) {
+  try { p.req = decodeURIComponent(p.req || ''); } catch (e) {}
+  const h = absToRoot(p.file), path = h ? h.rel : String(p.file).split(/[\\/]/).pop();
+  const d = dbg = { R: h ? h.R : root, path, php: true, web: p.id, port: null, seq: 1, pend: {}, state: 'starting', inited: false, threadId: null, frames: [], fi: 0, frameId: null, scopes: [], vars: {}, open: new Set(), log: [] };
+  dbgGone = null; pane('dbg'); drawer('side'); dbgDraw();
+  dbgLog('웹 요청 ' + (p.req || '') + ' — ' + path + ':' + p.line);
+  toast('PHP 웹 요청이 멈췄습니다 — ' + (p.req || path));
+  try { if (document.hidden && window.Notification && Notification.permission === 'granted') new Notification('D&C 작업대 — PHP 요청이 멈춤', { body: (p.req || '') + '\n' + path + ':' + p.line }); } catch (e) {}
+  dbgConnect(d, '/ws/dap?web=' + encodeURIComponent(p.id));
+}
+async function phpServe() {
+  if (!root) { toast('왼쪽에서 작업 폴더를 먼저 고르세요'); return; }
+  if (!phpWeb.on) { await phpWebToggle(); if (!phpWeb.on) return; }
+  const port = store.get('phpServePort', 8000);
+  let v; try { v = await post('/api/ide/phpweb', { serve: root.key, http_port: port }); } catch (e) { alert(e.message); return; }
+  const n = await phpNeed(v); if (n === null) return; if (n) return phpServe();
+  const t = await openT({ root: root.key, cmd: 'run', title: '🌐 php -S :' + port }); if (!t) return;
+  t.pending = v.cmd; if (t.ws && t.ws.readyState === 1) { tsend(t, 'i' + t.pending + '\r'); t.pending = null; }
+  phpWeb.serve = 'http://127.0.0.1:' + port + '/'; phpWebDraw();
+  toast('내장 웹 서버 — ' + phpWeb.serve + ' 을 브라우저로 여세요. 중단점에 걸리면 여기로 옵니다');
+}
+async function phpIni() {
+  let v; try { v = await post('/api/ide/phpweb', { ini: 1 }); } catch (e) { alert(e.message); return; }
+  if (v.need && v.need !== 'xdebug') { alert(v.msg); return; }
+  const n = await phpNeed(v); if (n === null) return; if (n) return phpIni();
+  try { await navigator.clipboard.writeText(v.text); } catch (e) {}
+  alert('Apache·php-cgi 같은 웹 서버는 그 서버가 읽는 php.ini 에 아래 줄을 넣고 다시 켜 주세요(복사해 뒀습니다):\n\n' + v.text +
+    '\n\n그다음 이 칸의 「🌐 웹 요청 받기」를 켜고, 주소 뒤에 ?XDEBUG_TRIGGER=1 을 붙여 열면(또는 쿠키 XDEBUG_TRIGGER=1) 그 요청이 디버그됩니다.\n※ 웹 서버가 다른 PC·도커면 경로가 달라 중단점이 안 맞습니다 — 이 PC 의 같은 폴더만.');
+}
+$('#dbWebOn').onclick = () => phpWebToggle();
+$('#dbServe').onclick = () => phpServe();
+$('#dbIni').onclick = () => phpIni();
+if (store.get('phpWeb', false)) setTimeout(() => phpWebToggle(true), 1500);   // 켜 둔 채 닫았으면 다시 기다린다
 function dbgReq(command, args) {
   const d = dbg; if (!d || !d.ws || d.ws.readyState !== 1) return Promise.reject(new Error('디버그 중이 아닙니다'));
   const seq = d.seq++;
@@ -3061,7 +3139,7 @@ function cmdItems() {
     T('stash — 넣어 두기·꺼내기', '', () => quickOpen('stash')), T('로컬 기록(저장 때 남은 판)', '', () => quickOpen('hist')),
     T('실행 — 마지막 구성', 'Shift+F10', runLast), T('실행 구성 고르기·만들기', 'Alt+Shift+F10', () => quickOpen('run')), T('지금 파일 실행·테스트', 'Ctrl+Shift+F10', runHere),
     T('설정(편집기·EditorConfig)', 'Ctrl+Alt+S · Ctrl+,', openSettings), T('DB — MySQL 연결', '', () => quickOpen('mysql')), T('DB — SQLite 파일 열기', '트리에서 .db·.sqlite', () => quickOpen('file')),
-    T('디버그 시작', 'Shift+F9', () => dbgStart()), T('디버그 칸', 'Alt+5', () => pane('dbg')), T('중단점 모두 보기', '', () => pane('dbg')),
+    T('디버그 시작', 'Shift+F9', () => dbgStart()), T('PHP 웹 요청 받기 ' + (phpWeb.on ? '끄기' : '켜기'), '', () => { pane('dbg'); phpWebToggle(); }), T('PHP 내장 웹 서버로 띄우기(디버그)', '', () => { pane('dbg'); phpServe(); }), T('PHP 웹 디버그 — php.ini 줄', '', phpIni), T('디버그 칸', 'Alt+5', () => pane('dbg')), T('중단점 모두 보기', '', () => pane('dbg')),
     T('AI — 고른 부분 claude 에 묻기', 'Ctrl+Alt+Q', () => editor && aiAsk(editor)), T('AI — 고른 부분 고쳐 줘', 'Ctrl+Alt+I', () => editor && aiFix(editor)), T('AI 칸', '', () => { drawer('side'); pane('ai'); }),
     T('테스트 탭', '', () => openTests()), T('마크다운 미리 보기', 'Ctrl+Shift+V', openPreview),
     T('터미널 열기·접기', 'Ctrl+`', () => fold(!$('#term').classList.contains('fold'))), T('새 터미널', '', () => $('#tNew').click()), T('claude 열기', '', () => $('#tClaude').click()),

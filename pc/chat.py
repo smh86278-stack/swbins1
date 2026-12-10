@@ -2750,11 +2750,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     or self.headers.get("Upgrade", "").lower() != "websocket"):
                 return self._send(403, {"error": "forbidden"})
             try:
-                dport = int((parse_qs(u.query).get("port") or ["0"])[0])
-                sess = dbgp.Session(dport) if dbgp.has(dport) else dap.Session(dport)   # Ⓘ6 PHP 면 Xdebug 통역
+                qs = parse_qs(u.query)
+                dport = int((qs.get("port") or ["0"])[0])
+                if qs.get("web"):                                                    # Ⓘ6 멈춰 있는 PHP 웹 요청을 넘겨받기
+                    sess = dbgp.WEB.take(qs["web"][0])
+                else:
+                    sess = dbgp.Session(dport) if dbgp.has(dport) else dap.Session(dport)   # Ⓘ6 PHP 면 Xdebug 통역
             except ValueError as e:
                 return self._send(400, {"error": str(e)})
-            log("[작업대] 디버거 붙음 :%d" % sess.port)
+            log("[작업대] 디버거 붙음 :%s" % (sess.port or "웹 요청"))
             term.ws_handshake(self, want)
             dap.ws_serve(self, sess)
             return
@@ -2830,6 +2834,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 if u.path == "/api/ide/test":                                        # Ⓘ3 테스트 진행·결과 {id}
                     tr = ide.TestRun.RUNS.get(arg("id"))
                     return self._send(200, tr.info()) if tr else self._send(404, {"error": "그 테스트 실행이 없습니다(메신저가 다시 떴을 수 있음)"})
+                if u.path == "/api/ide/phpweb":                                      # Ⓘ6 PHP 웹 요청 받기 상태·멈춘 요청
+                    return self._send(200, dbgp.WEB.info())
                 if u.path == "/api/ide/ai":                                          # Ⓘ5 AI 진행·답 {id}
                     ar = ide.AiRun.RUNS.get(arg("id"))
                     return self._send(200, ar.info()) if ar else self._send(404, {"error": "그 AI 요청이 없습니다(메신저가 다시 떴을 수 있음)"})
@@ -3078,6 +3084,28 @@ class Handler(http.server.BaseHTTPRequestHandler):
                         return self._send(200, {"need": "debugpy"})
                     port = dap.new_port()
                     return self._send(200, {"port": port, "cmd": dap.launch_cmd(port, full, data.get("args")), "file": full})
+                except ValueError as e:
+                    return self._send(400, {"error": str(e)})
+            if u.path == "/api/ide/phpweb":                                         # Ⓘ6 PHP 웹 요청 받기 {on, port} · {off} · {bps, exc} · {serve: root, http_port} · {ini}
+                if not ide_on():
+                    return self._send(403, {"error": "작업대가 꺼져 있습니다 — 메신저 설정에서 켜 주세요"})
+                try:
+                    if "bps" in data:
+                        return self._send(200, dbgp.WEB.set_bps(data.get("bps") or [], data.get("exc")))
+                    if data.get("off"):
+                        log("[작업대] PHP 웹 요청 받기 끔")
+                        return self._send(200, dbgp.WEB.off())
+                    nd = dbgp.need()
+                    if nd:
+                        return self._send(200, nd)
+                    if data.get("on"):
+                        log("[작업대] PHP 웹 요청 받기 켬 %s" % (data.get("port") or 9003))
+                        return self._send(200, dbgp.WEB.on(int(data.get("port") or 9003)))
+                    if data.get("serve"):
+                        return self._send(200, {"cmd": dbgp.serve_cmd(ide_root(data.get("serve")), int(data.get("http_port") or 8000), dbgp.WEB.port or 9003)})
+                    if data.get("ini"):
+                        return self._send(200, {"text": dbgp.ini_lines(dbgp.WEB.port or 9003)})
+                    return self._send(400, {"error": "무엇을 할지 없습니다"})
                 except ValueError as e:
                     return self._send(400, {"error": str(e)})
             if u.path == "/api/ide/ai":                                             # Ⓘ5 AI {kind: ask|fix|commit, root, path, lang, sel, line, before, after, q, diag} · 멈추기 {id, stop}

@@ -168,18 +168,23 @@ def _b64(s):
 class Session:
     """Xdebug 연결 하나 — 붙어 올 때까지 20초 기다린다. write(DAP 글) · read_loop(send) · close."""
 
-    def __init__(self, port):
-        with _LOCK:
-            it = _LISTEN.get(port)
-        if not it:
-            raise ValueError("이 서버가 연 PHP 디버그 포트가 아닙니다")
-        self.port, self.lsock = port, it[0]
-        self.lsock.settimeout(20)
-        try:
-            self.conn, _ = self.lsock.accept()
-        except OSError:
-            raise ValueError("PHP 가 디버거에 붙지 않았습니다(20초) — 터미널을 보세요")
+    def __init__(self, port=None, conn=None):
+        if conn is not None:                  # 웹 요청 — WEB 이 받은 연결(화면이 나중에 넘겨받는다)
+            self.port, self.lsock, self.conn = None, None, conn
+        else:
+            with _LOCK:
+                it = _LISTEN.get(port)
+            if not it:
+                raise ValueError("이 서버가 연 PHP 디버그 포트가 아닙니다")
+            self.port, self.lsock = port, it[0]
+            self.lsock.settimeout(20)
+            try:
+                self.conn, _ = self.lsock.accept()
+            except OSError:
+                raise ValueError("PHP 가 디버거에 붙지 않았습니다(20초) — 터미널을 보세요")
         self.conn.settimeout(None)
+        self.reading, self.done = False, threading.Event()
+        self.on_park, self.parked, self.adopted = None, None, False
         self.wlock, self.tid, self.wait = threading.Lock(), 0, {}
         self.send_ok, self.init_ok = threading.Event(), threading.Event()
         self.send = None
@@ -234,6 +239,12 @@ class Session:
                 continue
 
     def read_loop(self, send):
+        if self.reading:                      # 웹 요청을 넘겨받을 때 — 이미 읽고 있으니 보낼 곳만 바꾸고 끝날 때까지 기다린다
+            self.send = send
+            self.send_ok.set()
+            self.done.wait()
+            return
+        self.reading = True
         self.send = send
         self.send_ok.set()
         try:
@@ -264,6 +275,8 @@ class Session:
                     w.result = ET.fromstring('<response xmlns="urn:debugger_protocol_v1"><error code="999"><message>연결이 끊겼습니다</message></error></response>')
                     w.set()
             self.wait.clear()
+            self.done.set()
+            WEB.forget(self)
             if not self.closed:
                 self._event("exited", {"exitCode": 0})
                 self._event("terminated", {})
@@ -326,7 +339,8 @@ class Session:
                 self._cmd("feature_set", "-n %s -v %s" % (k, v))
             except ValueError:
                 pass
-        self.state = "config"
+        if self.state != "stopped":
+            self.state = "config"
         threading.Timer(0.05, lambda: self._event("initialized", {})).start()
         return {}
 
@@ -382,8 +396,19 @@ class Session:
         return {}
 
     def do_configurationDone(self, a):
-        self._go("run")
+        if self.parked:                       # 넘겨받은 웹 요청 — 이미 멈춰 있다
+            body, self.parked = self.parked, None
+            threading.Timer(0.05, lambda: self._event("stopped", body)).start()
+        else:
+            self._go("run")
         return {}
+
+    def _stopped(self, body):
+        if self.on_park and not self.adopted:
+            self.parked = body
+            self.on_park(self)
+        else:
+            self._event("stopped", body)
 
     def _go(self, how):
         self.state, self.last, self.refs, self.frames = "running", how, {}, {}
@@ -403,9 +428,9 @@ class Session:
             m = x.find(XNS + "message")
             exc = m.get("exception") if m is not None else None
             if exc:
-                self._event("stopped", {"reason": "exception", "threadId": 1, "allThreadsStopped": True, "text": "%s: %s" % (exc, (m.text or "").strip())})
+                self._stopped({"reason": "exception", "threadId": 1, "allThreadsStopped": True, "text": "%s: %s" % (exc, (m.text or "").strip())})
             else:
-                self._event("stopped", {"reason": "step" if self.last.startswith("step") else "breakpoint", "threadId": 1, "allThreadsStopped": True})
+                self._stopped({"reason": "step" if self.last.startswith("step") else "breakpoint", "threadId": 1, "allThreadsStopped": True})
         elif st in ("stopping", "stopped"):
             self.state = "ended"
             try:
@@ -547,3 +572,163 @@ class Session:
                     c.close()
             except OSError:
                 pass
+
+
+# ---------- 웹 요청 디버그 — PhpStorm 의 「PHP 디버그 연결 기다리기」 ----------
+# 9003(Xdebug 기본)을 계속 열어 두고, 붙어 오는 요청마다 화면이 보내 둔 중단점을 걸어 돌린다.
+# 중단점·예외에 걸린 요청만 「멈춘 요청」으로 들고 있다가 화면이 넘겨받는다(/ws/dap?web=id). 안 걸린 요청은 그냥 끝난다.
+# 90초 안에 아무도 안 받으면 detach — 웹 요청은 이어서 끝난다.
+PARK_SEC = 90
+
+
+class Web:
+    def __init__(self):
+        self.sock, self.port, self.seen, self.n, self.moved = None, 0, 0, 0, ""
+        self.bps, self.exc, self.parked, self.live = {}, [], {}, set()
+        self.lock = threading.Lock()
+
+    def on(self, port=9003):
+        if self.sock:
+            return self.info()
+        s, err, self.moved = None, None, ""
+        tries = [int(port)] + ([9013, 9023, 9033] if int(port) == 9003 else [])   # 9003 은 PhpStorm·VS Code 가 쥐고 있기 쉽다 — 내장 서버는 아무 포트나 되니 옆으로
+        for pt in tries:
+            s = socket.socket()
+            try:
+                s.bind(("127.0.0.1", pt))
+                s.listen(16)
+                break
+            except OSError as e:
+                s.close()
+                s, err = None, e
+        if not s:
+            raise ValueError("포트 %s 를 열지 못했습니다 — 다른 IDE(PhpStorm·VS Code)가 이미 듣고 있을 수 있습니다: %s" % (port, err))
+        if pt != int(port):
+            self.moved = "%d 은 다른 프로그램(PhpStorm 등)이 쓰는 중이라 %d 으로 열었습니다" % (int(port), pt)
+        self.sock, self.port = s, pt
+        threading.Thread(target=self._loop, args=(s,), daemon=True, name="xdebug-web").start()
+        return self.info()
+
+    def off(self):
+        s, self.sock = self.sock, None
+        if s:
+            try:
+                s.close()
+            except OSError:
+                pass
+        with self.lock:
+            ps, self.parked = list(self.parked.values()), {}
+        for x in ps:
+            self._let_go(x)
+        return self.info()
+
+    def _loop(self, s):
+        while self.sock is s:
+            try:
+                c, _ = s.accept()
+            except OSError:
+                return
+            threading.Thread(target=self._handle, args=(c,), daemon=True, name="xdebug-req").start()
+
+    def _handle(self, c):
+        self.seen += 1
+        x = Session(conn=c)
+        x.on_park = self._park
+        with self.lock:
+            self.live.add(x)
+        threading.Thread(target=x.read_loop, args=(lambda m: None,), daemon=True).start()
+        try:
+            if not x.init_ok.wait(10):
+                raise ValueError("init 없음")
+            for k, v in (("max_depth", 1), ("max_children", 200), ("max_data", 8192), ("resolved_breakpoints", 1)):
+                try:
+                    x._cmd("feature_set", "-n %s -v %s" % (k, v))
+                except ValueError:
+                    pass
+            for p, items in list(self.bps.items()):
+                x._set_bps(p, items)
+            x._set_exc(self.exc)
+            x._go("run")
+        except (ValueError, OSError):
+            x.close()
+
+    def _park(self, x):
+        try:
+            st = x._cmd("stack_get", "-d 0").find(NS + "stack")
+            x.where = (_path(st.get("filename")), int(st.get("lineno") or 0)) if st is not None else ("", 0)
+        except (ValueError, OSError):
+            x.where = ("", 0)
+        try:
+            p = x._cmd("eval", "", "($_SERVER['REQUEST_METHOD'] ?? 'CLI') . ' ' . ($_SERVER['REQUEST_URI'] ?? '')").find(NS + "property")
+            x.req = base64.b64decode(p.text or "").decode("utf-8", "replace") if p is not None and p.get("encoding") == "base64" else (p.text if p is not None else "")
+        except (ValueError, OSError):
+            x.req = ""
+        with self.lock:
+            self.n += 1
+            x.web_id, x.parked_at = str(self.n), time.time()
+            self.parked[x.web_id] = x
+        threading.Timer(PARK_SEC, self._expire, args=(x.web_id,)).start()
+
+    def _let_go(self, x):
+        try:
+            x._cmd("detach", timeout=2)
+        except (ValueError, OSError):
+            pass
+        x.close()
+
+    def _expire(self, wid):
+        with self.lock:
+            x = self.parked.pop(wid, None)
+        if x:
+            self._let_go(x)
+
+    def take(self, wid):
+        with self.lock:
+            x = self.parked.pop(str(wid), None)
+        if not x:
+            raise ValueError("그 웹 요청은 이미 끝났거나 넘겨받았습니다")
+        x.adopted = True
+        return x
+
+    def forget(self, x):
+        with self.lock:
+            self.live.discard(x)
+            if getattr(x, "web_id", None) in self.parked and self.parked[x.web_id] is x:
+                self.parked.pop(x.web_id, None)
+
+    def set_bps(self, items, exc=None):
+        bps = {}
+        for b in items or []:
+            p = str(b.get("path") or "")
+            if p.lower().endswith(".php"):
+                bps.setdefault(p, []).append({"line": int(b.get("line") or 0), "condition": str(b.get("cond") or "")})
+        self.bps = bps
+        if exc is not None:
+            self.exc = list(exc)
+        return {"ok": True, "n": sum(len(v) for v in bps.values())}
+
+    def info(self):
+        with self.lock:
+            ps = [{"id": k, "file": x.where[0], "line": x.where[1], "req": x.req, "sec": round(time.time() - x.parked_at)} for k, x in self.parked.items()]
+        return {"on": bool(self.sock), "port": self.port, "moved": self.moved, "seen": self.seen, "parked": ps, "bps": sum(len(v) for v in self.bps.values())}
+
+
+WEB = Web()
+
+
+def serve_cmd(root, http_port=8000, dbg_port=9003):
+    """PHP 내장 웹 서버를 Xdebug 와 같이 — 모든 요청이 WEB 으로 붙는다(start_with_request=yes, php.ini 그대로)."""
+    v = php_info() or {}
+    if '"' in root or "\n" in root:
+        raise ValueError("폴더 이름이 이상합니다")
+    ext = "" if v.get("loaded") else '-d zend_extension="%s" ' % v.get("dll", "")
+    return ('php %s-d xdebug.mode=debug -d xdebug.start_with_request=yes -d xdebug.client_host=127.0.0.1 -d xdebug.client_port=%d '
+            '-d xdebug.log_level=0 -S 127.0.0.1:%d -t "%s"' % (ext, int(dbg_port), int(http_port), root))
+
+
+def ini_lines(dbg_port=9003):
+    """Apache·php-cgi 등 이미 있는 웹 서버용 — php.ini 에 넣을 줄(사람이 직접)."""
+    v = php_info() or {}
+    dll = "" if v.get("loaded") else (v.get("dll") or "php_xdebug.dll")
+    return "\n".join(([] if v.get("loaded") else ['zend_extension="%s"' % dll]) +
+                     ["xdebug.mode=debug", "xdebug.start_with_request=trigger", "xdebug.client_host=127.0.0.1", "xdebug.client_port=%d" % int(dbg_port)])
