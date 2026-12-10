@@ -3057,6 +3057,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     conn = data.get("conn") if kind == "mysql" else None
                     if data.get("tables"):
                         return self._send(200, {"tables": ide.db_tables(kind, rp, data.get("path"), conn), "mysql": ide.db_has_mysql()})
+                    if data.get("edit"):                                        # Ⓘ9 표 편집 {table, edit:[…], run} — run 없으면 문장 보기만
+                        run = bool(data.get("run"))
+                        r = ide.db_edit(kind, data.get("table"), data.get("edit"), rp, data.get("path"), conn, run)
+                        if run:
+                            log("[작업대] DB 표 편집 %s %s: %d문장" % (kind, data.get("table"), r["count"]))
+                        return self._send(200, r)
                     w = bool(data.get("write"))
                     if w:
                         log("[작업대] DB 쓰기 %s %s: %s" % (kind, data.get("path") or (conn or {}).get("host"), str(data.get("sql"))[:200]))

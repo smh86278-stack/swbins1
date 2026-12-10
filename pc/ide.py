@@ -1022,7 +1022,8 @@ def _mysql(conn, write=False):
     c = conn or {}
     con = pymysql.connect(host=str(c.get("host") or "127.0.0.1"), port=int(c.get("port") or 3306), user=str(c.get("user") or ""),
                           password=str(c.get("password") or ""), database=str(c.get("db") or "") or None, charset="utf8mb4",
-                          connect_timeout=8, read_timeout=60, write_timeout=60, autocommit=False)
+                          connect_timeout=8, read_timeout=60, write_timeout=60, autocommit=False,
+                          client_flag=pymysql.constants.CLIENT.FOUND_ROWS)   # UPDATE 가 같은 값이어도 1줄로 — 편집 확인용
     if not write:
         with con.cursor() as cur:
             cur.execute("SET SESSION TRANSACTION READ ONLY")
@@ -1091,6 +1092,107 @@ def db_query(kind, sql, root_path="", rel="", conn=None, write=False):
             con.rollback()
         return {"cols": cols, "rows": rows, "more": more, "count": count, "ms": int((time.time() - t0) * 1000), "changed": bool(write and not cols)}
     finally:
+        con.close()
+
+
+def _db_cols(con, kind, table):
+    """표의 열 → ({이름: pk}, 뷰인가). 없는 표면 ValueError."""
+    if kind == "sqlite":
+        r = con.execute("SELECT type FROM sqlite_master WHERE name = ?", (table,)).fetchone()
+        if not r:
+            raise ValueError("표가 없습니다: %s" % table)
+        cols = {x[1]: bool(x[5]) for x in con.execute('PRAGMA table_info("%s")' % table.replace('"', '""'))}
+        return cols, r[0] == "view"
+    with con.cursor() as cur:
+        cur.execute("SELECT TABLE_TYPE FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = %s", (table,))
+        r = cur.fetchone()
+        if not r:
+            raise ValueError("표가 없습니다: %s" % table)
+        cur.execute("SELECT COLUMN_NAME, COLUMN_KEY FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = %s", (table,))
+        return {n: k == "PRI" for n, k in cur.fetchall()}, "VIEW" in (r[0] or "")
+
+
+def db_edit(kind, table, changes, root_path="", rel="", conn=None, run=False):
+    """Ⓘ9 표 편집 — changes [{op: update|insert|delete, key:{열:값}, set:{열:값}}] → 문장을 만들어
+    run 이면 한 트랜잭션으로 돌린다(UPDATE·DELETE 가 꼭 한 줄씩 바뀌지 않으면 통째로 되돌림).
+    값은 언제나 매개변수로, 열 이름은 그 표에 있는 것만. → {sql:[보기 글], count}."""
+    table = str(table or "")
+    if not table or not isinstance(changes, list) or not changes:
+        raise ValueError("바꿀 것이 없습니다")
+    if len(changes) > 5000:
+        raise ValueError("한 번에 5000개까지만 바꿉니다")
+    con = _sqlite(root_path, rel, run) if kind == "sqlite" else _mysql(conn, run) if kind == "mysql" else None
+    if con is None:
+        raise ValueError("모르는 DB 종류입니다")
+    my = kind == "mysql"
+    qi = (lambda n: "`" + n.replace("`", "``") + "`") if my else (lambda n: '"' + n.replace('"', '""') + '"')
+    ph = "%s" if my else "?"
+    try:
+        cols, view = _db_cols(con, kind, table)
+        if view:
+            raise ValueError("뷰는 고칠 수 없습니다")
+        lc = {c.lower(): c for c in cols}
+        if not my:
+            lc.setdefault("rowid", "rowid")
+
+        def col(n):
+            c = lc.get(str(n).lower())
+            if not c:
+                raise ValueError("표 %s 에 열 %s 가 없습니다" % (table, n))
+            return c
+
+        def lit(v):
+            return "NULL" if v is None else str(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else "'" + str(v).replace("'", "''")[:200] + "'"
+
+        stmts = []
+        for ch in changes:
+            op, key, st = ch.get("op"), ch.get("key") or {}, ch.get("set") or {}
+            if op in ("update", "delete") and not key:
+                raise ValueError("줄을 가리킬 키가 없습니다")
+            kc = [(col(k), v) for k, v in key.items()]
+            where = " AND ".join("%s IS NULL" % qi(c) if v is None else "%s = %s" % (qi(c), ph) for c, v in kc)
+            wv = [v for _, v in kc if v is not None]
+            wt = " AND ".join("%s IS NULL" % qi(c) if v is None else "%s = %s" % (qi(c), lit(v)) for c, v in kc)
+            if op == "update":
+                sc = [(col(k), v) for k, v in st.items()]
+                if not sc:
+                    continue
+                sql = "UPDATE %s SET %s WHERE %s" % (qi(table), ", ".join("%s = %s" % (qi(c), ph) for c, _ in sc), where)
+                txt = "UPDATE %s SET %s WHERE %s" % (qi(table), ", ".join("%s = %s" % (qi(c), lit(v)) for c, v in sc), wt)
+                stmts.append((sql, [v for _, v in sc] + wv, txt, True))
+            elif op == "delete":
+                stmts.append(("DELETE FROM %s WHERE %s" % (qi(table), where), wv, "DELETE FROM %s WHERE %s" % (qi(table), wt), True))
+            elif op == "insert":
+                sc = [(col(k), v) for k, v in st.items()]
+                if sc:
+                    sql = "INSERT INTO %s (%s) VALUES (%s)" % (qi(table), ", ".join(qi(c) for c, _ in sc), ", ".join([ph] * len(sc)))
+                    txt = "INSERT INTO %s (%s) VALUES (%s)" % (qi(table), ", ".join(qi(c) for c, _ in sc), ", ".join(lit(v) for _, v in sc))
+                else:
+                    sql = txt = "INSERT INTO %s DEFAULT VALUES" % qi(table) if not my else "INSERT INTO %s () VALUES ()" % qi(table)
+                stmts.append((sql, [v for _, v in sc], txt, False))
+            else:
+                raise ValueError("모르는 바꾸기: %s" % op)
+        if not run:
+            return {"sql": [s[2] for s in stmts], "count": 0}
+        cur = con.cursor()
+        n = 0
+        for i, (sql, args, txt, one) in enumerate(stmts):
+            try:
+                cur.execute(sql, args)
+            except Exception as e:                               # noqa: BLE001
+                con.rollback()
+                raise ValueError("%d번째 문장에서 멈추고 모두 되돌렸습니다: %s\n%s" % (i + 1, e, txt))
+            if one and cur.rowcount != 1:
+                con.rollback()
+                raise ValueError("%d번째 문장이 %d줄을 바꿔 모두 되돌렸습니다 — 그 줄이 그새 바뀌었거나 키가 겹칩니다\n%s" % (i + 1, cur.rowcount, txt))
+            n += 1
+        con.commit()
+        return {"sql": [s[2] for s in stmts], "count": n}
+    finally:
+        try:
+            con.rollback()
+        except Exception:                                        # noqa: BLE001
+            pass
         con.close()
 
 

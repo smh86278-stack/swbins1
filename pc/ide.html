@@ -235,14 +235,21 @@ main{grid-row:2;display:grid;grid-template-rows:32px minmax(0,1fr) auto;min-widt
 .dbw{font-size:12px;white-space:nowrap;display:flex;align-items:center;gap:3px}
 #dbView .dbody{display:grid;grid-template-columns:220px minmax(0,1fr);min-height:0}
 #dbTables{overflow:auto;border-right:1px solid var(--line);font-size:12.5px;padding:4px 0 20px}
-#dbView .dmain{display:grid;grid-template-rows:130px minmax(0,1fr);min-width:0;min-height:0}
+#dbView .dmain{display:grid;grid-template-rows:130px auto minmax(0,1fr);min-width:0;min-height:0}
 #dbSql{resize:vertical;border:0;border-bottom:1px solid var(--line);background:var(--solid);color:var(--text);font:13px var(--mono);padding:8px 10px;outline:none}
-#dbGrid{overflow:auto;min-height:0}
+#dbGrid{overflow:auto;min-height:0;outline:none}
 #dbGrid pre.err{color:var(--gdel);white-space:pre-wrap;padding:10px;margin:0;font:12px var(--mono)}
 .dgrid{border-collapse:collapse;font:12px var(--mono)}
 .dgrid th{position:sticky;top:0;background:var(--soft);text-align:left;font-weight:700;z-index:1}
 .dgrid th,.dgrid td{border:1px solid var(--line);padding:2px 8px;max-width:360px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dgrid td.num{text-align:right} .dgrid td.nul{color:var(--muted);font-style:italic} .dgrid .rn{color:var(--muted);text-align:right;background:var(--soft)}
+#dbEdit{display:flex;align-items:center;gap:6px;padding:3px 8px;border-bottom:1px solid var(--line);font-size:12px;background:var(--soft)}
+#dbEdit[hidden]{display:none} #dbEdit .g{color:var(--muted);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dgrid td.chg{background:color-mix(in srgb,var(--gadd) 22%,transparent)} .dgrid tr.del td{text-decoration:line-through;color:var(--muted);background:color-mix(in srgb,var(--gdel) 14%,transparent)}
+.dgrid tr.ins td{background:color-mix(in srgb,var(--gadd) 12%,transparent)} .dgrid tr.ins td.dft{color:var(--muted);font-style:italic}
+.dgrid tr.pick td.rn{background:var(--accent,#5b7);color:#fff} .dgrid.edit td.rn{cursor:pointer}
+.dgrid td.ced{padding:0;overflow:visible} .dgrid td.ced div{display:flex} .dgrid td.ced input{flex:1;min-width:120px;font:12px var(--mono);border:1px solid var(--accent,#5b7);padding:1px 4px;outline:none;background:var(--solid);color:var(--text)}
+.dgrid td.ced button{font-size:11px;padding:0 4px}
 #setView{position:absolute;inset:0;overflow:auto;background:var(--solid)}
 #setBody{max-width:720px;padding:16px 28px 40px}
 #setBody h3{margin:18px 0 6px;font-size:14px;border-bottom:1px solid var(--line);padding-bottom:4px}
@@ -397,7 +404,7 @@ header .ib,header a.ib,.tbar .ib,#hunkBar .ib{white-space:nowrap;flex:none}
       <span class="grow"></span><button class="ib ok" id="hkOkAll" title="남은 덩어리를 모두 받기">모두 받기</button><button class="ib no" id="hkNoAll" title="남은 덩어리를 모두 버리고 저장">모두 버리기</button><button class="ib" id="hkReset" title="받은 덩어리를 모두 git 에서 내립니다 — 파일 내용은 그대로">받은 것 되돌리기</button></div><div id="revBar" hidden><span id="revLbl"></span><button class="ib" id="revRestore" title="오른쪽 지금 파일을 이 판(왼쪽) 내용으로 바꿉니다 — 저장은 직접(Ctrl+S), Ctrl+Z 로 되돌림">이 판으로 되돌리기</button><button class="ib" id="revLog" title="이 커밋을 로그에서 보기">로그에서 보기</button></div>
     <div id="logView" hidden><div class="lbar"><b id="logTitle">로그</b><label id="logAllL"><input type="checkbox" id="logAll"> 모든 브랜치</label><input id="logQ" type="search" placeholder="메시지·이름·번호로 거르기" autocomplete="off"><button class="ib" id="logReload" title="다시 읽기">다시 읽기</button></div>
       <div class="lbody"><div id="logList"></div><div id="logDetail"></div></div></div><div id="dbView" hidden><div class="lbar"><b>DB</b><span id="dbSrc"></span><label class="dbw" title="끄면 읽기 전용(SQLite mode=ro · MySQL READ ONLY 트랜잭션)"><input type="checkbox" id="dbWrite"> 쓰기 허용</label><button class="ib" id="dbReload" title="표 목록 다시">↻</button><button class="ib" id="dbRun" title="실행 — Ctrl+Enter (고른 부분만)">▶ 실행</button><button class="ib" id="dbCsv" title="결과를 CSV 로 복사">CSV 복사</button><span id="dbStat"></span></div>
-      <div class="dbody"><div id="dbTables"></div><div class="dmain"><textarea id="dbSql" spellcheck="false" placeholder="SELECT … — Ctrl+Enter 실행 (고른 부분만 돌림)"></textarea><div id="dbGrid"></div></div></div></div>
+      <div class="dbody"><div id="dbTables"></div><div class="dmain"><textarea id="dbSql" spellcheck="false" placeholder="SELECT … — Ctrl+Enter 실행 (고른 부분만 돌림)"></textarea><div id="dbEdit" hidden><b>✎</b><span class="g" id="dbEdInfo"></span><button class="ib" id="dbAddRow" title="빈 줄 더하기 — 비워 둔 칸은 기본값">＋ 줄</button><button class="ib" id="dbDelRow" title="# 칸을 눌러 고른 줄 지우기 (Delete)">− 고른 줄</button><button class="ib" id="dbUndo" title="아직 안 적용한 바꾸기 모두 버리기">되돌리기</button><button class="ib" id="dbApply" title="바꾼 것을 한 트랜잭션으로 — 문장을 먼저 보여 줌">적용</button></div><div id="dbGrid"></div></div></div></div>
     <div id="setView" hidden><div id="setBody"></div></div><div id="testView" hidden><div class="lbar"><b>테스트</b><select id="testKind" title="테스트 도구"><option>unittest</option><option>pytest</option><option>phpunit</option></select>
         <input type="text" id="testTarget" placeholder="대상 — 비우면 모두 (파일·모듈·이름)" autocomplete="off"><button class="ib" id="testRun" title="돌리기 (Ctrl+Shift+F10 은 지금 파일)">▶ 돌리기</button><button class="ib" id="testFailed" title="실패한 것만 다시">실패만 다시</button><button class="ib" id="testStop" title="멈추기">■ 멈추기</button><span id="testState"></span></div>
       <div class="lbody"><div id="testList"></div><div id="testDetail"></div></div></div>
@@ -2696,7 +2703,7 @@ function dbShow(t) {
     const open = t.openT.has(x.name), r = el('div', 'node'), tw = el('span', 'tw', open ? '▾' : '▸');
     r.append(tw, el('span', 'nm', x.name), el('span', 'g', x.type === 'view' ? '뷰' : ''));
     r.title = '누르면 앞 200줄 · ▸ 열 보기'; tw.onclick = e => { e.stopPropagation(); if (open) t.openT.delete(x.name); else t.openT.add(x.name); dbShow(t); };
-    r.onclick = () => { t.sql = 'SELECT * FROM ' + q(x.name) + ' LIMIT 200'; $('#dbSql').value = t.sql; dbRun(t); };
+    r.onclick = () => { t.sql = 'SELECT ' + (t.dbk === 'sqlite' && x.type === 'table' && !x.cols.some(c => c.pk) ? 'rowid, ' : '') + '* FROM ' + q(x.name) + ' LIMIT 200'; $('#dbSql').value = t.sql; dbRun(t); };
     box.append(r);
     if (open) for (const c of x.cols) { const cr = el('div', 'node dv'); cr.style.paddingLeft = '30px'; cr.append(el('span', 'vn', (c.pk ? '🔑 ' : '') + c.name), el('span', 'vv', c.type)); box.append(cr); }
   }
@@ -2710,28 +2717,115 @@ async function dbRun(t) {
   t.write = $('#dbWrite').checked;
   if (t.write && !/^\s*(select|with|pragma|show|explain|desc)\b/i.test(sql) && !confirm('쓰기 허용으로 실행합니다 — 데이터가 바뀝니다.\n\n' + sql.slice(0, 400))) return;
   $('#dbStat').textContent = '도는 중…';
-  try { t.res = await post('/api/ide/db', Object.assign(dbBody(t), { sql, write: t.write })); t.err = ''; }
+  try { t.res = await post('/api/ide/db', Object.assign(dbBody(t), { sql, write: t.write })); t.res.q = sql; t.err = ''; }
   catch (e) { t.res = null; t.err = e.message; }
+  t.pend = null; t.pick = new Set();
   if (t.res && t.res.changed) dbLoadTables(t);
   if (cur === t) dbGrid(t);
 }
 function dbGrid(t) {
-  const g = $('#dbGrid'), r = t.res; g.replaceChildren();
+  const g = $('#dbGrid'), r = t.res, sc = g.scrollTop, sl = g.scrollLeft; g.replaceChildren();
+  const ed = t.err ? null : dbEdInfo(t); dbEdBar(t, ed);
   if (t.err) { g.append(el('pre', 'err', t.err)); $('#dbStat').textContent = '오류'; return; }
   if (!r) { g.append(el('div', 'more', '왼쪽 표를 누르거나 SQL 을 쓰고 Ctrl+Enter (고른 부분만 돌림)')); return; }
   $('#dbStat').textContent = (r.cols.length ? r.rows.length + '줄' + (r.more ? '(1000줄까지만)' : '') : '바뀐 줄 ' + r.count) + ' · ' + r.ms + 'ms';
   if (!r.cols.length) { g.append(el('div', 'more', r.changed ? '실행했습니다 — 바뀐 줄 ' + r.count : '결과 표가 없는 문장입니다')); return; }
-  const tb = el('table', 'dgrid'), hr = el('tr');
+  const tb = el('table', 'dgrid' + (ed ? ' edit' : '')), hr = el('tr');
   hr.append(el('th', 'rn', '#')); for (const c of r.cols) hr.append(el('th', '', c));
   const th = el('thead'); th.append(hr); tb.append(th);
-  const body = el('tbody');
+  const body = el('tbody'), P = ed && dbPend(t);
+  const cell = (tr, v, cls) => { const td = el('td', (cls || '') + (v == null ? ' nul' : typeof v === 'number' ? ' num' : ''), v == null ? 'NULL' : String(v)); td.title = v == null ? 'NULL' : String(v).slice(0, 2000); tr.append(td); return td; };
   r.rows.forEach((row, i) => {
-    const tr = el('tr'); tr.append(el('td', 'rn', String(i + 1)));
-    for (const v of row) { const td = el('td', v == null ? 'nul' : typeof v === 'number' ? 'num' : '', v == null ? 'NULL' : String(v)); td.title = v == null ? 'NULL' : String(v).slice(0, 2000); tr.append(td); }
+    const tr = el('tr', P && P.del.has(i) ? 'del' : t.pick && t.pick.has(i) ? 'pick' : ''), rn = el('td', 'rn', String(i + 1)); tr.append(rn);
+    const up = P && P.upd.get(i);
+    row.forEach((v, j) => {
+      const has = up && Object.prototype.hasOwnProperty.call(up, r.cols[j]), td = cell(tr, has ? up[r.cols[j]] : v, has ? 'chg' : '');
+      if (ed && !P.del.has(i)) td.ondblclick = () => dbCellEdit(t, td, has ? up[r.cols[j]] : v, nv => { const u = P.upd.get(i) || {}; if (nv === v) delete u[r.cols[j]]; else u[r.cols[j]] = nv; if (Object.keys(u).length) P.upd.set(i, u); else P.upd.delete(i); dbGrid(t); });
+    });
+    if (ed) rn.onclick = e => { if (!e.ctrlKey && !e.shiftKey) { const had = t.pick.has(i) && t.pick.size === 1; t.pick.clear(); if (!had) t.pick.add(i); } else if (t.pick.has(i)) t.pick.delete(i); else t.pick.add(i); dbGrid(t); };
     body.append(tr);
   });
-  tb.append(body); g.append(tb);
+  if (P) P.ins.forEach((o, k) => {
+    const tr = el('tr', 'ins'), rn = el('td', 'rn', '＋'); rn.title = '누르면 이 새 줄 빼기'; rn.onclick = () => { P.ins.splice(k, 1); dbGrid(t); }; tr.append(rn);
+    r.cols.forEach(c => {
+      const has = Object.prototype.hasOwnProperty.call(o, c), td = cell(tr, has ? o[c] : '기본값', has ? 'chg' : 'dft');
+      if (!has) td.classList.remove('num');
+      td.ondblclick = () => dbCellEdit(t, td, has ? o[c] : '', nv => { o[c] = nv; dbGrid(t); }, () => { delete o[c]; dbGrid(t); });
+    });
+    body.append(tr);
+  });
+  tb.append(body); g.append(tb); g.scrollTop = sc; g.scrollLeft = sl;
 }
+/* Ⓘ9 표 편집 — 한 표만 읽은 결과(조인·묶기 없음)에 키(기본 키, SQLite 는 rowid 도)가 다 있으면 두 번 눌러 고치기·줄 더하기·지우기 → 「적용」에서 문장을 보여 주고 한 트랜잭션으로 */
+function dbEdInfo(t) {
+  const r = t.res; if (!r || !r.cols || !r.cols.length || !r.q) return null;
+  const m = /^\s*select\s+([\s\S]+?)\s+from\s+([`"]?)([\w$]+)\2\s*(?:(?:as\s+)?(?!where|order|limit|group|join|left|right|inner|cross|natural|union)\w+\s*)?([\s\S]*)$/i.exec(r.q);
+  if (!m || /\b(join|union|group\s+by|distinct|having)\b/i.test(m[4]) || /^\s*,/.test(m[4]) || /^\s*distinct\b|\b(count|sum|avg|min|max|group_concat)\s*\(/i.test(m[1])) return { no: '한 표를 그대로 읽은 결과에서만 고칠 수 있습니다' };
+  const x = (t.tables || []).find(z => z.name.toLowerCase() === m[3].toLowerCase());
+  if (!x) return { no: '표 ' + m[3] + ' 를 목록에서 못 찾았습니다' };
+  if (x.type === 'view') return { no: '뷰는 고칠 수 없습니다' };
+  const lc = r.cols.map(c => c.toLowerCase());
+  let keys = x.cols.filter(c => c.pk).map(c => c.name);
+  if (!keys.length && t.dbk === 'sqlite') keys = ['rowid'];
+  if (!keys.length) return { no: '기본 키가 없는 표라 줄을 가리킬 수 없습니다' };
+  if (new Set(lc).size !== lc.length) return { no: '같은 이름 열이 겹쳐 고칠 수 없습니다' };
+  const miss = keys.filter(k => !lc.includes(k.toLowerCase()));
+  if (miss.length) return { no: '키 열(' + miss.join(', ') + ')이 결과에 없어 고칠 수 없습니다' + (t.dbk === 'sqlite' && keys[0] === 'rowid' ? ' — SELECT rowid, * … 로' : '') };
+  const tc = new Set(x.cols.map(c => c.name.toLowerCase()).concat(t.dbk === 'sqlite' ? ['rowid'] : []));
+  const bad = r.cols.filter(c => !tc.has(c.toLowerCase()));
+  if (bad.length) return { no: '표에 없는 열(' + bad.slice(0, 3).join(', ') + ')이 있어 고칠 수 없습니다' };
+  return { table: x.name, keys: keys.map(k => r.cols[lc.indexOf(k.toLowerCase())]) };
+}
+const dbPend = t => t.pend || (t.pend = { upd: new Map(), del: new Set(), ins: [] });
+const dbPendN = t => t.pend ? t.pend.upd.size + t.pend.del.size + t.pend.ins.length : 0;
+function dbEdBar(t, ed) {
+  const b = $('#dbEdit'); b.hidden = !t.res || !t.res.cols || !t.res.cols.length || t.res.more && !ed;
+  if (b.hidden) return;
+  const n = dbPendN(t);
+  $('#dbEdInfo').textContent = ed && ed.table ? '표 ' + ed.table + ' — 칸을 두 번 눌러 고치기 · # 칸으로 줄 고르기 · 키 ' + ed.keys.join(', ') + (n ? ' · 바꾼 것 ' + n + '개(아직 안 적용)' : '') : (ed ? ed.no : '');
+  for (const id of ['#dbAddRow', '#dbDelRow', '#dbUndo', '#dbApply']) $(id).hidden = !(ed && ed.table);
+  $('#dbApply').textContent = '적용' + (n ? ' (' + n + ')' : ''); $('#dbApply').disabled = !n; $('#dbUndo').disabled = !n; $('#dbDelRow').disabled = !(t.pick && t.pick.size);
+}
+function dbCellEdit(t, td, v, done, unset) {
+  td.className = 'ced'; td.replaceChildren(); td.title = '';
+  const w = el('div'), inp = el('input'), nb = el('button', 'ib', 'NULL'); inp.value = v == null ? '' : String(v); inp.spellcheck = false;
+  nb.title = '이 칸을 NULL 로'; w.append(inp, nb);
+  if (unset) { const db = el('button', 'ib', '기본값'); db.title = '비워 두기 — DB 기본값'; db.onmousedown = e => { e.preventDefault(); fin = true; unset(); }; w.append(db); }
+  td.append(w); inp.focus(); inp.select();
+  let fin = false;
+  const ok = nv => { if (fin) return; fin = true; done(typeof v === 'number' && nv !== null && nv.trim() !== '' && isFinite(+nv) ? +nv : nv); };
+  nb.onmousedown = e => { e.preventDefault(); ok(null); };
+  inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); ok(inp.value); } else if (e.key === 'Escape') { e.preventDefault(); fin = true; dbGrid(t); } e.stopPropagation(); };
+  inp.onblur = () => setTimeout(() => { if (!fin) ok(inp.value); }, 0);
+}
+function dbChanges(t, ed) {
+  const r = t.res, P = t.pend, out = [], ki = ed.keys.map(k => r.cols.indexOf(k));
+  const key = i => Object.fromEntries(ed.keys.map((k, n) => [k, r.rows[i][ki[n]]]));
+  for (const i of P.del) out.push({ op: 'delete', key: key(i) });
+  for (const [i, u] of P.upd) if (!P.del.has(i)) out.push({ op: 'update', key: key(i), set: u });
+  for (const o of P.ins) out.push({ op: 'insert', set: o });
+  return out;
+}
+async function dbApply(t) {
+  const ed = dbEdInfo(t); if (!ed || !ed.table || !dbPendN(t)) return;
+  const body = Object.assign(dbBody(t), { table: ed.table, edit: dbChanges(t, ed) });
+  try {
+    const pv = await post('/api/ide/db', body);
+    if (!confirm('이 ' + pv.sql.length + '문장을 한 트랜잭션으로 실행합니다 — 하나라도 어긋나면 모두 되돌립니다.\n\n' + pv.sql.slice(0, 30).join(';\n').slice(0, 3000) + (pv.sql.length > 30 ? '\n… 외 ' + (pv.sql.length - 30) + '문장' : ''))) return;
+    $('#dbStat').textContent = '적용하는 중…';
+    const res = await post('/api/ide/db', Object.assign(body, { run: true }));
+    toast(res.count + '문장 적용했습니다'); t.pend = null; t.pick = new Set();
+    const q = t.res.q;
+    try { t.res = await post('/api/ide/db', Object.assign(dbBody(t), { sql: q })); t.res.q = q; t.err = ''; } catch (e) { t.res = null; t.err = e.message; }
+    if (cur === t) dbGrid(t);
+  } catch (e) { $('#dbStat').textContent = '적용 안 됨'; alert(e.message); }
+}
+$('#dbAddRow').onclick = () => { if (cur && cur.kind === 'db') { dbPend(cur).ins.push({}); dbGrid(cur); const g = $('#dbGrid'); g.scrollTop = g.scrollHeight; } };
+$('#dbDelRow').onclick = () => { const t = cur; if (t && t.kind === 'db' && t.pick && t.pick.size) { const P = dbPend(t); for (const i of t.pick) { P.del.add(i); P.upd.delete(i); } t.pick.clear(); dbGrid(t); } };
+$('#dbUndo').onclick = () => { if (cur && cur.kind === 'db') { cur.pend = null; dbGrid(cur); } };
+$('#dbApply').onclick = () => { if (cur && cur.kind === 'db') dbApply(cur); };
+$('#dbGrid').tabIndex = -1;
+$('#dbGrid').onkeydown = e => { if (e.key === 'Delete' && e.target === $('#dbGrid')) { e.preventDefault(); $('#dbDelRow').click(); } };
 function dbCsv(t) {
   const r = t && t.res; if (!r || !r.cols.length) { toast('복사할 결과가 없습니다'); return; }
   const q = v => v == null ? '' : /[",\n\r]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v);
