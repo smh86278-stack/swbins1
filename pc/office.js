@@ -73,6 +73,11 @@
   const up = (p, h) => [p[0], p[1] - h];
   const shade = (hex, f) => { const n = parseInt(hex.slice(1), 16), c = [n >> 16, (n >> 8) & 255, n & 255].map(v => Math.max(0, Math.min(255, Math.round(v * f)))); return '#' + c.map(v => v.toString(16).padStart(2, '0')).join(''); };
   const night = () => { const h = new Date().getHours(); return h >= 20 || h < 7; };
+  const isSess = k => String(k || '').startsWith('cc:');                     // 12-10 Claude Code 세션(메신저 대화 아님)
+  // 12-10 시간대 — 낮잠은 점심(12~13시)·밤에만, 노래방·오락실은 근무 시간(평일 9~18시, 점심 빼고)엔 네 번에 한 번만
+  const workHour = () => { const d = new Date(), h = d.getHours(), w = d.getDay(); return w > 0 && w < 6 && h >= 9 && h < 18 && h !== 12; };
+  const roomOk = r => r === 'nap' ? (new Date().getHours() === 12 || night()) : (r === 'karaoke' || r === 'arcade') && workHour() ? Math.random() < 0.25 : true;
+  const GROUP = { meeting: 1 };                                             // 혼자 가지 않는 방 — 같이 갈 사람을 데려간다
   const skyCol = () => { const h = new Date().getHours(); return h >= 6 && h < 9 ? '#F6D3A0' : h >= 9 && h < 17 ? '#9FD3F0' : h >= 17 && h < 19 ? '#E99A72' : '#24305A'; };
 
   // 층마다 「길」 — 좌표를 화면으로 · 엘리베이터 자리 · 길찾기. 상자 방은 바닥 칸(gx, gy), 그림 방(12-03)은 그림 원본 px(720 폭)
@@ -240,7 +245,7 @@
       // of-dust = 12-09 뛸 때 발밑 먼지
       d.style.setProperty('--ph', ((p.i * 1.37) % 3.2).toFixed(2));   // 12-07 숨쉬기·발걸음 박자를 캐릭터마다 다르게
       d.onclick = e => { e.stopPropagation(); select(p); };                            // 누르면 따라가기 · 두 번 누르면 그 대화
-      d.ondblclick = e => { e.stopPropagation(); if (p.key && opts.open) opts.open(p.key); };
+      d.ondblclick = e => { e.stopPropagation(); if (p.key && !isSess(p.key) && opts.open) opts.open(p.key); };
       return d;
     }
     const CLEAN = new Map();                              // 사무실에선 스티커 흰 테두리를 깎는다(채팅 이모티콘은 그대로) — 그림마다 한 번
@@ -428,7 +433,7 @@
 
     function free(p) { p.key = null; p.role = null; p.desk = -1; p.title = ''; p.until = 0; }
     function sync() {
-      const ts = (opts.threads() || []).filter(t => t && t.key);
+      const ts = (opts.threads() || []).filter(t => t && t.key).concat((off && off.work) || []);   // 12-10 이 PC 에서 일하는 Claude Code 세션도 일(사용자 「dc 작업중인데 아무도 일을 안 함」)
       const jobs = ts.filter(t => ['running', 'queued', 'sent', 'ask', 'confirm'].includes(t.status)).sort((a, b) => (a.ts || 0) - (b.ts || 0)).slice(0, deskList().length);
       const live = new Set(jobs.map(t => t.key)), byKey = new Map(ts.map(t => [t.key, t]));
       const n = ts.filter(t => today(t.ts)).length;
@@ -495,7 +500,7 @@
       const im = E('img'); im.src = src(p.c, p.face); im.alt = '';
       const tx = E('div', 'ct'); tx.append(E('b', '', p.c.name), E('small', '', ' Lv ' + st.lv + ' · 오늘 ' + st.today + '건 · ' + (p.floor + 1) + '층'), E('div', 'cd', doing(p)));
       const bt = E('div', 'cb');
-      if (p.key && opts.open) { const o = E('button', 'iconbtn', '대화 열기'); o.onclick = () => opts.open(p.key); bt.append(o); }
+      if (p.key && !isSess(p.key) && opts.open) { const o = E('button', 'iconbtn', '대화 열기'); o.onclick = () => opts.open(p.key); bt.append(o); }
       const x = E('button', 'iconbtn', '그만 따라가기'); x.onclick = () => select(p); bt.append(x);
       card.replaceChildren(im, tx, bt);
     }
@@ -526,20 +531,37 @@
     document.addEventListener('keydown', onKey, true);
     function names(on) { root.classList.toggle('names', on); try { localStorage.setItem('dnc-office-names', on ? '1' : ''); } catch (e) {} if (off) sync(); }
     try { root.classList.toggle('names', !!localStorage.getItem('dnc-office-names')); } catch (e) {}
-    function restSpot(p) {                               // 쉬러 갈 층·자리 — 한 자리에 둘이 겹치지 않게
+    function restSpot(p, alone) {                        // 쉬러 갈 층·자리 — 한 자리에 둘이 겹치지 않게 · alone: 같이 갈 사람 없이(회의실 빼고)
       const n = floors.length, fs = floors.map((f, i) => i).filter(i => floors[i].room !== 'work' || n === 1);
-      // 12-03 반쯤은 같은 방 안에서 다른 자리로(왔다 갔다), 나머지는 다른 층으로 놀러 간다
-      const here = floors[p.floor] && (fs.includes(p.floor) || floors[p.floor].nav.top) && floors[p.floor].nav.spots && Math.random() < 0.5;   // 12-05 넓은 1층도 그 안에선 쉬지만, 다른 층으로 갈 땐 위층으로
-      const fi = here ? p.floor : pick(fs.length ? fs : [0]), room = floors[fi].room, nav = floors[fi].nav;
-      const list = nav.spots || (nav.art ? [nav.door] : SPOTS[room]) || [[4, 3]];
-      const taken = new Set(team.filter(q => q !== p && q.spot).map(q => q.spot)), open = list.filter(q => !taken.has(q));
-      const sp = pick(open.length ? open : list);
-      return { fi, room: sp[4] || room, nav, sp };             // 12-05 넓은 층 자리는 [x, y, 자세, zy, 구역] — 구역(탕비실·회의실…)이 방 노릇
+      const taken = new Set(team.filter(q => q !== p && q.spot).map(q => q.spot));
+      for (let tries = 0; ; tries++) {
+        // 12-03 반쯤은 같은 방 안에서 다른 자리로(왔다 갔다), 나머지는 다른 층으로 놀러 간다
+        const here = floors[p.floor] && (fs.includes(p.floor) || floors[p.floor].nav.top) && floors[p.floor].nav.spots && Math.random() < 0.5;   // 12-05 넓은 1층도 그 안에선 쉬지만, 다른 층으로 갈 땐 위층으로
+        const fi = here ? p.floor : pick(fs.length ? fs : [0]), room = floors[fi].room, nav = floors[fi].nav;
+        const list = nav.spots || (nav.art ? [nav.door] : SPOTS[room]) || [[4, 3]];
+        const last = tries >= 8;                                 // 여러 번 안 맞으면 규칙 없이(멈춰 서 있지 않게)
+        const ok = q => last || (roomOk(q[4] || room) && !(alone && GROUP[q[4] || room]));
+        const open = list.filter(q => !taken.has(q) && ok(q)), any = list.filter(ok);
+        if (!open.length && !any.length) continue;
+        const sp = pick(open.length ? open : any);
+        return { fi, room: sp[4] || room, nav, sp, list, taken };  // 12-05 넓은 층 자리는 [x, y, 자세, zy, 구역] — 구역(탕비실·회의실…)이 방 노릇
+      }
     }
     function chooseRest(p) {
-      const { fi, room, nav, sp } = restSpot(p), j = sp[2] === 'sit' || sp[2] === 'lie' ? 0 : nav.jitter;
-      p.room = room; p.vari = Math.random(); go(p, fi, sp[0] + rnd(-j, j), sp[1] + rnd(-j, j), sp);
+      let r = restSpot(p);
+      let mate = null, msp = null;
+      if (GROUP[r.room]) {                                    // 12-10 혼자 회의하던 것(사용자) — 쉬는 사람 하나를 같은 방 옆자리로 데려간다
+        msp = r.list.find(q => q !== r.sp && !r.taken.has(q) && (q[4] || floors[r.fi].room) === r.room);
+        mate = msp && team.filter(q => q !== p && q.el && !q.key && !q.event && !q.use && q.pose !== 'lie' && !(GROUP[q.room] && !moving(q) && q.spot))[0];
+        const there = team.some(q => q !== p && q.floor === r.fi && q.room === r.room && q.spot);
+        if (!mate && !there) r = restSpot(p, true);            // 같이 갈 사람도, 거기 있는 사람도 없으면 다른 데로
+        else if (there) mate = null;
+      }
+      const go1 = (q, rr, sp) => { const j = sp[2] === 'sit' || sp[2] === 'lie' ? 0 : rr.nav.jitter; q.act = null; dropUse(q); q.meet = null;
+        q.room = rr.room; q.vari = Math.random(); go(q, rr.fi, sp[0] + rnd(-j, j), sp[1] + rnd(-j, j), sp); };
+      go1(p, r, r.sp);
       p.until = nowT + rnd(10, 22) / SPEED[level];
+      if (mate && msp) { go1(mate, r, msp); mate.until = p.until; }   // 같이 끝나게
     }
     let scattered = false, roomsIn = false;
     function scatter() {                                 // 처음 열 때 — 쉬는 캐릭터를 여러 방 쉴 자리에 바로(1층에 몰려 있다 흩어지지 않게)
@@ -547,7 +569,7 @@
       scattered = true;
       for (const p of team) {
         if (p.key || p.role || !p.el) continue;
-        const { fi, room, nav, sp } = restSpot(p);
+        const { fi, room, nav, sp } = restSpot(p, true);
         p.floor = fi; p.room = room; p.art = nav.art; p.gx = sp[0]; p.gy = sp[1]; p.path = []; p.spot = sp; p.vari = Math.random();
         p.pose = sp[2] || ''; p.zy = sp[3] != null ? sp[3] : null; p.until = nowT + rnd(4, 20); p.nextAct = nowT + rnd(1, 5);
         floors[fi].box.append(p.el); put(p);
@@ -721,7 +743,7 @@
         const tx = E('div', 'mt'); p.md = E('div', 'md', doing(p)); tx.append(E('b', '', p.c.name + ' '), E('small', '', 'Lv ' + st.lv + ' · 오늘 ' + st.today + '건'), p.md);
         if (p === follow) r.classList.add('sel');
         r.title = '누르면 ' + p.c.name + ' 따라가기' + (p.key ? ' · 두 번 누르면 그 대화' : '');
-        r.append(im, tx); r.onclick = () => select(p); r.ondblclick = () => { if (p.key && opts.open) opts.open(p.key); };
+        r.append(im, tx); r.onclick = () => select(p); r.ondblclick = () => { if (p.key && !isSess(p.key) && opts.open) opts.open(p.key); };
         tm.append(r);
       }
       sec('팀원', tm);

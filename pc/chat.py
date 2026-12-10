@@ -2412,6 +2412,63 @@ def office_need(lv):
 OFFICE_LIVE = {"at": 0, "pets": {}}       # 12-09 사무실 화면이 알려 준 캐릭터별 하는 일(POST /api/office/live)
 
 
+def _pid_alive(pid):
+    """그 프로세스가 살아 있나 — 윈도는 OpenProcess(os.kill 은 윈도에서 프로세스를 끝내 버린다)."""
+    try:
+        pid = int(pid)
+    except (TypeError, ValueError):
+        return False
+    if pid <= 0:
+        return False
+    if IS_WIN:
+        k = ctypes.windll.kernel32
+        h = k.OpenProcess(0x1000, False, pid)              # PROCESS_QUERY_LIMITED_INFORMATION
+        if not h:
+            return False
+        code = ctypes.c_ulong()
+        ok = k.GetExitCodeProcess(h, ctypes.byref(code))
+        k.CloseHandle(h)
+        return bool(ok) and code.value == 259            # STILL_ACTIVE
+    try:
+        os.kill(pid, 0)
+        return True
+    except OSError:
+        return False
+
+
+def office_work():
+    """12-10 사무실 「일하는 중」 — 메신저 대화 말고도 이 PC 에서 일하는(busy) Claude Code 세션(작업대 터미널 claude 포함).
+    ~/.claude/sessions/*.json 의 status 만 읽는다(대화 내용은 안 봄). 메신저가 돌리는 일의 세션은 대화로 이미 세니 뺀다.
+    → [{key, title, status: running, ts}]"""
+    d = os.path.join(os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(os.path.expanduser("~"), ".claude"), "sessions")
+    try:
+        names = [n for n in os.listdir(d) if n.endswith(".json")]
+    except OSError:
+        return []
+    mine = set()
+    for t in BOX.threads():
+        if t.get("status") in ("running", "queued", "sent") and t.get("job"):
+            sid = (job_read(t.get("job")) or {}).get("session_id")
+            if sid:
+                mine.add(sid)
+    out = []
+    for n in sorted(names)[:50]:
+        try:
+            with open(os.path.join(d, n), "rb") as f:
+                s = json.loads(f.read().decode("utf-8-sig"))
+        except (OSError, ValueError):
+            continue
+        if not isinstance(s, dict) or s.get("status") != "busy" or s.get("kind") == "bg" or s.get("sessionId") in mine:
+            continue
+        if not _pid_alive(s.get("pid")):
+            continue
+        cwd = str(s.get("cwd") or "")
+        base = os.path.basename(cwd.rstrip("\\/")) or cwd
+        out.append({"key": "cc:" + str(s.get("sessionId"))[:40], "title": "Claude Code · " + (base or "세션"), "status": "running",
+                    "ts": (s.get("startedAt") or 0) / 1000.0, "session": True})
+    return out[:12]
+
+
 def office_state():
     st = _read_local(OFFICE_PATH, None)
     if not isinstance(st, dict) or not isinstance(st.get("seen"), dict):
@@ -2991,6 +3048,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self._send(200, {"saved": load_saved(), "reacts": REACTS})
         if u.path == "/api/office":                                                 # 🏢 사무실 — Lv·경험치·퀘스트·기록
             st = office_state()
+            try:
+                st["work"] = office_work()                                       # 12-10 이 PC 에서 일하는 Claude Code 세션도 「일하는 중」
+            except Exception:                                                    # noqa: BLE001 — 사무실 화면은 그래도 뜨게
+                st["work"] = []
             if time.time() - OFFICE_LIVE["at"] < 60:                                # 사무실 화면이 열려 있으면 캐릭터마다 하는 일(D&C 창 「내 오피스」 사이드바용)
                 st["live"] = OFFICE_LIVE["pets"]
             return self._send(200, st)
