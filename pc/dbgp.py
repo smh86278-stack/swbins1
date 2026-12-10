@@ -1,0 +1,549 @@
+"""Ⓘ6 PHP 디버거 — 작업대 화면(DAP) ↔ Xdebug(DBGp) 통역.
+
+Xdebug 는 IDE 쪽으로 「거꾸로」 붙는다. 그래서 /api/ide/debug 때 이 서버가 나눠 준 포트를 먼저 열어 두고(listen),
+작업대 터미널에서 `php -d zend_extension=… -d xdebug.mode=debug -d xdebug.client_port=포트 파일.php` 로 띄우면
+Xdebug 가 그 포트로 붙는다(php.ini 는 건드리지 않는다). 화면의 디버그 칸은 Python(debugpy)과 같은 DAP 를 쓰고,
+여기서 DAP 요청을 DBGp 명령으로, DBGp 응답을 DAP 응답·이벤트로 바꾼다 — dap.Session 과 같은 꼴(write · read_loop · close).
+
+Xdebug 는 도는 동안엔 명령을 읽지 않는다 → 도는 동안 바꾼 중단점은 다음에 멈출 때 건다, 「잠깐 멈추기」는 못 한다.
+Xdebug 받기: 윈도에서 이 PC 의 php 판·TS/NTS·컴파일러에 맞는 DLL 을 xdebug.org 에서 받아 LOCALDATA/xdebug 에 둔다(사람이 확인 창에서 고른 뒤).
+"""
+import base64
+import json
+import os
+import re
+import shutil
+import socket
+import subprocess
+import threading
+import time
+import urllib.parse
+import urllib.request
+import xml.etree.ElementTree as ET
+
+import dap
+
+IS_WIN = os.name == "nt"
+_NOWIN = 0x08000000 if IS_WIN else 0
+_LOCK = threading.Lock()
+_LISTEN = {}                      # 포트 → (소켓, 연 시각)
+_INFO = {"t": 0, "v": None}
+DIR = ""                          # chat.py 가 LOCALDATA/xdebug 로 채운다
+NS = "{urn:debugger_protocol_v1}"
+XNS = "{https://xdebug.org/dbgp/xdebug}"
+
+
+def php_exe():
+    return shutil.which("php")
+
+
+def php_info():
+    """{php, ver '8.3', ts, arch, vs, loaded(이미 ini 로 켜짐), dll(받아 둔 것)} — 1분 기억. php 가 없으면 None."""
+    if time.time() - _INFO["t"] < 60 and _INFO["v"] is not None:
+        return _INFO["v"] or None
+    exe, v = php_exe(), False
+    if exe:
+        try:
+            r = subprocess.run([exe, "-r", 'echo PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION," ",PHP_ZTS?"ts":"nts"," ",PHP_INT_SIZE*8,"\\n";'
+                                ' echo extension_loaded("xdebug")?"1":"0","\\n"; ob_start(); phpinfo(INFO_GENERAL); $i=ob_get_clean();'
+                                ' echo preg_match("/Compiler => Visual C\\+\\+ (\\d{4})/",$i,$m)?$m[1]:"","\\n";'],
+                               capture_output=True, timeout=20, creationflags=_NOWIN)
+            ln = r.stdout.decode("utf-8", "replace").splitlines() + ["", "", ""]
+            ver, ts, bits = (ln[0].split() + ["", "", ""])[:3]
+            vs = {"2019": "vs16", "2022": "vs17", "2017": "vs15"}.get(ln[2].strip(), "vs16" if ver < "8.4" else "vs17")
+            v = {"php": exe, "ver": ver, "ts": ts, "arch": "x86_64" if bits == "64" else "x86", "vs": vs, "loaded": ln[1].strip() == "1"}
+            v["dll"] = _dll(v)
+        except (OSError, subprocess.SubprocessError, IndexError):
+            v = False
+    _INFO.update(t=time.time(), v=v)
+    return v or None
+
+
+def _dll(v):
+    if not DIR or not os.path.isdir(DIR):
+        return ""
+    pat = re.compile(r"^php_xdebug-[\d.]+-%s-%s-%s-%s\.dll$" % (re.escape(v["ver"]), v["ts"], v["vs"], v["arch"]))
+    got = sorted((f for f in os.listdir(DIR) if pat.match(f)), key=lambda f: [int(x) for x in f.split("-")[1].split(".") if x.isdigit()])
+    return os.path.join(DIR, got[-1]) if got else ""
+
+
+def need():
+    """디버그 전에 모자란 것 — None 이면 됨. 아니면 {need, msg, can_get}."""
+    v = php_info()
+    if not v:
+        return {"need": "php", "msg": "php 를 찾지 못했습니다(PATH)", "can_get": False}
+    if v["loaded"] or v["dll"]:
+        return None
+    if not IS_WIN:
+        return {"need": "xdebug", "msg": "Xdebug 가 없습니다 — 터미널에서 「pecl install xdebug」 뒤 다시 시작하세요", "can_get": False}
+    return {"need": "xdebug", "can_get": True,
+            "msg": "PHP 디버거 Xdebug(무료)가 이 PC 에 없습니다.\nxdebug.org 에서 PHP %s %s %s %s 용 DLL 하나를 받아 작업대 데이터 폴더에 둘까요?\n(php.ini 는 건드리지 않고, 디버그할 때만 씁니다)"
+                   % (v["ver"], v["ts"].upper(), v["vs"], v["arch"])}
+
+
+def download():
+    """xdebug.org 받기 쪽에서 이 php 에 맞는 가장 새 DLL 을 받아 확인까지 — 받은 경로."""
+    try:
+        return _download()
+    except (OSError, subprocess.SubprocessError) as e:
+        raise ValueError("Xdebug 를 받지 못했습니다: %s" % e)
+
+
+def _download():
+    v = php_info()
+    if not v or not IS_WIN:
+        raise ValueError("윈도 php 에서만 받습니다")
+    req = lambda u: urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0 (D&C)"}), timeout=60).read()
+    page = req("https://xdebug.org/download").decode("utf-8", "replace")
+    pat = r"php_xdebug-[\d.]+-%s-%s-%s-%s\.dll" % (re.escape(v["ver"]), v["ts"], v["vs"], v["arch"])
+    names = re.findall(r"/files/(%s)" % pat, page)
+    if not names:
+        raise ValueError("xdebug.org 에 이 PHP(%s %s %s %s) 용 파일이 없습니다" % (v["ver"], v["ts"], v["vs"], v["arch"]))
+    name = sorted(set(names), key=lambda f: [int(x) for x in f.split("-")[1].split(".") if x.isdigit()])[-1]
+    data = req("https://xdebug.org/files/" + name)
+    if data[:2] != b"MZ" or len(data) < 50000:
+        raise ValueError("받은 파일이 DLL 이 아닙니다")
+    os.makedirs(DIR, exist_ok=True)
+    path = os.path.join(DIR, name)
+    with open(path + ".part", "wb") as f:
+        f.write(data)
+    os.replace(path + ".part", path)
+    r = subprocess.run([v["php"], "-d", "zend_extension=" + path, "-m"], capture_output=True, timeout=30, creationflags=_NOWIN)
+    if b"Xdebug" not in r.stdout:
+        os.remove(path)
+        raise ValueError("받은 Xdebug 를 php 가 읽지 못했습니다: " + r.stderr.decode("utf-8", "replace")[-300:])
+    _INFO["t"] = 0
+    return path
+
+
+def listen():
+    """디버그 하나의 포트를 열어 둔다(Xdebug 가 붙어 올 곳) — dap.new_port 로 받은 번호."""
+    port = dap.new_port()
+    s = socket.socket()
+    s.bind(("127.0.0.1", port))
+    s.listen(1)
+    with _LOCK:
+        for k in [k for k, (so, t) in _LISTEN.items() if time.time() - t > 600]:
+            try:
+                _LISTEN.pop(k)[0].close()
+            except OSError:
+                pass
+        _LISTEN[port] = (s, time.time())
+    return port
+
+
+def has(port):
+    with _LOCK:
+        return port in _LISTEN
+
+
+def launch_cmd(port, path, args=""):
+    v = php_info() or {}
+    if '"' in path or "\n" in path:
+        raise ValueError("파일 이름이 이상합니다")
+    ext = "" if v.get("loaded") else '-d zend_extension="%s" ' % v.get("dll", "")
+    args = str(args or "").replace("\n", " ").strip()
+    return ('php %s-d xdebug.mode=debug -d xdebug.start_with_request=yes -d xdebug.client_host=127.0.0.1 -d xdebug.client_port=%d '
+            '-d xdebug.log_level=0 "%s"%s' % (ext, port, path, (" " + args) if args else ""))
+
+
+def _uri(path):
+    p = os.path.abspath(path).replace("\\", "/")
+    return "file:///" + urllib.parse.quote(p.lstrip("/"), safe="/:")
+
+
+def _path(uri):
+    u = urllib.parse.unquote(str(uri or ""))
+    if u.startswith("file://"):
+        u = u[7:]
+        if IS_WIN and re.match(r"^/[A-Za-z]:", u):
+            u = u[1:]
+    return os.path.normpath(u) if u else ""
+
+
+def _b64(s):
+    return base64.b64encode(str(s).encode("utf-8")).decode("ascii")
+
+
+class Session:
+    """Xdebug 연결 하나 — 붙어 올 때까지 20초 기다린다. write(DAP 글) · read_loop(send) · close."""
+
+    def __init__(self, port):
+        with _LOCK:
+            it = _LISTEN.get(port)
+        if not it:
+            raise ValueError("이 서버가 연 PHP 디버그 포트가 아닙니다")
+        self.port, self.lsock = port, it[0]
+        self.lsock.settimeout(20)
+        try:
+            self.conn, _ = self.lsock.accept()
+        except OSError:
+            raise ValueError("PHP 가 디버거에 붙지 않았습니다(20초) — 터미널을 보세요")
+        self.conn.settimeout(None)
+        self.wlock, self.tid, self.wait = threading.Lock(), 0, {}
+        self.send_ok, self.init_ok = threading.Event(), threading.Event()
+        self.send = None
+        self.state, self.last = "starting", "run"
+        self.bps = {}                 # 파일 경로 → [Xdebug 중단점 id]
+        self.bp_later = {}            # 도는 동안 바뀐 중단점 — 다음에 멈출 때
+        self.exc, self.exc_ids, self.exc_later = [], [], None
+        self.refs, self.frames, self.dseq = {}, {}, 0
+        self.closed = False
+
+    # ---- DBGp 보내기·받기
+    def _cmd(self, name, args="", data=None, cb=None, timeout=15):
+        with self.wlock:
+            self.tid += 1
+            tid = self.tid
+            ev = threading.Event()
+            self.wait[tid] = cb or ev
+            line = "%s -i %d%s%s\0" % (name, tid, (" " + args) if args else "", (" -- " + _b64(data)) if data is not None else "")
+            self.conn.sendall(line.encode("utf-8"))
+        if cb:
+            return None
+        if not ev.wait(timeout):
+            self.wait.pop(tid, None)
+            raise ValueError("Xdebug 가 답하지 않습니다(%s)" % name)
+        r = ev.result
+        err = r.find(NS + "error")
+        if err is not None:
+            m = err.find(NS + "message")
+            raise ValueError((m.text if m is not None and m.text else "Xdebug 오류 %s" % err.get("code")))
+        return r
+
+    def _packets(self):
+        buf = b""
+        while True:
+            while b"\0" not in buf:
+                d = self.conn.recv(65536)
+                if not d:
+                    return
+                buf += d
+            n, _, buf = buf.partition(b"\0")
+            n = int(n or 0)
+            while len(buf) < n + 1:
+                d = self.conn.recv(max(65536, n + 1 - len(buf)))
+                if not d:
+                    return
+                buf += d
+            body, buf = buf[:n], buf[n + 1:]
+            body = re.sub(rb'^(<\?xml[^>]*?encoding=")[^"]*"', rb'\1utf-8"', body, count=1)   # Xdebug 는 iso-8859-1 이라 적고 UTF-8 을 보낸다
+            try:
+                yield ET.fromstring(body)
+            except ET.ParseError:
+                continue
+
+    def read_loop(self, send):
+        self.send = send
+        self.send_ok.set()
+        try:
+            for x in self._packets():
+                tag = x.tag.replace(NS, "")
+                if tag == "init":
+                    self.fileuri = x.get("fileuri")
+                    self.init_ok.set()
+                    continue
+                if tag == "stream":
+                    self._event("output", {"category": "stdout" if x.get("type") == "stdout" else "stderr", "output": base64.b64decode(x.text or "").decode("utf-8", "replace")})
+                    continue
+                if tag == "notify":
+                    continue
+                if tag != "response":
+                    continue
+                w = self.wait.pop(int(x.get("transaction_id") or 0), None)
+                if isinstance(w, threading.Event):
+                    w.result = x
+                    w.set()
+                elif w:                              # 멈춘 뒤 처리는 명령을 더 보내고 답을 기다리므로 읽는 스레드 밖에서
+                    threading.Thread(target=self._cb, args=(w, x), daemon=True).start()
+        except (OSError, ValueError):
+            pass
+        finally:
+            for w in list(self.wait.values()):
+                if isinstance(w, threading.Event):
+                    w.result = ET.fromstring('<response xmlns="urn:debugger_protocol_v1"><error code="999"><message>연결이 끊겼습니다</message></error></response>')
+                    w.set()
+            self.wait.clear()
+            if not self.closed:
+                self._event("exited", {"exitCode": 0})
+                self._event("terminated", {})
+
+    def _cb(self, w, x):
+        try:
+            w(x)
+        except (OSError, ValueError) as e:
+            self._event("output", {"category": "stderr", "output": "%s\n" % e})
+
+    # ---- DAP 쪽
+    def _out(self, obj):
+        self.send_ok.wait(10)
+        self.dseq += 1
+        obj["seq"] = self.dseq
+        try:
+            self.send(json.dumps(obj, ensure_ascii=False))
+        except (OSError, TypeError):
+            pass
+
+    def _event(self, name, body):
+        self._out({"type": "event", "event": name, "body": body})
+
+    def _reply(self, req, body=None, err=None):
+        r = {"type": "response", "request_seq": req.get("seq"), "command": req.get("command"), "success": err is None}
+        if err is not None:
+            r["message"] = str(err)
+        if body is not None:
+            r["body"] = body
+        self._out(r)
+
+    def write(self, text):
+        try:
+            req = json.loads(text)
+        except ValueError:
+            return
+        if req.get("type") != "request":
+            return
+        c, a = req.get("command"), req.get("arguments") or {}
+        try:
+            fn = getattr(self, "do_" + str(c), None)
+            if not fn:
+                return self._reply(req, err="PHP 디버거가 모르는 요청입니다: %s" % c)
+            body = fn(a)
+            if body is not False:
+                self._reply(req, body if isinstance(body, dict) else {})
+        except (ValueError, OSError) as e:
+            self._reply(req, err=e)
+
+    def do_initialize(self, a):
+        return {"supportsConfigurationDoneRequest": True, "supportsConditionalBreakpoints": True, "supportsEvaluateForHovers": True,
+                "exceptionBreakpointFilters": [{"filter": "uncaught", "label": "처리 안 된 예외·치명 오류", "default": False},
+                                               {"filter": "raised", "label": "모든 예외", "default": False}]}
+
+    def do_attach(self, a):
+        if not self.init_ok.wait(20):
+            raise ValueError("Xdebug 가 인사(init)를 보내지 않았습니다")
+        for k, v in (("max_depth", 1), ("max_children", 200), ("max_data", 8192), ("resolved_breakpoints", 1), ("extended_properties", 0)):
+            try:
+                self._cmd("feature_set", "-n %s -v %s" % (k, v))
+            except ValueError:
+                pass
+        self.state = "config"
+        threading.Timer(0.05, lambda: self._event("initialized", {})).start()
+        return {}
+
+    do_launch = do_attach
+
+    def _set_bps(self, path, items):
+        for i in self.bps.pop(path, []):
+            try:
+                self._cmd("breakpoint_remove", "-d %s" % i)
+            except ValueError:
+                pass
+        ids, out = [], []
+        for b in items:
+            ln = int(b.get("line") or 0)
+            cond = str(b.get("condition") or "").strip()
+            try:
+                r = self._cmd("breakpoint_set", "-t %s -f %s -n %d" % ("conditional" if cond else "line", _uri(path), ln), cond if cond else None)
+                ids.append(r.get("id"))
+                out.append({"verified": r.get("resolved") != "unresolved", "line": ln})
+            except ValueError as e:
+                out.append({"verified": False, "line": ln, "message": str(e)})
+        self.bps[path] = ids
+        return out
+
+    def do_setBreakpoints(self, a):
+        path = (a.get("source") or {}).get("path") or ""
+        items = a.get("breakpoints") or [{"line": n} for n in (a.get("lines") or [])]
+        if self.state == "running":           # Xdebug 는 도는 동안 명령을 안 읽는다 — 다음에 멈출 때 건다
+            self.bp_later[path] = items
+            return {"breakpoints": [{"verified": True, "line": int(b.get("line") or 0)} for b in items]}
+        return {"breakpoints": self._set_bps(path, items)}
+
+    def _set_exc(self, filters):
+        for i in self.exc_ids:
+            try:
+                self._cmd("breakpoint_remove", "-d %s" % i)
+            except ValueError:
+                pass
+        self.exc_ids = []
+        names = ["*"] if filters else []        # 던지는 곳에서 멈춘다 — Xdebug 는 잡힐지 모르고, 「처리 안 됨」 치명 오류 때는 이미 스택이 풀려 볼 것이 없다
+        for n in names:
+            try:
+                self.exc_ids.append(self._cmd("breakpoint_set", '-t exception -x "%s"' % n).get("id"))
+            except ValueError:
+                pass
+
+    def do_setExceptionBreakpoints(self, a):
+        f = list(a.get("filters") or [])
+        if self.state == "running":
+            self.exc_later = f
+        else:
+            self._set_exc(f)
+        return {}
+
+    def do_configurationDone(self, a):
+        self._go("run")
+        return {}
+
+    def _go(self, how):
+        self.state, self.last, self.refs, self.frames = "running", how, {}, {}
+        self._cmd(how, cb=self._after_go)
+
+    def _after_go(self, x):
+        st = x.get("status")
+        if st == "break":
+            self.state = "stopped"
+            if self.bp_later:
+                for p, items in list(self.bp_later.items()):
+                    self._set_bps(p, items)
+                self.bp_later = {}
+            if self.exc_later is not None:
+                self._set_exc(self.exc_later)
+                self.exc_later = None
+            m = x.find(XNS + "message")
+            exc = m.get("exception") if m is not None else None
+            if exc:
+                self._event("stopped", {"reason": "exception", "threadId": 1, "allThreadsStopped": True, "text": "%s: %s" % (exc, (m.text or "").strip())})
+            else:
+                self._event("stopped", {"reason": "step" if self.last.startswith("step") else "breakpoint", "threadId": 1, "allThreadsStopped": True})
+        elif st in ("stopping", "stopped"):
+            self.state = "ended"
+            try:
+                self._cmd("stop", cb=lambda _x: None)
+            except OSError:
+                pass
+
+    def do_threads(self, a):
+        return {"threads": [{"id": 1, "name": "PHP"}]}
+
+    def do_stackTrace(self, a):
+        r = self._cmd("stack_get")
+        out = []
+        for s in r.findall(NS + "stack"):
+            lv = int(s.get("level") or 0)
+            p = _path(s.get("filename"))
+            fid = lv + 1
+            self.frames[fid] = lv
+            out.append({"id": fid, "name": s.get("where") or "{main}", "line": int(s.get("lineno") or 0), "column": 1,
+                        "source": {"path": p, "name": os.path.basename(p)} if p and not p.startswith("dbgp:") else {"name": s.get("filename")}})
+        return {"stackFrames": out, "totalFrames": len(out)}
+
+    def _ref(self, depth, ctx, full):
+        n = len(self.refs) + 1
+        self.refs[n] = (depth, ctx, full)
+        return n
+
+    def do_scopes(self, a):
+        depth = self.frames.get(a.get("frameId"), 0)
+        r = self._cmd("context_names", "-d %d" % depth)
+        out = []
+        for c in r.findall(NS + "context"):
+            cid = int(c.get("id") or 0)
+            name = {0: "지역 변수", 1: "전역(슈퍼글로벌)", 2: "상수"}.get(cid, c.get("name"))
+            out.append({"name": name, "variablesReference": self._ref(depth, cid, None), "expensive": cid != 0})
+        return {"scopes": out}
+
+    def _val(self, p):
+        t, cls = p.get("type") or "", p.get("classname")
+        if p.get("children") == "1" or t in ("array", "object"):
+            n = p.get("numchildren") or "0"
+            return ("%s{%s}" % (cls, n) if t == "object" else "array(%s)" % n), t if t != "object" else cls or "object"
+        raw = p.text or ""
+        if p.get("encoding") == "base64":
+            try:
+                raw = base64.b64decode(raw).decode("utf-8", "replace")
+            except ValueError:
+                pass
+        if t == "string":
+            return json.dumps(raw, ensure_ascii=False), t
+        if t == "null" or t == "uninitialized":
+            return t, t
+        return raw, t
+
+    def _var(self, p, depth, ctx):
+        val, t = self._val(p)
+        full = p.get("fullname") or p.get("name")
+        kids = p.get("children") == "1" and int(p.get("numchildren") or 0) > 0
+        return {"name": p.get("name") or "?", "value": val, "type": t, "evaluateName": full,
+                "variablesReference": self._ref(depth, ctx, full) if kids else 0}
+
+    def do_variables(self, a):
+        depth, ctx, full = self.refs.get(int(a.get("variablesReference") or 0), (0, 0, None))
+        if full is None:
+            r = self._cmd("context_get", "-d %d -c %d" % (depth, ctx))
+            ps = r.findall(NS + "property")
+        else:
+            out = []
+            for page in range(0, 10):
+                r = self._cmd("property_get", '-d %d -c %d -p %d -n "%s"' % (depth, ctx, page, full.replace("\\", "\\\\").replace('"', '\\"')))
+                top = r.find(NS + "property")
+                if top is None:
+                    break
+                got = top.findall(NS + "property")
+                out += got
+                if len(out) >= int(top.get("numchildren") or 0) or not got:
+                    break
+            ps = out
+        return {"variables": [self._var(p, depth, ctx) for p in ps[:2000]]}
+
+    def do_evaluate(self, a):
+        expr = str(a.get("expression") or "").strip()
+        depth = self.frames.get(a.get("frameId"), 0)
+        if a.get("context") == "hover" and re.match(r"^[A-Za-z_]\w*$", expr):
+            expr = "$" + expr
+        if re.match(r"^\$[A-Za-z_][\w\[\]'\"\->:$]*$", expr):
+            try:
+                r = self._cmd("property_get", '-d %d -n "%s"' % (depth, expr.replace("\\", "\\\\").replace('"', '\\"')))
+                p = r.find(NS + "property")
+                if p is not None:
+                    v = self._var(p, depth, 0)
+                    return {"result": v["value"], "type": v["type"], "variablesReference": v["variablesReference"]}
+            except ValueError:
+                if a.get("context") == "hover":
+                    raise
+        r = self._cmd("eval", "", expr)
+        p = r.find(NS + "property")
+        if p is None:
+            return {"result": "(값 없음)", "variablesReference": 0}
+        val, t = self._val(p)
+        return {"result": val, "type": t, "variablesReference": 0}
+
+    def do_continue(self, a):
+        self._go("run")
+        return {"allThreadsContinued": True}
+
+    def do_next(self, a):
+        self._go("step_over")
+        return {}
+
+    def do_stepIn(self, a):
+        self._go("step_into")
+        return {}
+
+    def do_stepOut(self, a):
+        self._go("step_out")
+        return {}
+
+    def do_pause(self, a):
+        raise ValueError("PHP(Xdebug)는 도는 중에 잠깐 멈추기를 못 합니다 — 중단점을 걸어 주세요")
+
+    def do_disconnect(self, a):
+        try:
+            if self.state != "ended":
+                self._cmd("stop", timeout=2)
+        except (ValueError, OSError):
+            pass
+        return {}
+
+    do_terminate = do_disconnect
+
+    def close(self):
+        self.closed = True
+        with _LOCK:
+            it = _LISTEN.pop(self.port, None)
+        for c in (self.conn, it[0] if it else None):
+            try:
+                if c:
+                    c.close()
+            except OSError:
+                pass

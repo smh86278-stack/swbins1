@@ -60,6 +60,7 @@ import checkpoint                                         # ↶ 이 작업 전�
 import dnc_more                                           # 넷째 묶음(11-30) — 규칙 제안 · 절전 막기
 import dnc_extra                                          # 셋째 묶음 뒷부분(11-26) — diff · 따로 해 보기 · 옆 질문 · 한도 · 남은 프로세스
 import ide                                                # 작업대(IDE, 12-01) — 작업 폴더 파일 트리·읽기
+import dbgp                                               # Ⓘ6 PHP 디버거(Xdebug DBGp ↔ 화면 DAP)
 import term                                               # 작업대 2단계 — 터미널(PTY + WebSocket)
 import lsp                                                # 작업대 ⓓ — 언어 서버 다리(자동 완성·정의로 가기)
 import dap                                                # 작업대 Ⓘ4 — 디버거 다리(debugpy DAP)
@@ -1438,6 +1439,7 @@ def ide_root(key):
     return r["path"]
 
 
+dbgp.DIR = os.path.join(LOCALDATA, "xdebug")                 # Ⓘ6 받은 Xdebug DLL 자리
 TERMS = term.Manager()                                      # 작업대 터미널(2단계) — 창을 닫아도 30분 살려 둔다
 term.STATE_DIR = os.path.join(LOCALDATA, "term")            # ⓑ claude 훅 상태·settings 파일
 
@@ -2748,7 +2750,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     or self.headers.get("Upgrade", "").lower() != "websocket"):
                 return self._send(403, {"error": "forbidden"})
             try:
-                sess = dap.Session(int((parse_qs(u.query).get("port") or ["0"])[0]))
+                dport = int((parse_qs(u.query).get("port") or ["0"])[0])
+                sess = dbgp.Session(dport) if dbgp.has(dport) else dap.Session(dport)   # Ⓘ6 PHP 면 Xdebug 통역
             except ValueError as e:
                 return self._send(400, {"error": str(e)})
             log("[작업대] 디버거 붙음 :%d" % sess.port)
@@ -3059,9 +3062,18 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 if not ide_on():
                     return self._send(403, {"error": "작업대가 꺼져 있습니다 — 메신저 설정에서 켜 주세요"})
                 try:
+                    if data.get("get") == "xdebug":                                     # Ⓘ6 Xdebug 받기 — 화면 확인 창 뒤에만
+                        log("[작업대] Xdebug 받기")
+                        return self._send(200, {"ok": True, "path": dbgp.download()})
                     full = ide.resolve(ide_root(data.get("root")), str(data.get("path") or ""))
+                    if os.path.isfile(full) and full.lower().endswith(".php"):       # Ⓘ6 PHP — 포트를 먼저 열어 두고 Xdebug 가 붙어 오게
+                        nd = dbgp.need()
+                        if nd:
+                            return self._send(200, nd)
+                        port = dbgp.listen()
+                        return self._send(200, {"port": port, "cmd": dbgp.launch_cmd(port, full, data.get("args")), "file": full, "php": True})
                     if not os.path.isfile(full) or not full.lower().endswith(".py"):
-                        raise ValueError("파이썬(.py) 파일만 디버그합니다")
+                        raise ValueError("파이썬(.py)·PHP(.php) 파일만 디버그합니다")
                     if not dap.debugpy_ok():
                         return self._send(200, {"need": "debugpy"})
                     port = dap.new_port()
