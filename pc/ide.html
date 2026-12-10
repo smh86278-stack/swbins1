@@ -475,7 +475,7 @@ header .ib,header a.ib,.tbar .ib,#hunkBar .ib{white-space:nowrap;flex:none}
     <tr><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>M</kbd> · <kbd>V</kbd> · <kbd>N</kbd></td><td>리팩터링(파이썬·PHP) — 고른 줄을 <b>메서드로 뽑기</b>(쓰는 변수는 인자로, 뒤에서 쓰는 값은 돌려받게) · 고른 식을 <b>변수로 뽑기</b> · 커서의 변수를 <b>인라인</b>(쓰는 곳에 값을 넣고 그 줄을 지움). 오른쪽 클릭에도 있음, <kbd>Ctrl</kbd>+<kbd>Z</kbd> 한 번이면 되돌림. return·yield·밖의 반복문 break 가 든 부분, 여러 번 바뀌는 변수는 까닭을 말하고 하지 않습니다</td></tr>
     <tr><td><kbd>Ctrl</kbd>+<kbd>F6</kbd></td><td>인자 바꾸기(파이썬·PHP, 함수 머리에서) — 인자 목록을 고쳐 Enter: 순서 바꾸기·지우기, 새 인자는 <code>이름=기본값</code> 또는 <code>이름 := 부르는 곳에 넣을 값</code>. 이 파일과 작업 폴더의 부르는 곳을 함께 고치고 다른 파일은 탭으로 열어 둡니다(저장은 직접). *args·...$a 로 넘기는 곳은 건드리지 않고 알려 줍니다</td></tr>
     <tr><td><kbd>Alt</kbd>+<kbd>\</kbd></td><td>AI 이어 쓰기 — 커서 앞뒤 글을 claude(빠른 모델, 파일 읽기 없이)에 보내 커서 자리에 넣을 글을 회색으로 보여 줍니다. <kbd>Tab</kbd> 받기 · <kbd>Esc</kbd> 버리기 · 도는 동안 다시 누르면 멈춤. 누를 때만 돕니다(치는 동안 저절로 부르지 않음 — 사용량)</td></tr>
-    <tr><td><kbd>F6</kbd></td><td>다른 파일로 옮기기(파이썬, 맨 바깥 함수·클래스 머리에서) — 옮길 파일을 쓰면(없으면 새로 만듦) 쓰는 import 를 따라 옮기고, 원래 파일이 여전히 쓰면 원래 파일에 import 를, 작업 폴더의 <code>from 원래 import 이름</code> 은 새 모듈로 고칩니다. 두 파일이 서로 import 하게 되면(순환) 까닭을 말하고 하지 않습니다</td></tr>
+    <tr><td><kbd>F6</kbd></td><td>다른 파일로 옮기기(파이썬·PHP, 맨 바깥 함수·클래스 머리에서) — 옮길 파일을 쓰면(없으면 새로 만듦) 쓰는 import·<code>use</code> 를 따라 옮기고, 원래 파일이 여전히 쓰면 원래 파일에 import 를, 작업 폴더의 <code>from 원래 import 이름</code> 은 새 모듈로 고칩니다. 파이썬은 두 파일이 서로 import 하게 되면(순환) 까닭을 말하고 하지 않습니다. PHP 는 앞의 <code>/** */</code>·<code>#[…]</code>·<code>final</code> 까지 옮기고, 네임스페이스가 바뀌면 원래 파일과 작업 폴더의 <code>use</code> 를 고치며, 함수거나 네임스페이스 없는 파일이면 원래 파일에 <code>require_once</code> 를 더합니다</td></tr>
     <tr><td><kbd>F2</kbd> · <kbd>Shift</kbd>+<kbd>F6</kbd></td><td>이름 바꾸기 — 다른 파일까지 바꾸고 그 파일들을 탭으로 엽니다(저장은 직접)</td></tr>
     <tr><td><kbd>Shift</kbd>+<kbd>Alt</kbd>+<kbd>F</kbd> · <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>L</kbd></td><td>코드 정리(언어 서버가 할 줄 알 때)</td></tr>
     <tr><td><kbd>Ctrl</kbd>+<kbd>.</kbd> · <kbd>Alt</kbd>+<kbd>Enter</kbd></td><td>빠른 고치기(전구)</td></tr>
@@ -3416,13 +3416,13 @@ async function rfFiles(R, list, first) {
   if (mk.length) drawTree();
   return bad;
 }
-// Ⓘ9 다른 파일로 옮기기(F6, 파이썬) — 맨 바깥 함수·클래스 머리에서. 옮길 파일(작업 폴더 기준, 이름만 쓰면 같은 폴더)을 물어 옮기고 import 를 고친다
+// Ⓘ9 다른 파일로 옮기기(F6, 파이썬·PHP) — 맨 바깥 함수·클래스 머리에서. 옮길 파일(작업 폴더 기준, 이름만 쓰면 같은 폴더)을 물어 옮기고 import·use·require 를 고친다
 async function moveDo(ed) {
   const f = cur && cur.kind === 'file' && files[cur.id], m = ed && ed.getModel();
   if (!f || !m || m !== f.model) { toast('파일 탭에서 쓸 수 있습니다'); return; }
-  if (m.getLanguageId() !== 'python') { toast('다른 파일로 옮기기는 아직 파이썬(.py)만 됩니다'); return; }
+  const lang = m.getLanguageId(); if (lang !== 'python' && lang !== 'php') { toast('다른 파일로 옮기기는 파이썬(.py)·PHP(.php)만 됩니다'); return; }
   const p = ed.getPosition(), t0 = cur, R = rootOf(t0);
-  const body = { kind: 'move', lang: 'python', text: m.getValue(), sl: p.lineNumber, sc: p.column, root: t0.root, path: t0.path };
+  const body = { kind: 'move', lang, text: m.getValue(), sl: p.lineNumber, sc: p.column, root: t0.root, path: t0.path };
   let info; try { info = await post('/api/ide/refactor', body); } catch (e) { toast(e.message); return; }
   const ver = m.getAlternativeVersionId();
   askName(info.name + ' 를 옮길 파일 — 작업 폴더 기준 경로(이름만 쓰면 같은 폴더, 없으면 새로 만듦)', info.target, async target => {

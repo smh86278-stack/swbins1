@@ -1429,8 +1429,10 @@ def _rest_names(tree, n):
 
 def move(lang, text, line, col, target, cur_path, others=None, read_target=None):
     """→ {text, cursor, msg, files:[{path, hash|None, text, create}]} · target 이 None 이면 {name, target(추천)}."""
+    if lang == "php":
+        return php_move(text, line, col, target, cur_path, others, read_target)
     if lang != "python":
-        raise ValueError("다른 파일로 옮기기는 아직 파이썬(.py)만 됩니다")
+        raise ValueError("다른 파일로 옮기기는 파이썬(.py)·PHP(.php)만 됩니다")
     T = Text(str(text or ""))
     tree, par = _py_parse(T)
     n = _py_top(tree, T, T.off(line, col))
@@ -1563,4 +1565,316 @@ def move(lang, text, line, col, target, cur_path, others=None, read_target=None)
     msg = "%s 를 %s 로 옮겼습니다%s%s" % (name, target, " · import 고친 파일 %d개" % n_other if n_other else "", " · " + " · ".join(notes[:5]) if notes else "")
     out = src.replace("\n", T.nl) if T.nl != "\n" else src
     cl = min(s_ln, out.count(T.nl) + 1)
+    return {"text": out, "cursor": {"line": max(cl, 1), "col": 1}, "msg": msg, "files": files, "notes": notes}
+
+
+# ---------------------------------------------------------------- PHP 옮기기
+# 맨 바깥 함수·클래스(인터페이스·트레이트·enum) 하나를 다른 .php 로 — 앞에 붙은 /** */·#[속성]·final/abstract 까지.
+# 쓰는 use 줄은 따라가고, 원래 파일이 여전히 쓰면 네임스페이스가 다를 때 use 를, 함수거나 네임스페이스 없는 파일이면
+# require_once __DIR__ . '/…' 를 더한다. 네임스페이스가 바뀌면 작업 폴더의 「use 옛NS\이름;」 을 새 이름으로 고친다.
+
+_PHP_NAME = ("T_STRING", "T_NAME_QUALIFIED", "T_NAME_FULLY_QUALIFIED", "T_NAME_RELATIVE")
+_PHP_NOTREF = ("T_OBJECT_OPERATOR", "T_NULLSAFE_OBJECT_OPERATOR", "T_DOUBLE_COLON", "T_FUNCTION", "T_CLASS", "T_INTERFACE",
+               "T_TRAIT", "T_ENUM", "T_CONST", "T_NAMESPACE", "T_GOTO", "T_AS", "T_INSTEADOF")
+
+
+def _php_file(T):
+    """맨 바깥 모양 — {toks, S, ns, ns_b, uses:[{alias, kind, full, a, b, n}], use_b, open_b, tops, consts, skip:[(a,b)]}."""
+    toks = _php_toks(T)
+    S = _sig(toks)
+    info = {"toks": toks, "S": S, "ns": "", "ns_b": None, "uses": [], "use_b": None, "req_b": None, "open_b": None, "consts": set(), "skip": []}
+    for t in toks:
+        if t["t"] in ("T_OPEN_TAG", "T_OPEN_TAG_WITH_ECHO"):
+            info["open_b"] = t["b"]
+            break
+    depth, k, seen_ns, seen_def = 0, 0, False, False
+    while k < len(S):
+        t = S[k]
+        ty = t["t"]
+        if depth == 0 and ty == "T_NAMESPACE" and k + 1 < len(S) and S[k + 1]["t"] != "T_NS_SEPARATOR":
+            j, nm = k + 1, ""
+            while j < len(S) and S[j]["x"] not in (";", "{"):
+                nm += S[j]["x"]
+                j += 1
+            if j < len(S) and S[j]["x"] == "{":
+                raise ValueError("중괄호 namespace { } 파일은 아직 못 옮깁니다")
+            if seen_ns:
+                raise ValueError("namespace 가 여러 개인 파일은 아직 못 옮깁니다")
+            seen_ns, info["ns"] = True, nm.strip("\\")
+            info["ns_b"] = S[j]["b"] if j < len(S) else t["b"]
+            info["skip"].append((t["a"], info["ns_b"]))
+            k = j + 1
+            continue
+        if depth == 0 and ty == "T_USE":
+            j = k + 1
+            while j < len(S) and S[j]["x"] != ";":
+                j += 1
+            part = S[k + 1:j]
+            kind = "class"
+            if part and part[0]["t"] in ("T_FUNCTION", "T_CONST"):
+                kind = "function" if part[0]["t"] == "T_FUNCTION" else "const"
+                part = part[1:]
+            body = re.sub(r"\s*\\\s*", "\\\\", " ".join(x["x"] for x in part))
+            if "{" in body:
+                pre, inner = body.split("{", 1)
+                items = [pre.strip() + i.strip() for i in inner.rstrip("} ").split(",") if i.strip()]
+            else:
+                items = [i.strip() for i in body.split(",") if i.strip()]
+            b = S[j]["b"] if j < len(S) else S[-1]["b"]
+            for it in items:
+                m = re.match(r"^\\?([\w\\]+?)(?:\s+as\s+(\w+))?$", it, re.I)
+                if m:
+                    full = m.group(1)
+                    info["uses"].append({"alias": m.group(2) or full.split("\\")[-1], "kind": kind, "full": full,
+                                         "a": t["a"], "b": b, "n": len(items)})
+            info["use_b"], k = b, j + 1
+            info["skip"].append((t["a"], b))
+            continue
+        if depth == 0 and ty in ("T_REQUIRE_ONCE", "T_REQUIRE", "T_INCLUDE", "T_INCLUDE_ONCE") and not seen_def:
+            j = k + 1
+            while j < len(S) and S[j]["x"] != ";":
+                j += 1
+            if j < len(S):
+                info["req_b"] = S[j]["b"]
+        if depth == 0 and ty in ("T_FUNCTION", "T_CLASS", "T_INTERFACE", "T_TRAIT", "T_ENUM"):
+            seen_def = True
+        if depth == 0 and ty == "T_CONST" and k + 1 < len(S):
+            info["consts"].add(S[k + 1]["x"])
+        if ty in _OPEN:
+            depth += 1
+        elif ty == "}":
+            depth = max(depth - 1, 0)
+        k += 1
+    struct = _php_struct(toks)
+    info["tops"] = [r for r in struct if re.match(r"^[A-Za-z_\x80-￿][\w\x80-￿]*$", r.get("name") or "")
+                    and not r.get("closure") and not any(o is not r and o["ba"] < r["a"] and r["bb"] <= o["bb"] for o in struct)]
+    return info
+
+
+def _php_head(info, r):
+    """그 정의가 시작하는 글자 위치 — final·abstract·readonly, #[속성], 바로 위 /** */ 까지."""
+    S = info["S"]
+    k = next(i for i, t in enumerate(S) if t["a"] >= r["a"])
+    while k > 0 and S[k - 1]["t"] in ("T_FINAL", "T_ABSTRACT", "T_READONLY"):
+        k -= 1
+    while k > 0 and S[k - 1]["x"] == "]":                 # #[...] 를 거슬러
+        j, d = k - 1, 0
+        while j >= 0:
+            if S[j]["x"] == "]":
+                d += 1
+            elif S[j]["x"] == "[" or S[j]["t"] == "T_ATTRIBUTE":
+                d -= 1
+                if d == 0:
+                    break
+            j -= 1
+        if j < 0 or S[j]["t"] != "T_ATTRIBUTE":
+            break
+        k = j
+    a = S[k]["a"]
+    toks = info["toks"]
+    i = S[k]["i"] - 1
+    while i >= 0 and toks[i]["t"] == "T_WHITESPACE" and toks[i]["x"].count("\n") <= 1:
+        i -= 1
+    if i >= 0 and toks[i]["t"] == "T_DOC_COMMENT":
+        a = toks[i]["a"]
+    return a
+
+
+def _php_refs(info, lo, hi, skip=()):
+    """lo~hi 사이에서 이름으로 쓰인 것 → [(이름, 함수 부르기?)] — ->x·::x·정의 이름·use 줄은 뺀다."""
+    S, out = info["S"], []
+    for k, t in enumerate(S):
+        if t["a"] < lo or t["b"] > hi or t["t"] not in _PHP_NAME:
+            continue
+        if any(a <= t["a"] < b for a, b in skip):
+            continue
+        if k and S[k - 1]["t"] in _PHP_NOTREF:
+            continue
+        if k + 1 < len(S) and S[k + 1]["x"] == ":" and t["t"] == "T_STRING":   # 이름 붙인 인자·goto 표지
+            continue
+        call = k + 1 < len(S) and S[k + 1]["x"] == "(" and not (k and S[k - 1]["t"] == "T_NEW")
+        out.append((t["x"], call))
+    return out
+
+
+def _php_lines_at(T, info, lines, pad_after=True):
+    """use·require 줄을 넣을 (위치, 글) — 마지막 맨 바깥 use 다음, 없으면 namespace 다음, 없으면 <?php 다음."""
+    have = set(x.strip() for x in T.s.split("\n"))
+    add = [x for x in lines if x not in have]
+    if not add:
+        return None
+    anchor = max([x for x in (info["use_b"], info["req_b"]) if x is not None] or [-1])
+    if anchor >= 0:
+        at, pre = T.lend(T.line(anchor - 1)), ""
+    elif info["ns_b"] is not None:
+        at, pre = T.lend(T.line(info["ns_b"] - 1)), "\n"
+    else:
+        ob = info["open_b"] or 0
+        at = ob if T.s[ob - 1:ob] == "\n" else T.lend(T.line(max(ob - 1, 0)))
+        pre = "\n"
+    nxt = T.s[at:at + 1]
+    post = "\n" if pad_after and nxt and nxt != "\n" else ""
+    return at, pre + "\n".join(add) + "\n" + post
+
+
+def _php_use_line(kind, full, alias=None):
+    k = "" if kind == "class" else kind + " "
+    tail = " as " + alias if alias and alias.lower() != full.split("\\")[-1].lower() else ""
+    return "use %s%s%s;" % (k, full, tail)
+
+
+def _php_rel(frm, to):
+    import posixpath
+    r = posixpath.relpath(to, posixpath.dirname(frm) or ".")
+    return "require_once __DIR__ . '/%s';" % r
+
+
+def php_move(text, line, col, target, cur_path, others=None, read_target=None):
+    T = Text(str(text or ""))
+    info = _php_file(T)
+    at = T.off(line, col)
+    n = None
+    for r in info["tops"]:
+        if _php_head(info, r) <= at <= r["bb"] or T.lstart(T.line(_php_head(info, r))) <= at < T.lend(T.line(r["bb"] - 1)):
+            n = r
+            break
+    if not n:
+        raise ValueError("맨 바깥 함수·클래스 안에 커서를 두고 불러 주세요")
+    name, isfn = n["name"], n["kind"] == "fn"
+    cur_path = (cur_path or "").replace("\\", "/")
+    d = _osp.dirname(cur_path)
+    if target is None:
+        return {"name": name, "target": (d + "/" if d else "") + name + ".php"}
+    target = str(target).strip().replace("\\", "/").strip("/")
+    if "/" not in target and d:
+        target = d + "/" + target
+    if not target.lower().endswith(".php"):
+        target += ".php"
+    if target == cur_path:
+        raise ValueError("같은 파일입니다")
+    ns, low = info["ns"], name.lower()
+    # 옮길 덩어리 — 머리 줄 처음부터 끝 } 줄 끝까지, 뒤따르는 빈 줄도 같이 빼서 빈 줄이 겹치지 않게
+    h = _php_head(info, n)
+    a, b = T.lstart(T.line(h)), T.lend(T.line(n["bb"] - 1))
+    if T.s[T.lstart(T.line(h)):h].strip() or T.s[n["bb"]:b].strip():
+        raise ValueError("그 정의와 같은 줄에 다른 글이 있어 못 옮깁니다 — 줄을 나눈 뒤 해 주세요")
+    block = T.s[a:b].rstrip("\n") + "\n"
+    prev_blank = T.s[max(a - 2, 0):a] == "\n\n"
+    while prev_blank and b < len(T.s) and T.s[b] == "\n":
+        b += 1
+    # 덩어리가 쓰는 것 · 나머지가 쓰는 것
+    used = _php_refs(info, a, b)
+    rest = _php_refs(info, 0, a, info["skip"]) + _php_refs(info, b, len(T.s), info["skip"])
+    first = lambda nm: nm.lstrip("\\").split("\\")[0].lower() if not nm.startswith("\\") else None  # noqa: E731
+
+    def hits(refs, u):
+        for nm, call in refs:
+            f = first(nm)
+            if f is None:
+                continue
+            if u["kind"] == "const":
+                if nm.split("\\")[0] == u["alias"] and not call:
+                    return True
+            elif u["kind"] == "function":
+                if f == u["alias"].lower() and call and "\\" not in nm:
+                    return True
+            elif f == u["alias"].lower() and ("\\" in nm or not call):
+                return True
+        return False
+    need = [_php_use_line(u["kind"], u["full"], u["alias"]) for u in info["uses"] if hits(used, u)]
+    dead = [u for u in info["uses"] if hits(used, u) and not hits(rest, u) and u["n"] == 1]
+    defs = {r["name"].lower(): r["kind"] for r in info["tops"] if r is not n}
+    back = sorted({nm for nm, call in used if "\\" not in nm and nm.lower() in defs}, key=str.lower)
+    back_c = sorted({nm for nm, call in used if "\\" not in nm and not call and nm in info["consts"]})
+    still = any(nm.lower() == low and (call if isfn else not call) for nm, call in rest if "\\" not in nm.lstrip("\\") or nm.lower().endswith("\\" + low))
+    notes = []
+    # 옮겨 갈 파일
+    tgt_txt = read_target(target) if read_target else None
+    t_ns = ns
+    files = []
+    if tgt_txt is not None:
+        TT = Text(tgt_txt)
+        ti = _php_file(TT)
+        t_ns = ti["ns"]
+        if any(r["name"].lower() == low for r in ti["tops"]):
+            raise ValueError("%s 에 이미 %s 가 있습니다" % (target, name))
+    diff_ns = t_ns != ns
+    if diff_ns:
+        for nm in back:
+            if ns:
+                need.append(_php_use_line("function" if defs[nm.lower()] == "fn" else "class", ns + "\\" + nm))
+            elif defs[nm.lower()] != "fn":
+                need.append("use %s;" % nm)
+        for nm in back_c:
+            if ns:
+                need.append(_php_use_line("const", ns + "\\" + nm))
+        notes.append("네임스페이스가 %s → %s 로 바뀌니 같은 네임스페이스 이름은 확인" % (ns or "(없음)", t_ns or "(없음)"))
+    fn_back = [nm for nm in back if defs[nm.lower()] == "fn"]
+    if fn_back and not diff_ns:
+        notes.append("원래 파일의 함수 %s 를 쓰니 불러오기(require) 확인" % ", ".join(fn_back[:3]))
+    if back_c and not diff_ns:
+        notes.append("원래 파일의 상수 %s 를 쓰니 확인" % ", ".join(back_c[:3]))
+    if tgt_txt is None:
+        head = "<?php\n\n" + ("namespace %s;\n\n" % t_ns if t_ns else "")
+        files.append({"path": target, "hash": None, "create": True, "text": head + ("\n".join(dict.fromkeys(need)) + "\n\n" if need else "") + block})
+    else:
+        ed = []
+        ins = _php_lines_at(TT, ti, list(dict.fromkeys(need)))
+        if ins:
+            ed.append((ins[0], ins[0], ins[1]))
+        last = ti["S"][-1] if ti["S"] else None
+        if last and last["t"] == "T_CLOSE_TAG":
+            p = TT.lstart(TT.line(last["a"]))
+            if TT.s[p:last["a"]].strip():
+                raise ValueError("%s 끝의 ?> 앞 줄에 다른 글이 있어 못 넣습니다" % target)
+            ed.append((p, p, "\n" + block))
+        else:
+            tail = TT.s.rstrip("\n")
+            ed.append((len(tail), len(TT.s), "\n\n" + block))
+        files.append({"path": target, "hash": _sha(tgt_txt), "create": False, "text": _apply(TT, ed)})
+    # 원래 파일
+    edits = [(a, b, "")]
+    for u in dead:
+        la, lb = T.lstart(T.line(u["a"])), T.lend(T.line(u["b"] - 1))
+        if not T.s[la:u["a"]].strip() and not T.s[u["b"]:lb].strip():
+            edits.append((la, lb, ""))
+    if still:
+        add = []
+        if diff_ns:
+            if t_ns:
+                add.append(_php_use_line("function" if isfn else "class", t_ns + "\\" + name))
+            elif not isfn:
+                add.append("use %s;" % name)
+        if isfn or not ns:
+            if _osp.basename(target).lower() not in T.s.lower():
+                add.append(_php_rel(cur_path, target))
+        elif not diff_ns:
+            notes.append("원래 파일이 %s 를 계속 씁니다 — 자동 불러오기(autoload) 확인" % name)
+        ins = _php_lines_at(T, info, add)
+        if ins and not any(x < ins[0] < y for x, y, _ in edits):
+            edits.append((ins[0], ins[0], ins[1]))
+    src = _apply(Text(T.s), edits).replace("\r\n", "\n")
+    if "\n\n\n" not in T.s:                       # 원래 빈 줄 두 개짜리가 없던 파일이면 지운 자리 빈 줄을 하나로
+        src = re.sub(r"\n{3,}", "\n\n", src)
+    # 작업 폴더의 use 옛NS\이름 → 새 이름
+    n_other = 0
+    if others and diff_ns and ns:
+        pat = re.compile(r"^([ \t]*use[ \t]+(?:function[ \t]+)?)\\?" + re.escape(ns + "\\" + name) + r"(?=[ \t]*(?:;|[ \t]as[ \t]|,))",
+                         re.I | re.M)
+        new_full = (t_ns + "\\" if t_ns else "") + name
+        for rp_, txt in others(name, ".php")[:SIG_FILES]:
+            if rp_ in (target, cur_path):
+                continue
+            new = pat.sub(lambda m: m.group(1) + new_full, txt)
+            if new != txt:
+                files.append({"path": rp_, "hash": _sha(txt), "create": False, "text": new})
+                n_other += 1
+    elif others and (isfn or not ns):
+        k = sum(1 for rp_, txt in others(name, ".php")[:SIG_FILES] if rp_ not in (target, cur_path)
+                and re.search(r"(?<![\w$>:])" + re.escape(name) + r"\s*(\(|::)", txt, re.I))
+        if k:
+            notes.append("다른 파일 %d곳이 %s 를 씁니다 — require 확인" % (k, name))
+    msg = "%s 를 %s 로 옮겼습니다%s%s" % (name, target, " · use 고친 파일 %d개" % n_other if n_other else "", " · " + " · ".join(notes[:5]) if notes else "")
+    out = src.replace("\n", T.nl) if T.nl != "\n" else src
+    cl = min(T.line(a), out.count(T.nl) + 1)
     return {"text": out, "cursor": {"line": max(cl, 1), "col": 1}, "msg": msg, "files": files, "notes": notes}
