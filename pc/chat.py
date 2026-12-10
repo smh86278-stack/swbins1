@@ -1860,6 +1860,28 @@ def side_ask(data):
     return {"ok": True, "id": item["id"]}
 
 
+def ide_ai_start(data):
+    """Ⓘ5 작업대 AI — claude -p(stream-json)를 작업 폴더에서 읽기 도구만(커밋 메시지는 도구 없이) 열어 둔다. 파일은 화면이 받기 눌러야 바뀐다."""
+    claude = RUNNER.claude_cmd()
+    if not claude:
+        raise ValueError(chat_runner.NO_CLAUDE)
+    kind, rp = str(data.get("kind") or ""), ide_root(data.get("root"))
+    if kind == "commit":
+        prompt, tools = ide.ai_commit_prompt(rp), []
+    else:
+        prompt, tools = ide.ai_prompt(kind, data), ["Read", "Glob", "Grep"]
+    base = os.path.join(LOCALDATA, "ide-ai-" + secrets.token_hex(4))
+    args = list(claude) + ["-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
+                           "--permission-mode", "dontAsk", "--max-turns", "12" if tools else "2"]
+    args += (["--allowedTools"] + tools) if tools else ["--tools", ""]
+    guard = chat_runner.guard_settings(tools, base, sys.modules[__name__]) if tools else ""
+    if guard:
+        args[args.index("-p"):args.index("-p")] = ["--settings", guard]
+    ar = ide.AiRun(args, prompt, rp, kind, [base + ".guard.json"])
+    log("[작업대] AI %s %s" % (kind, str(data.get("path") or "")[:80]))
+    return {"id": ar.id}
+
+
 def side_run(key, item, claude, sid, job):
     base = os.path.join(LOCALDATA, "side-" + item["id"])
     try:
@@ -2805,6 +2827,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 if u.path == "/api/ide/test":                                        # Ⓘ3 테스트 진행·결과 {id}
                     tr = ide.TestRun.RUNS.get(arg("id"))
                     return self._send(200, tr.info()) if tr else self._send(404, {"error": "그 테스트 실행이 없습니다(메신저가 다시 떴을 수 있음)"})
+                if u.path == "/api/ide/ai":                                          # Ⓘ5 AI 진행·답 {id}
+                    ar = ide.AiRun.RUNS.get(arg("id"))
+                    return self._send(200, ar.info()) if ar else self._send(404, {"error": "그 AI 요청이 없습니다(메신저가 다시 떴을 수 있음)"})
                 if u.path == "/api/ide/raw":                                         # Ⓘ3 그림 미리 보기 {root, path}
                     data, ct = ide.raw_image(ide_root(arg("root")), arg("path"))
                     return self._send(200, data, ct)
@@ -3041,6 +3066,18 @@ class Handler(http.server.BaseHTTPRequestHandler):
                         return self._send(200, {"need": "debugpy"})
                     port = dap.new_port()
                     return self._send(200, {"port": port, "cmd": dap.launch_cmd(port, full, data.get("args")), "file": full})
+                except ValueError as e:
+                    return self._send(400, {"error": str(e)})
+            if u.path == "/api/ide/ai":                                             # Ⓘ5 AI {kind: ask|fix|commit, root, path, lang, sel, line, before, after, q, diag} · 멈추기 {id, stop}
+                if not ide_on():
+                    return self._send(403, {"error": "작업대가 꺼져 있습니다 — 메신저 설정에서 켜 주세요"})
+                try:
+                    if data.get("stop"):
+                        ar = ide.AiRun.RUNS.get(data.get("id"))
+                        if ar:
+                            ar.stop()
+                        return self._send(200, {"ok": True})
+                    return self._send(200, ide_ai_start(data))
                 except ValueError as e:
                     return self._send(400, {"error": str(e)})
             if u.path in ("/api/ide/test", "/api/ide/http"):                        # Ⓘ3 테스트 돌리기 {root, kind, targets} · 멈추기 {id, stop} · .http 요청 {method, url, headers, body}

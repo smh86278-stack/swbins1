@@ -1131,3 +1131,170 @@ def lang_of(name):
     if n == "dockerfile":
         return "dockerfile"
     return LANG.get(os.path.splitext(n)[1], "plaintext")
+
+
+# ---------- Ⓘ5 AI — 고른 부분 묻기·고쳐 줘·오류 고쳐 줘·커밋 메시지 제안 (claude -p, 읽기 도구만) ----------
+# 화면이 고른 글·앞뒤 몇 줄·오류 문구를 보내면 여기서 글을 짜고, chat.py 가 claude 명령(안전장치 포함)을 붙여 AiRun 으로 돌린다.
+# claude 는 파일을 고치지 않는다(쓰기 도구 없음) — 「고쳐 줘」 답은 코드 블록 하나로 받아 화면이 편집기 안에서 받기·버리기로 보여 준다.
+AI_SEL_MAX = 30000
+AI_DIFF_MAX = 24000
+
+
+def _numbered(text, first):
+    return "\n".join("%5d| %s" % (first + i, ln) for i, ln in enumerate(str(text).split("\n")))
+
+
+def ai_prompt(kind, d):
+    path, lang = str(d.get("path") or "")[:300], str(d.get("lang") or "")[:40]
+    sel = str(d.get("sel") or "")[:AI_SEL_MAX]
+    a = max(1, int(d.get("line") or 1))
+    b = a + sel.count("\n")
+    before, after = str(d.get("before") or "")[-6000:], str(d.get("after") or "")[:6000]
+    q = str(d.get("q") or "").strip()[:4000]
+    diag = [str(x)[:500] for x in (d.get("diag") or [])][:20]
+    if not sel.strip():
+        raise ValueError("고른 부분이 비었습니다")
+    ctx = ("[앞 부분 — 참고만]\n```\n%s\n```\n\n" % before if before.strip() else "") + \
+          "[고른 부분 — %s %d~%d번째 줄]\n```%s\n%s\n```\n" % (path, a, b, lang, sel if kind == "fix" else _numbered(sel, a)) + \
+          ("\n[뒤 부분 — 참고만]\n```\n%s\n```\n" % after if after.strip() else "")
+    errs = ("\n[편집기가 알려 준 오류·경고]\n" + "\n".join("- " + x for x in diag) + "\n") if diag else ""
+    if kind == "ask":
+        if not q:
+            raise ValueError("물을 말을 적어 주세요")
+        return ("작업 폴더의 파일 `%s` 에서 사용자가 고른 코드에 대한 질문입니다. 필요하면 폴더의 다른 파일을 읽어도 됩니다(읽기만, 고치지 말 것).\n"
+                "한국어로 핵심만 답하세요. 코드를 보여 줄 땐 ``` 블록으로.\n\n%s%s\n[질문]\n%s\n" % (path, ctx, errs, q))
+    if kind == "fix":
+        want = q or ("아래 오류·경고를 없애 주세요" if diag else "버그·실수를 고쳐 주세요")
+        return ("작업 폴더의 파일 `%s` 에서 고른 부분(%d~%d번째 줄)을 고쳐 주세요. 필요하면 다른 파일을 읽어도 됩니다(읽기만).\n"
+                "규칙: 파일은 직접 고치지 마세요. 답은 **고른 부분을 통째로 대신할 코드**만 ``` 코드 블록 하나로 — 설명·줄 번호 없이, "
+                "들여쓰기는 원래대로, 고른 부분 밖의 줄은 넣지 마세요. 바꿀 게 없으면 원래 코드를 그대로.\n\n%s%s\n[요청]\n%s\n"
+                % (path, a, b, ctx, errs, want))
+    raise ValueError("모르는 AI 요청입니다")
+
+
+def ai_commit_prompt(root_path):
+    """커밋 메시지 제안 — 작업대 커밋은 add -A 라, 마지막 커밋 대비 모든 바뀜(새 파일 포함)을 본다."""
+    rc, _, _ = _g(root_path, "rev-parse", "--verify", "-q", "HEAD")
+    base = ["HEAD"] if rc == 0 else ["--cached"]
+    _, stat, _ = _g(root_path, "diff", *base, "--stat")
+    _, diff, _ = _g(root_path, "diff", *base, "--no-color", "--no-ext-diff")
+    _, new, _ = _g(root_path, "ls-files", "--others", "--exclude-standard")
+    _, log, _ = _g(root_path, "log", "-12", "--format=%s")
+    news = [x for x in new.splitlines() if x.strip()][:40]
+    if not (diff.strip() or news):
+        raise ValueError("커밋할 바뀐 것이 없습니다")
+    extra = []
+    for n in news[:8]:
+        try:
+            with open(resolve(root_path, n), "rb") as f:
+                head = f.read(3000)
+            if b"\0" not in head:
+                extra.append("--- 새 파일 %s (앞부분)\n%s" % (n, head.decode("utf-8", "replace")))
+        except (OSError, ValueError):
+            pass
+    body = diff[:AI_DIFF_MAX] + ("\n… (diff 가 길어 잘랐습니다)" if len(diff) > AI_DIFF_MAX else "")
+    return ("아래 바뀐 내용으로 git 커밋 메시지를 하나 써 주세요. 최근 커밋 메시지들의 언어·말투·형식을 따르세요.\n"
+            "답은 메시지만 — 따옴표·코드 블록·머리말 없이. 첫 줄은 무엇을 왜 바꿨는지 요약, 필요하면 빈 줄 뒤 본문 몇 줄.\n\n"
+            "[최근 커밋 메시지]\n%s\n\n[바뀐 파일]\n%s\n%s\n\n[diff]\n%s\n%s"
+            % (log or "(없음)", stat, ("새 파일: " + ", ".join(news)) if news else "", body, "\n\n".join(extra)))
+
+
+def ai_code(text):
+    """「고쳐 줘」 답에서 코드 블록 하나를 꺼낸다(없으면 None)."""
+    m = re.search(r"```[^\n`]*\n(.*?)\n?```", str(text or ""), re.S)
+    return m.group(1) if m else None
+
+
+def ai_commit_text(text):
+    t = str(text or "").strip()
+    m = re.match(r"^```[^\n]*\n(.*?)\n?```$", t, re.S)
+    return (m.group(1) if m else t).strip().strip('"').strip()
+
+
+class AiRun:
+    """claude -p 한 번(stream-json) — 글이 오는 대로 text 에 쌓고, 끝나면 result. 10분 넘으면 멈춘다."""
+    RUNS = {}
+    LOCK = threading.Lock()
+
+    def __init__(self, argv, prompt, cwd, kind, cleanup=()):
+        self.argv, self.prompt, self.cwd, self.kind, self.cleanup = argv, prompt, cwd, kind, list(cleanup)
+        self.id = "%x%s" % (int(time.time() * 1000), os.urandom(2).hex())
+        self.state, self.text, self.final, self.err, self.tools, self.t0, self.cost = "running", "", None, "", [], time.time(), None
+        self.p = None
+        with AiRun.LOCK:
+            for k in [k for k, v in AiRun.RUNS.items() if v.state != "running" and time.time() - v.t0 > 3600]:
+                AiRun.RUNS.pop(k, None)
+            AiRun.RUNS[self.id] = self
+        threading.Thread(target=self._go, daemon=True, name="ide-ai").start()
+
+    def _go(self):
+        err = []
+        try:
+            env = dict(os.environ, PYTHONIOENCODING="utf-8")
+            self.p = subprocess.Popen(self.argv, cwd=self.cwd if os.path.isdir(self.cwd or "") else None, stdin=subprocess.PIPE,
+                                      stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, creationflags=_NOWIN)
+            threading.Thread(target=lambda: err.append(self.p.stderr.read()), daemon=True).start()
+            threading.Thread(target=self._watch, daemon=True).start()
+            self.p.stdin.write(self.prompt.encode("utf-8"))
+            self.p.stdin.close()
+            for raw in iter(self.p.stdout.readline, b""):
+                try:
+                    ev = json.loads(raw.decode("utf-8", "replace"))
+                except ValueError:
+                    continue
+                self._event(ev)
+            self.p.wait()
+            if self.final is None and not self.err:
+                self.err = (b"".join(err).decode("utf-8", "replace").strip() or "답을 받지 못했습니다")[-800:]
+        except (OSError, ValueError, subprocess.SubprocessError) as e:
+            self.err = str(e)
+        finally:
+            self.state = "error" if self.err else "done"
+            for c in self.cleanup:
+                try:
+                    os.remove(c)
+                except OSError:
+                    pass
+
+    def _event(self, ev):
+        t = ev.get("type")
+        if t == "stream_event":
+            e = ev.get("event") or {}
+            if e.get("type") == "content_block_start" and (e.get("content_block") or {}).get("type") == "text" and self.text and not self.text.endswith("\n\n"):
+                self.text += "\n\n"
+            elif e.get("type") == "content_block_delta" and (e.get("delta") or {}).get("type") == "text_delta":
+                self.text += str(e["delta"].get("text") or "")
+        elif t == "assistant":
+            for c in ((ev.get("message") or {}).get("content") or []):
+                if c.get("type") == "tool_use":
+                    inp = c.get("input") or {}
+                    what = inp.get("file_path") or inp.get("pattern") or inp.get("path") or ""
+                    self.tools = (self.tools + ["%s %s" % (c.get("name"), str(what)[-80:])])[-6:]
+        elif t == "result":
+            if ev.get("is_error"):
+                self.err = str(ev.get("result") or ev.get("subtype") or "오류")[:800]
+            else:
+                self.final = str(ev.get("result") or "")
+            self.cost = ev.get("total_cost_usd")
+
+    def _watch(self):
+        while self.p and self.p.poll() is None:
+            if time.time() - self.t0 > 600:
+                self.err = "10분이 넘어 멈췄습니다"
+                self.p.kill()
+                return
+            time.sleep(1)
+
+    def stop(self):
+        if self.p and self.p.poll() is None:
+            self.err = "멈췄습니다"
+            self.p.kill()
+
+    def info(self):
+        r = {"id": self.id, "kind": self.kind, "state": self.state, "text": (self.final if self.final is not None else self.text)[-60000:],
+             "tools": self.tools, "err": self.err, "sec": round(time.time() - self.t0, 1), "cost": self.cost}
+        if self.state == "done" and self.kind == "fix":
+            r["code"] = ai_code(self.final)
+        if self.state == "done" and self.kind == "commit":
+            r["text"] = ai_commit_text(self.final)
+        return r
