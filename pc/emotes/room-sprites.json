@@ -137,6 +137,8 @@
   "stand",
   "talk",
   "type",
+  "walkback1",
+  "walkback2",
   "walkfront1",
   "walkfront2",
   "walkside1",
