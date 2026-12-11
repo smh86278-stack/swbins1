@@ -885,6 +885,14 @@ button.worked:hover{color:var(--text);text-decoration:underline}
 .tcard.on{box-shadow:inset 4px 0 0 var(--spine);background:color-mix(in srgb,var(--spine) 8%,transparent)}
 .tcard.fin .tt{text-decoration:line-through;color:var(--muted)}
 .tcard.cc .tt{color:var(--muted)}
+.bitem{border-bottom:1px solid var(--line)}
+.bitem>.item{border-bottom:0}
+.bfrow{display:flex;gap:6px;align-items:center;padding:0 12px 6px;font-size:11px;color:var(--muted)}
+.bfrow .bftog{border:0;background:none;padding:0;margin:0;font:inherit;font-size:11px;color:var(--muted);text-decoration:underline dotted;text-underline-offset:2px;cursor:pointer}
+.bfrow .bftog:hover{color:var(--text)}
+.bflist{padding:0 12px 8px;font-size:11.5px}
+.bflist .bfh{margin-top:4px;color:var(--muted);font-weight:600}
+.bflist .bff{font-family:Consolas,monospace;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
 /* 11-26 둘째 묶음 — 멈춘 듯 · 커밋 · 검토 받기 · 인계문 */
 .item .held.stall{color:var(--bad);border-color:var(--bad);border-style:solid}
@@ -1927,6 +1935,7 @@ function drawBoard() {
   if (!boardVisible()) return;
   const bh = $('#boardPane h2'); if (bh) { bh.textContent = graphOn ? '그래프' : '칸반'; const hn = bh.nextElementSibling; if (hn && hn.classList.contains('hint')) hn.textContent = graphOn ? '점 = 대화 · 굵은 선 = 서로 언급(인계·검토 포함) · ◇ 태그·폴더 — 점을 누르면 그 대화' : '상태별로 — 카드를 누르면 그 대화'; }
   $('#todoBar').style.display = graphOn ? 'none' : '';
+  $('#todoJira').hidden = !('jira_watch' in state);           // Jira 감시가 없는 판(키트)엔 단추도 없다
   $('#boardCols').classList.toggle('todo5', !graphOn);
   if (graphOn) return drawGraph();
   todoLoad(false);
@@ -1943,12 +1952,47 @@ function drawBoard() {
     const cc = name === '작업 중' ? (todoSt.work || []) : [], dn = name === '완료' ? fin : [];
     const body = mkCol(name, ts.length + cc.length + dn.length);
     for (const w of cc) { const c = el('div', 'tcard cc'); c.append(el('div', 'tt', w.title || '세션')); c.title = '메신저 밖에서 일하는 Claude Code 세션(작업대 터미널 포함)'; body.append(c); }
-    for (const t of ts) body.append(itemBtn(t));
+    for (const t of ts) body.append(boardItem(t));
     for (const x of dn) body.append(todoCard(x));
     if (!ts.length && !cc.length && !dn.length) body.append(el('div', 'hint', '없음'));
   }
   wrap.scrollTop = keep;
   $('#todoToday').textContent = todoDur(todoSt.today + todoLive(todoSt.items.find(x => x.since)));
+}
+/* 12-11 칸반 카드 「파일」 — 그 일이 바꾼 파일·읽은 파일(진행 기록에서, 게이트웨이 PC·직접 실행만) */
+var bfOpen = new Set(), bfCache = {};
+function bfName(p) { const s = String(p).replace(/\\/g, '/'); const parts = s.split('/'); return parts.slice(-2).join('/'); }
+async function bfLoad(job) {
+  if (bfCache[job]) bfCache[job].at = Date.now();             // 받는 동안 또 부르지 않게
+  try { const r = await api('/api/progress?job=' + encodeURIComponent(job)); bfCache[job] = r.progress ? { files: r.progress.files || [], reads: r.progress.reads || [], at: Date.now() } : { none: true, at: Date.now() }; }
+  catch (e) { bfCache[job] = { err: e.message, at: Date.now() }; }
+  drawBoard();
+}
+function boardItem(t) {
+  const card = itemBtn(t);
+  if (!t.job) return card;
+  const w = el('div', 'bitem'), row = el('div', 'bfrow'), open = bfOpen.has(t.job), c = bfCache[t.job];
+  const tg = el('button', 'bftog', open ? '파일 ▴' : '파일 ▾');
+  tg.title = '이 일이 바꾼 파일·읽은 파일';
+  tg.onclick = e => { e.stopPropagation(); if (bfOpen.has(t.job)) bfOpen.delete(t.job); else { bfOpen.add(t.job); bfLoad(t.job); } drawBoard(); };
+  row.append(tg);
+  if (c && !c.none && !c.err) row.append(el('span', 'bfn', '바꿈 ' + c.files.length + ' · 읽음 ' + c.reads.length));
+  w.append(card, row);
+  if (open) {
+    const box = el('div', 'bflist');
+    if (!c) box.append(el('div', 'hint', '불러오는 중…'));
+    else if (c.err) box.append(el('div', 'hint', c.err));
+    else if (c.none) box.append(el('div', 'hint', '진행 기록이 없습니다(이 PC 에서 돌린 일만 보입니다)'));
+    else {
+      const sec = (label, list, fmt) => { if (!list.length) return; box.append(el('div', 'bfh', label)); for (const f of list) { const d = el('div', 'bff', fmt(f)); d.title = f.path; box.append(d); } };
+      sec('바꾼 파일', c.files, f => (f.new ? '+ ' : '✎ ') + bfName(f.path) + (f.n > 1 ? ' ×' + f.n : '') + (!f.ok ? ' (실패)' : ''));
+      sec('읽은 파일', c.reads, f => bfName(f.path) + (f.n > 1 ? ' ×' + f.n : ''));
+      if (!c.files.length && !c.reads.length) box.append(el('div', 'hint', '아직 읽거나 바꾼 파일이 없습니다'));
+      if (t.status === 'running' && Date.now() - c.at > 8000) bfLoad(t.job);   // 일하는 중이면 8초마다 새로
+    }
+    w.append(box);
+  }
+  return w;
 }
 /* 12-11 칸반 「할 일」 — 내 할 일 · Jira 가져오기 · 시간 기록(한 번에 하나) · 목표 시간(타임박스) */
 var todoSt = { items: [], today: 0, work: [], now: 0 }, todoAt = 0, todoSkew = 0;

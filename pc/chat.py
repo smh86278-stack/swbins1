@@ -843,6 +843,26 @@ def changed_file(name, inp):
     return str(inp.get("file_path") or inp.get("notebook_path") or "") if name in WRITE_TOOLS else ""
 
 
+def read_file(name, inp):
+    """12-11 칸반 카드 「파일」 — Read 로 읽은 파일 경로(없으면 None)"""
+    if name == "Read" and isinstance(inp, dict) and isinstance(inp.get("file_path"), str):
+        return inp["file_path"]
+    return None
+
+
+def read_files(steps):
+    """읽은 파일 — 처음 읽은 순서, 읽은 횟수(바꾼 파일은 빼지 않는다)."""
+    out, at = [], {}
+    for x in steps:
+        f = x.get("read")
+        if not f:
+            continue
+        if f not in at:
+            at[f] = len(out); out.append({"path": f, "n": 0})
+        out[at[f]]["n"] += 1
+    return out[:80]
+
+
 def changed_files(steps):
     """바뀐 파일 — 처음 고친 순서, 고친 횟수, 실패만 있었는지."""
     out, at = [], {}
@@ -881,7 +901,7 @@ def parse_progress(lines, since=0.0):
                 by_id[c.get("id")] = len(steps)
                 steps.append({"kind": "tool", "name": c.get("name") or "?", "text": tool_line(c.get("name"), c.get("input")),
                               "state": "run", "detail": tool_detail(c.get("name"), c.get("input")), "result": "",
-                              "file": changed_file(c.get("name"), c.get("input"))})
+                              "file": changed_file(c.get("name"), c.get("input")), "read": read_file(c.get("name"), c.get("input"))})
             elif typ == "user" and c.get("type") == "tool_result" and c.get("tool_use_id") in by_id:
                 st = steps[by_id[c["tool_use_id"]]]
                 st["state"] = "err" if c.get("is_error") else "ok"
@@ -992,7 +1012,7 @@ def job_progress(job_id):
             pass
     return {"id": job["id"], "status": job.get("status"), "started_at": job.get("started_at") or "",
             "finished_at": job.get("finished_at") or "",
-            "count": len(steps), "steps": steps[-40:], "files": changed_files(steps), "updated": mtime, "now": time.time(),
+            "count": len(steps), "steps": steps[-40:], "files": changed_files(steps), "reads": read_files(steps), "updated": mtime, "now": time.time(),
             "todos": extras.get("todos") or [], "bg": extras.get("bg") or [],
             "checkpoint": checkpoint.info(job.get("workdir"), job["id"]) if job.get("status") in ("done", "error") else None}
 
