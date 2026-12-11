@@ -283,7 +283,8 @@
       const fl = floors[p.floor], have = BODY[p.c.id], ok = k => have.includes(k) ? k : '';
       if (!have || !fl || !fl.nav.art) return '';
       if (mv) {                                                          // 12-10 방향마다 두 장(왼발·오른발) 번갈아 — 그림 있을 때만(사용자 「앞뒷 옆모습 걷는 모션」)
-        const w = p.dir === 'down' ? 'walkfront' : p.dir === 'up' ? 'walkback' : p.hurry && ok('run') ? '' : 'walkside';
+        const side = p.hurry && ok('run') ? '' : 'walkside', diag = { dd: 'walkfdiag', ud: 'walkbdiag' }[p.dir];   // 12-11 대각선(비스듬한 앞·뒤) — 그림 없으면 옆모습
+        let w = p.dir === 'down' ? 'walkfront' : p.dir === 'up' ? 'walkback' : diag && ok(diag + '1') && ok(diag + '2') ? diag : side;
         if (w && ok(w + '1') && ok(w + '2')) return w + (1 + Math.floor(nowT * (p.hurry ? 6 : 3.5) + p.i * 0.5) % 2);
       }
       if (mv && p.dir === 'down' && ok('walkfront')) return 'walkfront';     // 12-09 화면 아래로 = 다가오는 앞모습, 위로 = 멀어지는 뒷모습
@@ -430,7 +431,7 @@
       const dx = s.gx - p.gx, dy = s.gy - p.gy, d = Math.hypot(dx, dy), v = nav.speed * dt * (p.hurry ? 2.1 * Math.max(SPEED[level], 0.85) : SPEED[level]);   // 12-10 일 받으러 갈 땐 지쳐도 빨리(사용자 「위층→1층 책상 1분 넘게」 — 녹초 0.45배까지 느려지던 것)
       if (d <= v) { p.gx = s.gx; p.gy = s.gy; p.path.shift(); } else { p.gx += dx / d * v; p.gy += dy / d * v; }
       const sx = nav.sx(dx, dy); if (Math.abs(sx) > 0.01) p.el.classList.toggle('flip', sx < 0);   // 왼쪽으로 걸으면 좌우 뒤집기
-      if (d > 0.001) p.dir = nav.rpg && Math.abs(dy) > Math.abs(dx) * 1.3 ? (dy > 0 ? 'down' : 'up') : 'side';   // 12-09 위아래로 걸으면 앞·뒷모습(2D RPG 지도만)
+      if (d > 0.001) p.dir = !nav.rpg ? 'side' : Math.abs(dy) > Math.abs(dx) * 1.3 ? (dy > 0 ? 'down' : 'up') : Math.abs(dy) > Math.abs(dx) * 0.45 ? (dy > 0 ? 'dd' : 'ud') : 'side';   // 12-11 그 사이 각도는 대각선(dd 오른쪽·왼쪽 아래, ud 위 — 좌우는 flip)   // 12-09 위아래로 걸으면 앞·뒷모습(2D RPG 지도만)
       if (!p.path.length && p.spot) { p.pose = p.spot[2] || ''; p.zy = p.spot[3] != null ? p.spot[3] : null; }   // 도착 — 앉기·눕기·놀기
       put(p);
     }
