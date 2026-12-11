@@ -867,6 +867,24 @@ button.worked:hover{color:var(--text);text-decoration:underline}
 #palList button.on small{color:var(--onspine)}
 #palList .hint{padding:8px;font-size:12px;color:var(--muted)}
 @media (max-width:1099px){#boardCols{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* 12-11 칸반 「할 일」 열 — 내 할 일 · Jira · 시간 기록 */
+#boardCols.todo5{grid-template-columns:repeat(5,minmax(0,1fr))}
+@media (max-width:1299px){#boardCols.todo5{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:899px){#boardCols.todo5{grid-template-columns:repeat(2,minmax(0,1fr))}}
+#todoBar{display:flex;gap:6px;align-items:center;padding:6px 14px;border-bottom:1px solid var(--line);font-size:12px;color:var(--muted)}
+#todoBar input{flex:1;min-width:0;font:inherit;font-size:13px;padding:5px 8px;border:1px solid var(--field);border-radius:0;background:var(--bg);color:var(--text)}
+#todoBar b{color:var(--text);font-weight:600}
+.tcard{padding:8px 12px;border-bottom:1px solid var(--line);font-size:13px}
+.tcard .tt{color:var(--text);word-break:break-all}
+.tcard .tt a{color:inherit;text-decoration:underline;text-decoration-color:var(--spine);text-underline-offset:2px}
+.tcard .tr{display:flex;gap:4px;align-items:center;margin-top:4px;font-size:11.5px;color:var(--muted)}
+.tcard .tr .tm{margin-right:auto;font-variant-numeric:tabular-nums}
+.tcard .tr .tm.over{color:#b4442c;font-weight:600}
+.tcard .tr button{border:1px solid var(--line);background:transparent;color:var(--muted);font:inherit;font-size:11.5px;padding:0 6px;line-height:18px;border-radius:0;margin:0;cursor:pointer}
+.tcard .tr button:hover{color:var(--text);border-color:var(--field)}
+.tcard.on{box-shadow:inset 4px 0 0 var(--spine);background:color-mix(in srgb,var(--spine) 8%,transparent)}
+.tcard.fin .tt{text-decoration:line-through;color:var(--muted)}
+.tcard.cc .tt{color:var(--muted)}
 
 /* 11-26 둘째 묶음 — 멈춘 듯 · 커밋 · 검토 받기 · 인계문 */
 .item .held.stall{color:var(--bad);border-color:var(--bad);border-style:solid}
@@ -1165,6 +1183,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--spine)}
   <!-- 칸반 — 대화를 상태별 열로 -->
   <div id="boardPane" style="display:none">
     <div class="head"><h2>칸반</h2><span class="hint" style="margin-left:8px;font-size:12px;color:var(--muted)">상태별로 — 카드를 누르면 그 대화</span><button class="iconbtn" id="graphBtn" style="margin-left:auto" title="그래프 — 대화(점) · 서로 언급한 대화(굵은 선) · 태그 · 폴더로 이어 보기">그래프</button><button class="iconbtn" id="boardX" title="칸반 닫기">닫기</button></div>
+    <div id="todoBar"><input id="todoNew" placeholder="할 일 더하기 — Enter (끝에 30분·1시간 을 쓰면 목표 시간)" autocomplete="off"><button class="iconbtn" id="todoJira" title="내게 맡겨진 안 끝난 Jira 티켓을 할 일로 가져오기 (Jira 새 티켓 감시와 같은 주소·토큰)">Jira 가져오기</button><span>오늘 <b id="todoToday">0분</b></span></div>
     <div id="boardCols"></div>
   </div>
 </main>
@@ -1301,7 +1320,7 @@ function drawList() {
     .sort((a, b) => (b.urgent ? 1 : 0) - (a.urgent ? 1 : 0));        // 🔥 급건은 맨 위(그 안에서는 최근 순 그대로)
   const nW = state.threads.filter(t => ['ask', 'confirm'].includes(t.status)).length, nB = state.threads.filter(t => ['sent', 'queued', 'running'].includes(t.status)).length;
   $('#cntWait').textContent = nW; $('#cntWait').hidden = !nW; $('#cntBusy').textContent = nB; $('#cntBusy').hidden = !nB;
-  if (!show.length) { box.append(el('div', 'hint', findKeys ? '찾는 대화가 없습니다' : filter === 'archived' ? '보관한 대화가 없습니다 — 대화 위 「보관」으로 치워 두면 여기 모입니다' : filter === 'unread' ? '안 읽은 대화가 없습니다' : state.threads.length ? '해당하는 대화가 없습니다' : '최근 대화가 없습니다 — 새 대화로 시작하세요')); return; }
+  if (!show.length) { box.append(el('div', 'hint', findKeys ? '찾는 대화가 없습니다' : filter === 'archived' ? '보관한 대화가 없습니다 — 대화 위 「보관」으로 치워 두면 여기 모입니다' : filter === 'unread' ? '안 읽은 대화가 없습니다' : state.threads.length ? '해당하는 대화가 없습니다' : '최근 대화가 없습니다 — 새 대화로 시작하세요')); drawBoard(); return; }   // 12-11 대화가 없어도 칸반(할 일 열)은 그린다
   for (const t of show) box.append(itemBtn(t));
   drawBoard();
 }
@@ -1907,18 +1926,88 @@ function boardShow(on) {
 function drawBoard() {
   if (!boardVisible()) return;
   const bh = $('#boardPane h2'); if (bh) { bh.textContent = graphOn ? '그래프' : '칸반'; const hn = bh.nextElementSibling; if (hn && hn.classList.contains('hint')) hn.textContent = graphOn ? '점 = 대화 · 굵은 선 = 서로 언급(인계·검토 포함) · ◇ 태그·폴더 — 점을 누르면 그 대화' : '상태별로 — 카드를 누르면 그 대화'; }
+  $('#todoBar').style.display = graphOn ? 'none' : '';
+  $('#boardCols').classList.toggle('todo5', !graphOn);
   if (graphOn) return drawGraph();
-  const wrap = $('#boardCols'); wrap.replaceChildren();
+  todoLoad(false);
+  const wrap = $('#boardCols'), keep = wrap.scrollTop; wrap.replaceChildren();
   const list = state.threads.filter(t => !findKeys || findKeys.has(t.key));
+  const mkCol = (name, n) => { const col = el('section', 'bcol'), h = el('div', 'colh'), body = el('div', 'bbody'); h.append(el('b', '', name), el('span', '', String(n))); col.append(h, body); wrap.append(col); return body; };
+  // 할 일 — 재는 중 · 안 끝난 것(목표 시간 넘은 것 먼저 아님, 넣은 순) · 끝낸 것은 「완료」 열로
+  const open = todoSt.items.filter(x => !x.done), fin = todoSt.items.filter(x => x.done).sort((a, b) => b.done - a.done);
+  const tb = mkCol('할 일', open.length);
+  for (const x of open.slice().sort((a, b) => (b.since ? 1 : 0) - (a.since ? 1 : 0))) tb.append(todoCard(x));
+  if (!open.length) tb.append(el('div', 'hint', '위 칸에 할 일을 적거나 「Jira 가져오기」'));
   for (const [name, sts] of BOARD_COLS) {
     const ts = list.filter(t => sts.includes(t.status)).sort((a, b) => (b.urgent ? 1 : 0) - (a.urgent ? 1 : 0));
-    const col = el('section', 'bcol'), h = el('div', 'colh'), body = el('div', 'bbody');
-    h.append(el('b', '', name), el('span', '', String(ts.length))); col.append(h);
+    const cc = name === '작업 중' ? (todoSt.work || []) : [], dn = name === '완료' ? fin : [];
+    const body = mkCol(name, ts.length + cc.length + dn.length);
+    for (const w of cc) { const c = el('div', 'tcard cc'); c.append(el('div', 'tt', w.title || '세션')); c.title = '메신저 밖에서 일하는 Claude Code 세션(작업대 터미널 포함)'; body.append(c); }
     for (const t of ts) body.append(itemBtn(t));
-    if (!ts.length) body.append(el('div', 'hint', '없음'));
-    col.append(body); wrap.append(col);
+    for (const x of dn) body.append(todoCard(x));
+    if (!ts.length && !cc.length && !dn.length) body.append(el('div', 'hint', '없음'));
   }
+  wrap.scrollTop = keep;
+  $('#todoToday').textContent = todoDur(todoSt.today + todoLive(todoSt.items.find(x => x.since)));
 }
+/* 12-11 칸반 「할 일」 — 내 할 일 · Jira 가져오기 · 시간 기록(한 번에 하나) · 목표 시간(타임박스) */
+var todoSt = { items: [], today: 0, work: [], now: 0 }, todoAt = 0, todoSkew = 0;
+async function todoLoad(force) {
+  if (!force && Date.now() - todoAt < 5000) return;
+  todoAt = Date.now();
+  try { const s = await api('/api/todos'); todoSt = s; todoSkew = Date.now() / 1000 - (s.now || Date.now() / 1000); } catch (e) { return; }
+  drawBoard();
+}
+async function todoDo(body) {
+  try { const s = await api('/api/todos', body); todoSt = s; todoSkew = Date.now() / 1000 - (s.now || Date.now() / 1000); todoAt = Date.now(); drawBoard(); return s; } catch (e) { toast(e.message); }
+}
+function todoLive(x) { return x && x.since ? Math.max(0, Math.floor(Date.now() / 1000 - todoSkew - x.since)) : 0; }
+function todoTotal(x) { return (x.spent || 0) + todoLive(x); }
+function todoDur(s) { s = Math.floor(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h ? h + '시간 ' + m + '분' : m ? m + '분' : s + '초'; }
+const TODO_EST = [0, 15, 25, 30, 45, 60, 90, 120];
+function todoCard(x) {
+  const c = el('div', 'tcard' + (x.since ? ' on' : '') + (x.done ? ' fin' : ''));
+  const tt = el('div', 'tt');
+  if (x.url) { const a = el('a', '', x.title); a.href = x.url; a.target = '_blank'; a.rel = 'noopener'; tt.append(a); } else tt.textContent = x.title;
+  if (x.note) tt.title = x.note;
+  const r = el('div', 'tr'), tm = el('span', 'tm');
+  const paint = () => { const s = todoTotal(x); tm.textContent = (s || x.since ? todoDur(s) : '') + (x.est ? ' / ' + x.est + '분' : ''); tm.classList.toggle('over', !!x.est && s > x.est * 60); };
+  paint(); if (x.since) tm.dataset.live = x.id;
+  c._paint = paint;
+  const b = (label, title, fn) => { const k = el('button', '', label); k.title = title; k.onclick = e => { e.stopPropagation(); fn(); }; r.append(k); };
+  r.append(tm);
+  if (!x.done) {
+    b(x.since ? '⏸' : '▶', x.since ? '시간 재기 멈춤' : '시간 재기 시작 — 다른 것은 멈춥니다', () => todoDo({ op: 'timer', id: x.id, on: !x.since }));
+    b('⏱', '목표 시간 바꾸기 — 누를 때마다 없음·15·25·30·45·60·90·120분', () => { const i = TODO_EST.indexOf(x.est || 0); todoDo({ op: 'update', id: x.id, est: TODO_EST[(i + 1) % TODO_EST.length] }); });
+    b('맡기기', '메신저 새 일 칸에 넣기(보내기는 직접)' + (x.jira ? ' — /jira ' + x.jira : ''), () => { boardShow(false); window.dncDraft(x.jira ? '/jira ' + x.jira : x.title + (x.note ? '\n' + x.note : '')); });
+    b('✓', '끝냄 — 완료 열로', () => todoDo({ op: 'done', id: x.id, on: true }));
+  } else {
+    b('↩', '다시 할 일로', () => todoDo({ op: 'done', id: x.id, on: false }));
+    b('✕', '지우기', () => todoDo({ op: 'del', id: x.id }));
+  }
+  c.append(tt, r);
+  return c;
+}
+setInterval(() => {                                           // 재는 중인 카드·오늘 합계만 1초마다
+  if (!boardVisible() || graphOn) return;
+  for (const c of document.querySelectorAll('#boardCols .tcard.on')) if (c._paint) c._paint();
+  $('#todoToday').textContent = todoDur(todoSt.today + todoLive(todoSt.items.find(x => x.since)));
+}, 1000);
+$('#todoNew').addEventListener('keydown', e => {
+  if (e.key !== 'Enter' || e.isComposing) return;
+  e.preventDefault();
+  let t = e.target.value.trim(), est = 0;
+  const m = t.match(/\s+(\d+)\s*(분|시간|m|h)$/i);
+  if (m) { est = Number(m[1]) * (/시간|h/i.test(m[2]) ? 60 : 1); t = t.slice(0, m.index).trim(); }
+  if (!t) return;
+  todoDo({ op: 'add', title: t, est }).then(s => { if (s) e.target.value = ''; });
+});
+$('#todoJira').onclick = async () => {
+  const b = $('#todoJira'); b.disabled = true; b.textContent = '가져오는 중…';
+  const s = await todoDo({ op: 'jira' });
+  b.disabled = false; b.textContent = 'Jira 가져오기';
+  if (s) toast(s.found ? 'Jira 티켓 ' + s.found + '개 중 새로 ' + s.pulled + '개를 할 일에 넣었습니다' : '내게 맡겨진 안 끝난 티켓이 없습니다');
+};
 $('#boardBtn').onclick = () => boardShow(!boardVisible());
 /* 🏢 사무실 — 이모티콘 캐릭터들이 일하는 건물(office.js). 열려 있을 때만 움직인다 */
 var officeRun = null;

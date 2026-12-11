@@ -69,6 +69,7 @@ import lsp                                                # 작업대 ⓓ — �
 import dap                                                # 작업대 Ⓘ4 — 디버거 다리(debugpy DAP)
 import linkprev                                           # 링크 미리 보기(12-07 묶음 B)
 import notes                                              # 📝 노트(12-03) — 마크다운 메모 · [[링크]] · 백링크 · 오늘 노트
+import todos                                              # 12-11 칸반 「할 일」 — 내 할 일 · Jira 가져오기 · 시간 기록
 
 if len(sys.argv) > 2 and sys.argv[1] == "--term-hook":     # exe 판 — 작업대 터미널 claude 의 훅(ⓑ 상태)만 하고 바로 끝(창·서버 없음)
     sys.exit(term.hook_main(sys.argv[2:]))
@@ -2248,6 +2249,39 @@ REACTS = ["👍", "✅", "👀", "❗", "❓", "❤️", "🎉"]            # �
 EMOTE_DIR = os.path.join(RES, "emotes")                      # 12-02 반응 이모티콘(그림 공방 Animagine) — <캐릭터>/<이름>.png + emotes.json
 SAVED_MAX = 500
 NOTES = notes.Notes(os.path.join(LOCALDATA, "notes"))      # 📝 노트 — <이름>.md 파일, 이 PC 에만
+TODOS = todos.Todos(os.path.join(LOCALDATA, "todos.json"))  # 12-11 칸반 「할 일」 열
+
+
+def todos_state():
+    """칸반 「할 일」 열 + 「작업 중」 에 함께 보일 이 PC 의 Claude Code 세션(메신저 밖)."""
+    st = TODOS.view()
+    try:
+        st["work"] = office_work()
+    except Exception:
+        st["work"] = []
+    return st
+
+
+def todos_jira_pull():
+    """내게 맡겨진 안 끝난 Jira 티켓(최근 고친 순 30개)을 할 일로 — Jira 새 티켓 감시와 같은 주소·토큰을 쓴다."""
+    jw = getattr(RUNNER, "jira", None)
+    if jw is None:                                                     # 키트 판 — Jira 감시가 없다
+        raise ValueError("이 판에서는 Jira 가져오기를 쓸 수 없습니다.")
+    import jira_watch
+    cfg, _src = load_cfg()
+    url = str(cfg.get("run_jira_url") or "").strip()
+    token, _how = jw.token(cfg)
+    if not url:
+        raise ValueError("Jira 주소가 없습니다 — ⚙ 설정의 Jira 주소를 넣어 주세요.")
+    if not token:
+        raise ValueError("Jira 토큰이 없습니다 — ⚙ 설정에 개인 토큰을 넣거나 환경변수 JIRA_TOKEN 을 두세요.")
+    issues = jira_watch.jira_search(url, token, todos.jira_jql(), jw.ca_bundle())[:30]
+    for i in issues:
+        i["url"] = url.rstrip("/") + "/browse/" + i["key"]
+    n = TODOS.add_jira(issues)
+    st = todos_state()
+    st["pulled"], st["found"] = n, len(issues)
+    return st
 
 
 def export_action(data):
@@ -3081,6 +3115,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self._send(200, RUNNER.jira.info())
         if u.path == "/api/snippets":
             return self._send(200, {"snippets": load_snippets()})
+        if u.path == "/api/todos":                                                  # 12-11 칸반 「할 일」
+            return self._send(200, todos_state())
         if u.path == "/api/templates":                                              # 📋 지시 템플릿
             return self._send(200, {"templates": load_templates()})
         if u.path == "/api/jobx":                                                   # ⑤ 따로 해 보기 상태 · P4 옆 질문
@@ -3443,6 +3479,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self._send(200, toggle_react(data.get("key"), data.get("mts"), data.get("emoji")))
             if u.path == "/api/snippets":                                           # 📝 저장해 두는 답 {add} · {remove}
                 return self._send(200, edit_snippets(data))
+            if u.path == "/api/todos":                                              # 12-11 {op: add·update·timer·done·del·jira}
+                if data.get("op") == "jira":
+                    return self._send(200, todos_jira_pull())
+                TODOS.edit(data)
+                return self._send(200, todos_state())
             if u.path == "/api/templates":                                          # 📋 지시 템플릿 {add:{title,body}} · {remove}
                 return self._send(200, edit_templates(data))
             if u.path == "/api/refresh":
