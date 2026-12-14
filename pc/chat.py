@@ -71,6 +71,7 @@ import linkprev                                           # 링크 미리 보기
 import notes                                              # 📝 노트(12-03) — 마크다운 메모 · [[링크]] · 백링크 · 오늘 노트
 import mock                                               # 2차 ③ 작업대 Mock API(12-14) — 127.0.0.1 가짜 API 서버
 import todos                                              # 12-11 칸반 「할 일」 — 내 할 일 · Jira 가져오기 · 시간 기록
+import activity                                           # 12-15 창·앱 사용 시간(켜야 기록, 이 PC 에만)
 
 if len(sys.argv) > 2 and sys.argv[1] == "--term-hook":     # exe 판 — 작업대 터미널 claude 의 훅(ⓑ 상태)만 하고 바로 끝(창·서버 없음)
     sys.exit(term.hook_main(sys.argv[2:]))
@@ -2457,6 +2458,19 @@ NOTES = notes.Notes(os.path.join(LOCALDATA, "notes"))      # 📝 노트 — <�
 TODOS = todos.Todos(os.path.join(LOCALDATA, "todos.json"))  # 12-11 칸반 「할 일」 열
 
 
+def _todo_running():
+    """지금 재고 있는 할 일 (id, 제목) — 창 사용 시간 구간에 붙인다."""
+    with TODOS.lock:
+        d = TODOS._load()
+    for it in d["items"]:
+        if it.get("since") and not it.get("done"):
+            return it["id"], it["title"][:120]
+    return None
+
+
+ACT = activity.Activity(os.path.join(LOCALDATA, "activity"), os.path.join(LOCALDATA, "activity.json"), _todo_running)
+
+
 def todos_state():
     """칸반 「할 일」 열 + 「작업 중」 에 함께 보일 이 PC 의 Claude Code 세션(메신저 밖)."""
     st = TODOS.view()
@@ -3332,6 +3346,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self._send(200, {"snippets": load_snippets()})
         if u.path == "/api/todos":                                                  # 12-11 칸반 「할 일」
             return self._send(200, todos_state())
+        if u.path == "/api/activity":                                               # 12-15 창·앱 사용 시간 ?day=YYYY-MM-DD
+            day = (parse_qs(u.query).get("day") or [""])[0]
+            if day and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", day):
+                return self._send(400, {"error": "day"})
+            return self._send(200, ACT.summary(day or None))
         if u.path == "/api/templates":                                              # 📋 지시 템플릿
             return self._send(200, {"templates": load_templates()})
         if u.path == "/api/jobx":                                                   # ⑤ 따로 해 보기 상태 · P4 옆 질문
@@ -3722,6 +3741,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self._send(200, toggle_react(data.get("key"), data.get("mts"), data.get("emoji")))
             if u.path == "/api/snippets":                                           # 📝 저장해 두는 답 {add} · {remove}
                 return self._send(200, edit_snippets(data))
+            if u.path == "/api/activity":                                           # 12-15 {op: on·off·hide·unhide·skip·unskip·forget}
+                ACT.edit(data)
+                return self._send(200, ACT.summary(data.get("day") if isinstance(data.get("day"), str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", data["day"]) else None))
             if u.path == "/api/todos":                                              # 12-11 {op: add·update·timer·done·del·jira}
                 if data.get("op") == "jira":
                     return self._send(200, todos_jira_pull())
@@ -3824,6 +3846,7 @@ def main():
     threading.Thread(target=BOX.loop, daemon=True).start()
     threading.Thread(target=hold_loop, daemon=True, name="hold").start()   # 맡아 둔 이어 말하기 — 그 대화의 일이 끝나면 보낸다
     threading.Thread(target=AWAKE.loop, daemon=True, name="awake").start()
+    threading.Thread(target=ACT.loop, daemon=True, name="activity").start()   # 12-15 창·앱 사용 시간(설정에서 켰을 때만 기록)
     threading.Thread(target=pr_loop, daemon=True, name="pr").start()        # PR 지켜보기 — 걸어 둔 대화가 없으면 할 일 없음   # 일하는 동안 절전 막기(스레드 하나에서만 켜고 끈다)
     RUNNER.start()                                   # 꺼져 있으면 아무것도 하지 않는다(설정만 가끔 본다)
     log("D&C 메신저 시작 — http://127.0.0.1:%d/" % PORT)

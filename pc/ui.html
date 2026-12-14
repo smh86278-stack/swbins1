@@ -379,6 +379,37 @@ dialog.fwd .fl button:hover,dialog.fwd .fl button.on{background:var(--panel)}
 dialog.fwd .fl .no{color:var(--muted);font-size:12px;min-width:36px}
 dialog.fwd .fl .tt{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 dialog.fwd .fa{display:flex;justify-content:flex-end;padding:10px 16px}
+/* 12-15 ⏱ 사용 시간 */
+dialog.act{width:min(760px,94vw);max-height:88vh;padding:0;border:1px solid var(--field);border-radius:12px;background:var(--bg);color:var(--text);display:flex;flex-direction:column}
+dialog.act:not([open]){display:none}
+dialog.act::backdrop{background:rgba(0,0,0,.35)}
+dialog.act .ah{display:flex;align-items:center;gap:8px;padding:14px 16px 10px;border-bottom:1px solid var(--line)}
+dialog.act .ah b{font-size:15px}
+dialog.act .ah .sp{flex:1}
+dialog.act .ah .tot{color:var(--muted);font-size:13px}
+dialog.act .ab{overflow:auto;padding:12px 16px 4px}
+dialog.act .note{color:var(--muted);font-size:13px;line-height:1.6;margin:4px 0 12px}
+dialog.act .tl{position:relative;height:30px;border:1px solid var(--line);background:var(--panel);margin:4px 0 2px}
+dialog.act .tl i{position:absolute;top:0;bottom:0;min-width:1px}
+dialog.act .tk{position:relative;height:16px;font-size:10.5px;color:var(--muted);margin-bottom:12px}
+dialog.act .tk span{position:absolute;transform:translateX(-50%)}
+dialog.act .tk span{white-space:nowrap}dialog.act .tk span:first-child{transform:none}dialog.act .tk span:last-child{transform:translateX(-100%)}
+dialog.act h4{margin:14px 0 6px;font-size:13px}
+dialog.act .ar{display:grid;grid-template-columns:12px minmax(90px,170px) 1fr 74px auto;gap:8px;align-items:center;padding:4px 0;border-bottom:1px dashed var(--line);font-size:13px;cursor:pointer}
+dialog.act .ar .sw{width:10px;height:10px;border-radius:2px}
+dialog.act .ar .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+dialog.act .ar .bar{height:8px;background:var(--panel);position:relative}
+dialog.act .ar .bar i{position:absolute;left:0;top:0;bottom:0}
+dialog.act .ar .t{text-align:right;color:var(--muted);font-variant-numeric:tabular-nums}
+dialog.act .ar button,dialog.act .ttl button{font-size:11px;padding:1px 7px}
+dialog.act .ttl{margin:2px 0 8px 20px;font-size:12px;color:var(--muted)}
+dialog.act .ttl div{display:flex;gap:8px;padding:1px 0}
+dialog.act .ttl div span:first-child{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+dialog.act .td{padding:6px 0;border-bottom:1px dashed var(--line);font-size:13px}
+dialog.act .td .chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+dialog.act .td .chips span{font-size:11.5px;padding:1px 7px;border:1px solid var(--line);border-radius:999px;color:var(--muted)}
+dialog.act .af{display:flex;gap:8px;justify-content:flex-end;align-items:center;padding:10px 16px;border-top:1px solid var(--line)}
+dialog.act .af .sp{flex:1;font-size:12px;color:var(--muted)}
 .lb{position:fixed;inset:0;z-index:200;background:rgba(10,10,10,.88);display:flex;align-items:center;justify-content:center;overflow:hidden;user-select:none}
 .lb img{max-width:92vw;max-height:86vh;transform-origin:center;transition:transform .12s;cursor:zoom-in;box-shadow:0 8px 40px rgba(0,0,0,.5);background:#fff}
 .lb.zoom img{cursor:grab}
@@ -1213,7 +1244,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--spine)}
   <!-- 칸반 — 대화를 상태별 열로 -->
   <div id="boardPane" style="display:none">
     <div class="head"><h2>칸반</h2><span class="hint" style="margin-left:8px;font-size:12px;color:var(--muted)">상태별로 — 카드를 누르면 그 대화</span><button class="iconbtn" id="graphBtn" style="margin-left:auto" title="그래프 — 대화(점) · 서로 언급한 대화(굵은 선) · 태그 · 폴더로 이어 보기">그래프</button><button class="iconbtn" id="boardX" title="칸반 닫기">닫기</button></div>
-    <div id="todoBar"><input id="todoNew" placeholder="할 일 더하기 — Enter · 「내일 3시」「금요일까지」 를 쓰면 마감, 끝에 30분·1시간 은 목표 시간 · 「매일 물 마시기」 처럼 매일 로 시작하면 습관" autocomplete="off"><button class="iconbtn" id="todoJira" title="내게 맡겨진 안 끝난 Jira 티켓을 할 일로 가져오기 (Jira 새 티켓 감시와 같은 주소·토큰)">Jira 가져오기</button><span id="pomoBox"></span><span>오늘 <b id="todoToday">0분</b><span id="todoPomos"></span></span></div>
+    <div id="todoBar"><input id="todoNew" placeholder="할 일 더하기 — Enter · 「내일 3시」「금요일까지」 를 쓰면 마감, 끝에 30분·1시간 은 목표 시간 · 「매일 물 마시기」 처럼 매일 로 시작하면 습관" autocomplete="off"><button class="iconbtn" id="todoJira" title="내게 맡겨진 안 끝난 Jira 티켓을 할 일로 가져오기 (Jira 새 티켓 감시와 같은 주소·토큰)">Jira 가져오기</button><button class="iconbtn" id="todoAct" title="창·앱 사용 시간 — 하루 시간줄, 앱별·할 일별 (켜야 기록, 이 PC 에만)">⏱ 사용 시간</button><span id="pomoBox"></span><span>오늘 <b id="todoToday">0분</b><span id="todoPomos"></span></span></div>
     <div id="boardCols"></div>
   </div>
 </main>
@@ -2105,6 +2136,76 @@ async function todoDo(body) {
 }
 function todoLive(x) { return x && x.since ? Math.max(0, Math.floor(Date.now() / 1000 - todoSkew - x.since)) : 0; }
 function todoTotal(x) { return (x.spent || 0) + todoLive(x); }
+/* 12-15 ⏱ 사용 시간 — 앞에 있던 창을 5초마다 본 기록(activity.py). 켜야 쌓이고, 이 PC 에만 남는다 */
+const ACT_COL = ['#c0623b', '#5a6d69', '#b8860b', '#3f7cac', '#8a9a5b', '#6b5b95', '#a0522d', '#4f8a8b'];
+function actDay(d) { const p = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); }
+async function actOpen(day) {
+  let s, open = {};
+  const d = el('dialog', 'act'), head = el('div', 'ah'), body = el('div', 'ab'), foot = el('div', 'af');
+  d.append(head, body, foot);
+  const load = async (dy, post) => { try { s = post ? await api('/api/activity', { ...post, day: dy }) : await api('/api/activity?day=' + encodeURIComponent(dy)); } catch (e) { toast(e.message); return; } draw(); };
+  const color = {};
+  const draw = () => {
+    s.apps.forEach((a, i) => { color[a.app] = i < ACT_COL.length ? ACT_COL[i] : '#9a9081'; });
+    head.replaceChildren();
+    const prev = el('button', 'ghost', '◀'), next = el('button', 'ghost', '▶'), today = actDay(new Date());
+    const shift = n => { const t = new Date(s.day + 'T12:00:00'); t.setDate(t.getDate() + n); load(actDay(t)); };
+    prev.onclick = () => shift(-1); next.onclick = () => shift(1); next.disabled = s.day >= today;
+    head.append(el('b', '', '⏱ 사용 시간'), prev, el('span', '', s.day === today ? '오늘 ' + s.day.slice(5) : s.day), next, el('span', 'sp'), el('span', 'tot', '합계 ' + todoDur(s.total)));
+    body.replaceChildren(); foot.replaceChildren();
+    if (!s.supported) body.append(el('p', 'note', '이 PC 에선 앞에 있는 창을 읽을 수 없습니다 (윈도에서만 됩니다).'));
+    else if (!s.on) {
+      body.append(el('p', 'note', '켜 두면 5초마다 앞에 있는 창의 앱 이름·창 제목을 기록합니다. 3분 넘게 손을 안 대거나 화면을 잠그면 자리 비움으로 빼고, 칸반 「할 일」 에서 시간을 재고 있으면 그 할 일에 붙입니다. 기록은 이 PC 에만 남고(' + s.keep_days + '일 보관) 메일·다른 PC 로 나가지 않습니다. 비밀번호 관리자는 제목을 남기지 않습니다.'));
+      const on = el('button', '', '기록 켜기'); on.onclick = () => load(s.day, { op: 'on' }); body.append(on);
+    }
+    if (s.total || s.on) {
+      const tl = el('div', 'tl'), tk = el('div', 'tk');
+      for (const [a, b, app] of s.line) { const i = el('i'); i.style.left = (a / 864) + '%'; i.style.width = Math.max(0.08, (b - a) / 864) + '%'; i.style.background = color[app] || '#9a9081'; i.title = app + ' · ' + todoDur(b - a); tl.append(i); }
+      for (let h = 0; h <= 24; h += 3) { const sp = el('span', '', h + '시'); sp.style.left = (h / 24 * 100) + '%'; tk.append(sp); }
+      body.append(tl, tk);
+      if (!s.apps.length) body.append(el('p', 'note', s.day === today ? '아직 기록이 없습니다 — 켜 둔 뒤 창을 쓰면 쌓입니다.' : '이 날은 기록이 없습니다.'));
+      if (s.apps.length) body.append(el('h4', '', '앱별'));
+      const max = s.apps.length ? s.apps[0].sec : 1;
+      for (const a of s.apps) {
+        const r = el('div', 'ar'), sw = el('span', 'sw'), bar = el('div', 'bar'), bi = el('i'), hid = s.hide.includes(a.app.toLowerCase());
+        sw.style.background = color[a.app]; bi.style.width = (a.sec / max * 100) + '%'; bi.style.background = color[a.app]; bar.append(bi);
+        const nb = el('button', 'ghost', '기록 안 함'); nb.title = '이 앱은 앞으로 기록하지 않습니다(지난 기록은 그대로)';
+        nb.onclick = e => { e.stopPropagation(); load(s.day, { op: 'skip', app: a.app }); };
+        r.append(sw, el('span', 'nm', a.app), bar, el('span', 't', todoDur(a.sec)), nb);
+        r.onclick = () => { open[a.app] = !open[a.app]; draw(); };
+        body.append(r);
+        if (open[a.app]) {
+          const tt = el('div', 'ttl');
+          for (const x of a.titles) { const row = el('div'); row.append(el('span', '', x.title || (hid ? '(제목 남기지 않음)' : '(제목 없음)')), el('span', '', todoDur(x.sec))); tt.append(row); }
+          const hb = el('button', 'ghost', hid ? '제목 다시 남기기' : '이 앱은 제목 남기지 않기'); hb.onclick = () => load(s.day, { op: hid ? 'unhide' : 'hide', app: a.app }); tt.append(hb);
+          body.append(tt);
+        }
+      }
+      if (s.todos.length) {
+        body.append(el('h4', '', '할 일별 — 시간을 재는 동안 쓴 앱'));
+        for (const t of s.todos) {
+          const r = el('div', 'td'), top = el('div'), ch = el('div', 'chips');
+          top.append(el('b', '', t.title || '(지운 할 일)'), document.createTextNode(' · ' + todoDur(t.sec)));
+          for (const x of t.apps) ch.append(el('span', '', x.app + ' ' + todoDur(x.sec)));
+          r.append(top, ch); body.append(r);
+        }
+      }
+      if (s.skip.length) {
+        const sk = el('p', 'note', '기록 안 하는 앱: ');
+        for (const a of s.skip) { const b = el('button', 'ghost', a + ' ✕'); b.title = '다시 기록하기'; b.onclick = () => load(s.day, { op: 'unskip', app: a }); sk.append(b, document.createTextNode(' ')); }
+        body.append(sk);
+      }
+    }
+    foot.append(el('span', 'sp', s.on ? '기록하는 중 · 5초마다 · 3분 손 떼면 자리 비움' : (s.supported ? '꺼져 있음' : '')));
+    if (s.total) { const fg = el('button', 'ghost', '이 날 기록 지우기'); fg.onclick = () => { if (!fg.dataset.sure) { fg.dataset.sure = 1; fg.textContent = '한 번 더 누르면 지웁니다'; return; } load(s.day, { op: 'forget' }); }; foot.append(fg); }
+    if (s.on) { const off = el('button', 'ghost', '기록 끄기'); off.onclick = () => load(s.day, { op: 'off' }); foot.append(off); }
+    const x = el('button', '', '닫기'); x.onclick = () => d.close(); foot.append(x);
+  };
+  d.addEventListener('close', () => d.remove());
+  await load(day || actDay(new Date()));
+  if (!s) return;
+  document.body.append(d); d.showModal();
+}
 function todoDur(s) { s = Math.floor(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h ? h + '시간 ' + m + '분' : m ? m + '분' : s + '초'; }
 const TODO_EST = [0, 15, 25, 30, 45, 60, 90, 120];
 function todoCard(x) {
@@ -2287,6 +2388,7 @@ $('#todoNew').addEventListener('keydown', e => {
   if (!t) return;
   todoDo({ op: 'add', title: t, est }).then(s => { if (s) e.target.value = ''; });
 });
+$('#todoAct').onclick = () => actOpen();
 $('#todoJira').onclick = async () => {
   const b = $('#todoJira'); b.disabled = true; b.textContent = '가져오는 중…';
   const s = await todoDo({ op: 'jira' });
