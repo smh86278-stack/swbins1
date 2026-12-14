@@ -877,14 +877,23 @@ button.worked:hover{color:var(--text);text-decoration:underline}
 .tcard{padding:8px 12px;border-bottom:1px solid var(--line);font-size:13px}
 .tcard .tt{color:var(--text);word-break:break-all}
 .tcard .tt a{color:inherit;text-decoration:underline;text-decoration-color:var(--spine);text-underline-offset:2px}
-.tcard .tr{display:flex;gap:4px;align-items:center;margin-top:4px;font-size:11.5px;color:var(--muted)}
+.tcard .tr{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-top:4px;font-size:11.5px;color:var(--muted)}
 .tcard .tr .tm{margin-right:auto;font-variant-numeric:tabular-nums}
 .tcard .tr .tm.over{color:#b4442c;font-weight:600}
-.tcard .tr button{border:1px solid var(--line);background:transparent;color:var(--muted);font:inherit;font-size:11.5px;padding:0 6px;line-height:18px;border-radius:0;margin:0;cursor:pointer}
+.tcard .tr button{border:1px solid var(--line);background:transparent;color:var(--muted);font:inherit;font-size:11.5px;padding:0 6px;line-height:18px;border-radius:0;margin:0;cursor:pointer;white-space:nowrap}
 .tcard .tr button:hover{color:var(--text);border-color:var(--field)}
 .tcard.on{box-shadow:inset 4px 0 0 var(--spine);background:color-mix(in srgb,var(--spine) 8%,transparent)}
 .tcard.fin .tt{text-decoration:line-through;color:var(--muted)}
 .tcard.cc .tt{color:var(--muted)}
+.tcard .due{display:inline-block;margin-right:6px;padding:0 5px;border:1px solid var(--line);font-size:11px;line-height:16px;color:var(--muted);cursor:pointer;font-variant-numeric:tabular-nums}
+.tcard .due.soon{color:var(--spine);border-color:var(--spine)}
+.tcard .due.late{color:#b4442c;border-color:#b4442c;font-weight:600}
+.tcard .duein{width:100%;margin-top:4px;font:inherit;font-size:12px;padding:3px 6px;border:1px solid var(--field);border-radius:0;background:var(--bg);color:var(--text)}
+.tcard .pomo{margin-left:4px;font-size:11px;color:var(--muted)}
+#pomoBox{display:none;gap:6px;align-items:center;padding:1px 8px;border:1px solid var(--spine);color:var(--text);font-variant-numeric:tabular-nums;white-space:nowrap}
+#pomoBox.on{display:inline-flex}
+#pomoBox.rest{border-color:var(--line);color:var(--muted)}
+#pomoBox button{border:0;background:transparent;color:var(--muted);font:inherit;font-size:11.5px;padding:0 2px;cursor:pointer;text-decoration:underline}
 .bitem{border-bottom:1px solid var(--line)}
 .bitem>.item{border-bottom:0}
 .bfrow{display:flex;gap:6px;align-items:center;padding:0 12px 6px;font-size:11px;color:var(--muted)}
@@ -1191,7 +1200,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--spine)}
   <!-- 칸반 — 대화를 상태별 열로 -->
   <div id="boardPane" style="display:none">
     <div class="head"><h2>칸반</h2><span class="hint" style="margin-left:8px;font-size:12px;color:var(--muted)">상태별로 — 카드를 누르면 그 대화</span><button class="iconbtn" id="graphBtn" style="margin-left:auto" title="그래프 — 대화(점) · 서로 언급한 대화(굵은 선) · 태그 · 폴더로 이어 보기">그래프</button><button class="iconbtn" id="boardX" title="칸반 닫기">닫기</button></div>
-    <div id="todoBar"><input id="todoNew" placeholder="할 일 더하기 — Enter (끝에 30분·1시간 을 쓰면 목표 시간)" autocomplete="off"><button class="iconbtn" id="todoJira" title="내게 맡겨진 안 끝난 Jira 티켓을 할 일로 가져오기 (Jira 새 티켓 감시와 같은 주소·토큰)">Jira 가져오기</button><span>오늘 <b id="todoToday">0분</b></span></div>
+    <div id="todoBar"><input id="todoNew" placeholder="할 일 더하기 — Enter · 「내일 3시」「금요일까지」 를 쓰면 마감, 끝에 30분·1시간 을 쓰면 목표 시간" autocomplete="off"><button class="iconbtn" id="todoJira" title="내게 맡겨진 안 끝난 Jira 티켓을 할 일로 가져오기 (Jira 새 티켓 감시와 같은 주소·토큰)">Jira 가져오기</button><span id="pomoBox"></span><span>오늘 <b id="todoToday">0분</b><span id="todoPomos"></span></span></div>
     <div id="boardCols"></div>
   </div>
 </main>
@@ -1933,6 +1942,7 @@ function boardShow(on) {
 }
 function drawBoard() {
   if (!boardVisible()) return;
+  if (document.activeElement && document.activeElement.classList.contains('duein')) return;   // 마감 고치는 중엔 다시 그리지 않는다
   const bh = $('#boardPane h2'); if (bh) { bh.textContent = graphOn ? '그래프' : '칸반'; const hn = bh.nextElementSibling; if (hn && hn.classList.contains('hint')) hn.textContent = graphOn ? '점 = 대화 · 굵은 선 = 서로 언급(인계·검토 포함) · ◇ 태그·폴더 — 점을 누르면 그 대화' : '상태별로 — 카드를 누르면 그 대화'; }
   $('#todoBar').style.display = graphOn ? 'none' : '';
   $('#todoJira').hidden = !('jira_watch' in state);           // Jira 감시가 없는 판(키트)엔 단추도 없다
@@ -1945,7 +1955,8 @@ function drawBoard() {
   // 할 일 — 재는 중 · 안 끝난 것(목표 시간 넘은 것 먼저 아님, 넣은 순) · 끝낸 것은 「완료」 열로
   const open = todoSt.items.filter(x => !x.done), fin = todoSt.items.filter(x => x.done).sort((a, b) => b.done - a.done);
   const tb = mkCol('할 일', open.length);
-  for (const x of open.slice().sort((a, b) => (b.since ? 1 : 0) - (a.since ? 1 : 0))) tb.append(todoCard(x));
+  // 재는 중 → 마감 가까운 순 → 마감 없는 것(넣은 순)
+  for (const x of open.slice().sort((a, b) => (b.since ? 1 : 0) - (a.since ? 1 : 0) || (a.due || 9e12) - (b.due || 9e12))) tb.append(todoCard(x));
   if (!open.length) tb.append(el('div', 'hint', '위 칸에 할 일을 적거나 「Jira 가져오기」'));
   for (const [name, sts] of BOARD_COLS) {
     const ts = list.filter(t => sts.includes(t.status)).sort((a, b) => (b.urgent ? 1 : 0) - (a.urgent ? 1 : 0));
@@ -1958,6 +1969,7 @@ function drawBoard() {
   }
   wrap.scrollTop = keep;
   $('#todoToday').textContent = todoDur(todoSt.today + todoLive(todoSt.items.find(x => x.since)));
+  $('#todoPomos').textContent = todoSt.pomos ? ' · 집중 ' + todoSt.pomos + '번' : '';
 }
 /* 12-11 칸반 카드 「파일」 — 그 일이 바꾼 파일·읽은 파일(진행 기록에서, 게이트웨이 PC·직접 실행만) */
 var bfOpen = new Set(), bfCache = {};
@@ -2014,6 +2026,13 @@ function todoCard(x) {
   const tt = el('div', 'tt');
   if (x.url) { const a = el('a', '', x.title); a.href = x.url; a.target = '_blank'; a.rel = 'noopener'; tt.append(a); } else tt.textContent = x.title;
   if (x.note) tt.title = x.note;
+  if (x.due && !x.done) {
+    const d = el('span', 'due' + todoDueCls(x), todoDueText(x));
+    d.title = '마감 ' + new Date(x.due * 1000).toLocaleString('ko-KR') + ' — 눌러서 바꾸기';
+    d.onclick = e => { e.stopPropagation(); todoDueEdit(c, x); };
+    tt.prepend(d);
+  }
+  if (x.pomos) tt.append(el('span', 'pomo', '· 집중 ' + x.pomos + '번'));
   const r = el('div', 'tr'), tm = el('span', 'tm');
   const paint = () => { const s = todoTotal(x); tm.textContent = (s || x.since ? todoDur(s) : '') + (x.est ? ' / ' + x.est + '분' : ''); tm.classList.toggle('over', !!x.est && s > x.est * 60); };
   paint(); if (x.since) tm.dataset.live = x.id;
@@ -2023,6 +2042,8 @@ function todoCard(x) {
   if (!x.done) {
     b(x.since ? '⏸' : '▶', x.since ? '시간 재기 멈춤' : '시간 재기 시작 — 다른 것은 멈춥니다', () => todoDo({ op: 'timer', id: x.id, on: !x.since }));
     b('⏱', '목표 시간 바꾸기 — 누를 때마다 없음·15·25·30·45·60·90·120분', () => { const i = TODO_EST.indexOf(x.est || 0); todoDo({ op: 'update', id: x.id, est: TODO_EST[(i + 1) % TODO_EST.length] }); });
+    b('마감', '마감 정하기 — 「내일 3시」「금요일」「12월 20일」「2시간 뒤」, 비우면 없앰', () => todoDueEdit(c, x));
+    b('집중', '25분 집중(뽀모도로) — 시간 재기도 같이 켜고, 끝나면 5분 쉬기를 알려 줍니다', () => pomoStart(x));
     b('맡기기', '메신저 새 일 칸에 넣기(보내기는 직접)' + (x.jira ? ' — /jira ' + x.jira : ''), () => { boardShow(false); window.dncDraft(x.jira ? '/jira ' + x.jira : x.title + (x.note ? '\n' + x.note : '')); });
     b('✓', '끝냄 — 완료 열로', () => todoDo({ op: 'done', id: x.id, on: true }));
   } else {
@@ -2032,6 +2053,69 @@ function todoCard(x) {
   c.append(tt, r);
   return c;
 }
+/* 12-14 마감(자연어 — 해석은 서버 todos.parse_due) · 뽀모도로(TickTick·Super Productivity 에서 기능만) */
+function todoDueText(x) {
+  const d = new Date(x.due * 1000), n = new Date(), day = s => new Date(s.getFullYear(), s.getMonth(), s.getDate()).getTime();
+  const dd = Math.round((day(d) - day(n)) / 864e5), hm = x.allday ? '' : ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  const w = dd === 0 ? '오늘' : dd === 1 ? '내일' : dd === -1 ? '어제' : dd > 1 && dd < 7 ? '일월화수목금토'[d.getDay()] + '요일' : (d.getMonth() + 1) + '/' + d.getDate();
+  return w + hm;
+}
+function todoDueCls(x) {
+  const left = x.due - (Date.now() / 1000 - todoSkew);
+  return left < 0 ? ' late' : left < (x.allday ? 86400 : 3 * 3600) ? ' soon' : '';
+}
+function todoDueEdit(card, x) {
+  if (card.querySelector('.duein')) return;
+  const i = el('input', 'duein'); i.placeholder = '내일 3시 · 금요일 · 12월 20일 · 2시간 뒤 — Enter, 비우면 마감 없앰';
+  i.value = x.due ? todoDueText(x) : '';
+  i.onkeydown = e => {
+    if (e.isComposing) return;
+    if (e.key === 'Escape') { e.preventDefault(); i.remove(); }
+    else if (e.key === 'Enter') { e.preventDefault(); i.blur(); todoDo({ op: 'update', id: x.id, due_text: i.value.trim() }); }
+  };
+  i.onclick = e => e.stopPropagation();
+  card.append(i); i.focus(); i.select();
+}
+const POMO_FOCUS = 25, POMO_REST = 5, POMO_LONG = 15;
+var pomo = (() => { try { return JSON.parse(localStorage.getItem('dnc-pomo') || 'null'); } catch (e) { return null; } })();
+function pomoSave() { try { if (pomo) localStorage.setItem('dnc-pomo', JSON.stringify(pomo)); else localStorage.removeItem('dnc-pomo'); } catch (e) {} }
+function pomoNote(msg) {
+  toast(msg);
+  if (window.Notification && Notification.permission === 'granted') try { new Notification('D&C 집중 시간', { body: msg, tag: 'dnc-pomo' }); } catch (e) {}
+}
+function pomoStart(x) {
+  if (window.Notification && Notification.permission === 'default') try { Notification.requestPermission(); } catch (e) {}
+  pomo = { id: x.id, title: x.title, phase: 'focus', end: Date.now() + POMO_FOCUS * 60e3, n: pomo && pomo.n || 0 };
+  pomoSave(); pomoPaint();
+  if (!x.since) todoDo({ op: 'timer', id: x.id, on: true });
+}
+function pomoStop() { pomo = null; pomoSave(); pomoPaint(); }
+async function pomoTick() {
+  if (!pomo || Date.now() < pomo.end) return pomoPaint();
+  if (pomo.phase === 'focus') {
+    const it = todoSt.items.find(t => t.id === pomo.id), n = (pomo.n || 0) + 1, long = n % 4 === 0;
+    pomo = { id: pomo.id, title: pomo.title, phase: 'rest', end: Date.now() + (long ? POMO_LONG : POMO_REST) * 60e3, n };
+    pomoSave();
+    if (it) await todoDo({ op: 'pomo', id: it.id });
+    if (it && it.since) await todoDo({ op: 'timer', id: it.id, on: false });
+    pomoNote(POMO_FOCUS + '분 집중 끝 — ' + (long ? POMO_LONG : POMO_REST) + '분 쉬세요 (' + pomo.title + ')');
+  } else {
+    pomoNote('쉬는 시간 끝 — 다시 집중할 때 카드의 「집중」을 누르세요');
+    pomo = null; pomoSave();
+  }
+  pomoPaint();
+}
+function pomoPaint() {
+  const b = $('#pomoBox');
+  if (!pomo) { b.className = ''; b.replaceChildren(); return; }
+  const s = Math.max(0, Math.round((pomo.end - Date.now()) / 1000)), mm = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+  b.className = 'on' + (pomo.phase === 'rest' ? ' rest' : '');
+  const k = el('button', '', pomo.phase === 'rest' ? '건너뛰기' : '그만');
+  k.onclick = pomoStop;
+  b.replaceChildren(el('span', '', (pomo.phase === 'rest' ? '쉬는 중 ' : '집중 · ' + (pomo.title.length > 14 ? pomo.title.slice(0, 14) + '…' : pomo.title) + ' ') + mm), k);
+  b.title = pomo.phase === 'rest' ? '쉬는 시간' : pomo.title + ' — ' + POMO_FOCUS + '분 집중 중';
+}
+setInterval(pomoTick, 1000); pomoPaint();
 setInterval(() => {                                           // 재는 중인 카드·오늘 합계만 1초마다
   if (!boardVisible() || graphOn) return;
   for (const c of document.querySelectorAll('#boardCols .tcard.on')) if (c._paint) c._paint();

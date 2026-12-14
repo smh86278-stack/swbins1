@@ -63,6 +63,42 @@ class TodosTest(unittest.TestCase):
         self.assertEqual(sorted(x["jira"] for x in items), ["AB-1", "AB-2"])
         self.assertTrue(any(x["title"] == "AB-1 첫째" and x["url"] for x in items))
 
+    def test_parse_due(self):
+        now = time.mktime((2026, 12, 14, 10, 0, 0, 0, 0, -1))           # 월요일 10:00
+        def p(s):
+            t, due, allday = todos.parse_due(s, now)
+            return t, (time.strftime("%m-%d %H:%M", time.localtime(due)) if due else None), allday
+        self.assertEqual(p("보고서 정리 내일 3시"), ("보고서 정리", "12-15 15:00", False))
+        self.assertEqual(p("회의 오전 9시 30분"), ("회의", "12-15 09:30", False))      # 지난 시각 → 내일
+        self.assertEqual(p("점심 약속 12시 반"), ("점심 약속", "12-14 12:30", False))
+        self.assertEqual(p("배포 금요일까지"), ("배포", "12-18 23:59", True))
+        self.assertEqual(p("회고 다음주 월요일 오후 2시"), ("회고", "12-21 14:00", False))
+        self.assertEqual(p("정산 12월 20일"), ("정산", "12-20 23:59", True))
+        self.assertEqual(p("세금 1/5"), ("세금", "01-05 23:59", True))                 # 지난 날짜 → 내년
+        self.assertEqual(p("확인 2시간 뒤"), ("확인", "12-14 12:00", False))
+        self.assertEqual(p("모레 17:30 발표"), ("발표", "12-16 17:30", False))
+        self.assertEqual(p("3시간 걸리는 일"), ("3시간 걸리는 일", None, False))       # 「시간」 은 시각 아님
+        self.assertEqual(p("내일"), ("내일", "12-15 23:59", True))                    # 다 떼면 제목은 그대로
+        self.assertEqual(p("v2.0 정리"), ("v2.0 정리", None, False))
+
+    def test_due_and_pomo_ops(self):
+        now = time.mktime((2026, 12, 14, 10, 0, 0, 0, 0, -1))
+        it = self.T.edit({"op": "add", "title": "문서 내일 4시"}, now=now)["items"][0]
+        self.assertEqual(it["title"], "문서")
+        self.assertEqual(time.localtime(it["due"])[3], 16)
+        s = self.T.edit({"op": "update", "id": it["id"], "due_text": "금요일"}, now=now)
+        self.assertTrue(s["items"][0]["allday"])
+        with self.assertRaises(ValueError):
+            self.T.edit({"op": "update", "id": it["id"], "due_text": "언젠가"}, now=now)
+        s = self.T.edit({"op": "update", "id": it["id"], "due_text": ""}, now=now)
+        self.assertIsNone(s["items"][0]["due"])
+        self.T.edit({"op": "pomo", "id": it["id"]}, now=now)
+        s = self.T.edit({"op": "pomo", "id": it["id"]}, now=now)
+        self.assertEqual(s["items"][0]["pomos"], 2)
+        self.assertEqual(s["pomos"], 2)
+        it2 = self.T.edit({"op": "add", "title": "그대로 내일", "parse": False}, now=now)["items"][0]
+        self.assertEqual((it2["title"], it2["due"]), ("그대로 내일", None))
+
     def test_jql(self):
         self.assertIn("assignee = currentUser()", todos.jira_jql())
         self.assertTrue(todos.jira_jql('P"X').startswith('project = "PX" AND'))

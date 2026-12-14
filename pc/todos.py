@@ -1,16 +1,101 @@
 # -*- coding: utf-8 -*-
 """12-11 칸반 「할 일」 열 — 내 할 일 · Jira 티켓 가져오기 · 시간 기록 · 타임박스(사용자 ③: Super Productivity 에서 기능만).
 
-할 일 하나 = {id, title, note, url, jira, est(분, 0=없음), spent(초), since(재는 중이면 시작 시각), done(끝낸 시각), created}
+할 일 하나 = {id, title, note, url, jira, est(분, 0=없음), spent(초), since(재는 중이면 시작 시각), done(끝낸 시각), created,
+             due(마감 ts 또는 None), allday(날만 정한 마감), pomos(채운 뽀모도로 수)}   — due·pomos 는 12-14
 시간은 한 번에 하나만 잰다(다른 것을 켜면 앞의 것은 멈춘다). 날짜별 합계는 log {YYYY-MM-DD: 초}.
 파일: LOCALDATA/todos.json — 이 PC 에만. 메일·다른 PC 와 나누지 않는다."""
+import datetime as _dt
 import json
 import os
+import re
 import threading
 import time
 import uuid
 
 MAX_TODOS = 500
+
+# ---------- 12-14 자연어 마감(TickTick 에서 기능만) — 「보고서 내일 3시」 → 제목 「보고서」, 마감 내일 15:00
+_WD = "월화수목금토일"
+_DAYWORD = {"오늘": 0, "내일": 1, "모레": 2, "글피": 3}
+_RX_REL = re.compile(r"(?<!\S)(\d{1,3})\s*(일|시간|분)\s*(?:뒤|후)(?:에|까지)?(?!\S)")
+_RX_DAY = re.compile(r"(?<!\S)(오늘|내일|모레|글피)(?:까지)?(?!\S)")
+_RX_WEEK = re.compile(r"(?<!\S)(?:(이번|다음|담)\s*주\s*)?([월화수목금토일])요일(?:까지)?(?!\S)")
+_RX_DATE = re.compile(r"(?<!\S)(?:(\d{1,2})\s*월\s*(\d{1,2})\s*일|(\d{1,2})/(\d{1,2}))(?:까지)?(?!\S)")
+_RX_TIME = re.compile(r"(?<!\S)(?:(오전|오후|아침|낮|저녁|밤)\s*)?(?:(\d{1,2})\s*시(?!간)(?:\s*(\d{1,2})\s*분|\s*(반))?|(\d{1,2}):(\d{2})|(정오))(?:에|까지)?(?!\S)")
+
+
+def _cut(text, m):
+    return (text[:m.start()] + " " + text[m.end():]).strip()
+
+
+def parse_due(text, now=None):
+    """제목에서 마감 말을 찾아 뗀다 → (남은 제목, 마감 ts 또는 None, 하루 종일 여부).
+    날만 있으면 그날 23:59(하루 종일), 시각만 있으면 오늘(지났으면 내일). 시(1~7)만 쓰면 오후로 본다(일하는 시간)."""
+    now = now or time.time()
+    base = _dt.datetime.fromtimestamp(now)
+    t = " ".join(str(text or "").split())
+    day = None
+    m = _RX_REL.search(t)
+    if m:
+        n, u = int(m.group(1)), m.group(2)
+        if u == "일":
+            day = (base + _dt.timedelta(days=n)).date()
+            title = _cut(t, m)
+        else:
+            due = base + (_dt.timedelta(hours=n) if u == "시간" else _dt.timedelta(minutes=n))
+            title = _cut(t, m)
+            return (title or t), due.replace(second=0, microsecond=0).timestamp(), False
+        t = title
+    if day is None and (m := _RX_DAY.search(t)):
+        day = (base + _dt.timedelta(days=_DAYWORD[m.group(1)])).date()
+        t = _cut(t, m)
+    if day is None and (m := _RX_WEEK.search(t)):
+        wd = _WD.index(m.group(2))
+        if m.group(1) in ("다음", "담"):                      # 다음 주 = 다음 월요일부터 7일
+            day = (base + _dt.timedelta(days=7 - base.weekday() + wd)).date()
+        else:
+            day = (base + _dt.timedelta(days=(wd - base.weekday()) % 7)).date()
+        t = _cut(t, m)
+    if day is None and (m := _RX_DATE.search(t)):
+        mo, d = int(m.group(1) or m.group(3)), int(m.group(2) or m.group(4))
+        try:
+            day = _dt.date(base.year, mo, d)
+            if day < base.date() - _dt.timedelta(days=1):       # 이미 지난 날짜면 내년
+                day = _dt.date(base.year + 1, mo, d)
+            t = _cut(t, m)
+        except ValueError:
+            day = None
+    hm = None
+    m = _RX_TIME.search(t)
+    if m:
+        ap = m.group(1)
+        if m.group(7):
+            h, mi = 12, 0
+        elif m.group(5):
+            h, mi = int(m.group(5)), int(m.group(6))
+        else:
+            h, mi = int(m.group(2)), (30 if m.group(4) else int(m.group(3) or 0))
+        if ap in ("오후", "저녁", "밤", "낮") and h < 12:
+            h += 12
+        elif ap in ("오전", "아침") and h == 12:
+            h = 0
+        elif not ap and 1 <= h <= 7:
+            h += 12
+        if h <= 23 and mi <= 59:
+            hm = (h, mi)
+            t = _cut(t, m)
+    if day is None and hm is None:
+        return " ".join(str(text or "").split()), None, False
+    title = " ".join(t.split()) or " ".join(str(text or "").split())
+    if hm is None:
+        return title, _dt.datetime.combine(day, _dt.time(23, 59)).timestamp(), True
+    if day is None:
+        due = base.replace(hour=hm[0], minute=hm[1], second=0, microsecond=0)
+        if due <= base:
+            due += _dt.timedelta(days=1)
+        return title, due.timestamp(), False
+    return title, _dt.datetime.combine(day, _dt.time(hm[0], hm[1])).timestamp(), False
 
 
 def _day(ts=None):
@@ -31,7 +116,8 @@ class Todos:
             d = {}
         items = [x for x in (d.get("items") or []) if isinstance(x, dict) and x.get("id") and isinstance(x.get("title"), str)]
         log = d.get("log") if isinstance(d.get("log"), dict) else {}
-        return {"items": items, "log": log}
+        pomo = d.get("pomo") if isinstance(d.get("pomo"), dict) else {}
+        return {"items": items, "log": log, "pomo": pomo}
 
     def _save(self, d):
         os.makedirs(os.path.dirname(self.path) or ".", exist_ok=True)
@@ -79,7 +165,7 @@ class Todos:
             items.append(x)
         # 끝낸 것은 7일 지난 것을 보여 주지 않는다(파일엔 남김)
         items = [x for x in items if not x.get("done") or now - float(x["done"]) < 7 * 86400]
-        return {"items": items, "today": int(today), "now": now}
+        return {"items": items, "today": int(today), "now": now, "pomos": int(d["pomo"].get(_day(now), 0))}
 
     # ---------- 바꾸기
     def edit(self, data, now=None):
@@ -95,10 +181,13 @@ class Todos:
                     raise ValueError("할 일을 적어 주세요")
                 if len(items) >= MAX_TODOS:
                     raise ValueError("할 일이 너무 많습니다(%d개) — 끝낸 것을 지워 주세요" % MAX_TODOS)
+                due, allday = None, False
+                if data.get("parse", True):                         # 「보고서 내일 3시」 → 마감
+                    title, due, allday = parse_due(title, now)
                 items.insert(0, {"id": uuid.uuid4().hex[:10], "title": title[:300], "note": str(data.get("note") or "")[:4000],
                                  "url": str(data.get("url") or "")[:500], "jira": str(data.get("jira") or "")[:40],
                                  "est": max(0, min(24 * 60, int(data.get("est") or 0))), "spent": 0, "since": None,
-                                 "done": None, "created": now})
+                                 "done": None, "created": now, "due": due, "allday": allday, "pomos": 0})
             elif not it:
                 raise ValueError("없는 할 일입니다")
             elif op == "update":
@@ -109,6 +198,19 @@ class Todos:
                     raise ValueError("할 일을 적어 주세요")
                 if "est" in data:
                     it["est"] = max(0, min(24 * 60, int(data.get("est") or 0)))
+                if "due_text" in data:                              # 빈 말 = 마감 없애기
+                    dt = str(data.get("due_text") or "").strip()
+                    if not dt:
+                        it["due"], it["allday"] = None, False
+                    else:
+                        _, due, allday = parse_due(dt, now)
+                        if due is None:
+                            raise ValueError("마감을 알아듣지 못했습니다 — 예: 내일 3시 · 금요일 · 12월 20일 · 2시간 뒤")
+                        it["due"], it["allday"] = due, allday
+            elif op == "pomo":                                      # 뽀모도로 한 번 채움
+                it["pomos"] = int(it.get("pomos") or 0) + 1
+                pl = d.setdefault("pomo", {})
+                pl[_day(now)] = int(pl.get(_day(now), 0)) + 1
             elif op == "timer":
                 if data.get("on"):
                     for x in items:
