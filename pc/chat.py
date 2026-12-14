@@ -1596,6 +1596,54 @@ def ide_root(key):
     return r["path"]
 
 
+IDE_LOGS = os.path.join(LOCALDATA, "ide-logs.json")          # 2차 ② 로그 보기 — 사용자가 넣은 로그 파일·폴더
+
+
+def ide_logs():
+    v = read_json(IDE_LOGS)
+    return [str(x) for x in v if isinstance(x, str)][:60] if isinstance(v, list) else []
+
+
+def ide_logs_edit(data):
+    """로그 파일·폴더 넣기 {add} · 빼기 {del}."""
+    cur = ide_logs()
+    if data.get("add"):
+        p = os.path.realpath(os.path.expandvars(str(data["add"]).strip().strip('"')))
+        if not os.path.exists(p):
+            raise ValueError("그런 파일·폴더가 없습니다 — " + p)
+        cur = [p] + [x for x in cur if ide._norm(x) != ide._norm(p)]
+        log("[작업대] 로그 넣음 %s" % p)
+    elif data.get("del"):
+        cur = [x for x in cur if ide._norm(x) != ide._norm(str(data["del"]))]
+    write_json(IDE_LOGS, cur[:60])
+    return ide_logs_view()
+
+
+def ide_logs_view():
+    out = []
+    for p in ide_logs():
+        d = os.path.isdir(p)
+        out.append({"path": p, "dir": d, "exists": os.path.exists(p), "files": ide.log_dir(p) if d else []})
+    return {"list": out}
+
+
+def ide_log_ok(path):
+    """읽어도 되는 로그 — 넣어 둔 파일 · 넣어 둔 폴더 바로 아래 · 작업 폴더 안(로컬). 실제 경로로 풀어서 본다."""
+    full = os.path.realpath(str(path or ""))
+    n = ide._norm(full)
+    for p in ide_logs():
+        b = ide._norm(os.path.realpath(p))
+        if n == b or (os.path.isdir(p) and ide._norm(os.path.dirname(full)) == b):
+            return full
+    for r in ide_roots():
+        if r.get("kind") == "remote":
+            continue
+        b = ide._norm(os.path.realpath(r["path"]))
+        if n.startswith(b.rstrip("\\/") + os.sep):
+            return full
+    raise ValueError("로그 목록에 넣은 파일·폴더나 작업 폴더 안 파일만 볼 수 있습니다")
+
+
 dbgp.DIR = os.path.join(LOCALDATA, "xdebug")                 # Ⓘ6 받은 Xdebug DLL 자리
 TERMS = term.Manager()                                      # 작업대 터미널(2단계) — 창을 닫아도 30분 살려 둔다
 term.STATE_DIR = os.path.join(LOCALDATA, "term")            # ⓑ claude 훅 상태·settings 파일
@@ -3111,6 +3159,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 if u.path == "/api/ide/test":                                        # Ⓘ3 테스트 진행·결과 {id}
                     tr = ide.TestRun.RUNS.get(arg("id"))
                     return self._send(200, tr.info()) if tr else self._send(404, {"error": "그 테스트 실행이 없습니다(메신저가 다시 떴을 수 있음)"})
+                if u.path == "/api/ide/logs":                                        # 2차 ② 넣어 둔 로그 파일·폴더
+                    return self._send(200, ide_logs_view())
+                if u.path == "/api/ide/logtail":                                     # 2차 ② 로그 한 덩이 {path, from(-1=끝), before}
+                    fr = arg("from")
+                    return self._send(200, ide.log_read(ide_log_ok(arg("path")), int(fr) if fr.lstrip("-").isdigit() else -1,
+                                                        int(arg("before")) if arg("before").isdigit() else None))
                 if u.path == "/api/ide/phpweb":                                      # Ⓘ6 PHP 웹 요청 받기 상태·멈춘 요청
                     return self._send(200, dbgp.WEB.info())
                 if u.path == "/api/ide/ai":                                          # Ⓘ5 AI 진행·답 {id}
@@ -3491,6 +3545,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
                             ar.stop()
                         return self._send(200, {"ok": True})
                     return self._send(200, ide_ai_start(data))
+                except ValueError as e:
+                    return self._send(400, {"error": str(e)})
+            if u.path == "/api/ide/logs":                                           # 2차 ② 로그 넣기 {add} · 빼기 {del}
+                if not ide_on():
+                    return self._send(403, {"error": "작업대가 꺼져 있습니다 — 메신저 설정에서 켜 주세요"})
+                try:
+                    return self._send(200, ide_logs_edit(data))
                 except ValueError as e:
                     return self._send(400, {"error": str(e)})
             if u.path in ("/api/ide/test", "/api/ide/http"):                        # Ⓘ3 테스트 돌리기 {root, kind, targets} · 멈추기 {id, stop} · .http 요청 {method, url, headers, body}

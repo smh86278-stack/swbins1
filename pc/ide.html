@@ -230,7 +230,20 @@ main{grid-row:2;display:grid;grid-template-rows:32px minmax(0,1fr) auto;min-widt
 #revBar[hidden]{display:none}
 /* Ⓘ3 실행 · 테스트 · 미리 보기 */
 #testView{position:absolute;inset:0;display:grid;grid-template-rows:auto minmax(0,1fr);background:var(--solid)}
-#testView[hidden],#prevFrame[hidden],#dbView[hidden],#setView[hidden]{display:none}
+#testView[hidden],#prevFrame[hidden],#dbView[hidden],#setView[hidden],#tailView[hidden]{display:none}
+#tailView{position:absolute;inset:0;display:grid;grid-template-rows:auto minmax(0,1fr);background:var(--solid)}
+#tailView .lbar{flex-wrap:wrap}#tailView .lbar b{flex:none}
+#tlSrc{display:flex;gap:4px;flex-wrap:wrap;min-width:0}.tl-chip{font:11px var(--mono);border:1px solid;border-radius:9px;padding:0 7px;cursor:default}.tl-chip.bad{text-decoration:line-through}
+#tlLv{display:flex;gap:2px}.tl-lvb{font-size:11px;opacity:.45}.tl-lvb.on{opacity:1}.tl-lvb.lv-err.on{color:var(--gdel)}.tl-lvb.lv-warn.on{color:var(--gmod)}
+#tlQ{flex:1;min-width:140px}#tlQ.bad{border-bottom-color:var(--gdel)}#tlFollow.on{color:var(--gadd)}#tlStat{color:var(--muted);font:11px var(--mono)}
+#tlBody{overflow:auto;font:12px/1.5 var(--mono);padding:2px 0 8px}
+.tl-e{display:flex;gap:8px;padding:0 10px;white-space:pre-wrap;word-break:break-all;border-left:3px solid transparent;cursor:default}
+.tl-e:hover{background:color-mix(in srgb,var(--line) 35%,transparent)}.tl-e.on{background:color-mix(in srgb,var(--line) 60%,transparent)}
+.tl-e.lv-err{border-left-color:var(--gdel)}.tl-e.lv-err .tl-x{color:var(--gdel)}.tl-e.lv-warn{border-left-color:var(--gmod)}.tl-e.lv-warn .tl-x{color:var(--gmod)}.tl-e.lv-debug .tl-x{color:var(--muted)}
+.tl-e.mark .tl-x{color:var(--muted);font-style:italic}.tl-s{flex:none;width:9em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tl-x{flex:1;min-width:0}
+.tl-x mark{background:color-mix(in srgb,var(--gmod) 35%,transparent);color:inherit}.tl-lnk{color:inherit;text-decoration:underline dotted}
+.tl-act{flex:none;display:flex;gap:2px;align-self:flex-start}.tl-act .ib{font-size:11px;padding:0 6px;border-color:var(--line);background:var(--solid)}
+.tl-more{color:var(--muted);font-size:12px;padding:6px 10px}
 #dbView{position:absolute;inset:0;display:grid;grid-template-rows:auto minmax(0,1fr);background:var(--solid)}
 #dbSrc{color:var(--muted);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
 #dbStat{color:var(--muted);font-size:12px;white-space:nowrap}
@@ -411,7 +424,7 @@ header .ib,header a.ib,.tbar .ib,#hunkBar .ib{white-space:nowrap;flex:none}
     <div id="logView" hidden><div class="lbar"><b id="logTitle">로그</b><label id="logAllL"><input type="checkbox" id="logAll"> 모든 브랜치</label><input id="logQ" type="search" placeholder="메시지·이름·번호로 거르기" autocomplete="off"><button class="ib" id="logReload" title="다시 읽기">다시 읽기</button></div>
       <div class="lbody"><div id="logList"></div><div id="logDetail"></div></div></div><div id="dbView" hidden><div class="lbar"><b>DB</b><span id="dbSrc"></span><label class="dbw" title="끄면 읽기 전용(SQLite mode=ro · MySQL READ ONLY 트랜잭션)"><input type="checkbox" id="dbWrite"> 쓰기 허용</label><button class="ib" id="dbReload" title="표 목록 다시">↻</button><button class="ib" id="dbRun" title="실행 — Ctrl+Enter (고른 부분만)">▶ 실행</button><button class="ib" id="dbCsv" title="결과를 CSV 로 복사">CSV 복사</button><span id="dbStat"></span></div>
       <div class="dbody"><div id="dbTables"></div><div class="dmain"><textarea id="dbSql" spellcheck="false" placeholder="SELECT … — Ctrl+Enter 실행 (고른 부분만 돌림)"></textarea><div id="dbEdit" hidden><b>✎</b><span class="g" id="dbEdInfo"></span><button class="ib" id="dbAddRow" title="빈 줄 더하기 — 비워 둔 칸은 기본값">＋ 줄</button><button class="ib" id="dbDelRow" title="# 칸을 눌러 고른 줄 지우기 (Delete)">− 고른 줄</button><button class="ib" id="dbUndo" title="아직 안 적용한 바꾸기 모두 버리기">되돌리기</button><button class="ib" id="dbApply" title="바꾼 것을 한 트랜잭션으로 — 문장을 먼저 보여 줌">적용</button></div><div id="dbGrid"></div></div></div></div>
-    <div id="setView" hidden><div id="setBody"></div></div><div id="testView" hidden><div class="lbar"><b>테스트</b><select id="testKind" title="테스트 도구"><option>unittest</option><option>pytest</option><option>phpunit</option></select>
+    <div id="tailView" hidden><div class="lbar"><b>로그</b><span id="tlSrc"></span><button class="ib" id="tlAdd" title="파일 더 붙이기 — 여러 파일을 시각 순서로 합쳐 봅니다">＋ 파일</button><span id="tlLv"></span><input id="tlQ" type="search" placeholder="거르기 — 낱말 · -빼기 · /정규식/i" autocomplete="off"><button class="ib" id="tlFollow" title="새 줄을 따라 맨 아래로 — 위로 올리면 멈춥니다">⏵ 따라가는 중</button><button class="ib" id="tlMore" title="파일 앞쪽 256KB 더 읽기">↑ 앞쪽</button><button class="ib" id="tlClear" title="화면만 비우기 — 파일은 그대로, 이제부터 붙는 줄만">비우기</button><span id="tlStat"></span></div><div id="tlBody"></div></div><div id="setView" hidden><div id="setBody"></div></div><div id="testView" hidden><div class="lbar"><b>테스트</b><select id="testKind" title="테스트 도구"><option>unittest</option><option>pytest</option><option>phpunit</option></select>
         <input type="text" id="testTarget" placeholder="대상 — 비우면 모두 (파일·모듈·이름)" autocomplete="off"><button class="ib" id="testRun" title="돌리기 (Ctrl+Shift+F10 은 지금 파일)">▶ 돌리기</button><button class="ib" id="testFailed" title="실패한 것만 다시">실패만 다시</button><button class="ib" id="testStop" title="멈추기">■ 멈추기</button><span id="testState"></span></div>
       <div class="lbody"><div id="testList"></div><div id="testDetail"></div></div></div>
     <iframe id="prevFrame" title="미리 보기" sandbox="" hidden></iframe><iframe id="chatFrame" title="대화" hidden></iframe>
@@ -487,6 +500,7 @@ header .ib,header a.ib,.tbar .ib,#hunkBar .ib{white-space:nowrap;flex:none}
     <tr><td><kbd>Alt</kbd>+<kbd>9</kbd></td><td>git 로그 — 그래프, 커밋을 누르면 바뀐 파일, 파일을 누르면 그 커밋의 diff(명령 찾기 「이 파일 git 이력」)</td></tr>
     <tr><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>B</kbd></td><td>줄마다 누가·언제 고쳤나(blame) — 커서 줄 끝에는 늘 마지막 커밋이 흐리게(명령 찾기에서 끄기)</td></tr>
     <tr><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>S</kbd> · <kbd>Ctrl</kbd>+<kbd>,</kbd></td><td>설정 — 글꼴·크기·줄 바꿈·미니맵·저장 때 정리, 저장소의 <code>.editorconfig</code> 따르기</td></tr>
+    <tr><td>로그</td><td>명령 찾기 → 「로그 보기」 또는 트리에서 .log 열기. 1초마다 새 줄을 따라감(위로 올리면 멈춤) · 오류·경고 거르기(오른쪽 클릭 = 그것만) · 낱말 -빼기 /정규식/ · 「＋ 파일」로 여러 파일을 시각 순서로 합쳐 봄 · 줄을 누르면 「AI 에 묻기」(작업 폴더 코드를 읽어 원인) · 파일:줄 은 눌러서 열기. 볼 수 있는 곳은 넣어 둔 파일·폴더와 작업 폴더 안</td></tr>
     <tr><td>DB</td><td>트리에서 .db·.sqlite 파일을 열면 DB 보기(표 목록·열·SQL Ctrl+Enter·CSV 복사). 읽기 전용이 기본 — 「쓰기 허용」을 켜야 바뀜. MySQL 은 명령 찾기 → 「DB — MySQL 연결」(pymysql 필요, 암호는 저장 안 함)</td></tr>
     <tr><td><kbd>Shift</kbd>+<kbd>F9</kbd> · <kbd>F5</kbd></td><td>디버그 — 지금 .py 파일(없으면 마지막). 처음이면 debugpy 설치를 묻습니다. 중단점은 줄 번호 옆을 누르거나 <kbd>Ctrl</kbd>+<kbd>F8</kbd> · <kbd>F9</kbd>, 오른쪽 클릭이면 조건. 디버그 중에는 <kbd>F9</kbd>·<kbd>F5</kbd> 계속 · <kbd>F8</kbd>·<kbd>F10</kbd> 다음 줄 · <kbd>F7</kbd>·<kbd>F11</kbd> 들어가기 · <kbd>Shift</kbd>+<kbd>F8</kbd>·<kbd>Shift</kbd>+<kbd>F11</kbd> 나오기 · <kbd>Ctrl</kbd>+<kbd>F2</kbd>·<kbd>Shift</kbd>+<kbd>F5</kbd> 멈추기. 오른쪽 「디버그」(<kbd>Alt</kbd>+<kbd>5</kbd>)에 호출 스택·변수·지켜보기·평가, 멈춘 동안 낱말에 마우스를 올리면 값, <kbd>Alt</kbd>+<kbd>F8</kbd> 고른 식 평가</td></tr>
     <tr><td><kbd>Shift</kbd>+<kbd>F10</kbd> · <kbd>Ctrl</kbd>+<kbd>F5</kbd></td><td>실행 — 마지막 실행 구성(위 「▶」 단추). <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>F10</kbd> 고르기·만들기(package.json·composer 추천), <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F10</kbd> 지금 파일(테스트 파일이면 테스트). 터미널의 <b>파일:줄</b>을 누르면 그 줄로</td></tr>
@@ -768,6 +782,7 @@ async function openFile(path, quiet, line, r0) {
   const R = r0 || root;
   if (!R) return;
   if (DB_RX.test(path)) return openDb(R, path);                          // Ⓘ4 SQLite 파일은 DB 보기로
+  if (/\.log$/i.test(path) && !line && R.kind !== 'remote') return openTail(String(R.path).replace(/[\\/]$/, '') + '\\' + path.replace(/\//g, '\\'));   // 2차 ② .log 는 로그 보기로
   if (!quiet) drawer(null);
   const id = fid(R.path, path);
   let t = tabs.find(x => x.kind === 'file' && x.id === id);
@@ -1220,8 +1235,8 @@ async function show(t) {
   $('#hunkBar').hidden = t.kind !== 'diff';
   $('#revBar').hidden = t.kind !== 'rdiff';
   $('#logView').hidden = t.kind !== 'log';
-  $('#testView').hidden = t.kind !== 'tests'; $('#prevFrame').hidden = t.kind !== 'prev'; $('#dbView').hidden = t.kind !== 'db'; $('#setView').hidden = t.kind !== 'set';
-  if (['tests', 'prev', 'db', 'set'].includes(t.kind)) { $('#editor').hidden = $('#diffEd').hidden = true; ({ tests: testShow, prev: prevDraw, db: dbShow, set: setDraw })[t.kind](t); info(); return; }
+  $('#testView').hidden = t.kind !== 'tests'; $('#prevFrame').hidden = t.kind !== 'prev'; $('#dbView').hidden = t.kind !== 'db'; $('#setView').hidden = t.kind !== 'set'; $('#tailView').hidden = t.kind !== 'tail';
+  if (['tests', 'prev', 'db', 'set', 'tail'].includes(t.kind)) { $('#editor').hidden = $('#diffEd').hidden = true; ({ tests: testShow, prev: prevDraw, db: dbShow, set: setDraw, tail: tlShow })[t.kind](t); info(); return; }
   if (t.kind === 'chat') { $('#editor').hidden = $('#diffEd').hidden = true; chatShow(t); info(); return; }
   if (t.kind === 'log') { $('#editor').hidden = $('#diffEd').hidden = true; logShow(t); info(); return; }
   if (t.kind === 'file' && f && f.r.binary) { $('#editor').hidden = $('#diffEd').hidden = true; $('#empty').hidden = false; $('#empty').firstElementChild.replaceChildren(el('h2', '', t.path.split('/').pop()), el('p', '', '그림·이진 파일이라 글로 보여 줄 수 없습니다')); imgShow(t, f); info(); return; }
@@ -1247,7 +1262,7 @@ async function show(t) {
   }
   info();
 }
-const TAB_MARK = { log: '⎇ ', rdiff: '◷ ', tests: '▶ ', view: '⇠ ', prev: '◫ ', db: '⛁ ', set: '⚙ ' };
+const TAB_MARK = { log: '⎇ ', rdiff: '◷ ', tests: '▶ ', view: '⇠ ', prev: '◫ ', db: '⛁ ', set: '⚙ ', tail: '☰ ' };
 function drawTabs() {
   const box = $('#tabs'); box.replaceChildren();
   for (const t of tabs) {
@@ -1272,13 +1287,14 @@ function close(t) {
   const f = files[t.id], last = !tabs.some(x => x !== t && x.id === t.id);
   if (last && isDirty(f) && !confirm('「' + t.path.split('/').pop() + '」 고친 것을 저장하지 않았습니다. 버리고 닫을까요?')) return;
   tabs.splice(i, 1);
+  if (t.timer) clearInterval(t.timer);                                      // 로그 보기 따라가기
   if (cur === t && (t.kind === 'diff' || t.kind === 'rdiff') && diffEd) diffEd.setModel(null);       // 버리기 전에 떼어 놓는다
   if (t.orig) t.orig.dispose(); if (t.gone) t.gone.dispose(); if (t.mod) t.mod.dispose(); if (t.model && t.kind === 'view') { if (cur === t && editor) editor.setModel(null); t.model.dispose(); }
   if (cur === t && t.kind === 'file' && editor) editor.setModel(null);
   dropFile(t.id);
   if (cur === t) {
     cur = tabs[i] || tabs[i - 1] || null;
-    if (cur) show(cur); else { curFile = ''; editor && editor.setModel(null); diffEd && diffEd.setModel(null); $('#editor').hidden = false; $('#diffEd').hidden = $('#chatFrame').hidden = $('#hunkBar').hidden = $('#revBar').hidden = $('#logView').hidden = $('#testView').hidden = $('#prevFrame').hidden = $('#dbView').hidden = $('#setView').hidden = true; $('#empty').hidden = false; drawTabs(); info(); }
+    if (cur) show(cur); else { curFile = ''; editor && editor.setModel(null); diffEd && diffEd.setModel(null); $('#editor').hidden = false; $('#diffEd').hidden = $('#chatFrame').hidden = $('#hunkBar').hidden = $('#revBar').hidden = $('#logView').hidden = $('#testView').hidden = $('#prevFrame').hidden = $('#dbView').hidden = $('#setView').hidden = $('#tailView').hidden = true; $('#empty').hidden = false; drawTabs(); info(); }
   } else drawTabs();
   saveTabs();
 }
@@ -1540,7 +1556,7 @@ function aiDraw(only) {
   const run = aiRuns.filter(x => x.st && x.st.state === 'running' || !x.st).length; $('#aiN').textContent = run ? ' ' + run : '';
   const one = it => {
     const n = it.node || (it.node = el('div', 'ai-it')); n.replaceChildren();
-    const h = el('div', 'ai-h'), kind = { ask: '물음', fix: '고쳐 줘', commit: '커밋 메시지' }[it.kind];
+    const h = el('div', 'ai-h'), kind = { ask: '물음', fix: '고쳐 줘', commit: '커밋 메시지', log: '로그' }[it.kind];
     h.append(el('b', '', kind), el('span', 'ai-q', it.q));
     if (it.path) { const ln = el('a', 'ai-loc', it.path.split('/').pop() + ':' + it.a + (it.b > it.a ? '-' + it.b : '')); ln.href = '#'; ln.title = it.path;
       ln.onclick = e => { e.preventDefault(); const r = roots.find(x => x.path === it.rootPath); if (r) openFile(it.path, false, it.a, r); }; h.append(ln); }
@@ -2769,6 +2785,207 @@ function dbgSetup() {
   } });
 }
 
+/* ---------- 2차 ② 로그 보기 — 따라가기 · 수준·글자 거르기 · 여러 파일 시간순 합치기 · 오류 줄 「AI 에 묻기」 · 파일:줄 열기 ----------
+   서버 /api/ide/logtail 이 줄 경계에 맞춘 덩이를 준다(처음 끝 256KB · 1초마다 새로 붙은 것 · 「앞쪽」 = 그 앞 256KB). 읽을 수 있는 건 넣어 둔 파일·폴더와 작업 폴더 안. */
+const TL_MAX = 20000, TL_SHOW = 3000, TL_COLORS = ['#2F5283', '#7B3A6B', '#2F6B4F', '#7D5A12', '#8A3324', '#3D6B7D'];
+const TL_LV = [['err', '오류'], ['warn', '경고'], ['info', '정보'], ['debug', '디버그'], ['none', '기타']];
+const TL_MON = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11 };
+let tlSeq = 0, tlAddTo = null;
+function tlLevel(s) {
+  const h = s.slice(0, 400);
+  if (/\b(FATAL|CRIT(ICAL)?|EMERG(ENCY)?|ALERT|ERROR|ERR|SEVERE|PANIC)\b|Fatal error|Parse error|Uncaught|Exception\b|Traceback|\b(5\d\d)\s+\d+\s*$/i.test(h)) return 'err';
+  if (/\b(WARN(ING)?|NOTICE|DEPRECATED)\b|Warning:|Notice:|Deprecated:/i.test(h)) return 'warn';
+  if (/\b(DEBUG|TRACE|VERBOSE)\b/i.test(h)) return 'debug';
+  if (/\bINFO\b/i.test(h)) return 'info';
+  return 'none';
+}
+// 줄 앞쪽의 시각 → ms. 못 찾으면 null
+function tlTime(s) {
+  const h = s.slice(0, 80); let m;
+  if ((m = /(\d{4})[-/.](\d\d)[-/.](\d\d)[ T](\d\d):(\d\d):(\d\d)(?:[.,](\d{1,6}))?(Z|[+-]\d\d:?\d\d)?/.exec(h))) {
+    const ms = m[7] ? +(m[7] + '00').slice(0, 3) : 0;
+    if (m[8]) { const z = m[8] === 'Z' ? 'Z' : m[8].replace(/^([+-]\d\d)(\d\d)$/, '$1:$2'); const v = Date.parse(`${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]}.${String(ms).padStart(3, '0')}${z}`); if (!isNaN(v)) return v; }
+    return new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6], ms).getTime();
+  }
+  if ((m = /(\d\d)[-/](\w{3})[-/](\d{4})[ :](\d\d):(\d\d):(\d\d)/.exec(h)) && TL_MON[m[2].toLowerCase()] != null) return new Date(+m[3], TL_MON[m[2].toLowerCase()], +m[1], +m[4], +m[5], +m[6]).getTime();   // PHP error_log · 아파치 접속 로그
+  if ((m = /\w{3} (\w{3}) +(\d{1,2}) (\d\d):(\d\d):(\d\d)(?:\.(\d+))? (\d{4})/.exec(h)) && TL_MON[m[1].toLowerCase()] != null) return new Date(+m[7], TL_MON[m[1].toLowerCase()], +m[2], +m[3], +m[4], +m[5], m[6] ? +(m[6] + '00').slice(0, 3) : 0).getTime();   // 아파치 오류 로그
+  return null;
+}
+const TL_CONT = /^(\s|#\d+ |Stack trace:|Next |Caused by|\.\.\. \d+ more|\}|\)|Traceback|  File )/;
+function tlParse(src, text, prepend) {
+  const out = []; let last = prepend ? null : src.lastEnt, lastTs = prepend ? null : src.lastTs;
+  for (const line of text.replace(/\r/g, '').split('\n')) {
+    if (line === '') continue;
+    const ts = tlTime(line);
+    if (ts == null && last && TL_CONT.test(line) && last.text.length < 20000) { last.text += '\n' + line; if (last.lv === 'none' || last.lv === 'info') { const l = tlLevel(line); if (l === 'err') last.lv = l; } continue; }
+    if (ts != null) lastTs = ts;
+    last = { src, ts, at: ts != null ? ts : lastTs, text: line, lv: tlLevel(line), seq: ++tlSeq };
+    out.push(last);
+  }
+  if (!prepend) { src.lastEnt = last; src.lastTs = lastTs; }
+  return out;
+}
+function tlFile(p) { return String(p).split(/[\\/]/).pop(); }
+async function openTail(path, into) {
+  let t = into && tabs.includes(into) && into.kind === 'tail' ? into : null;
+  if (t && t.srcs.some(s => s.path.toLowerCase() === path.toLowerCase())) { show(t); return; }
+  if (!t) {
+    t = tabs.find(x => x.kind === 'tail' && x.srcs.length === 1 && x.srcs[0].path.toLowerCase() === path.toLowerCase());
+    if (t) { drawer(null); show(t); return; }
+    t = { kind: 'tail', id: 'tail::' + (++tlSeq), rootPath: '', srcs: [], ents: [], follow: true, q: '', lv: { err: 1, warn: 1, info: 1, debug: 1, none: 1 }, pick: null, dirty: true };
+    tabs.push(t);
+  }
+  const src = { path, name: tlFile(path), end: -1, start: 0, more: false, color: TL_COLORS[t.srcs.length % TL_COLORS.length], err: '' };
+  t.srcs.push(src); tlName(t);
+  drawer(null); await show(t);
+  await tlPull(t, src, true);
+  if (!t.timer) t.timer = setInterval(() => tlTick(t), 1000);
+}
+function tlName(t) { t.tab = t.srcs.length === 1 ? t.srcs[0].name : t.srcs[0].name + ' 외 ' + (t.srcs.length - 1); t.label = t.srcs.map(s => s.path).join(' · ') + ' — 로그 보기'; drawTabs(); }
+async function tlPull(t, src, first) {
+  let r; try { r = await get('/api/ide/logtail', { path: src.path, from: first ? -1 : src.end }); src.err = ''; }
+  catch (e) { if (src.err !== e.message) { src.err = e.message; t.dirty = true; } return false; }
+  if (r.rotated) { t.ents = t.ents.filter(x => x.src !== src); src.lastEnt = null; t.ents.push({ src, ts: null, at: src.lastTs, text: '── 파일이 새로 시작됐습니다(갈림·비움) ──', lv: 'none', seq: ++tlSeq, mark: 1 }); }
+  if (first || r.rotated) { src.start = r.start; src.more = r.more; }
+  src.end = r.end; src.path = r.path; if (r.text) src.enc = r.enc;
+  if (!r.text) { if (first || r.rotated) t.dirty = true; return !!(first || r.rotated); }
+  const add = tlParse(src, r.text, false);
+  t.ents.push(...add);
+  if (t.srcs.length > 1) t.ents.sort((a, b) => ((a.at || 0) - (b.at || 0)) || (a.seq - b.seq));
+  if (t.ents.length > TL_MAX) t.ents.splice(0, t.ents.length - TL_MAX);
+  t.dirty = true; return true;
+}
+async function tlTick(t) {
+  if (!tabs.includes(t)) { clearInterval(t.timer); return; }
+  if (t.busy || t.paused) return;
+  t.busy = true;
+  try { for (const s of t.srcs) await tlPull(t, s, s.end < 0); } finally { t.busy = false; }
+  if (t.dirty && cur === t) tlDraw(t);
+}
+async function tlOlder(t) {
+  const xs = t.srcs.filter(s => s.more); if (!xs.length) { toast('파일 맨 앞까지 다 읽었습니다'); return; }
+  for (const s of xs) {
+    let r; try { r = await get('/api/ide/logtail', { path: s.path, before: s.start }); } catch (e) { toast(e.message); continue; }
+    s.start = r.start; s.more = r.more;
+    const add = tlParse(s, r.text, true);
+    const mine = t.ents.filter(x => x.src === s), rest = t.ents.filter(x => x.src !== s);
+    t.ents = add.concat(mine, rest);
+  }
+  if (t.srcs.length > 1) t.ents.sort((a, b) => ((a.at || 0) - (b.at || 0)) || (a.seq - b.seq));
+  t.follow = false; const keep = $('#tlBody').scrollHeight - $('#tlBody').scrollTop;
+  tlDraw(t); $('#tlBody').scrollTop = $('#tlBody').scrollHeight - keep;
+}
+// 거르기 — 낱말은 모두 들어 있어야(AND) · -낱말 빼기 · /정규식/i
+function tlFilter(q) {
+  q = q.trim(); if (!q) return null;
+  const sl = /^\/(.+)\/([imsu]*)$/.exec(q);
+  if (sl) { try { const re = new RegExp(sl[1], sl[2]); return { test: s => re.test(s), re }; } catch (e) { return { bad: e.message, test: () => true }; } }
+  const ws = q.toLowerCase().split(/\s+/), inc = ws.filter(w => !w.startsWith('-') || w.length < 2), exc = ws.filter(w => w.startsWith('-') && w.length > 1).map(w => w.slice(1));
+  const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return { test: s => { const l = s.toLowerCase(); return inc.every(w => l.includes(w)) && !exc.some(w => l.includes(w)); }, re: inc.length ? new RegExp(inc.map(esc).join('|'), 'gi') : null };
+}
+const TL_PATH = /((?:[A-Za-z]:[\\/]|\/)[^\s:"'()<>|]*?\.(?:php|phtml|inc|py|js|mjs|ts|java|cs|go|rs|rb|html?|tpl|twig))(?:(?: on line |:|\(| line |, line )(\d+))?/g;
+function tlOpenPath(p, line) {
+  const n = p.replace(/\\/g, '/').toLowerCase();
+  let best = null;
+  for (const r of roots) { const b = String(r.path).replace(/\\/g, '/').replace(/\/$/, '').toLowerCase(); if (r.kind !== 'remote' && n.startsWith(b + '/') && (!best || b.length > best.b.length)) best = { r, b }; }
+  if (!best) { toast('작업 폴더 밖 파일입니다 — ' + p); return; }
+  openFile(p.replace(/\\/g, '/').slice(best.b.length + 1), false, line ? +line : undefined, best.r);
+}
+function tlText(box, text, re) {
+  // 파일:줄 은 링크로, 거르기 낱말은 칠해서 — 글은 모두 textContent
+  let i = 0; TL_PATH.lastIndex = 0; let m;
+  const plain = s => {
+    if (!re || !s) { box.append(s); return; }
+    let j = 0; re.lastIndex = 0; let k;
+    while ((k = re.exec(s)) && k[0]) { box.append(s.slice(j, k.index), el('mark', '', k[0])); j = k.index + k[0].length; if (!re.global) break; }
+    box.append(s.slice(j));
+  };
+  while ((m = TL_PATH.exec(text))) {
+    plain(text.slice(i, m.index));
+    const a = el('a', 'tl-lnk', m[0]); a.href = '#'; a.title = '작업대에서 열기'; const p = m[1], ln = m[2];
+    a.onclick = e => { e.preventDefault(); e.stopPropagation(); tlOpenPath(p, ln); };
+    box.append(a); i = m.index + m[0].length;
+  }
+  plain(text.slice(i));
+}
+function tlShow(t) {
+  const L = $('#tlLv'); L.replaceChildren();
+  for (const [k, n] of TL_LV) { const b = el('button', 'ib tl-lvb lv-' + k + (t.lv[k] ? ' on' : ''), n); b.dataset.k = k; b.title = '켜고 끄기 · 오른쪽 클릭 = 이것만'; b.onclick = () => { t.lv[k] = !t.lv[k]; tlShow(t); }; b.oncontextmenu = e => { e.preventDefault(); for (const [x] of TL_LV) t.lv[x] = x === k ? 1 : 0; tlShow(t); }; L.append(b); }
+  $('#tlQ').value = t.q;
+  tlDraw(t);
+}
+function tlDraw(t) {
+  t.dirty = false;
+  const src = $('#tlSrc'); src.replaceChildren();
+  for (const s of t.srcs) {
+    const c = el('span', 'tl-chip' + (s.err ? ' bad' : ''), s.name); c.style.borderColor = s.color; c.style.color = s.color;
+    c.title = s.path + (s.enc ? ' · ' + s.enc : '') + (s.err ? '\n' + s.err : '') + (t.srcs.length > 1 ? '\n오른쪽 클릭 = 이 탭에서 빼기' : '');
+    c.oncontextmenu = e => { e.preventDefault(); if (t.srcs.length < 2) return; t.srcs = t.srcs.filter(x => x !== s); t.ents = t.ents.filter(x => x.src !== s); tlName(t); tlDraw(t); };
+    src.append(c);
+  }
+  const f = tlFilter(t.q); $('#tlQ').classList.toggle('bad', !!(f && f.bad)); $('#tlQ').title = f && f.bad ? '정규식 오류 — ' + f.bad : '';
+  const cnt = { err: 0, warn: 0, info: 0, debug: 0, none: 0 };
+  const hit = [];
+  for (const e of t.ents) { cnt[e.lv]++; if ((t.lv[e.lv] || e.mark) && (!f || f.test(e.text))) hit.push(e); }
+  for (const b of document.querySelectorAll('#tlLv .tl-lvb')) b.textContent = TL_LV.find(x => x[0] === b.dataset.k)[1] + ' ' + cnt[b.dataset.k].toLocaleString();
+  const box = $('#tlBody'); box.replaceChildren();
+  const shown = hit.slice(-TL_SHOW), multi = t.srcs.length > 1, re = f && !f.bad ? f.re : null;
+  if (hit.length > shown.length) box.append(el('div', 'tl-more', '맞는 줄 ' + hit.length.toLocaleString() + '개 중 마지막 ' + TL_SHOW.toLocaleString() + '개만 보여 줍니다 — 거르기로 좁혀 보세요'));
+  else if (t.srcs.some(s => s.more)) { const m = el('div', 'tl-more'); const b = el('button', 'ib', '↑ 앞쪽 더 읽기'); b.onclick = () => tlOlder(t); m.append(b); box.append(m); }
+  for (const e of shown) {
+    const r = el('div', 'tl-e lv-' + e.lv + (e.mark ? ' mark' : '') + (t.pick === e ? ' on' : ''));
+    if (multi) { const s = el('span', 'tl-s', e.src.name); s.style.color = e.src.color; r.append(s); }
+    const x = el('span', 'tl-x'); tlText(x, e.text, re); r.append(x);
+    r.onclick = ev => { if (getSelection().toString()) return; t.pick = t.pick === e ? null : e; tlDraw(t); };
+    if (t.pick === e) {
+      const a = el('span', 'tl-act');
+      const ask = el('button', 'ib', 'AI 에 묻기'); ask.title = '이 줄(과 바로 앞 로그)을 claude 에 — 작업 폴더 코드를 읽어 원인을 찾습니다'; ask.onclick = ev2 => { ev2.stopPropagation(); tlAsk(t, e); };
+      const cp = el('button', 'ib', '복사'); cp.onclick = ev2 => { ev2.stopPropagation(); navigator.clipboard.writeText(e.text).then(() => toast('복사했습니다')); };
+      const only = el('button', 'ib', '비슷한 줄만'); only.title = '이 줄의 앞 낱말들로 거르기'; only.onclick = ev2 => { ev2.stopPropagation(); t.q = tlKey(e.text); $('#tlQ').value = t.q; tlDraw(t); };
+      a.append(ask, cp, only); r.append(a);
+    }
+    box.append(r);
+  }
+  if (!t.ents.length) box.append(el('div', 'tl-more', t.srcs.some(s => s.err) ? t.srcs.map(s => s.err).filter(Boolean).join(' · ') : '아직 줄이 없습니다 — 새 줄이 생기면 1초 안에 나옵니다'));
+  else if (!hit.length) box.append(el('div', 'tl-more', '거르기에 맞는 줄이 없습니다'));
+  $('#tlFollow').classList.toggle('on', t.follow); $('#tlFollow').textContent = t.follow ? '⏵ 따라가는 중' : '⏸ 멈춤 — 맨 아래로';
+  $('#tlStat').textContent = hit.length.toLocaleString() + ' / ' + t.ents.length.toLocaleString() + '줄';
+  if (t.follow) box.scrollTop = box.scrollHeight;
+}
+function tlKey(s) {                                  // 「비슷한 줄」 — 시각·숫자를 뺀 앞쪽 낱말 셋
+  const w = s.replace(/\[[^\]]*\]|\d[\d:.\-/T+Z]*/g, ' ').split(/\s+/).filter(x => x.length > 2 && !/^[\W_]+$/.test(x));
+  return w.slice(0, 3).join(' ');
+}
+async function tlAsk(t, e) {
+  if (!hasClaude) { toast('이 PC 에서 claude 를 찾지 못했습니다 — Claude Code 를 설치·로그인해 주세요'); return; }
+  if (!root) { toast('왼쪽에서 작업 폴더를 먼저 고르세요 — 그 폴더 코드를 읽어 원인을 찾습니다'); return; }
+  const q = await askText(e.src.name + ' 의 이 줄에 대해 claude 에 물을 말 (비워 두면 「왜 났나·어디를 보나·어떻게 고치나」)', ''); if (q == null) return;
+  const i = t.ents.indexOf(e), before = t.ents.slice(Math.max(0, i - 20), i).filter(x => x.src === e.src).map(x => x.text).join('\n');
+  drawer('side'); pane('ai');
+  aiRun({ kind: 'log', root: root.key, path: e.src.path, sel: e.text, before, q }, { kind: 'log', q: q || '이 오류 — 원인·고칠 곳', rootPath: root.path });
+}
+async function logItems(q) {
+  let v; try { v = await get('/api/ide/logs'); } catch (e) { return [{ label: e.message, run: () => {} }]; }
+  const out = [], into = tlAddTo;
+  for (const x of v.list) {
+    if (!x.dir) out.push({ label: tlFile(x.path), sub: ' ' + x.path + (x.exists ? '' : ' — 없음'), run: () => openTail(x.path, into) });
+    else for (const f of x.files) out.push({ label: f.name, sub: ' ' + x.path + ' · ' + (f.size / 1024).toFixed(0) + 'KB · ' + new Date(f.mtime * 1000).toLocaleString(), run: () => openTail(f.path, into) });
+  }
+  out.push({ label: '＋ 로그 파일·폴더 넣기', sub: ' 경로 — 예: C:\\xampp\\php\\logs\\php_error_log · 폴더를 넣으면 안의 로그를 고름', run: async () => {
+    const p = await askText('로그 파일이나 폴더 경로 (%변수% 됨)', ''); if (!p || !p.trim()) return;
+    try { const r = await post('/api/ide/logs', { add: p }); const x = r.list[0]; if (x && !x.dir) openTail(x.path, into); else { tlAddTo = into; quickOpen('logs'); } } catch (e) { toast(e.message); }
+  } });
+  for (const x of v.list) out.push({ label: '× 목록에서 빼기 — ' + tlFile(x.path), sub: ' ' + x.path + ' (파일은 그대로)', run: async () => { try { await post('/api/ide/logs', { del: x.path }); toast('뺐습니다'); } catch (e) { toast(e.message); } } });
+  return out.filter(i => qoHit(q, i.label, i.sub || ''));
+}
+$('#tlQ').oninput = () => { if (cur && cur.kind === 'tail') { cur.q = $('#tlQ').value; tlDraw(cur); } };
+$('#tlFollow').onclick = () => { if (cur && cur.kind === 'tail') { cur.follow = !cur.follow; tlDraw(cur); } };
+$('#tlMore').onclick = () => { if (cur && cur.kind === 'tail') tlOlder(cur); };
+$('#tlClear').onclick = () => { if (cur && cur.kind === 'tail') { cur.ents = []; for (const s of cur.srcs) { s.lastEnt = null; s.more = false; } cur.pick = null; tlDraw(cur); } };
+$('#tlAdd').onclick = () => { if (cur && cur.kind === 'tail') { tlAddTo = cur; quickOpen('logs'); } };
+$('#tlBody').onscroll = () => { const t = cur; if (!t || t.kind !== 'tail') return; const b = $('#tlBody'), end = b.scrollHeight - b.scrollTop - b.clientHeight < 24; if (end !== t.follow) { t.follow = end; $('#tlFollow').classList.toggle('on', end); $('#tlFollow').textContent = end ? '⏵ 따라가는 중' : '⏸ 멈춤 — 맨 아래로'; } };
+
 /* ---------- Ⓘ4 DB 보기 — SQLite 파일(트리에서 .db·.sqlite 를 열면) · MySQL(pymysql 있으면, 암호는 이 창에만). 읽기 전용이 기본 ---------- */
 const DB_RX = /\.(db|sqlite3?|db3)$/i;
 async function openDb(R, path, conn) {
@@ -3370,7 +3587,7 @@ async function loadStatus() {
 }
 /* 빨리 열기 상자 하나로 — file(Ctrl+P, 비우면 최근) · recent(Ctrl+E) · cmd(Ctrl+Shift+P, 「>」) · bm(Shift+F11) · 「:줄」 */
 let qoItems = [], qoSel = 0, qoSeq = 0, qoT = 0, qoMode = 'file';
-const QO_HINT = { file: '파일 이름 — 비워 두면 최근 파일 · > 명령 · :줄 번호', recent: '최근 파일 — 이름으로 거르기', cmd: '명령 — 이름으로 찾기 (작업대 · 편집기)', bm: '북마크 — 거르기', branch: '브랜치 — 고르면 바꿉니다(확인 창)', stash: 'stash — 넣어 두기·꺼내기', hist: '로컬 기록 — 저장 때 덮어쓰기 전 원본', run: '실행 — 구성·추천·지금 파일', rundel: '지울 실행 구성', mysql: 'MySQL 연결 — 암호는 열 때마다', ask: '이름' };
+const QO_HINT = { file: '파일 이름 — 비워 두면 최근 파일 · > 명령 · :줄 번호', recent: '최근 파일 — 이름으로 거르기', cmd: '명령 — 이름으로 찾기 (작업대 · 편집기)', bm: '북마크 — 거르기', branch: '브랜치 — 고르면 바꿉니다(확인 창)', stash: 'stash — 넣어 두기·꺼내기', hist: '로컬 기록 — 저장 때 덮어쓰기 전 원본', run: '실행 — 구성·추천·지금 파일', rundel: '지울 실행 구성', mysql: 'MySQL 연결 — 암호는 열 때마다', logs: '로그 — 넣어 둔 파일·폴더 · 새로 넣기', ask: '이름' };
 let qoAsk = null;                                                             // Ⓘ8 이름 묻기 {hint, cb}
 function askName(hint, def, cb) {
   qoAsk = { hint, cb }; quickOpen('ask');
@@ -3509,7 +3726,7 @@ function cmdItems() {
     T('이 줄을 고친 커밋 보기', '', lineCommit), T('브랜치 바꾸기', 'Ctrl+Shift+`', () => quickOpen('branch')),
     T('stash — 넣어 두기·꺼내기', '', () => quickOpen('stash')), T('로컬 기록(저장 때 남은 판)', '', () => quickOpen('hist')),
     T('실행 — 마지막 구성', 'Shift+F10', runLast), T('실행 구성 고르기·만들기', 'Alt+Shift+F10', () => quickOpen('run')), T('지금 파일 실행·테스트', 'Ctrl+Shift+F10', runHere),
-    T('설정(편집기·EditorConfig)', 'Ctrl+Alt+S · Ctrl+,', openSettings), T('DB — MySQL 연결', '', () => quickOpen('mysql')), T('DB — SQLite 파일 열기', '트리에서 .db·.sqlite', () => quickOpen('file')),
+    T('설정(편집기·EditorConfig)', 'Ctrl+Alt+S · Ctrl+,', openSettings), T('DB — MySQL 연결', '', () => quickOpen('mysql')), T('로그 보기', '로그 파일 따라가기·거르기·합치기', () => { tlAddTo = null; quickOpen('logs'); }), T('DB — SQLite 파일 열기', '트리에서 .db·.sqlite', () => quickOpen('file')),
     T('디버그 시작', 'Shift+F9', () => dbgStart()), T('PHP 웹 요청 받기 ' + (phpWeb.on ? '끄기' : '켜기'), '', () => { pane('dbg'); phpWebToggle(); }), T('PHP 내장 웹 서버로 띄우기(디버그)', '', () => { pane('dbg'); phpServe(); }), T('PHP 웹 디버그 — php.ini 줄', '', phpIni), T('디버그 칸', 'Alt+5', () => pane('dbg')), T('중단점 모두 보기', '', () => pane('dbg')),
     T('AI — 고른 부분 claude 에 묻기', 'Ctrl+Alt+Q', () => editor && aiAsk(editor)), T('AI — 고른 부분 고쳐 줘', 'Ctrl+Alt+I', () => editor && aiFix(editor)), T('AI 칸', '', () => { drawer('side'); pane('ai'); }),
     T('리팩터링 — 메서드 뽑기', 'Ctrl+Alt+M', () => editor && refactorDo(editor, 'method')), T('리팩터링 — 변수 뽑기', 'Ctrl+Alt+V', () => editor && refactorDo(editor, 'var')), T('리팩터링 — 변수 인라인', 'Ctrl+Alt+N', () => editor && refactorDo(editor, 'inline')), T('리팩터링 — 인자 바꾸기', 'Ctrl+F6', () => editor && sigDo(editor)), T('리팩터링 — 다른 파일로 옮기기', 'F6', () => editor && moveDo(editor)), T('AI 이어 쓰기', 'Alt+\\', () => editor && aiInline(editor)),
@@ -3533,8 +3750,8 @@ async function qoFind() {
     qoDraw(); return;
   }
   if (mode === 'cmd') { qoItems = cmdItems().filter(c => qoHit(q, c.label, c.sub, c.tip || '')).slice(0, 80); qoSel = 0; qoDraw(); if (!qoItems.length) $('#qoList').append(el('div', 'more', '없습니다')); return; }
-  if (mode === 'branch' || mode === 'stash' || mode === 'hist' || mode === 'run' || mode === 'rundel' || mode === 'mysql') {
-    const xs = mode === 'mysql' ? mysqlItems(q) : mode === 'hist' ? await histItems(q) : mode === 'run' || mode === 'rundel' ? await runItems(q, mode === 'rundel') : await refItems(mode, q);
+  if (mode === 'branch' || mode === 'stash' || mode === 'hist' || mode === 'run' || mode === 'rundel' || mode === 'mysql' || mode === 'logs') {
+    const xs = mode === 'logs' ? await logItems(q) : mode === 'mysql' ? mysqlItems(q) : mode === 'hist' ? await histItems(q) : mode === 'run' || mode === 'rundel' ? await runItems(q, mode === 'rundel') : await refItems(mode, q);
     if (seq !== qoSeq) return;
     qoItems = xs.slice(0, 200); qoSel = 0; qoDraw(); if (!qoItems.length) $('#qoList').append(el('div', 'more', '없습니다'));
     return;

@@ -1282,7 +1282,84 @@ def ai_completion(text):
     return out.replace(AI_MARK, "")
 
 
+# ── 로그 보기(2차 ②, 12-14) — 실시간 따라가기 · 앞쪽 더 읽기. 읽을 수 있는 곳은 chat.py 가 정한다(등록한 파일·폴더 · 작업 폴더 안) ──
+LOG_CHUNK = 256 * 1024
+
+
+def _log_decode(raw):
+    for enc in ("utf-8", "cp949"):
+        try:
+            return raw.decode(enc), enc
+        except UnicodeDecodeError:
+            continue
+    return raw.decode("utf-8", "replace"), "utf-8?"
+
+
+def log_read(full, frm=-1, before=None, maxb=LOG_CHUNK, now=None):
+    """로그 파일 한 덩이. frm<0 = 끝에서 maxb · frm>=0 = 거기부터 새로 붙은 것(최대 4배) · before = 그 앞 maxb.
+    줄 경계에 맞춰 자른다 — 처음·앞쪽 읽기는 첫 반쪽 줄을 버리고, 끝에 막 쓰는 중인 반쪽 줄(2초 안)은 다음 번으로 미룬다.
+    파일이 줄었으면(새 파일로 갈림·비움) rotated=True 로 끝에서 다시."""
+    if not os.path.isfile(full):
+        raise ValueError("파일이 없습니다 — " + full)
+    st = os.stat(full)
+    size, rotated = st.st_size, False
+    if before is not None:
+        end = max(0, min(int(before), size))
+        start = max(0, end - maxb)
+    elif frm < 0 or frm > size:
+        rotated = frm > size
+        start, end = max(0, size - maxb), size
+    else:
+        start, end = frm, min(size, frm + maxb * 4)
+    try:
+        with open(full, "rb") as f:
+            f.seek(start)
+            raw = f.read(end - start)
+    except OSError as e:
+        raise ValueError("로그를 읽지 못했습니다 — %s" % e)
+    if start > 0 and (before is not None or frm < 0 or rotated):
+        i = raw.find(b"\n")
+        if i >= 0 and (before is None or i + 1 < len(raw)):
+            raw, start = raw[i + 1:], start + i + 1
+    if raw and not raw.endswith(b"\n") and end == size and before is None and (now or time.time()) - st.st_mtime < 2:
+        j = raw.rfind(b"\n")
+        raw = raw[:j + 1] if j >= 0 else b""
+        end = start + len(raw)
+    text, enc = _log_decode(raw)
+    return {"path": full, "size": size, "start": start, "end": end, "text": text, "enc": enc,
+            "mtime": st.st_mtime, "rotated": rotated, "more": start > 0}
+
+
+def log_dir(full, limit=60):
+    """등록한 폴더 안 로그 파일(한 단계) — 최근 바뀐 순."""
+    out = []
+    try:
+        for e in os.scandir(full):
+            if e.is_file() and not e.name.startswith(".") and re.search(r"\.(log|txt|out|err)(\.\d+)?$|log", e.name, re.I):
+                st = e.stat()
+                out.append({"name": e.name, "path": e.path, "size": st.st_size, "mtime": st.st_mtime})
+    except OSError:
+        return []
+    out.sort(key=lambda x: -x["mtime"])
+    return out[:limit]
+
+
+def ai_log_prompt(d):
+    """로그 줄에 대해 묻기 — 작업 폴더에서 읽기 도구만."""
+    sel = str(d.get("sel") or "")[:AI_SEL_MAX]
+    if not sel.strip():
+        raise ValueError("고른 로그 줄이 비었습니다")
+    path = str(d.get("path") or "")[:300]
+    before = str(d.get("before") or "")[-4000:]
+    q = str(d.get("q") or "").strip()[:4000] or "이 오류가 왜 났는지, 어디(파일·줄)를 보면 되는지, 어떻게 고치면 되는지 알려 주세요."
+    return ("로그 파일 `%s` 에서 사용자가 고른 줄에 대한 질문입니다. 작업 폴더의 코드를 읽어 원인을 찾아도 됩니다(읽기만, 고치지 말 것).\n"
+            "한국어로 핵심만 답하세요. 코드를 보여 줄 땐 ``` 블록으로.\n\n%s[고른 로그]\n```\n%s\n```\n\n[질문]\n%s\n"
+            % (path, ("[바로 앞 로그 — 참고만]\n```\n%s\n```\n\n" % before) if before.strip() else "", sel, q))
+
+
 def ai_prompt(kind, d):
+    if kind == "log":
+        return ai_log_prompt(d)
     if kind == "complete":
         return ai_complete_prompt(d)
     path, lang = str(d.get("path") or "")[:300], str(d.get("lang") or "")[:40]

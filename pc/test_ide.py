@@ -180,5 +180,33 @@ class Ide(unittest.TestCase):
         self.assertEqual(ide.find(self.root, "x", "text")["items"], [])                                  # 한 글자 내용 찾기는 안 함
 
 
+    def test_log_read_tail_follow_before_rotate(self):                                                  # 2차 ② 로그 보기
+        p = os.path.join(self.tmp, "app.log")
+        put(p, "".join("줄%03d\n" % i for i in range(300)))
+        old = os.path.getmtime(p) + 10
+        r = ide.log_read(p, -1, maxb=200, now=old)
+        self.assertTrue(r["text"].startswith("줄") and r["text"].endswith("\n") and r["more"])             # 첫 반쪽 줄은 버림
+        self.assertEqual(r["end"], os.path.getsize(p))
+        b = ide.log_read(p, before=r["start"], maxb=200, now=old)
+        self.assertEqual(b["end"], r["start"])
+        self.assertTrue((b["text"] + r["text"]).endswith("줄299\n"))
+        with open(p, "ab") as f:
+            f.write("[14-Dec-2026 10:00:00] PHP Fatal error: 한글\n반쪽".encode("utf-8"))
+        n = ide.log_read(p, r["end"])                                                                    # 막 쓰는 반쪽 줄은 미룸
+        self.assertEqual(n["text"], "[14-Dec-2026 10:00:00] PHP Fatal error: 한글\n")
+        n2 = ide.log_read(p, n["end"], now=os.path.getmtime(p) + 5)                                      # 2초 지나면 보여 줌
+        self.assertEqual(n2["text"], "반쪽")
+        put(p, "새 파일\n")
+        z = ide.log_read(p, n2["end"], now=os.path.getmtime(p) + 5)
+        self.assertTrue(z["rotated"])
+        self.assertEqual(z["text"], "새 파일\n")
+        put(p, "오류 발생\n".encode("cp949"))
+        self.assertEqual(ide.log_read(p, 0, now=os.path.getmtime(p) + 5)["enc"], "cp949")
+        with self.assertRaises(ValueError):
+            ide.log_read(os.path.join(self.tmp, "없음.log"))
+        self.assertEqual([x["name"] for x in ide.log_dir(self.tmp)][0], "app.log")                       # 최근 바뀐 순
+        self.assertIn("고른 로그", ide.ai_prompt("log", {"sel": "Fatal", "path": p}))
+
+
 if __name__ == "__main__":
     unittest.main()
