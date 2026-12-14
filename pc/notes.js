@@ -4,7 +4,9 @@
    - 보기(마크다운) ↔ 고치기(Ctrl+E). 고치면 0.7초 뒤 저절로 저장. [[ 를 치면 노트 이름 추천.
    - [[링크]] 를 누르면 그 노트(없으면 새로 — 쓰면 만들어진다). 아래에 「이 노트를 가리키는 노트」(백링크).
    - 오늘 노트(Alt+D) = 2026-12-03 같은 이름, 처음엔 할 일·메모·오늘 끝낸 일(D&C 대화) 틀.
-   - 보기에서 - [ ] 칸을 누르면 바로 체크하고 저장. 그림·HTML 은 그리지 않는다(글자만 — 붙여 넣은 글이 화면을 못 건드리게). */
+   - 보기에서 - [ ] 칸을 누르면 바로 체크하고 저장. 그림·HTML 은 그리지 않는다(글자만 — 붙여 넣은 글이 화면을 못 건드리게).
+   - 12-14 Logseq 결(기능만): 「할 일 모음」(모든 노트의 안 끝난 - [ ]) · {{query #태그}} 줄 = 맞는 줄 모아 보기 ·
+     백링크 아래 「링크 없는 언급」(이름이 [[ ]] 없이 나온 곳, 「링크로」 누르면 [[이름]] 으로). */
 (function () {
   'use strict';
   const CSS = `
@@ -53,6 +55,24 @@
 .nt-sug div.on{background:var(--spine);color:var(--onspine)}
 .nt-sug div small{color:inherit;opacity:.7;margin-left:6px}
 .nt-hint{color:var(--muted);font-size:13px;padding:30px 20px}
+.nt-head[hidden],.nt-back[hidden]{display:none}
+.nt-hits .tag{color:var(--muted);font-size:.92em}
+.nt-q{margin:.6em 0;border:1px solid var(--line);background:var(--solid)}
+.nt-q>.nt-qh{display:flex;gap:8px;align-items:center;padding:4px 10px;border-bottom:1px solid var(--line);font-size:12px;color:var(--muted)}
+.nt-q>.nt-qh b{color:var(--text);font-weight:600}
+.nt-hits{padding:4px 10px 6px;font-size:13.5px}
+.nt-hits .nt-grp{margin-top:6px}
+.nt-hits .nt-grp>button{border:0;background:none;padding:0;font:inherit;font-size:12px;color:var(--muted);cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+.nt-hits .nt-hit{display:flex;gap:6px;align-items:baseline;padding:2px 0 2px 4px}
+.nt-hits .nt-hit input{margin:0;cursor:pointer;flex:none}
+.nt-hits .nt-hit.done>span{color:var(--muted);text-decoration:line-through}
+.nt-hits .nt-none,.nt-tasks>.nt-none{color:var(--muted);font-size:12.5px;padding:4px 0}
+.nt-tasks{padding:14px 22px 30px;max-width:820px}
+.nt-tasks h2{font-family:var(--display);font-size:18px;margin:0 0 4px}
+.nt-back .nt-ul{margin-top:8px}
+.nt-back .nt-ulr{display:flex;gap:6px;align-items:flex-start}
+.nt-back .nt-ulr>button:first-child{flex:1;min-width:0}
+.nt-back .nt-ulr .nt-lk{width:auto;flex:none;border:1px solid var(--line);padding:0 6px;font-size:11.5px;color:var(--muted)}
 @media (max-width:720px){.nt-head{flex-wrap:wrap}.nt-name{flex-basis:100%}.nt-head .nt-st{margin-right:auto}.nt-main{flex-direction:column}.nt-list{width:auto;max-height:28%;border-right:0;border-bottom:1px solid var(--line)}}
 `;
   const E = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
@@ -100,6 +120,11 @@
         code.textContent = buf.join('\n'); pre.append(code); out.append(pre); i++; continue;
       }
       if (!t) { flush(); i++; continue; }
+      if ((m = /^\{\{\s*(?:query|쿼리)\s+(.+?)\s*\}\}$/i.exec(t))) {     // {{query #태그}} — 맞는 줄 모아 보기
+        flush(); const box = E('div', 'nt-q'), h = E('div', 'nt-qh'), list = E('div', 'nt-hits');
+        h.append(E('b', '', '쿼리'), E('span', '', m[1])); list.append(E('div', 'nt-none', '찾는 중…')); box.append(h, list); out.append(box);
+        if (ctx.query) ctx.query(m[1], list); i++; continue;
+      }
       if ((m = /^(#{1,4})\s+(.*)$/.exec(t))) { flush(); const h = E('h' + m[1].length); h.append(inline(m[2], ctx)); out.append(h); i++; continue; }
       if (/^(-{3,}|\*{3,}|_{3,})$/.test(t)) { flush(); out.append(E('hr')); i++; continue; }
       if (/^>\s?/.test(t)) {
@@ -133,10 +158,11 @@
     const api = b => opts.api('/api/notes', b), toast = opts.toast || (() => {});
     const root = E('div', 'nt'), top = E('div', 'nt-top'), main = E('div', 'nt-main'), listBox = E('div', 'nt-list'), ed = E('div', 'nt-ed');
     const q = E('input'); q.placeholder = '노트 찾기 — 이름·내용'; q.type = 'search';
-    const bToday = E('button', 'iconbtn', '오늘'), bNew = E('button', 'iconbtn', '새 노트'), bAll = E('button', 'iconbtn', '모두 내보내기'), bX = E('button', 'iconbtn', '닫기');
+    const bTasks = E('button', 'iconbtn', '할 일 모음'), bToday = E('button', 'iconbtn', '오늘'), bNew = E('button', 'iconbtn', '새 노트'), bAll = E('button', 'iconbtn', '모두 내보내기'), bX = E('button', 'iconbtn', '닫기');
     bAll.title = '노트 전부를 zip 하나로 — 문서 › D&C 내보내기 폴더에';
     bToday.title = '오늘 노트 — 날짜 이름(Alt+D)'; bNew.title = '새 노트'; bX.title = '노트 닫기';
-    top.append(E('h2', '', '노트'), q, E('span', 'sp'), bToday, bNew, bAll, bX);
+    bTasks.title = '모든 노트의 안 끝난 - [ ] 할 일을 한곳에';
+    top.append(E('h2', '', '노트'), q, E('span', 'sp'), bTasks, bToday, bNew, bAll, bX);
     main.append(listBox, ed); root.append(top, main); host.replaceChildren(root);
 
     let notes = [], names = new Set(), cur = null, mode = 'view', timer = null, dirty = false, saving = null, alive = true;
@@ -181,7 +207,7 @@
       bMode.title = (mode === 'view' ? '고치기' : '보기') + ' (Ctrl+E)'; bDel.hidden = bOut.hidden = !cur.exists;
       setSt();
       if (mode === 'edit') { if (ta.value !== cur.text) ta.value = cur.text; body.replaceChildren(ta); setTimeout(() => ta.focus(), 0); }
-      else { const v = E('div', 'nt-view'); v.append(render(cur.text, { has, go: n => open(n), toggle })); body.replaceChildren(v); }
+      else { const v = E('div', 'nt-view'); v.append(render(cur.text, { has, go: n => open(n), toggle, query: runQuery })); body.replaceChildren(v); }
       drawBack();
     }
     function setSt(t) { st.textContent = t || (!cur ? '' : !cur.exists ? '새 노트 — 쓰면 저장됩니다' : dirty ? '고치는 중…' : '저장됨 ' + when(cur.mtime)); }
@@ -189,6 +215,55 @@
       back.replaceChildren(); const bl = cur.backlinks || [];
       back.hidden = false; back.append(E('div', 't', bl.length ? '이 노트를 가리키는 노트 ' + bl.length : '이 노트를 가리키는 노트 없음 — 다른 노트에 [[' + cur.name + ']] 로 이어 보세요'));
       for (const b of bl) { const x = E('button'); x.append(E('b', '', b.name), E('small', '', (b.lines || []).join(' · '))); x.onclick = () => open(b.name); back.append(x); }
+      const ul = cur.unlinked || [];
+      if (!ul.length) return;
+      back.append(E('div', 't nt-ul', '링크 없는 언급 ' + ul.length + ' — 이름이 [[ ]] 없이 나온 노트'));
+      for (const b of ul) {
+        const row = E('div', 'nt-ulr'), x = E('button'), lk = E('button', 'nt-lk', '링크로');
+        x.append(E('b', '', b.name + (b.count > 1 ? ' ×' + b.count : '')), E('small', '', (b.lines || []).join(' · '))); x.onclick = () => open(b.name);
+        lk.title = '「' + b.name + '」 안의 「' + cur.name + '」 을 [[' + cur.name + ']] 로 바꿉니다';
+        lk.onclick = async () => {
+          await flushSave();
+          try { const j = await api({ link: { target: b.name, name: cur.name } }); toast(j.changed + '곳을 링크로 바꿨습니다'); cur = Object.assign(cur, await api({ read: cur.name })); drawEd(); }
+          catch (e) { toast(e.message); }
+        };
+        row.append(x, lk); back.append(row);
+      }
+    }
+    /* 할 일 모음 · 쿼리 — 줄 목록(노트별로), 할 일은 여기서 바로 체크(그 줄 글이 같을 때만) */
+    function drawHits(box, items, more, again) {
+      box.replaceChildren();
+      if (!items.length) { box.append(E('div', 'nt-none', '맞는 줄이 없습니다')); return; }
+      let grp = null, gname = null;
+      for (const it of items) {
+        if (it.name !== gname) { gname = it.name; grp = E('div', 'nt-grp'); const nb = E('button', '', it.name); nb.onclick = () => open(it.name, null, it.line); grp.append(nb); box.append(grp); }
+        const row = E('div', 'nt-hit' + (it.task && it.task !== ' ' ? ' done' : '')), sp = E('span');
+        if (it.task) {
+          const c = E('input'); c.type = 'checkbox'; c.checked = it.task !== ' ';
+          c.onclick = async e => {
+            e.stopPropagation(); await flushSave();
+            try { await api({ toggle: { name: it.name, line: it.line, text: it.text, on: c.checked } });
+              if (cur && cur.name.toLowerCase() === it.name.toLowerCase()) Object.assign(cur, await api({ read: cur.name }));
+              again(); } catch (er) { toast(er.message); c.checked = !c.checked; }
+          };
+          row.append(c);
+        }
+        sp.append(inline(it.text, { has, go: n => open(n) })); row.append(sp); grp.append(row);
+      }
+      if (more) box.append(E('div', 'nt-none', '더 있습니다 — 앞의 것만 보입니다'));
+    }
+    async function runQuery(qq, box) {
+      try { const j = await api({ query: qq }); if (box.isConnected) drawHits(box, j.items || [], j.more, () => drawEd()); }
+      catch (e) { box.replaceChildren(E('div', 'nt-none', e.message)); }
+    }
+    async function showTasks() {
+      await flushSave(); cur = null; mode = 'view'; try { localStorage.removeItem('dnc-note'); } catch (e) {}
+      head.hidden = true; back.hidden = true; drawList();
+      const w = E('div', 'nt-tasks'), list = E('div', 'nt-hits'); list.append(E('div', 'nt-none', '모으는 중…'));
+      w.append(E('h2', '', '할 일 모음'), E('div', 'nt-none', '모든 노트의 안 끝난 - [ ] — 최근 고친 노트 먼저, 체크하면 그 노트에 저장'), list);
+      body.replaceChildren(w);
+      try { const j = await api({ tasks: 1 }); if (list.isConnected && !cur) drawHits(list, j.tasks || [], j.more, showTasks); }
+      catch (e) { list.replaceChildren(E('div', 'nt-none', e.message)); }
     }
 
     function queueSave() { dirty = true; setSt(); clearTimeout(timer); timer = setTimeout(save, 700); }
@@ -289,6 +364,7 @@
     bOut.onclick = () => cur && cur.exists && out({ note: cur.name });
     bAll.onclick = () => out({ notes_all: 1 });
     bToday.onclick = today;
+    bTasks.onclick = showTasks;
     bNew.onclick = () => { let n = '새 노트', k = 2; while (has(n)) n = '새 노트 ' + k++; open(n).then(() => { mode = 'edit'; drawEd(); nameIn.focus(); nameIn.select(); }); };
     bX.onclick = () => opts.close && opts.close();
     q.oninput = () => { clearTimeout(q.t); q.t = setTimeout(loadList, 200); };
@@ -308,7 +384,7 @@
     });
     return {
       stop() { alive = false; flushSave(); document.removeEventListener('keydown', onKey); window.removeEventListener('beforeunload', onLeave); },
-      open, today, ready,
+      open, today, ready, tasks: showTasks,
     };
   }
   window.Notes = { mount, render };

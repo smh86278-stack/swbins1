@@ -15,6 +15,8 @@ EXT = ".md"
 MAX_TEXT = 1_000_000                  # 노트 하나 1MB — 이보다 크면 메모가 아니라 파일이다
 BAD = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
 LINK = re.compile(r"\[\[([^\[\]|#\n]+)(#[^\[\]|\n]*)?(\|[^\[\]\n]*)?\]\]")
+TASK = re.compile(r"^(\s*(?:[-*+]|\d+[.)])\s+)\[([ xX])\]\s?(.*)$")          # - [ ] 할 일 — 2 = 표시, 3 = 글
+QUERY = re.compile(r"^\{\{\s*(?:query|쿼리)\s+(.+?)\s*\}\}$", re.I)           # {{query #태그}} 줄
 RESERVED = {"CON", "PRN", "AUX", "NUL", *("COM%d" % i for i in range(1, 10)), *("LPT%d" % i for i in range(1, 10))}
 
 
@@ -100,9 +102,11 @@ class Notes:
     def read(self, name):
         real = self._find(name)
         if real is None:
-            return {"name": safe_name(name), "exists": False, "text": "", "mtime": 0, "backlinks": self.backlinks(name)}
+            return {"name": safe_name(name), "exists": False, "text": "", "mtime": 0, "backlinks": self.backlinks(name),
+                    "unlinked": self.unlinked(name)}
         p = os.path.join(self.dir, real + EXT)
-        return {"name": real, "exists": True, "text": self._text(real), "mtime": os.stat(p).st_mtime, "backlinks": self.backlinks(real)}
+        return {"name": real, "exists": True, "text": self._text(real), "mtime": os.stat(p).st_mtime, "backlinks": self.backlinks(real),
+                "unlinked": self.unlinked(real)}
 
     def backlinks(self, name):
         """이 노트를 [[ ]] 로 가리키는 다른 노트들 — 그 줄과 함께."""
@@ -115,7 +119,9 @@ class Notes:
                 text = self._text(n)
             except OSError:
                 continue
-            lines = [ln.strip()[:160] for ln in text.splitlines() if any(m.group(1).strip().casefold() == want for m in LINK.finditer(ln))]
+            tag = re.compile(r"(?:^|(?<=\s))#" + re.escape(want) + r"(?![0-9A-Za-z가-힣_\-/])", re.I) if " " not in want else None   # #이름 태그도 가리키는 것으로
+            lines = [ln.strip()[:160] for ln in text.splitlines()
+                     if any(m.group(1).strip().casefold() == want for m in LINK.finditer(ln)) or (tag and tag.search(ln))]
             if lines:
                 out.append({"name": n, "lines": lines[:3]})
         out.sort(key=lambda x: x["name"].casefold())
@@ -185,9 +191,148 @@ class Notes:
                 z.write(os.path.join(self.dir, n + EXT), n + EXT)
         return len(names)
 
+    # ---------- 12-14 Logseq 결(기능만) — 할 일 모음 · 쿼리 · 링크 없는 언급
+    def _all(self):
+        """(이름, mtime, 본문) — 최근 고친 노트 먼저."""
+        out = []
+        for n in self._files():
+            try:
+                out.append((n, os.stat(os.path.join(self.dir, n + EXT)).st_mtime, self._text(n)))
+            except OSError:
+                continue
+        out.sort(key=lambda x: -x[1])
+        return out
+
+    def tasks(self, limit=300):
+        """모든 노트의 안 끝난 - [ ] 줄(내용 있는 것만) → [{name, line, text}]."""
+        out = []
+        for n, _mt, text in self._all():
+            for i, ln in enumerate(text.split("\n")):
+                m = TASK.match(ln)
+                if m and m.group(2) == " " and m.group(3).strip():
+                    out.append({"name": n, "line": i, "text": m.group(3).strip()[:300], "task": " "})
+                    if len(out) >= limit:
+                        return {"tasks": out, "more": True}
+        return {"tasks": out, "more": False}
+
+    def toggle(self, name, line, text, on):
+        """다른 화면(할 일 모음·쿼리)에서 체크 — 그 줄 글이 아직 같을 때만 바꾼다(그 사이 고쳤으면 거절)."""
+        real = self._find(name)
+        if real is None:
+            raise ValueError("없는 노트입니다")
+        src = self._text(real)
+        ls = src.split("\n")
+        i = int(line)
+        m = TASK.match(ls[i]) if 0 <= i < len(ls) else None
+        if not m or m.group(3).strip()[:300] != str(text or "").strip()[:300]:
+            raise ValueError("그 사이 노트가 바뀌었습니다 — 다시 불러 주세요")
+        ls[i] = ls[i][:m.start(2)] + ("x" if on else " ") + ls[i][m.end(2):]
+        return self.save(real, "\n".join(ls))
+
+    def query(self, q, limit=200):
+        """{{query …}} — 「#태그」 그 태그가 붙은 줄 · 「할 일」「todo」 안 끝난 할 일 · 「[[이름]]」 그 노트를 가리키는 줄 · 그 밖은 글자가 든 줄."""
+        q = " ".join(str(q or "").split())
+        if not q:
+            raise ValueError("무엇을 찾을지 적어 주세요 — 예: {{query #회의}}")
+        if q.casefold() in ("할 일", "할일", "todo", "task", "tasks"):
+            t = self.tasks(limit)
+            return {"q": q, "kind": "tasks", "items": t["tasks"], "more": t["more"]}
+        m = LINK.fullmatch(q)
+        if m:
+            want = m.group(1).strip().casefold()
+            hit = lambda ln: any(x.group(1).strip().casefold() == want for x in LINK.finditer(ln))
+            kind = "link"
+        elif re.fullmatch(r"#[0-9A-Za-z가-힣_\-/]+", q):
+            rx = re.compile(r"(?:^|(?<=\s))" + re.escape(q) + r"(?![0-9A-Za-z가-힣_\-/])", re.I)
+            hit = lambda ln: bool(rx.search(ln))
+            kind = "tag"
+        else:
+            low = q.casefold()
+            hit = lambda ln: low in ln.casefold()
+            kind = "text"
+        items = []
+        for n, _mt, text in self._all():
+            for i, ln in enumerate(text.split("\n")):
+                if not ln.strip() or QUERY.match(ln.strip()) or not hit(ln):
+                    continue
+                it = {"name": n, "line": i, "text": ln.strip()[:300]}
+                tm = TASK.match(ln)
+                if tm:
+                    it["task"], it["text"] = tm.group(2), tm.group(3).strip()[:300]
+                items.append(it)
+                if len(items) >= limit:
+                    return {"q": q, "kind": kind, "items": items, "more": True}
+        return {"q": q, "kind": kind, "items": items, "more": False}
+
+    @staticmethod
+    def _plain_spans(text):
+        """[[ ]] 와 `코드` 밖의 구간들 — 링크 없는 언급은 여기서만 찾는다."""
+        at = 0
+        for m in re.finditer(r"\[\[[^\[\]\n]*\]\]|`[^`\n]*`", text):
+            yield at, m.start()
+            at = m.end()
+        yield at, len(text)
+
+    def unlinked(self, name):
+        """이 노트 이름이 [[ ]] 없이 나온 다른 노트들 — 그 줄과 함께(이름 2글자 이상만)."""
+        real = self._find(name) or safe_name(name)
+        if len(real) < 2:
+            return []
+        rx = re.compile(r"(?<!#)" + re.escape(real), re.I)       # #이름 태그는 이미 가리키는 것
+        out = []
+        for n, _mt, text in self._all():
+            if n.casefold() == real.casefold():
+                continue
+            lines = []
+            for ln in text.split("\n"):
+                if any(rx.search(ln, a, b) for a, b in self._plain_spans(ln)):
+                    lines.append(ln.strip()[:160])
+            if lines:
+                out.append({"name": n, "lines": lines[:3], "count": len(lines)})
+        out.sort(key=lambda x: x["name"].casefold())
+        return out
+
+    def link_mentions(self, target, name):
+        """target 노트 안의 name 언급(링크 밖)을 [[name]] 으로 — 대소문자가 다르면 [[name|보이던 글]]."""
+        real = self._find(name)
+        tgt = self._find(target)
+        if real is None or tgt is None:
+            raise ValueError("없는 노트입니다")
+        rx = re.compile(r"(?<!#)" + re.escape(real), re.I)
+        src = self._text(tgt)
+        out, n = [], 0
+        for ln in src.split("\n"):
+            parts, at = [], 0
+            for a, b in self._plain_spans(ln):
+                parts.append(ln[at:a])
+                seg = ln[a:b]
+
+                def sub(m):
+                    nonlocal n
+                    n += 1
+                    return "[[" + real + "]]" if m.group(0) == real else "[[" + real + "|" + m.group(0) + "]]"
+                parts.append(rx.sub(sub, seg))
+                at = b
+            out.append("".join(parts))
+        if not n:
+            return {"ok": True, "changed": 0}
+        self.save(tgt, "\n".join(out))
+        return {"ok": True, "changed": n}
+
     def action(self, data):
-        """POST /api/notes 한 곳으로 — {list:q} · {read:name} · {save:{name,text,base}} · {rename:{from,to}} · {remove:name}."""
+        """POST /api/notes 한 곳으로 — {list:q} · {read:name} · {save:{name,text,base}} · {rename:{from,to}} · {remove:name}
+        · {tasks:1} · {toggle:{name,line,text,on}} · {query:q} · {link:{target,name}}(12-14)."""
         data = data if isinstance(data, dict) else {}
+        if "tasks" in data:
+            return self.tasks()
+        if isinstance(data.get("toggle"), dict):
+            t = data["toggle"]
+            return self.toggle(t.get("name"), t.get("line", -1), t.get("text"), bool(t.get("on")))
+        if "query" in data:
+            return self.query(data.get("query"))
+        if isinstance(data.get("link"), dict):
+            k = data["link"]
+            return self.link_mentions(k.get("target"), k.get("name"))
         if "list" in data:
             return self.list(data.get("list"))
         if "read" in data:

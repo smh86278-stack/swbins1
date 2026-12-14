@@ -94,6 +94,51 @@ class NotesTest(unittest.TestCase):
         self.assertEqual(self.n.zip_all(z), 2)
         self.assertEqual(sorted(zipfile.ZipFile(z).namelist()), ["가.md", "나.md"])
 
+    def test_tasks_and_toggle(self):                                   # 12-14 할 일 모음
+        self.n.save("2026-12-14", "# 오늘\n- [ ] 보고서 쓰기\n- [x] 끝난 것\n- [ ] \n  - [ ] 안쪽 할 일 #급함")
+        self.n.save("회의", "1. [ ] 회의록 보내기")
+        t = self.n.tasks()["tasks"]
+        self.assertEqual(sorted(x["text"] for x in t), ["보고서 쓰기", "안쪽 할 일 #급함", "회의록 보내기"])
+        self.assertTrue(all(x["task"] == " " for x in t))
+        a = next(x for x in t if x["text"] == "보고서 쓰기")
+        self.n.toggle(a["name"], a["line"], a["text"], True)
+        self.assertIn("- [x] 보고서 쓰기", self.n.read("2026-12-14")["text"])
+        with self.assertRaises(ValueError):                             # 글이 바뀌었으면 거절
+            self.n.toggle(a["name"], a["line"], "다른 글", False)
+        self.assertEqual(len(self.n.action({"tasks": 1})["tasks"]), 2)
+
+    def test_query(self):
+        self.n.save("가", "회의 #프로젝트 시작\n#프로젝트2 는 다른 태그\n- [ ] 정리 #프로젝트\n{{query #프로젝트}}\n[[나]] 참고")
+        self.n.save("나", "그냥 글 회의")
+        q = self.n.query("#프로젝트")
+        self.assertEqual(q["kind"], "tag")
+        self.assertEqual([x["text"] for x in q["items"]], ["회의 #프로젝트 시작", "정리 #프로젝트"])
+        self.assertEqual(q["items"][1]["task"], " ")
+        self.assertEqual([x["name"] for x in self.n.query("[[나]]")["items"]], ["가"])
+        self.assertEqual(sorted(x["name"] for x in self.n.query("회의")["items"]), ["가", "나"])
+        self.assertEqual(self.n.query("할 일")["kind"], "tasks")
+        with self.assertRaises(ValueError):
+            self.n.query("  ")
+
+    def test_unlinked_and_link(self):
+        self.n.save("배포", "# 배포")
+        self.n.save("일지", "오늘 배포 준비\n[[배포]] 는 링크\n`배포` 는 코드\n어제도 배포함")
+        self.n.save("기타", "배포랑 상관없는 글 BAEPO")
+        self.n.save("태그", "#배포 로 단 줄")
+        u = {x["name"]: x for x in self.n.read("배포")["unlinked"]}
+        self.assertEqual(u["일지"]["count"], 2)
+        self.assertIn("기타", u)
+        self.assertNotIn("태그", u)                                      # #배포 태그는 언급이 아니라 링크
+        self.assertIn("태그", {x["name"] for x in self.n.read("배포")["backlinks"]})
+        r = self.n.action({"link": {"target": "일지", "name": "배포"}})
+        self.assertEqual(r["changed"], 2)
+        self.assertEqual(self.n.read("일지")["text"], "오늘 [[배포]] 준비\n[[배포]] 는 링크\n`배포` 는 코드\n어제도 [[배포]]함")
+        self.assertNotIn("일지", {x["name"] for x in self.n.unlinked("배포")})
+        self.n.save("API", "x")
+        self.n.save("메모", "api 호출")
+        self.n.link_mentions("메모", "API")
+        self.assertEqual(self.n.read("메모")["text"], "[[API|api]] 호출")
+
 
 if __name__ == "__main__":
     unittest.main()
