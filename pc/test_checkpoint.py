@@ -27,6 +27,10 @@ def read(d, name):
 @unittest.skipUnless(shutil.which("git"), "git 없음")
 class CheckpointTest(unittest.TestCase):
     def setUp(self):
+        self.shadow = tempfile.mkdtemp()                   # 숨김 저장소는 시험 폴더에(진짜 %LOCALAPPDATA% 를 안 건드리게)
+        self._old = (cp.SHADOW_DIR, cp.SHADOW_MAX_FILES)
+        cp.SHADOW_DIR = self.shadow
+        cp._GITDIR.clear()
         self.d = tempfile.mkdtemp()
         git(self.d, "init", "-q")
         git(self.d, "config", "user.email", "t@t")
@@ -41,15 +45,60 @@ class CheckpointTest(unittest.TestCase):
         write(self.d, "a.txt", "A2 (작업 전 고친 것)\n")       # 작업 전부터 있던 수정
 
     def tearDown(self):
+        cp.SHADOW_DIR, cp.SHADOW_MAX_FILES = self._old
+        cp._GITDIR.clear()
         shutil.rmtree(self.d, ignore_errors=True)
+        shutil.rmtree(self.shadow, ignore_errors=True)
 
-    def test_not_repo(self):
+    def test_not_repo_no_checkpoint_yet(self):
         d = tempfile.mkdtemp()
         try:
-            self.assertIsNone(cp.snap(d, "j1", "before"))
-            self.assertFalse(cp.info(d, "j1")["repo"])
+            self.assertFalse(cp.info(d, "j1")["repo"])                  # 남긴 적 없으면 숨김 저장소도 안 만든다
             with self.assertRaises(ValueError):
                 cp.restore(d, "j1")
+            self.assertEqual(os.listdir(self.shadow), [])
+        finally:
+            shutil.rmtree(d)
+
+    def test_shadow_snap_restore_redo(self):
+        """git 아닌 폴더 — 숨김 저장소에 남기고, 작업 폴더엔 아무것도 안 생긴다."""
+        d = tempfile.mkdtemp()
+        try:
+            write(d, "a.txt", "A1\n"); write(d, "gone.txt", "G\n"); write(d, "node_modules/x.js", "big\n")
+            self.assertTrue(cp.snap(d, "s-1", "before"))
+            self.assertEqual(sorted(os.listdir(d)), ["a.txt", "gone.txt", "node_modules"])
+            gd = cp.shadow_path(d)
+            self.assertTrue(os.path.isfile(os.path.join(gd, "HEAD")))
+            write(d, "a.txt", "A2 작업\n"); write(d, "new.txt", "N\n"); os.remove(os.path.join(d, "gone.txt")); write(d, "node_modules/x.js", "changed\n")
+            self.assertTrue(cp.snap(d, "s-1", "after"))
+            cp._GITDIR.clear()                                          # 메신저를 다시 켠 것처럼 — 경로로 다시 찾는다
+            inf = cp.info(d, "s-1")
+            self.assertTrue(inf["repo"] and inf["shadow"] and inf["before"] and inf["after"])
+            self.assertEqual(inf["n"], 3)                               # node_modules 는 안 셈
+            r = cp.restore(d, "s-1")
+            self.assertEqual(sorted(r["reverted"]), ["a.txt", "gone.txt"]); self.assertEqual(r["removed"], ["new.txt"])
+            self.assertEqual(read(d, "a.txt"), "A1\n"); self.assertEqual(read(d, "gone.txt"), "G\n")
+            self.assertEqual(read(d, "node_modules/x.js"), "changed\n")
+            r = cp.redo(d, "s-1")
+            self.assertEqual(read(d, "a.txt"), "A2 작업\n"); self.assertTrue(os.path.exists(os.path.join(d, "new.txt")))
+            self.assertFalse(os.path.exists(os.path.join(d, "gone.txt")))
+            import dnc_extra
+            df = dnc_extra.diff_file(d, "s-1", "a.txt")
+            self.assertIn("+A2 작업", df["diff"])
+        finally:
+            shutil.rmtree(d)
+
+    def test_shadow_too_big_or_wide(self):
+        d = tempfile.mkdtemp()
+        try:
+            for i in range(5):
+                write(d, "f%d.txt" % i, "x")
+            cp.SHADOW_MAX_FILES = 3
+            self.assertIsNone(cp.snap(d, "s-2", "before"))
+            self.assertEqual(os.listdir(self.shadow), [])
+            self.assertFalse(cp._shadow_ok(os.path.expanduser("~")))      # 사용자 폴더 자체
+            self.assertFalse(cp._shadow_ok(os.path.abspath(os.sep)))       # 드라이브 맨 위
+            self.assertFalse(cp._shadow_ok(os.path.dirname(self.shadow)))  # 숨김 저장소를 품은 폴더
         finally:
             shutil.rmtree(d)
 

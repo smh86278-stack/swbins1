@@ -49,9 +49,9 @@ def diff_file(folder, job_id, path):
     """그 작업이 바꾼 파일 하나의 before→after 차이. 작업이 바꾼 파일이 아니면 ValueError."""
     if not ID_RE.fullmatch(str(job_id or "")):
         raise ValueError("작업이 없습니다")
-    root = checkpoint.top(folder)
+    root = checkpoint.root_of(folder)                  # git 저장소 · 아니면 숨김 저장소(12-15)
     if not root:
-        raise ValueError("git 저장소가 아니라 차이를 볼 수 없습니다")
+        raise ValueError("이 폴더엔 스냅샷이 없어 차이를 볼 수 없습니다")
     b, a = checkpoint._rev(root, checkpoint.ref(job_id, "before")), checkpoint._rev(root, checkpoint.ref(job_id, "after"))
     if not (b and a):
         raise ValueError("이 작업의 스냅샷이 없습니다(이 기능 전에 끝난 작업)")
@@ -62,7 +62,8 @@ def diff_file(folder, job_id, path):
         if len(hit) != 1:
             raise ValueError("이 작업이 바꾼 파일이 아닙니다: %s" % rel)
         rel = hit[0]
-    code, out, err = _run(["git", "-C", root, "diff", "--no-color", "--no-ext-diff", "-U3", b, a, "--", rel], timeout=60)
+    raw = checkpoint._git(root, "-c", "core.quotepath=false", "diff", "--no-color", "--no-ext-diff", "-U3", b, a, "--", rel, timeout=60)
+    out = (raw or b"").decode("utf-8", "replace").strip()
     lines = out.splitlines()
     return {"path": rel, "status": changed[rel], "diff": "\n".join(lines[:DIFF_MAX]), "truncated": len(lines) > DIFF_MAX,
             "binary": "Binary files" in out[:400]}

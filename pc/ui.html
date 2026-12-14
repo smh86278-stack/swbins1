@@ -1996,7 +1996,7 @@ async function timelineDraw(t, box) {
   const js = v.jobs || [];
   box.replaceChildren();
   if (!js.length) { box.append(el('div', 'hint', '끝난 작업이 아직 없어요')); return; }
-  if (!js.some(j => j.repo)) { box.append(el('div', 'hint', 'git 저장소가 아닌 폴더라 시점을 남기지 않았어요')); }
+  if (!js.some(j => j.repo)) { box.append(el('div', 'hint', '시점을 남기지 않았어요 — 파일을 고치는 작업만 남기고, 너무 큰 폴더(2만 개·300MB 넘음)나 드라이브 맨 위·사용자 폴더 자체는 건너뜁니다')); }
   const act = async (j, k) => {
     const later = js.filter(x => x.id >= j.id), n = later.filter(x => k === 'redo' ? x.undo : x.n && !x.undo).length;
     const q = k === 'redo'
