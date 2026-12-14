@@ -117,7 +117,8 @@ class Todos:
         items = [x for x in (d.get("items") or []) if isinstance(x, dict) and x.get("id") and isinstance(x.get("title"), str)]
         log = d.get("log") if isinstance(d.get("log"), dict) else {}
         pomo = d.get("pomo") if isinstance(d.get("pomo"), dict) else {}
-        return {"items": items, "log": log, "pomo": pomo}
+        habits = [h for h in (d.get("habits") or []) if isinstance(h, dict) and h.get("id") and isinstance(h.get("title"), str)]
+        return {"items": items, "log": log, "pomo": pomo, "habits": habits}
 
     def _save(self, d):
         os.makedirs(os.path.dirname(self.path) or ".", exist_ok=True)
@@ -165,7 +166,17 @@ class Todos:
             items.append(x)
         # 끝낸 것은 7일 지난 것을 보여 주지 않는다(파일엔 남김)
         items = [x for x in items if not x.get("done") or now - float(x["done"]) < 7 * 86400]
-        return {"items": items, "today": int(today), "now": now, "pomos": int(d["pomo"].get(_day(now), 0))}
+        habits = []
+        for h in d["habits"]:
+            days = set(h.get("days") or [])
+            k, run = 0, 0                                            # 연속 — 오늘 안 했으면 어제부터 센다
+            if _day(now) not in days:
+                k = 1
+            while _day(now - (k + run) * 86400) in days:
+                run += 1
+            habits.append({"id": h["id"], "title": h["title"], "today": _day(now) in days, "streak": run,
+                           "week": [_day(now - i * 86400) in days for i in range(6, -1, -1)], "total": len(days)})
+        return {"items": items, "today": int(today), "now": now, "pomos": int(d["pomo"].get(_day(now), 0)), "habits": habits}
 
     # ---------- 바꾸기
     def edit(self, data, now=None):
@@ -175,7 +186,27 @@ class Todos:
             d = self._load()
             items = d["items"]
             it = next((x for x in items if x["id"] == data.get("id")), None)
-            if op == "add":
+            if op in ("habit_add", "habit_check", "habit_del"):           # 12-14 습관(TickTick 에서 기능만) — 날마다 체크·연속 일수
+                hs = d["habits"]
+                h = next((x for x in hs if x["id"] == data.get("id")), None)
+                if op == "habit_add":
+                    title = str(data.get("title") or "").strip()[:100]
+                    if not title:
+                        raise ValueError("습관 이름을 적어 주세요")
+                    if len(hs) >= 30:
+                        raise ValueError("습관은 30개까지입니다")
+                    hs.append({"id": uuid.uuid4().hex[:10], "title": title, "days": [], "created": now})
+                elif not h:
+                    raise ValueError("없는 습관입니다")
+                elif op == "habit_check":
+                    day = str(data.get("day") or _day(now))
+                    days = set(h.get("days") or [])
+                    on = data.get("on", day not in days)
+                    days.add(day) if on else days.discard(day)
+                    h["days"] = sorted(days)[-1000:]
+                else:
+                    hs.remove(h)
+            elif op == "add":
                 title = str(data.get("title") or "").strip()
                 if not title:
                     raise ValueError("할 일을 적어 주세요")

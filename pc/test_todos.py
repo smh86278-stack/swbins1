@@ -99,6 +99,26 @@ class TodosTest(unittest.TestCase):
         it2 = self.T.edit({"op": "add", "title": "그대로 내일", "parse": False}, now=now)["items"][0]
         self.assertEqual((it2["title"], it2["due"]), ("그대로 내일", None))
 
+    def test_habits(self):
+        day = 86400
+        t0 = time.mktime((2026, 12, 14, 9, 0, 0, 0, 0, -1))
+        h = self.T.edit({"op": "habit_add", "title": "물 마시기"}, now=t0)["habits"][0]
+        for k in (3, 2, 1):                                               # 사흘 전~어제
+            self.T.edit({"op": "habit_check", "id": h["id"], "on": True}, now=t0 - k * day)
+        s = self.T.view(t0)["habits"][0]
+        self.assertEqual((s["today"], s["streak"]), (False, 3))            # 오늘 아직 — 어제까지 3일
+        s = self.T.edit({"op": "habit_check", "id": h["id"]}, now=t0)["habits"][0]
+        self.assertEqual((s["today"], s["streak"], s["total"]), (True, 4, 4))
+        self.assertEqual(s["week"], [False, False, False, True, True, True, True])
+        s = self.T.edit({"op": "habit_check", "id": h["id"]}, now=t0)["habits"][0]   # 다시 누르면 풀림
+        self.assertFalse(s["today"])
+        self.assertEqual(self.T.view(t0 + 2 * day)["habits"][0]["streak"], 0)   # 이틀 건너뛰면 0
+        self.T.edit({"op": "add", "title": "할 일"}, now=t0)                # 할 일 바꿔도 습관은 남는다
+        self.assertEqual(len(self.T.view(t0)["habits"]), 1)
+        self.assertEqual(self.T.edit({"op": "habit_del", "id": h["id"]}, now=t0)["habits"], [])
+        with self.assertRaises(ValueError):
+            self.T.edit({"op": "habit_add", "title": " "})
+
     def test_jql(self):
         self.assertIn("assignee = currentUser()", todos.jira_jql())
         self.assertTrue(todos.jira_jql('P"X').startswith('project = "PX" AND'))

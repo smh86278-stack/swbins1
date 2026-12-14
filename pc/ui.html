@@ -890,6 +890,11 @@ button.worked:hover{color:var(--text);text-decoration:underline}
 .tcard .due.late{color:#b4442c;border-color:#b4442c;font-weight:600}
 .tcard .duein{width:100%;margin-top:4px;font:inherit;font-size:12px;padding:3px 6px;border:1px solid var(--field);border-radius:0;background:var(--bg);color:var(--text)}
 .tcard .pomo{margin-left:4px;font-size:11px;color:var(--muted)}
+.habs{display:flex;flex-wrap:wrap;gap:4px;padding:8px 12px;border-bottom:1px solid var(--line)}
+.habit{border:1px solid var(--line);background:transparent;color:var(--muted);font:inherit;font-size:12px;line-height:20px;padding:0 8px;border-radius:0;margin:0;cursor:pointer;white-space:nowrap}
+.habit:hover{border-color:var(--field);color:var(--text)}
+.habit.on{border-color:var(--spine);color:var(--text);background:color-mix(in srgb,var(--spine) 10%,transparent)}
+.habit small{margin-left:5px;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
 #pomoBox{display:none;gap:6px;align-items:center;padding:1px 8px;border:1px solid var(--spine);color:var(--text);font-variant-numeric:tabular-nums;white-space:nowrap}
 #pomoBox.on{display:inline-flex}
 #pomoBox.rest{border-color:var(--line);color:var(--muted)}
@@ -1200,7 +1205,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--spine)}
   <!-- 칸반 — 대화를 상태별 열로 -->
   <div id="boardPane" style="display:none">
     <div class="head"><h2>칸반</h2><span class="hint" style="margin-left:8px;font-size:12px;color:var(--muted)">상태별로 — 카드를 누르면 그 대화</span><button class="iconbtn" id="graphBtn" style="margin-left:auto" title="그래프 — 대화(점) · 서로 언급한 대화(굵은 선) · 태그 · 폴더로 이어 보기">그래프</button><button class="iconbtn" id="boardX" title="칸반 닫기">닫기</button></div>
-    <div id="todoBar"><input id="todoNew" placeholder="할 일 더하기 — Enter · 「내일 3시」「금요일까지」 를 쓰면 마감, 끝에 30분·1시간 을 쓰면 목표 시간" autocomplete="off"><button class="iconbtn" id="todoJira" title="내게 맡겨진 안 끝난 Jira 티켓을 할 일로 가져오기 (Jira 새 티켓 감시와 같은 주소·토큰)">Jira 가져오기</button><span id="pomoBox"></span><span>오늘 <b id="todoToday">0분</b><span id="todoPomos"></span></span></div>
+    <div id="todoBar"><input id="todoNew" placeholder="할 일 더하기 — Enter · 「내일 3시」「금요일까지」 를 쓰면 마감, 끝에 30분·1시간 은 목표 시간 · 「매일 물 마시기」 처럼 매일 로 시작하면 습관" autocomplete="off"><button class="iconbtn" id="todoJira" title="내게 맡겨진 안 끝난 Jira 티켓을 할 일로 가져오기 (Jira 새 티켓 감시와 같은 주소·토큰)">Jira 가져오기</button><span id="pomoBox"></span><span>오늘 <b id="todoToday">0분</b><span id="todoPomos"></span></span></div>
     <div id="boardCols"></div>
   </div>
 </main>
@@ -1955,6 +1960,19 @@ function drawBoard() {
   // 할 일 — 재는 중 · 안 끝난 것(목표 시간 넘은 것 먼저 아님, 넣은 순) · 끝낸 것은 「완료」 열로
   const open = todoSt.items.filter(x => !x.done), fin = todoSt.items.filter(x => x.done).sort((a, b) => b.done - a.done);
   const tb = mkCol('할 일', open.length);
+  const habs = todoSt.habits || [];
+  if (habs.length) {                                          // 12-14 습관 — 누르면 오늘 체크/풀기, 오른쪽 단추로 지우기
+    const hb = el('div', 'habs');
+    for (const h of habs) {
+      const k = el('button', 'habit' + (h.today ? ' on' : ''), (h.today ? '✓ ' : '') + h.title);
+      if (h.streak) k.append(el('small', '', h.streak + '일'));
+      k.title = '최근 7일 ' + h.week.map(x => x ? '●' : '○').join('') + ' · 연속 ' + h.streak + '일 · 모두 ' + h.total + '일\n누르면 오늘 ' + (h.today ? '체크 풀기' : '했음') + ' · 오른쪽 단추로 지우기';
+      k.onclick = e => { e.stopPropagation(); todoDo({ op: 'habit_check', id: h.id }); };
+      k.oncontextmenu = e => { e.preventDefault(); if (confirm('「' + h.title + '」 습관을 지울까요? 기록도 같이 지워집니다')) todoDo({ op: 'habit_del', id: h.id }); };
+      hb.append(k);
+    }
+    tb.append(hb);
+  }
   // 재는 중 → 마감 가까운 순 → 마감 없는 것(넣은 순)
   for (const x of open.slice().sort((a, b) => (b.since ? 1 : 0) - (a.since ? 1 : 0) || (a.due || 9e12) - (b.due || 9e12))) tb.append(todoCard(x));
   if (!open.length) tb.append(el('div', 'hint', '위 칸에 할 일을 적거나 「Jira 가져오기」'));
@@ -2125,6 +2143,8 @@ $('#todoNew').addEventListener('keydown', e => {
   if (e.key !== 'Enter' || e.isComposing) return;
   e.preventDefault();
   let t = e.target.value.trim(), est = 0;
+  const hm = /^(매일|습관)\s+(.+)$/.exec(t);                   // 「매일 물 마시기」 → 습관
+  if (hm) { todoDo({ op: 'habit_add', title: hm[2] }).then(s => { if (s) e.target.value = ''; }); return; }
   const m = t.match(/\s+(\d+)\s*(분|시간|m|h)$/i);
   if (m) { est = Number(m[1]) * (/시간|h/i.test(m[2]) ? 60 : 1); t = t.slice(0, m.index).trim(); }
   if (!t) return;
