@@ -229,6 +229,9 @@ class Todos:
                     raise ValueError("할 일을 적어 주세요")
                 if "est" in data:
                     it["est"] = max(0, min(24 * 60, int(data.get("est") or 0)))
+                if "run" in data:                                   # 2차 ④ 따로 돌린 메신저 일 — 보낸 메일 Message-ID(빈 말 = 떼기)
+                    it["run"] = str(data.get("run") or "")[:300]
+                    it["run_at"] = now if it["run"] else None
                 if "due_text" in data:                              # 빈 말 = 마감 없애기
                     dt = str(data.get("due_text") or "").strip()
                     if not dt:

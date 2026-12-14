@@ -882,6 +882,13 @@ button.worked:hover{color:var(--text);text-decoration:underline}
 .tcard .tr .tm.over{color:#b4442c;font-weight:600}
 .tcard .tr button{border:1px solid var(--line);background:transparent;color:var(--muted);font:inherit;font-size:11.5px;padding:0 6px;line-height:18px;border-radius:0;margin:0;cursor:pointer;white-space:nowrap}
 .tcard .tr button:hover{color:var(--text);border-color:var(--field)}
+/* 2차 ④ 할 일 → 따로 돌리기 */
+.tcard .trun{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-top:4px;font-size:11.5px;color:var(--muted)}
+.tcard .trun a{color:var(--text)}.tcard .trun .tm{margin-right:auto}
+.tcard .trun button{border:1px solid var(--line);background:transparent;color:var(--muted);font:inherit;font-size:11.5px;padding:0 6px;line-height:18px;border-radius:0;margin:0;cursor:pointer;white-space:nowrap}
+.tcard .trun button:hover{color:var(--text);border-color:var(--field)}
+.bcol .tdrun{width:100%;margin-bottom:6px}
+.dmodal .trpick{display:flex;gap:6px;align-items:flex-start;padding:3px 0}
 .tcard.on{box-shadow:inset 4px 0 0 var(--spine);background:color-mix(in srgb,var(--spine) 8%,transparent)}
 .tcard.fin .tt{text-decoration:line-through;color:var(--muted)}
 .tcard.cc .tt{color:var(--muted)}
@@ -1960,6 +1967,7 @@ function drawBoard() {
   // 할 일 — 재는 중 · 안 끝난 것(목표 시간 넘은 것 먼저 아님, 넣은 순) · 끝낸 것은 「완료」 열로
   const open = todoSt.items.filter(x => !x.done), fin = todoSt.items.filter(x => x.done).sort((a, b) => b.done - a.done);
   const tb = mkCol('할 일', open.length);
+  if (open.some(x => !todoRunBusy(x)) && state.local) { const rb = el('button', 'ghost tdrun', '⑂ 여러 개 따로 돌리기'); rb.title = '고른 할 일을 각각 떨어진 작업 공간(git worktree)에서 동시에 — 끝나면 카드마다 합치기·버리기'; rb.onclick = () => todoRunPick(null); tb.append(rb); }
   const habs = todoSt.habits || [];
   if (habs.length) {                                          // 12-14 습관 — 누르면 오늘 체크/풀기, 오른쪽 단추로 지우기
     const hb = el('div', 'habs');
@@ -2051,6 +2059,7 @@ function todoCard(x) {
     tt.prepend(d);
   }
   if (x.pomos) tt.append(el('span', 'pomo', '· 집중 ' + x.pomos + '번'));
+  const runRow = x.run ? todoRunRow(x) : null;
   const r = el('div', 'tr'), tm = el('span', 'tm');
   const paint = () => { const s = todoTotal(x); tm.textContent = (s || x.since ? todoDur(s) : '') + (x.est ? ' / ' + x.est + '분' : ''); tm.classList.toggle('over', !!x.est && s > x.est * 60); };
   paint(); if (x.since) tm.dataset.live = x.id;
@@ -2062,14 +2071,82 @@ function todoCard(x) {
     b('⏱', '목표 시간 바꾸기 — 누를 때마다 없음·15·25·30·45·60·90·120분', () => { const i = TODO_EST.indexOf(x.est || 0); todoDo({ op: 'update', id: x.id, est: TODO_EST[(i + 1) % TODO_EST.length] }); });
     b('마감', '마감 정하기 — 「내일 3시」「금요일」「12월 20일」「2시간 뒤」, 비우면 없앰', () => todoDueEdit(c, x));
     b('집중', '25분 집중(뽀모도로) — 시간 재기도 같이 켜고, 끝나면 5분 쉬기를 알려 줍니다', () => pomoStart(x));
+    if (!todoRunBusy(x)) b('⑂ 따로', '따로 돌리기 — 떨어진 작업 공간(git worktree)에서 claude 가 고치고, 끝나면 이 카드에서 합치기·버리기. 여러 개를 함께 돌릴 수 있어요', () => todoRunPick(x));
     b('맡기기', '메신저 새 일 칸에 넣기(보내기는 직접)' + (x.jira ? ' — /jira ' + x.jira : ''), () => { boardShow(false); window.dncDraft(x.jira ? '/jira ' + x.jira : x.title + (x.note ? '\n' + x.note : '')); });
     b('✓', '끝냄 — 완료 열로', () => todoDo({ op: 'done', id: x.id, on: true }));
   } else {
     b('↩', '다시 할 일로', () => todoDo({ op: 'done', id: x.id, on: false }));
     b('✕', '지우기', () => todoDo({ op: 'del', id: x.id }));
   }
-  c.append(tt, r);
+  c.append(tt); if (runRow) c.append(runRow); c.append(r);
   return c;
+}
+/* 2차 ④ 할 일 → 따로 해 보기(worktree) 병렬 — 할 일마다 떨어진 작업 공간에서 claude, 끝나면 카드에서 합치기(→ 완료)·버리기(→ 다시 할 일).
+   할 일에는 보낸 메일 Message-ID(run)만 남기고, 대화는 state.threads 에서 그 id 로 찾는다 */
+const TODO_RUN_LIVE = ['sent', 'queued', 'running'];
+var todoRunFolder = (() => { try { return localStorage.getItem('dnc-todo-folder') || ''; } catch (e) { return ''; } })();
+function todoRunThread(x) { return x.run ? state.threads.find(t => (t.msgs || []).some(m => m.id === x.run)) || null : null; }
+function todoRunBusy(x) {
+  if (!x.run) return false;
+  const t = todoRunThread(x);
+  if (!t) return Date.now() / 1000 - (x.run_at || 0) < 900;                // 보낸 지 15분 안 — 아직 받는 중
+  if (TODO_RUN_LIVE.includes(t.status)) return true;
+  let v = null; try { v = (jobxCache[t.key] || {}).v; } catch (e) {} return !!(v && v.wt && v.wt.exists);  // 합치기·버리기 전(jobxCache 는 아래쪽에서 만든다)
+}
+function todoRunText(x) {
+  return x.title + (x.note ? '\n' + x.note : '') + (x.url ? '\n' + x.url : '')
+    + '\n\n칸반 「할 일」에서 따로 해 보기로 보낸 일입니다. 이 일만 고치고, 끝나면 바꾼 것을 3~5줄로 요약해 주세요.';
+}
+function todoRunRow(x) {
+  const row = el('div', 'trun'), t = todoRunThread(x);
+  const unlink = () => { const k = el('button', '', '떼기'); k.title = '이 할 일과 대화의 연결만 끊기(대화·작업 공간은 그대로)'; k.onclick = e => { e.stopPropagation(); todoDo({ op: 'update', id: x.id, run: '' }); }; return k; };
+  if (!t) { row.append(el('span', 'tm', Date.now() / 1000 - (x.run_at || 0) < 900 ? '⑂ 보냄 — 받는 중…' : '⑂ 보낸 대화를 찾지 못했어요'), unlink()); return row; }
+  const a = el('a', '', '⑂ T' + (t.no || '?')); a.href = '#'; a.title = '그 대화 열기 — 바뀐 파일·diff 는 대화 상세에서';
+  a.onclick = e => { e.preventDefault(); e.stopPropagation(); boardShow(false); openThread(t.key); };
+  row.append(badge(t.status), a);
+  if (TODO_RUN_LIVE.includes(t.status) || !t.job || !state.local) { row.append(el('span', 'tm', '')); return row; }
+  const v = jobxGet(t, drawBoard) || {}, wt = v.wt;
+  if (!wt) { row.append(el('span', 'tm', '')); return row; }
+  if (!wt.exists) { row.append(el('span', 'tm', '작업 공간 없음(합쳤거나 버림)'), unlink()); return row; }
+  row.append(el('span', 'tm', '커밋 ' + (wt.ahead || 0) + ' · 안 커밋 ' + (wt.dirty || 0)));
+  const mg = el('button', '', '합치기'), dp = el('button', '', '버리기');
+  mg.title = '따로 해 본 변경을 커밋하고 원래 폴더의 지금 브랜치에 --no-ff 로 합친 뒤, 이 할 일을 끝냄으로'; dp.title = '작업 공간과 dnc/ 브랜치를 지우고, 할 일은 그대로(다시 따로 돌릴 수 있게)';
+  mg.onclick = async e => { e.stopPropagation(); if (!confirm('「' + x.title + '」 — 따로 해 본 변경(T' + (t.no || '?') + ')을 지금 브랜치에 합칠까요?\n\n· 원래 폴더에 겹치는 고침이 있거나 충돌하면 아무것도 바꾸지 않고 알립니다.\n· 합친 뒤 작업 공간·dnc/ 브랜치는 지우고, 할 일은 끝냄으로.')) return; const r = await wtAct(t, 'merge'); if (r) await todoDo({ op: 'done', id: x.id, on: true }); poll(true); };
+  dp.onclick = async e => { e.stopPropagation(); if (!confirm('「' + x.title + '」 — 따로 해 본 변경을 버릴까요? 작업 공간과 ' + wt.branch + ' 브랜치를 지웁니다(원래 폴더는 그대로).')) return; const r = await wtAct(t, 'drop'); if (r) await todoDo({ op: 'update', id: x.id, run: '' }); poll(true); };
+  row.append(mg, dp);
+  return row;
+}
+function todoRunPick(pre) {
+  const open = todoSt.items.filter(x => !x.done && !todoRunBusy(x)); if (!open.length) return toast('따로 돌릴 할 일이 없어요');
+  const md = dModal('따로 돌리기 — 할 일마다 떨어진 작업 공간'), list = el('div', 'dlist'), picked = new Set(pre ? [pre.id] : open.map(x => x.id));
+  for (const x of open) {
+    const r = el('label', 'trpick'), ck = el('input'); ck.type = 'checkbox'; ck.checked = picked.has(x.id);
+    ck.onchange = () => { if (ck.checked) picked.add(x.id); else picked.delete(x.id); };
+    r.append(ck, el('span', '', x.title + (x.jira ? ' (' + x.jira + ')' : ''))); list.append(r);
+  }
+  const fs = el('select');
+  for (const f of [''].concat(state.folders || [])) { const o = el('option', '', f ? '@' + f : '기본 작업 폴더'); o.value = f; o.selected = f === todoRunFolder; fs.append(o); }
+  const go = el('button', 'send', '따로 돌리기'), foot = el('div', 'acts');
+  go.onclick = async () => {
+    const xs = open.filter(x => picked.has(x.id)); if (!xs.length) return toast('고른 할 일이 없어요');
+    if (!confirm(xs.length + '개를 각각 따로 해 보기로 보낼까요?\n\n· 할 일마다 원래 폴더 옆 떨어진 작업 공간(git worktree, dnc/ 브랜치)에서 동시에 돕니다 — 비용도 그만큼.\n· 수정 허용 일이라 PC 가 실행 전에 확인을 한 번씩 받을 수 있어요.\n· 끝나면 칸반 카드에서 합치기(→ 완료)·버리기.')) return;
+    todoRunFolder = fs.value; try { localStorage.setItem('dnc-todo-folder', fs.value); } catch (e) {}
+    go.disabled = true; md.close(); await todoRunSend(xs, fs.value);
+  };
+  foot.append(el('span', '', '작업 폴더 '), fs, go);
+  md.box.append(el('small', '', 'git 저장소인 작업 폴더에서만 떨어진 작업 공간이 생깁니다(아니면 그 폴더에서 바로 고침).'), list, foot);
+}
+async function todoRunSend(xs, folder) {
+  let ok = 0;
+  for (const x of xs) {
+    try {
+      const r = await api('/api/send', { text: wtMark(todoRunText(x)), mode: 'write', folder });
+      if (r && r.id) await api('/api/todos', { op: 'update', id: x.id, run: r.id });
+      ok++;
+    } catch (e) { toast(x.title + ' — ' + e.message); }
+  }
+  await todoLoad(true); poll(true);
+  if (ok) toast(ok + '개를 따로 돌리기로 보냈어요 — 끝나면 카드에서 합치기·버리기');
 }
 /* 12-14 마감(자연어 — 해석은 서버 todos.parse_due) · 뽀모도로(TickTick·Super Productivity 에서 기능만) */
 function todoDueText(x) {

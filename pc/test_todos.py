@@ -55,6 +55,14 @@ class TodosTest(unittest.TestCase):
         a = self.T.edit({"op": "add", "title": "x"})["items"][0]["id"]
         self.assertEqual(self.T.edit({"op": "del", "id": a})["items"], [])
 
+    def test_run_link(self):                                                    # 2차 ④ 따로 돌린 메신저 일 잇기·떼기
+        a = self.T.edit({"op": "add", "title": "로그인 고치기"})["items"][0]["id"]
+        it = self.T.edit({"op": "update", "id": a, "run": "<m1@x>"}, now=100)["items"][0]
+        self.assertEqual((it["run"], it["run_at"]), ("<m1@x>", 100))
+        it = self.T.edit({"op": "update", "id": a, "run": ""})["items"][0]
+        self.assertEqual((it["run"], it["run_at"]), ("", None))
+        self.assertEqual(it["title"], "로그인 고치기")                               # 다른 칸은 그대로
+
     def test_jira_no_duplicates(self):
         iss = [{"key": "AB-1", "summary": "첫째", "url": "https://j/browse/AB-1"}, {"key": "AB-2", "summary": "둘째"}]
         self.assertEqual(self.T.add_jira(iss), 2)
