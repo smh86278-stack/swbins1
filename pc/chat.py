@@ -3065,6 +3065,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if u.path == "/notes.js":                                                    # 📝 노트 화면 스크립트
             with open(os.path.join(RES, "notes.js"), "rb") as f:
                 return self._send(200, f.read(), "text/javascript; charset=utf-8")
+        if u.path == "/board.js":                                                    # 🖍 노트 화이트보드(12-15)
+            with open(os.path.join(RES, "board.js"), "rb") as f:
+                return self._send(200, f.read(), "text/javascript; charset=utf-8")
         if u.path == "/office.js":                                                   # 🏢 사무실 화면 스크립트
             with open(os.path.join(RES, "office.js"), "rb") as f:
                 return self._send(200, f.read(), "text/javascript; charset=utf-8")

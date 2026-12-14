@@ -2423,7 +2423,9 @@ function notesShow(on, then) {
   $('#newPane').style.display = 'none'; $('#threadPane').classList.remove('grid'); $('#threadPane').style.display = 'none'; p.style.display = 'flex'; $('#notesBtn').classList.add('lookon');
   const start = () => { if (notesRun || p.style.display !== 'flex') return; notesRun = window.Notes.mount(p, { api: (path, body) => api(path, body), toast,
     threads: () => state.threads, close: () => { notesShow(false); showNew(); } }); if (then) { const r = notesRun; r.ready.then(() => then(r)); } };
-  if (window.Notes) return start(); const s = document.createElement('script'); s.src = '/notes.js'; s.onload = start; document.head.append(s);
+  if (window.Notes) return start();
+  const add = (src, next) => { const s = document.createElement('script'); s.src = src; s.onload = next; s.onerror = next; document.head.append(s); };
+  add('/board.js', () => add('/notes.js', start));   // 🖍 화이트보드(board.js)를 먼저 — 노트 보기가 ```board 블록을 그린다
 }
 $('#notesBtn').onclick = () => notesShow($('#notesPane').style.display !== 'flex');
 /* 📤 내보내기(12-03) — 대화·노트 → .md. 파일은 문서 › D&C 내보내기 에 쓰고 서버가 탐색기로 보여 준다 */

@@ -1,0 +1,1 @@
+mermaid 12.4.1 (MIT) — dist/mermaid.min.js, https://cdn.jsdelivr.net/npm/mermaid@12.4.1/ 에서 받음(2026-12-15). 노트 ```mermaid 블록 그리기에 씀.

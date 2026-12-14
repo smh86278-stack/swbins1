@@ -6,7 +6,9 @@
    - 오늘 노트(Alt+D) = 2026-12-03 같은 이름, 처음엔 할 일·메모·오늘 끝낸 일(D&C 대화) 틀.
    - 보기에서 - [ ] 칸을 누르면 바로 체크하고 저장. 그림·HTML 은 그리지 않는다(글자만 — 붙여 넣은 글이 화면을 못 건드리게).
    - 12-14 Logseq 결(기능만): 「할 일 모음」(모든 노트의 안 끝난 - [ ]) · {{query #태그}} 줄 = 맞는 줄 모아 보기 ·
-     백링크 아래 「링크 없는 언급」(이름이 [[ ]] 없이 나온 곳, 「링크로」 누르면 [[이름]] 으로). */
+     백링크 아래 「링크 없는 언급」(이름이 [[ ]] 없이 나온 곳, 「링크로」 누르면 [[이름]] 으로).
+   - 12-15 그림: ```mermaid 블록 = 다이어그램(vendor/mermaid, MIT — 그린 SVG 는 <img> 로 넣어 글이 화면을 못 건드리게) ·
+     ```board 블록 = 화이트보드(board.js, JSON 한 줄) — 보기에서 「🖍 그리기」·두 번 누르기로 편집. 머리 「🖍 화이트보드」「◇ 다이어그램」 으로 넣기. */
 (function () {
   'use strict';
   const CSS = `
@@ -72,6 +74,12 @@
 .nt-back .nt-ul{margin-top:8px}
 .nt-back .nt-ulr{display:flex;gap:6px;align-items:flex-start}
 .nt-back .nt-ulr>button:first-child{flex:1;min-width:0}
+.nt-mm,.nt-bd{margin:.6em 0;border:1px solid var(--line);background:var(--solid);padding:8px;position:relative}
+.nt-mm img{display:block;max-width:100%;height:auto;margin:0 auto}
+.nt-mm pre{margin:6px 0 0}
+.nt-bd{cursor:zoom-in;padding:0}
+.nt-bd .nt-bdb{position:absolute;right:6px;top:6px;border:1px solid var(--line);background:var(--bg);color:var(--text);font:inherit;font-size:12px;padding:2px 8px;cursor:pointer;opacity:.85}
+.nt-bd:hover .nt-bdb{opacity:1}
 .nt-back .nt-ulr .nt-lk{width:auto;flex:none;border:1px solid var(--line);padding:0 6px;font-size:11.5px;color:var(--muted)}
 @media (max-width:720px){.nt-head{flex-wrap:wrap}.nt-name{flex-basis:100%}.nt-head .nt-st{margin-right:auto}.nt-main{flex-direction:column}.nt-list{width:auto;max-height:28%;border-right:0;border-bottom:1px solid var(--line)}}
 `;
@@ -114,10 +122,18 @@
     while (i < lines.length) {
       const ln = lines[i], t = ln.trim();
       let m;
-      if (/^```/.test(t)) {                                        // 코드 블록
-        flush(); const pre = E('pre'), code = E('code'), buf = []; i++;
+      if ((m = /^```\s*([\w-]*)/.exec(t))) {                       // 코드 블록 · ```mermaid 다이어그램 · ```board 화이트보드
+        flush(); const lang = m[1].toLowerCase(), from = i, buf = []; i++;
         while (i < lines.length && !/^```/.test(lines[i].trim())) buf.push(lines[i++]);
-        code.textContent = buf.join('\n'); pre.append(code); out.append(pre); i++; continue;
+        const to = i, src = buf.join('\n'); i++;
+        if (lang === 'mermaid' && ctx.mermaid) { const box = E('div', 'nt-mm'); box.append(E('div', 'nt-none', '그리는 중…')); out.append(box); ctx.mermaid(src, box); continue; }
+        if (lang === 'board' && window.Board) {
+          const bd = window.Board.parse(src), box = E('div', 'nt-bd');
+          box.append(bd ? window.Board.render(bd) : E('div', 'nt-none', '화이트보드 내용을 읽지 못했습니다 — 「고치기」에서 이 블록을 보세요'));
+          if (ctx.board) { const b = E('button', 'nt-bdb', '🖍 그리기'); b.title = '화이트보드 고치기 (그림을 두 번 눌러도)'; b.onclick = e => { e.stopPropagation(); ctx.board(from, to, bd); }; box.append(b); box.ondblclick = () => ctx.board(from, to, bd); }
+          out.append(box); continue;
+        }
+        const pre = E('pre'), code = E('code'); code.textContent = src; pre.append(code); out.append(pre); continue;
       }
       if (!t) { flush(); i++; continue; }
       if ((m = /^\{\{\s*(?:query|쿼리)\s+(.+?)\s*\}\}$/i.exec(t))) {     // {{query #태그}} — 맞는 줄 모아 보기
@@ -130,7 +146,7 @@
       if (/^>\s?/.test(t)) {
         flush(); const q = E('blockquote'), buf = [];
         while (i < lines.length && /^>\s?/.test(lines[i].trim())) buf.push(lines[i++].trim().replace(/^>\s?/, ''));
-        q.append(render(buf.join('\n'), ctx)); out.append(q); continue;
+        q.append(render(buf.join('\n'), { ...ctx, board: null })); out.append(q); continue;
       }
       if ((m = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/.exec(ln))) {
         const kind = /\d/.test(m[2]) ? 'ol' : 'ul';
@@ -194,20 +210,22 @@
     }
 
     const head = E('div', 'nt-head'), nameIn = E('input', 'nt-name'), st = E('span', 'nt-st'), bMode = E('button', 'iconbtn'), bOut = E('button', 'iconbtn', '내보내기'), bDel = E('button', 'iconbtn', '지우기');
+    const bBoard = E('button', 'iconbtn', '🖍 화이트보드'), bMm = E('button', 'iconbtn', '◇ 다이어그램');
+    bBoard.title = '손그림 화이트보드를 넣고 바로 그리기 — 노트 안 ```board 블록으로 저장'; bMm.title = 'Mermaid 다이어그램 틀 넣기 — ```mermaid 블록(흐름도·순서도·간트 …)';
     bOut.title = '이 노트를 .md 파일로 — 문서 › D&C 내보내기 폴더에';
     nameIn.title = '노트 이름 — 바꾸면 다른 노트의 [[링크]] 도 같이 바뀝니다'; bDel.title = '이 노트 지우기(notes\\.trash 로 옮김)';
     const body = E('div', 'nt-body'), back = E('div', 'nt-back'), sug = E('div', 'nt-sug'); sug.hidden = true;
-    head.append(nameIn, st, bMode, bOut, bDel); ed.append(head, body, back, sug);
+    head.append(nameIn, st, bBoard, bMm, bMode, bOut, bDel); ed.append(head, body, back, sug);
     const ta = E('textarea', 'nt-ta'); ta.spellcheck = false;
     ta.placeholder = '마크다운으로 — # 제목 · - 목록 · - [ ] 할 일 · **굵게** · [[다른 노트]] · #태그';
 
     function drawEd() {
       if (!cur) { head.hidden = true; back.hidden = true; body.replaceChildren(E('div', 'nt-hint', '왼쪽에서 노트를 고르거나 「오늘」 · 「새 노트」')); return; }
-      head.hidden = false; nameIn.value = cur.name; bMode.textContent = mode === 'view' ? '고치기' : '보기';
+      head.hidden = false; nameIn.value = cur.name; bBoard.hidden = !window.Board; bMode.textContent = mode === 'view' ? '고치기' : '보기';
       bMode.title = (mode === 'view' ? '고치기' : '보기') + ' (Ctrl+E)'; bDel.hidden = bOut.hidden = !cur.exists;
       setSt();
       if (mode === 'edit') { if (ta.value !== cur.text) ta.value = cur.text; body.replaceChildren(ta); setTimeout(() => ta.focus(), 0); }
-      else { const v = E('div', 'nt-view'); v.append(render(cur.text, { has, go: n => open(n), toggle, query: runQuery })); body.replaceChildren(v); }
+      else { const v = E('div', 'nt-view'); v.append(render(cur.text, { has, go: n => open(n), toggle, query: runQuery, mermaid: drawMermaid, board: openBoard })); body.replaceChildren(v); }
       drawBack();
     }
     function setSt(t) { st.textContent = t || (!cur ? '' : !cur.exists ? '새 노트 — 쓰면 저장됩니다' : dirty ? '고치는 중…' : '저장됨 ' + when(cur.mtime)); }
@@ -265,6 +283,70 @@
       try { const j = await api({ tasks: 1 }); if (list.isConnected && !cur) drawHits(list, j.tasks || [], j.more, showTasks); }
       catch (e) { list.replaceChildren(E('div', 'nt-none', e.message)); }
     }
+
+    /* ◇ Mermaid — 처음 쓸 때만 vendor/mermaid 를 읽는다. 그린 SVG 는 크기를 박아 <img> 로(스크립트·링크가 화면에 안 닿게) */
+    let mmLoad = null, mmN = 0, mmTheme = '';
+    const PAPER = { primaryColor: '#fbf7ee', primaryTextColor: '#2b2722', primaryBorderColor: '#6b6258', lineColor: '#7a7166', secondaryColor: '#efe5cf', tertiaryColor: '#f7f3ea', edgeLabelBackground: '#f7f3ea', fontSize: '15px' };   // 「종이 노트」 결
+    function mermaidLib() {
+      if (window.mermaid) return Promise.resolve(window.mermaid);
+      if (!mmLoad) mmLoad = new Promise((res, rej) => { const sc = E('script'); sc.src = '/vendor/mermaid/mermaid.min.js'; sc.onload = () => window.mermaid ? res(window.mermaid) : rej(new Error('mermaid 를 읽지 못했습니다')); sc.onerror = () => { mmLoad = null; rej(new Error('mermaid 를 받지 못했습니다')); }; document.head.append(sc); });
+      return mmLoad;
+    }
+    function darkBg() {                                            // 투명(rgba …, 0)은 건너뛰고 위로 올라가며 실제 바탕색을 찾는다
+      for (let el = root; el; el = el.parentElement) {
+        const m = /rgba?\((\d+)\D+(\d+)\D+(\d+)(?:\D+([\d.]+))?/.exec(getComputedStyle(el).backgroundColor || '');
+        if (m && (m[4] === undefined || +m[4] > 0)) return (+m[1] * 0.3 + +m[2] * 0.59 + +m[3] * 0.11) < 110;
+      }
+      return false;
+    }
+    async function drawMermaid(src, box) {
+      const id = 'ntmm' + (++mmN);
+      try {
+        const mm = await mermaidLib(), theme = darkBg() ? 'dark' : 'neutral';
+        if (mmTheme !== theme) { mm.initialize({ startOnLoad: false, securityLevel: 'strict', theme: theme === 'dark' ? 'dark' : 'base', themeVariables: theme === 'dark' ? {} : PAPER, htmlLabels: false, flowchart: { htmlLabels: false }, fontFamily: '"Malgun Gothic", "Apple SD Gothic Neo", sans-serif' }); mmTheme = theme; }
+        const r = await mm.render(id, src);
+        const doc = new DOMParser().parseFromString(r.svg, 'image/svg+xml'), sv = doc.documentElement;
+        const vb = (sv.getAttribute('viewBox') || '').split(/[\s,]+/).map(Number);
+        if (vb.length === 4 && vb[2] > 0) { sv.setAttribute('width', Math.ceil(vb[2])); sv.setAttribute('height', Math.ceil(vb[3])); }
+        sv.removeAttribute('style');
+        const img = new Image(); img.alt = '다이어그램'; img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(sv));
+        if (vb.length === 4 && vb[2] > 0) img.style.width = Math.ceil(vb[2]) + 'px';
+        box.replaceChildren(img);
+      } catch (e) {
+        for (const x of [id, 'd' + id, 'i' + id]) { const el = document.getElementById(x); if (el) el.remove(); }
+        const pre = E('pre'), code = E('code'); code.textContent = src; pre.append(code);
+        box.replaceChildren(E('div', 'nt-none', '다이어그램을 그리지 못했습니다 — ' + String(e && (e.message || e.str) || e).split('\n')[0].slice(0, 200)), pre);
+      }
+    }
+    /* 🖍 화이트보드 — 블록 줄(from~to)을 새 JSON 으로 바꿔 저장 */
+    function openBoard(from, to, bd) {
+      if (!window.Board || !cur) return;
+      const c = cur;
+      window.Board.edit(bd || {}, { onSave: data => {
+        if (c !== cur) { toast('다른 노트를 열어서 저장하지 못했습니다'); return; }
+        const ls = cur.text.split('\n');
+        if (!/^```\s*board/i.test((ls[from] || '').trim())) { toast('노트가 바뀌어 넣을 곳을 찾지 못했습니다'); return; }
+        ls.splice(from, Math.max(1, to - from + 1), '```board', window.Board.dump(data), '```');
+        cur.text = ls.join('\n'); queueSave(); drawEd();
+      } });
+    }
+    function insertBlock(block) {                                  // 고치는 중이면 커서 줄 다음에, 보기면 끝에 — 블록 첫 줄 번호를 돌려준다
+      if (!cur) return -1;
+      let text = cur.text, at = text.length;
+      if (mode === 'edit') { const e = text.indexOf('\n', ta.selectionEnd); at = e < 0 ? text.length : e; }
+      const before = text.slice(0, at), lead = !before ? '' : before.endsWith('\n\n') ? '' : before.endsWith('\n') ? '\n' : '\n\n';
+      const ins = lead + block + '\n', from = (before + lead).split('\n').length - 1;
+      cur.text = before + ins + text.slice(at); if (mode === 'edit') { ta.value = cur.text; const p = (before + ins).length; ta.setSelectionRange(p, p); }
+      queueSave(); return from;
+    }
+    bBoard.onclick = () => { const from = insertBlock('```board\n' + window.Board.dump({}) + '\n```'); if (from < 0) return; mode = 'view'; drawEd(); openBoard(from, from + 2, null); };
+    bMm.onclick = () => {
+      const tmpl = 'flowchart LR\n  A[주문 받음] --> B{재고 있음?}\n  B -- 예 --> C[출고]\n  B -- 아니오 --> D[취소 알림]';
+      const from = insertBlock('```mermaid\n' + tmpl + '\n```'); if (from < 0) return;
+      mode = 'edit'; drawEd();
+      setTimeout(() => { const ls = cur.text.split('\n'); let p = 0; for (let k = 0; k <= from; k++) p += ls[k].length + 1; ta.focus(); ta.setSelectionRange(p, p + tmpl.length); }, 0);
+      toast('흐름도 틀을 넣었습니다 — 고친 뒤 「보기」(Ctrl+E)에서 그림으로');
+    };
 
     function queueSave() { dirty = true; setSt(); clearTimeout(timer); timer = setTimeout(save, 700); }
     async function save() {
