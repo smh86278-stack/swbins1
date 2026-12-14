@@ -3703,7 +3703,7 @@ async function poll(force) {
   petWatch(s);
   osNotify(s);
   const run = s.runner || {};
-  $('#who').textContent = (s.user || '계정 없음') + (s.source === 'gateway' ? ' · 이 PC 게이트웨이 계정' : run.active ? ' · 이 PC 에서 실행' : '');
+  $('#who').textContent = (s.user || '계정 없음') + (s.mail_via === 'gmail' ? ' · 회사 메일 막힘 → Gmail 로 대신' : s.mail_via === 'webmail' ? ' · 메일 서버 막힘 → 웹메일로 대신' : s.source === 'gateway' ? ' · 이 PC 게이트웨이 계정' : run.active ? ' · 이 PC 에서 실행' : '');
   $('#dot').className = s.error ? 'bad' : (s.polled ? 'ok' : '');
   $('#newNote').textContent = run.active
     ? '이 PC 의 Claude Code 가 바로 받아 실행합니다. 답은 여기에 대화로 옵니다.'

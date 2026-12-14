@@ -405,7 +405,81 @@ def load_cfg():
             if gw.get("default_workdir"):
                 cfg["default_path"] = gw["default_workdir"]
     cfg.update({k: v for k, v in own.items() if v not in (None, "")})
+    # 게이트웨이 PC 면 — 앱 설정에 같은 회사 계정을 따로 넣어 둔 경우(src=own)도 — 회사 메일이 막혔을 때 Gmail 로
+    fb = gw if src == "gateway" else (read_json(GATEWAY_CFG) if GATEWAY_CFG else None)
+    same = fb and str(fb.get("user") or "").strip().lower() == str(cfg.get("user") or "").strip().lower()
+    if not webmail_fallback(cfg) and same:
+        gmail_fallback(cfg, fb)
     return cfg, src
+
+
+def _webmail_module():
+    """portal_webmail.py(게이트웨이 저장소 맨 위)를 불러온다. 없으면(배포판 등) None."""
+    for d in ([os.path.dirname(INBOX)] if INBOX else []) + ([os.path.normpath(os.path.join(SRC, "..", ".."))] if not FROZEN else []):
+        if d and os.path.isfile(os.path.join(d, "portal_webmail.py")):
+            if d not in sys.path:
+                sys.path.insert(0, d)
+            try:
+                import portal_webmail
+                return portal_webmail
+            except Exception as e:
+                log("[메일] 웹메일 모듈을 못 불렀습니다 — %s" % e)
+                return None
+    return None
+
+
+def webmail_fallback(cfg):
+    """회사 메일 서버(IMAP)가 막혔고 company.json 에 웹메일 포털(webmail_portal)이 있으면 그 웹메일 API 로 같은 계정을 읽고
+    쓴다(보내기는 받은편지함에 써 넣기). 게이트웨이도 같은 길로 회사 메일함을 쓰므로 대화·결과가 그대로 보인다. 됐으면 True."""
+    portal = str(COMPANY.get("webmail_portal") or cfg.get("webmail_portal") or "").strip()
+    if not portal or not cfg.get("imap_host") or not cfg.get("password_enc") or not cfg.get("user"):
+        return False
+    if reachable(cfg["imap_host"], cfg.get("imap_port") or 993):
+        return False
+    if _webmail_module() is None:
+        return False
+    cfg.update(webmail_portal=portal, send_mode="append", mail_via="webmail")
+    return True
+
+
+_REACH = {}                                                  # (호스트, 포트) → (시각, 닿는가)
+
+
+def reachable(host, port, ttl=60):
+    """메일 서버에 TCP 로 닿는가(60초 기억). 연결 거부·시간 초과면 False — 이름 풀이가 안 되는 것도 False."""
+    key = (str(host), int(port or 0))
+    hit = _REACH.get(key)
+    if hit and time.time() - hit[0] < ttl:
+        return hit[1]
+    try:
+        socket.create_connection(key, timeout=4).close()
+        ok = True
+    except OSError:
+        ok = False
+    if hit is None or hit[1] != ok:
+        log("[메일] %s:%s %s" % (key[0], key[1], "다시 닿음" if ok else "안 닿음"))
+    _REACH[key] = (time.time(), ok)
+    return ok
+
+
+def gmail_fallback(cfg, gw):
+    """게이트웨이 PC 에서 회사 메일 서버(IMAP)가 막혔으면 게이트웨이에 등록된 Gmail(mail.local.json 의 gmail — 앱 비밀번호,
+    keyed_senders 의 그 주소 단어)로 읽고 보낸다. 게이트웨이는 Gmail 받은편지함의 '자기가 보낸 + 암호 단어' 메일을 지시로 받고,
+    회신은 폰 주소(= 이 Gmail)로 보내므로 대화가 이어진다. 회사 모드 폴더의 일은 이쪽엔 '끝남' 알림만 온다(내용은 회사 메일함).
+    2026-12 회사 메일 서버가 IMAP·SMTP 연결을 거부했을 때 붙였다. 회사 서버가 다시 닿으면 저절로 돌아간다."""
+    g = gw.get("gmail") or {}
+    user = str(g.get("user") or "").strip().lower()
+    if not user or not g.get("password_enc") or not cfg.get("imap_host"):
+        return
+    if reachable(cfg["imap_host"], cfg.get("imap_port") or 993):
+        return
+    ks = {str(a).strip().lower(): str(w).strip() for a, w in (gw.get("keyed_senders") or {}).items()}
+    if not ks.get(user):
+        return                                               # 게이트웨이가 이 Gmail 의 지시를 받지 않는다
+    cfg.update(user=user, login_user="", password_enc=g["password_enc"],
+               imap_host="imap.gmail.com", imap_port=993, imap_mode="ssl",
+               smtp_host="smtp.gmail.com", smtp_port=465, smtp_mode="ssl",
+               send_mode="smtp", folders=g.get("folders") or ["INBOX"], key_word=ks[user], mail_via="gmail")
 
 
 def folders_info():
@@ -510,6 +584,8 @@ def login_id(cfg):
 
 
 def imap_connect(cfg, pw):
+    if cfg.get("mail_via") == "webmail":                    # 회사 IMAP 이 막혀 웹메일 API 로(webmail_fallback)
+        return _webmail_module().WebMail(cfg["webmail_portal"], login_id(cfg), pw)
     ctx = ssl.create_default_context()
     if cfg.get("imap_mode", "ssl") == "ssl":
         m = imaplib.IMAP4_SSL(cfg["imap_host"], int(cfg["imap_port"]), ssl_context=ctx, timeout=20)
@@ -522,6 +598,8 @@ def imap_connect(cfg, pw):
 
 
 def smtp_send(cfg, pw, msg):
+    if cfg.get("mail_via") == "webmail":                    # 회사 SMTP 도 막혔다 — 웹메일 보내기로(직접 넣은 헤더·첨부는 빠진다)
+        return _webmail_module().WebSMTP(cfg["webmail_portal"], login_id(cfg), pw).send_message(msg)
     ctx = ssl.create_default_context()
     if cfg.get("smtp_mode") == "ssl":
         s = smtplib.SMTP_SSL(cfg["smtp_host"], int(cfg["smtp_port"]), context=ctx, timeout=30)
@@ -3082,7 +3160,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             cfg, src = load_cfg()
             run = RUNNER.summary()
             return self._send(200, {
-                "user": cfg.get("user"), "source": src, "error": BOX.error, "polled": BOX.polled, "version": BOX.version,
+                "user": cfg.get("user"), "source": src, "mail_via": cfg.get("mail_via") or "", "error": BOX.error, "polled": BOX.polled, "version": BOX.version,
                 "local": bool(jobs_dir()), "runner": run, "jira_watch": RUNNER.jira.summary(),
                 "folders": list((cfg.get("run_dirs") or {}).keys()) if run["active"] else (cfg.get("workdir_keys") or []),
                 "default_folder": dict(zip(("label", "path"), default_folder(cfg, run["active"]))),
