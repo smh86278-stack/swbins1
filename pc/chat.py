@@ -69,6 +69,7 @@ import lsp                                                # 작업대 ⓓ — �
 import dap                                                # 작업대 Ⓘ4 — 디버거 다리(debugpy DAP)
 import linkprev                                           # 링크 미리 보기(12-07 묶음 B)
 import notes                                              # 📝 노트(12-03) — 마크다운 메모 · [[링크]] · 백링크 · 오늘 노트
+import mock                                               # 2차 ③ 작업대 Mock API(12-14) — 127.0.0.1 가짜 API 서버
 import todos                                              # 12-11 칸반 「할 일」 — 내 할 일 · Jira 가져오기 · 시간 기록
 
 if len(sys.argv) > 2 and sys.argv[1] == "--term-hook":     # exe 판 — 작업대 터미널 claude 의 훅(ⓑ 상태)만 하고 바로 끝(창·서버 없음)
@@ -1644,6 +1645,9 @@ def ide_log_ok(path):
     raise ValueError("로그 목록에 넣은 파일·폴더나 작업 폴더 안 파일만 볼 수 있습니다")
 
 
+MOCK = mock.Mock(os.path.join(LOCALDATA, "ide-mock.json"))  # 2차 ③ Mock API — 메신저를 다시 켜면 꺼진 채로
+
+
 dbgp.DIR = os.path.join(LOCALDATA, "xdebug")                 # Ⓘ6 받은 Xdebug DLL 자리
 TERMS = term.Manager()                                      # 작업대 터미널(2단계) — 창을 닫아도 30분 살려 둔다
 term.STATE_DIR = os.path.join(LOCALDATA, "term")            # ⓑ claude 훅 상태·settings 파일
@@ -3159,6 +3163,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 if u.path == "/api/ide/test":                                        # Ⓘ3 테스트 진행·결과 {id}
                     tr = ide.TestRun.RUNS.get(arg("id"))
                     return self._send(200, tr.info()) if tr else self._send(404, {"error": "그 테스트 실행이 없습니다(메신저가 다시 떴을 수 있음)"})
+                if u.path == "/api/ide/mock":                                        # 2차 ③ Mock API 설정·켜짐
+                    return self._send(200, MOCK.info())
+                if u.path == "/api/ide/mocklog":                                     # 2차 ③ 받은 요청 {after}
+                    return self._send(200, MOCK.log_after(int(arg("after")) if arg("after").isdigit() else 0))
                 if u.path == "/api/ide/logs":                                        # 2차 ② 넣어 둔 로그 파일·폴더
                     return self._send(200, ide_logs_view())
                 if u.path == "/api/ide/logtail":                                     # 2차 ② 로그 한 덩이 {path, from(-1=끝), before}
@@ -3545,6 +3553,21 @@ class Handler(http.server.BaseHTTPRequestHandler):
                             ar.stop()
                         return self._send(200, {"ok": True})
                     return self._send(200, ide_ai_start(data))
+                except ValueError as e:
+                    return self._send(400, {"error": str(e)})
+            if u.path == "/api/ide/mock":                                           # 2차 ③ Mock {act: save(conf)·start·stop·clear}
+                if not ide_on():
+                    return self._send(403, {"error": "작업대가 꺼져 있습니다 — 메신저 설정에서 켜 주세요"})
+                try:
+                    act = data.get("act")
+                    if act == "save":
+                        return self._send(200, MOCK.save(data.get("conf")))
+                    if act in ("start", "stop"):
+                        log("[작업대] Mock API %s" % act)
+                        return self._send(200, MOCK.start() if act == "start" else MOCK.stop())
+                    if act == "clear":
+                        return self._send(200, MOCK.clear())
+                    return self._send(400, {"error": "모르는 act"})
                 except ValueError as e:
                     return self._send(400, {"error": str(e)})
             if u.path == "/api/ide/logs":                                           # 2차 ② 로그 넣기 {add} · 빼기 {del}
