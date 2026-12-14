@@ -986,6 +986,7 @@ button.worked:hover{color:var(--text);text-decoration:underline}
 .leftov li{padding:3px 0;border-bottom:1px dotted var(--line)}
 .leftov code{display:block;color:var(--muted);font-size:11px;word-break:break-all}
 .wtinfo{font-size:12px;color:var(--muted);margin:2px 0 6px}
+.tlrow{border-left:2px solid var(--line);padding:4px 0 4px 8px;margin:0 0 4px}.tlrow b{display:block;font-size:13px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tlrow small{color:var(--muted);font-size:11px}.tlrow.undone{opacity:.6;border-left-style:dashed}.tlrow .acts2{margin-top:2px}
 #graphBox{flex:1;min-height:0;overflow:hidden;position:relative}
 #graphBox svg{width:100%;height:100%;display:block}
 #graphBox .gn{cursor:pointer}
@@ -1926,6 +1927,16 @@ function schedRow(t, h) {
 function revertBtn(t, pf) {
   const c = pf && pf.checkpoint;
   if (!t || !c || !c.before || !c.after || !c.n) return null;
+  if (c.undo) {                                             // 되돌린 작업 — 되돌리기 직전으로 다시
+    const u = el('button', 'ghost revert', '↷ 다시 적용');
+    u.title = '되돌린 파일을 되돌리기 직전 상태로 돌려놓습니다 — 되돌린 뒤 또 고친 파일은 건너뜁니다';
+    u.onclick = async e => {
+      e.stopPropagation(); if (!confirm('되돌린 이 작업의 변경을 다시 적용할까요?\n· 되돌린 뒤에 또 고친 파일은 건너뜁니다.')) return;
+      u.disabled = true;
+      try { const r = await api('/api/redo', { job: pf.id }); c.undo = false; cpToast(r, '다시 적용'); poll(true); } catch (err) { toast(err.message); u.disabled = false; }
+    };
+    return u;
+  }
   const b = el('button', 'ghost revert', '↶ 이 작업 전으로 되돌리기');
   b.title = '이 작업이 바꾼 파일 ' + c.n + '개를 작업 시작 전 상태로 — 작업 뒤에 또 고친 파일은 건너뜁니다(git 커밋·브랜치는 그대로)';
   b.onclick = async e => {
@@ -1934,12 +1945,61 @@ function revertBtn(t, pf) {
     b.disabled = true;
     try {
       const r = await api('/api/revert', { job: pf.id });
-      const msg = '되돌림 ' + r.reverted.length + '개' + (r.removed.length ? ' · 지움 ' + r.removed.length + '개' : '') + (r.skipped.length ? ' · 건너뜀 ' + r.skipped.length + '개' : '');
-      toast(msg);
-      if (r.skipped.length) alert(msg + '\n\n건너뛴 파일(작업 뒤에 바뀌어 그대로 둠):\n' + r.skipped.map(x => '· ' + x.path + ' — ' + x.why).join('\n'));
+      c.undo = !!(r.reverted.length || r.removed.length); cpToast(r, '되돌림'); poll(true);
     } catch (err) { toast(err.message); b.disabled = false; }
   };
   return b;
+}
+/* 되돌리기·다시 적용 결과 알림 — 건너뛴 파일이 있으면 목록을 띄운다 */
+function cpToast(r, verb) {
+  const n = (r.reverted || r.reapplied || []).length;
+  const msg = verb + ' ' + n + '개' + (r.removed.length ? ' · 지움 ' + r.removed.length + '개' : '') + (r.skipped.length ? ' · 건너뜀 ' + r.skipped.length + '개' : '');
+  toast(msg);
+  if (r.skipped.length) alert(msg + '\n\n건너뛴 파일(그 뒤에 또 바뀌어 그대로 둠):\n' + r.skipped.map(x => '· ' + x.path + ' — ' + x.why).join('\n'));
+}
+/* ⏱ 대화 시간줄 — 이 대화의 작업마다 시점, 「이 시점으로」 = 그 작업과 뒤 작업을 최신부터 되돌림, 「↷ 여기부터 다시」 */
+const tlOpen = {};
+async function timelineDraw(t, box) {
+  box.replaceChildren(el('div', 'hint', '불러오는 중…'));
+  let v; try { v = await api('/api/timeline', { key: t.key }); } catch (e) { box.replaceChildren(el('div', 'hint', e.message)); return; }
+  const js = v.jobs || [];
+  box.replaceChildren();
+  if (!js.length) { box.append(el('div', 'hint', '끝난 작업이 아직 없어요')); return; }
+  if (!js.some(j => j.repo)) { box.append(el('div', 'hint', 'git 저장소가 아닌 폴더라 시점을 남기지 않았어요')); }
+  const act = async (j, k) => {
+    const later = js.filter(x => x.id >= j.id), n = later.filter(x => k === 'redo' ? x.undo : x.n && !x.undo).length;
+    const q = k === 'redo'
+      ? '이 작업부터 되돌린 것 ' + n + '개를 다시 적용할까요?\n· 오래된 작업부터 차례로 다시 적용합니다.\n· 되돌린 뒤에 또 고친 파일은 건너뜁니다.'
+      : '「' + j.text + '」 이전 시점으로 되돌릴까요?\n· 이 작업과 그 뒤 작업 ' + n + '개가 바꾼 파일을 최신 작업부터 되돌립니다.\n· 작업 뒤에 또 고친 파일은 건너뜁니다.\n· git 커밋·브랜치는 그대로 — 「↷ 여기부터 다시」로 되살릴 수 있어요.';
+    if (!confirm(q)) return;
+    try {
+      const r = await api('/api/timeline', { key: t.key, job: j.id, act: k });
+      const sk = [].concat(...r.jobs.map(x => (x.skipped || []).map(s => s.path + ' — ' + s.why)));
+      const er = r.jobs.filter(x => x.error).map(x => x.id + ' — ' + x.error);
+      toast((k === 'redo' ? '다시 적용' : '되돌림') + ' — 작업 ' + r.jobs.filter(x => !x.error).length + '개 · 파일 ' + r.n + '개' + (sk.length ? ' · 건너뜀 ' + sk.length : ''));
+      if (sk.length || er.length) alert((sk.length ? '건너뛴 파일(그 뒤에 또 바뀌어 그대로 둠):\n· ' + sk.join('\n· ') : '') + (er.length ? '\n\n못 한 작업:\n· ' + er.join('\n· ') : ''));
+    } catch (e) { toast(e.message); }
+    poll(true); timelineDraw(t, box);
+  };
+  for (const j of js.slice().reverse()) {
+    const row = el('div', 'tlrow' + (j.undo ? ' undone' : ''));
+    const meta = (j.at || '').slice(5, 16) + (j.folder ? ' · ' + j.folder : '') + (j.repo ? ' · 파일 ' + j.n + '개' : '') + (j.undo ? ' · 되돌림' : '') + (j.status === 'error' ? ' · 오류' : '');
+    row.append(el('b', '', j.text || '(지시 없음)'), el('small', '', meta));
+    const bt = el('div', 'acts2');
+    if (j.undo) { const u = el('button', 'ghost', '↷ 여기부터 다시'); u.title = '이 작업과 그 뒤 되돌린 작업을 다시 적용'; u.onclick = () => act(j, 'redo'); bt.append(u); }
+    else if (j.n) { const g = el('button', 'ghost', '↶ 이 시점으로'); g.title = '이 작업 시작 전 상태로 — 이 작업과 뒤 작업이 바꾼 파일을 되돌림'; g.onclick = () => act(j, 'revert'); bt.append(g); }
+    if (bt.childNodes.length) row.append(bt);
+    box.append(row);
+  }
+}
+function timelineSec(box, t) {
+  const live = ['sent', 'queued', 'running'].includes(t.status);
+  const sec = el('div', 'sec', '⏱ 시간줄'), tg = el('button', 'ghost', tlOpen[t.key] ? '접기' : '시점 보기'), body = el('div', 'tl');
+  tg.title = '이 대화의 작업마다 남긴 시점 — 원하는 시점으로 되돌리거나 다시 적용';
+  tg.disabled = live && !tlOpen[t.key];
+  tg.onclick = () => { tlOpen[t.key] = !tlOpen[t.key]; tg.textContent = tlOpen[t.key] ? '접기' : '시점 보기'; if (tlOpen[t.key]) timelineDraw(t, body); else body.replaceChildren(); };
+  sec.append(' ', tg); box.append(sec, body);
+  if (tlOpen[t.key] && !live) timelineDraw(t, body);
 }
 /* ⑦ 칸반 — 대기 / 작업 중 / 답할 것 / 완료 */
 var boardOn = false; try { boardOn = localStorage.getItem('dnc-board') === '1'; } catch (e) {}
@@ -3688,6 +3748,7 @@ function infoMore3(box, t) {
       sb.append(ta, go); box.append(sb);
     }
   }
+  if (t.no || !live) timelineSec(box, t);
   if (!live && ['done', 'error'].includes(t.status)) {
     const r = el('div', 'acts2'), lb = el('button', 'ghost', '남은 프로세스 확인');
     lb.title = '이 작업이 띄우고 안 끈 개발 서버·node·python 같은 것을 찾습니다(허브·서비스·메신저·Claude 는 뺍니다)';

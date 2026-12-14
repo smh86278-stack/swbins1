@@ -3,6 +3,7 @@
 작업 폴더가 git 저장소면 claude -p 직전(before)·끝난 뒤(after)의 파일 상태를 refs/dnc/<작업 id>/<before|after> 에 남긴다.
 임시 인덱스(GIT_INDEX_FILE)로만 만들므로 사용자의 작업 트리·인덱스·브랜치는 건드리지 않고, 브랜치가 아니라 push 에도 안 실린다.
 되돌리기는 before→after 사이에 바뀐 경로만, 지금 파일이 after 와 같을 때만 before 로 돌린다(그 뒤 사람이 또 고친 파일은 건너뛰고 알린다).
+되돌리기 직전 상태는 refs/dnc/<id>/undo 에 남겨 「↷ 다시 적용」(redo)으로 되살린다(12-15).
 inbox-worker.ps1 의 Save-DncCheckpoint 도 같은 이름·같은 방식으로 남긴다.
 """
 import os
@@ -11,6 +12,7 @@ import subprocess
 import tempfile
 import uuid
 
+TAGS = ("before", "after", "undo")    # undo = 되돌리기 직전 상태(다시 적용용)
 KEEP = 40                       # 저장소마다 남기는 작업 수(작업마다 before·after 둘)
 ID_RE = re.compile(r"[\w\-]{1,80}")
 WRITE_RE = re.compile(r"^(Edit|Write|MultiEdit|NotebookEdit|Bash)\b")
@@ -53,7 +55,7 @@ def ref(job_id, tag):
 
 def snap(folder, job_id, tag):
     """지금 파일 상태를 refs/dnc/<id>/<tag> 에 남긴다 → 커밋 해시(저장소가 아니거나 실패하면 None)."""
-    if not ID_RE.fullmatch(str(job_id or "")) or tag not in ("before", "after"):
+    if not ID_RE.fullmatch(str(job_id or "")) or tag not in TAGS:
         return None
     root = top(folder)
     if not root:
@@ -94,8 +96,8 @@ def prune(root, keep=KEEP):
         if j and j not in jobs:
             jobs.append(j)
     for j in jobs[keep:]:
-        for tag in ("before", "after"):
-            if _git(root, "update-ref", "-d", ref(j, tag)) is not None:
+        for tag in TAGS:
+            if _rev(root, ref(j, tag)) and _git(root, "update-ref", "-d", ref(j, tag)) is not None:
                 gone += 1
     return gone
 
@@ -106,7 +108,7 @@ def _rev(root, name):
 
 def info(folder, job_id):
     """화면용 — {"repo": 저장소인가, "before": 있나, "after": 있나, "n": 바뀐 파일 수}."""
-    out = {"repo": False, "before": False, "after": False, "n": 0}
+    out = {"repo": False, "before": False, "after": False, "undo": False, "n": 0}
     if not ID_RE.fullmatch(str(job_id or "")):
         return out
     root = top(folder)
@@ -115,6 +117,7 @@ def info(folder, job_id):
     out["repo"] = True
     b, a = _rev(root, ref(job_id, "before")), _rev(root, ref(job_id, "after"))
     out["before"], out["after"] = bool(b), bool(a)
+    out["undo"] = bool(_rev(root, ref(job_id, "undo")))
     if b and a:
         out["n"] = len(changes(root, b, a))
     return out
@@ -143,6 +146,10 @@ def restore(folder, job_id):
     b, a = _rev(root, ref(job_id, "before")), _rev(root, ref(job_id, "after"))
     if not (b and a):
         raise ValueError("이 작업의 체크포인트가 없습니다(수정 허용 작업이 끝난 뒤에만 생깁니다)")
+    if _rev(root, ref(job_id, "undo")):
+        raise ValueError("이미 되돌린 작업입니다 — 「↷ 다시 적용」을 먼저 하세요")
+    if not snap(root, job_id, "undo"):              # 되돌리기 직전 상태 — 「↷ 다시 적용」용
+        raise ValueError("되돌리기 전 상태를 남기지 못했습니다(git 오류)")
     reverted, removed, skipped = [], [], []
     idx = os.path.join(tempfile.gettempdir(), "dnc-idx-%s" % uuid.uuid4().hex)
     env = {"GIT_INDEX_FILE": idx}
@@ -174,4 +181,75 @@ def restore(folder, job_id):
                 os.remove(f)
             except OSError:
                 pass
+    if not (reverted or removed):                   # 바꾼 게 없으면 다시 적용할 것도 없다
+        _git(root, "update-ref", "-d", ref(job_id, "undo"))
     return {"ok": True, "reverted": reverted, "removed": removed, "skipped": skipped}
+
+
+def _now_blob(root, path):
+    full = os.path.join(root, *path.split("/"))
+    return _txt(_git(root, "hash-object", "--path", path, "--", path)) if os.path.isfile(full) else None
+
+
+def redo(folder, job_id):
+    """↷ 다시 적용 — 되돌린 파일을 되돌리기 직전(undo)으로. 되돌린 뒤 또 바뀐 파일은 건너뛴다.
+    → {"ok", "reapplied": [...], "removed": [...], "skipped": [{path, why}]} · 끝나면 undo 를 지운다."""
+    if not ID_RE.fullmatch(str(job_id or "")):
+        raise ValueError("작업 번호가 올바르지 않습니다")
+    root = top(folder)
+    if not root:
+        raise ValueError("git 저장소가 아닌 폴더입니다")
+    b, a, u = (_rev(root, ref(job_id, t)) for t in TAGS)
+    if not (b and a and u):
+        raise ValueError("다시 적용할 되돌리기가 없습니다")
+    reapplied, removed, skipped = [], [], []
+    idx = os.path.join(tempfile.gettempdir(), "dnc-idx-%s" % uuid.uuid4().hex)
+    env = {"GIT_INDEX_FILE": idx}
+    try:
+        for _st, path in changes(root, b, a):
+            want, was, now = _blob(root, u, path), _blob(root, b, path), _now_blob(root, path)
+            if now == want:                         # 이미 그 상태(되돌리기 때 건너뛴 파일 포함)
+                continue
+            if now != was:
+                skipped.append({"path": path, "why": "되돌린 뒤 또 바뀜" if now else "되돌린 뒤 지워짐"})
+                continue
+            if want:
+                if _git(root, "checkout", u, "--", path, env=env) is None:
+                    skipped.append({"path": path, "why": "다시 적용하지 못함"})
+                else:
+                    reapplied.append(path)
+            else:
+                try:
+                    os.remove(os.path.join(root, *path.split("/")))
+                    removed.append(path)
+                except OSError:
+                    skipped.append({"path": path, "why": "지우지 못함"})
+    finally:
+        for f in (idx, idx + ".lock"):
+            try:
+                os.remove(f)
+            except OSError:
+                pass
+    _git(root, "update-ref", "-d", ref(job_id, "undo"))
+    return {"ok": True, "reapplied": reapplied, "removed": removed, "skipped": skipped}
+
+
+def chain(pairs, undo=False):
+    """대화 시간줄 — 여러 작업을 한꺼번에. pairs = [(작업 폴더, 작업 id)] 시간 순(오래된 것 먼저).
+    되돌리기는 최신 → 오래된 순(뒤 작업이 앞 작업 파일을 또 고쳤어도 차례로 풀린다), 다시 적용은 오래된 → 최신 순.
+    되돌릴 체크포인트가 없거나 이미 되돌린 작업은 건너뛴다. → {"ok", "jobs": [{id, ...결과 | error}], "n": 바꾼 파일 수}"""
+    out, n = [], 0
+    for folder, jid in (pairs if undo else list(reversed(pairs))):
+        inf = info(folder, jid)
+        if undo and not inf["undo"]:
+            continue
+        if not undo and (inf["undo"] or not (inf["before"] and inf["after"] and inf["n"])):
+            continue
+        try:
+            r = redo(folder, jid) if undo else restore(folder, jid)
+        except ValueError as e:
+            out.append({"id": jid, "error": str(e)})
+            continue
+        n += len(r.get("reapplied" if undo else "reverted", [])) + len(r["removed"])
+        out.append(dict(r, id=jid))
+    return {"ok": True, "jobs": out, "n": n}

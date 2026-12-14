@@ -1113,6 +1113,61 @@ def revert_job(job_id):
     return r
 
 
+def redo_job(job_id):
+    """↷ 다시 적용 — 되돌린 작업을 되돌리기 직전으로(checkpoint.redo)."""
+    job = job_read(job_id)
+    if not job:
+        raise ValueError("다시 적용할 작업이 없습니다")
+    r = checkpoint.redo(job.get("workdir") or "", job["id"])
+    log("다시 적용 %s — %d · 지움 %d · 건너뜀 %d" % (job["id"], len(r["reapplied"]), len(r["removed"]), len(r["skipped"])))
+    return r
+
+
+def thread_jobs(key):
+    """그 대화의 끝난 작업들(오래된 것 먼저) — 작업 JSON 의 thread 번호로, 번호 없는 첫 지시는 그 작업 하나."""
+    t = thread_by_key(key)
+    jd = jobs_dir()
+    if not t or not jd:
+        return []
+    no = str(t.get("no") or "")
+    try:
+        names = sorted((f for f in os.listdir(jd) if f.endswith(".json")), reverse=True)[:400]
+    except OSError:
+        return []
+    out = []
+    for fn in names:
+        j = read_json(os.path.join(jd, fn))
+        if not isinstance(j, dict) or not j.get("id"):
+            continue
+        if (no and str(j.get("thread") or "") == no) or j["id"] == t.get("job"):
+            out.append(j)
+    out.sort(key=lambda j: j["id"])
+    return [j for j in out if j.get("status") in ("done", "error")]
+
+
+def thread_timeline(key):
+    """⏱ 대화 시간줄 — 작업마다 시각·지시 첫 줄·바꾼 파일 수·되돌림 여부."""
+    rows = []
+    for j in thread_jobs(key):
+        c = checkpoint.info(j.get("workdir"), j["id"])
+        rows.append({"id": j["id"], "at": j.get("finished_at") or j.get("started_at") or "", "status": j.get("status"),
+                     "text": (j.get("prompt") or "").strip().split("\n", 1)[0][:100], "folder": j.get("workdir_label") or "",
+                     "repo": c["repo"], "n": c["n"] if c["before"] and c["after"] else 0, "undo": c["undo"]})
+    return {"key": key, "jobs": rows}
+
+
+def timeline_action(data):
+    """⏱ 「이 시점으로」 {key, job} — 그 작업과 그 뒤 작업을 최신부터 되돌림 · {key, job, undo} — 그 작업부터 다시 적용."""
+    js = thread_jobs(data.get("key"))
+    i = next((n for n, j in enumerate(js) if j["id"] == data.get("job")), None)
+    if i is None:
+        raise ValueError("이 대화의 작업이 아닙니다")
+    undo = bool(data.get("undo"))
+    r = checkpoint.chain([(j.get("workdir") or "", j["id"]) for j in js[i:]], undo=undo)
+    log("시간줄 %s %s %s — 작업 %d · 파일 %d" % (data.get("key"), "다시 적용" if undo else "되돌림", data.get("job"), len(r["jobs"]), r["n"]))
+    return r
+
+
 HELD_PATH = os.path.join(LOCALDATA, "held.json")   # 일하는 중인 대화에 보낸 이어 말하기 {대화 key: [{id, ts, data}]} — 끝나면 차례로 보낸다
 HOLD_STATUSES = ("sent", "queued", "running")      # 이 동안 보낸 말은 맡아 둔다 — 바로 보내면 지금 일의 세션이 아니라 그 전 세션으로 이어져 맥락이 빠진다
 HELD_LOCK = threading.Lock()
@@ -3357,6 +3412,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self._send(200, clear_threads(bool(data.get("undo"))))
             if u.path == "/api/revert":                                             # ↶ 이 작업 전으로 되돌리기 {job}
                 return self._send(200, revert_job(data.get("job")))
+            if u.path == "/api/redo":                                               # ↷ 되돌린 작업 다시 적용 {job}
+                return self._send(200, redo_job(data.get("job")))
+            if u.path == "/api/timeline":                                           # ⏱ 대화 시간줄 {key} · 그 시점으로 {key, job, act: revert|redo}
+                if data.get("act") in ("revert", "redo"):
+                    return self._send(200, timeline_action(dict(data, undo=data["act"] == "redo")))
+                return self._send(200, thread_timeline(data.get("key")))
             if u.path == "/api/diff":                                               # ④ 바뀐 파일 차이 {job, path}
                 return self._send(200, job_diff(data))
             if u.path == "/api/worktree":                                           # ⑤ 따로 해 보기 {key, action: merge|drop}

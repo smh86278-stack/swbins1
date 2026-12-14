@@ -95,6 +95,59 @@ class CheckpointTest(unittest.TestCase):
         self.assertEqual([x["path"] for x in r["skipped"]], ["a.txt"])
         self.assertEqual(read(self.d, "a.txt"), "사람이 또 고침\n")
 
+    def test_redo(self):
+        cp.snap(self.d, "r1", "before")
+        write(self.d, "a.txt", "작업\n")
+        write(self.d, "b.txt", "B\n")
+        os.remove(os.path.join(self.d, "gone.txt"))
+        cp.snap(self.d, "r1", "after")
+        cp.restore(self.d, "r1")
+        self.assertTrue(cp.info(self.d, "r1")["undo"])
+        with self.assertRaises(ValueError):                                 # 두 번 되돌리기 막음
+            cp.restore(self.d, "r1")
+        r = cp.redo(self.d, "r1")
+        self.assertEqual(sorted(r["reapplied"]), ["a.txt", "b.txt"])
+        self.assertEqual(r["removed"], ["gone.txt"])
+        self.assertEqual(read(self.d, "a.txt"), "작업\n")
+        self.assertFalse(os.path.exists(os.path.join(self.d, "gone.txt")))
+        self.assertFalse(cp.info(self.d, "r1")["undo"])
+        with self.assertRaises(ValueError):
+            cp.redo(self.d, "r1")
+        cp.restore(self.d, "r1")                                            # 다시 적용한 뒤엔 또 되돌릴 수 있음
+        self.assertEqual(read(self.d, "a.txt"), "A2 (작업 전 고친 것)\n")
+
+    def test_redo_skip_changed(self):
+        cp.snap(self.d, "r2", "before")
+        write(self.d, "a.txt", "작업\n")
+        write(self.d, "b.txt", "B\n")
+        cp.snap(self.d, "r2", "after")
+        cp.restore(self.d, "r2")
+        write(self.d, "a.txt", "되돌린 뒤 사람이 고침\n")
+        r = cp.redo(self.d, "r2")
+        self.assertEqual(r["reapplied"], ["b.txt"])
+        self.assertEqual([x["path"] for x in r["skipped"]], ["a.txt"])
+        self.assertEqual(read(self.d, "a.txt"), "되돌린 뒤 사람이 고침\n")
+
+    def test_chain(self):
+        cp.snap(self.d, "c1", "before")
+        write(self.d, "a.txt", "1번 작업\n")
+        cp.snap(self.d, "c1", "after")
+        cp.snap(self.d, "c2", "before")
+        write(self.d, "a.txt", "2번 작업\n")                               # 뒤 작업이 같은 파일을 또 고침
+        write(self.d, "n.txt", "N\n")
+        cp.snap(self.d, "c2", "after")
+        pairs = [(self.d, "c0-none"), (self.d, "c1"), (self.d, "c2")]
+        r = cp.chain(pairs)
+        self.assertEqual([j["id"] for j in r["jobs"]], ["c2", "c1"])        # 최신부터
+        self.assertEqual(read(self.d, "a.txt"), "A2 (작업 전 고친 것)\n")
+        self.assertFalse(os.path.exists(os.path.join(self.d, "n.txt")))
+        r = cp.chain(pairs, undo=True)
+        self.assertEqual([j["id"] for j in r["jobs"]], ["c1", "c2"])        # 오래된 것부터
+        self.assertEqual(read(self.d, "a.txt"), "2번 작업\n")
+        self.assertEqual(read(self.d, "n.txt"), "N\n")
+        r = cp.chain(pairs[2:])                                             # 마지막 하나만(그 시점으로)
+        self.assertEqual(read(self.d, "a.txt"), "1번 작업\n")
+
     def test_no_checkpoint(self):
         with self.assertRaises(ValueError):
             cp.restore(self.d, "nothing")
