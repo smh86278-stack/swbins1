@@ -18,7 +18,7 @@ NOWIN = 0x08000000 if os.name == "nt" else 0
 EXT = (".php", ".inc", ".phtml", ".php5", ".module")
 SKIP = {".git", "node_modules", ".idea", ".vs", ".svn", "__pycache__"}
 MAXB, MAXF = 1024 * 1024, 60000
-VER = 4
+VER = 5
 BUILTIN = "<php>"
 
 # ---------------------------------------------------------------- php 쪽 — 파일 하나를 읽어 JSON 한 줄
@@ -148,7 +148,7 @@ class P {
             }
             if (in_array($k, [T_PUBLIC, T_PROTECTED, T_PRIVATE, T_STATIC, T_ABSTRACT, T_FINAL, T_READONLY, T_VAR], true)) { if ($i > $pe) $mods[$k] = $i; continue; }
             if ($k === T_FUNCTION || $k === T_FN) {
-                $j = $i + 1; if (isset($S[$j]) && $S[$j][1] === '&') $j++;
+                $j = $i + 1; $rf = isset($S[$j]) && $S[$j][1] === '&'; if ($rf) $j++;
                 $nm = $k === T_FUNCTION && isset($S[$j]) && $S[$j][1] !== '(' ? $S[$j] : null;
                 $pj = $j; while ($pj < $n && $S[$pj][1] !== '(') $pj++;
                 [$ps, $e] = $this->params($pj); $pe = max($pe, $e); $z = $e + 1; $rt = '';
@@ -160,7 +160,7 @@ class P {
                     if ($dd && preg_match('/@return\s+([^\s*]+)/', $dd[1], $mm)) $dr = $this->docType($mm[1]);
                     $dp = []; if ($dd && preg_match_all('/@param\s+([^\s$*]+)\s+(?:&|\.\.\.)?\$(\w+)/', $dd[1], $mm, PREG_SET_ORDER)) foreach ($mm as $q) $dp[$q[2]] = $this->docType($q[1]);
                     $m = ['n' => $nm[1], 'l' => $nm[2], 'c' => $nm[3], 's' => isset($mods[T_STATIC]) ? 1 : 0, 'v' => isset($mods[T_PRIVATE]) ? 'private' : (isset($mods[T_PROTECTED]) ? 'protected' : 'public'), 'a' => isset($mods[T_ABSTRACT]) || (isset($S[$z]) && $S[$z][1] === ';') ? 1 : 0, 'f' => isset($mods[T_FINAL]) ? 1 : 0, 'g' => $ps, 'r' => $rt, 'h' => $S[$hd][2], 'e' => $nm[2]];
-                    if ($dr) $m['dr'] = $dr; if ($dp) $m['dp'] = $dp;
+                    if ($dr) $m['dr'] = $dr; if ($dp) $m['dp'] = $dp; if ($rf) $m['rf'] = 1;
                     if ($c !== null && $direct) { $this->cls[$c]['m'][] = $m; $ix = ['m', $c, count($this->cls[$c]['m']) - 1]; foreach ($ps as $q) if ($q[5]) $this->cls[$c]['p'][] = ['n' => $q[1], 'l' => $q[6], 'c' => $q[7], 'v' => $q[5], 's' => 0, 't' => $q[0], 'o' => 1]; }
                     else { $m['n'] = ($this->ns ? $this->ns . '\\' : '') . $nm[1]; $this->fns[] = $m; $ix = ['f', count($this->fns) - 1]; }
                 } else $ix = null;
@@ -282,22 +282,42 @@ class P {
         foreach (toks($src) as $t) if ($t[0] === T_DOC_COMMENT || $t[0] === T_COMMENT) foreach ($L as $w => $_) { $w = (string)$w; $x = $t[1]; $off = 0; while (($p = stripos($x, $w, $off)) !== false) { $off = $p + strlen($w); if (($p && preg_match('/[\w$]/', $x[$p - 1])) || ($off < strlen($x) && preg_match('/\w/', $x[$off]))) continue; $b = substr($x, 0, $p); $nl = substr_count($b, "\n"); preg_match('/[\w\\\\]*$/', $b, $mm); $full = $mm[0] . $w; preg_match('/([\w\\\\]+)::\$?$/', $b, $m2); $o[] = ['d', $t[2] + $nl, $nl ? $p - strrpos($b, "\n") - 1 : $t[3] + $p, strlen($w), $this->r($full), '', '', $m2 ? $this->r($m2[1]) : '']; } }
         return $o;
     }
+    function calls() {                                          // [줄, 칸, 이름, new?, [[줄, 칸, 종류, 이름], …]] — 종류: lit named spread var etc
+        $S = $this->S; $o = [];
+        for ($i = 0; $i + 1 < $this->n; $i++) {
+            if (!isset(NM[$S[$i][0]]) || $S[$i + 1][1] !== '(') continue;
+            $p = $S[$i - 1][0] ?? 0; if ($p === T_FUNCTION || ($S[$i - 1][1] ?? '') === '&' && ($S[$i - 2][0] ?? 0) === T_FUNCTION || $p === T_FN) continue;
+            $e = $this->skip($i + 1, '(', ')'); $as = []; $d = 0; $st = $i + 2;
+            for ($j = $i + 2; $j <= $e; $j++) {
+                $x = $S[$j][1]; if ($j < $e && in_array($x, ['(', '[', '{'], true) || $S[$j][0] === T_CURLY_OPEN || $S[$j][0] === T_ATTRIBUTE) $d++; elseif ($j < $e && in_array($x, [')', ']', '}'], true)) $d--;
+                if (($x === ',' && $d === 0) || $j === $e) {
+                    if ($j > $st) { $t = $S[$st]; $l = $S[$j - 1]; $k = $t[0] === T_ELLIPSIS ? 'spread' : (($S[$st + 1][1] ?? '') === ':' && $t[0] === T_STRING ? 'named' : ($j === $st + 1 && in_array($t[0], [T_CONSTANT_ENCAPSED_STRING, T_LNUMBER, T_DNUMBER], true) || in_array(strtolower($t[1]), ['true', 'false', 'null', '[', '"', '-'], true) ? 'lit' : 'etc'));
+                        $nm = $l[0] === T_VARIABLE && $j === $st + 1 ? substr($l[1], 1) : ($l[0] === T_STRING && ($S[$j - 2][0] ?? 0) === T_OBJECT_OPERATOR ? $l[1] : ''); $as[] = [$t[2], $t[3], $k, $nm]; }
+                    $st = $j + 1;
+                }
+            }
+            if ($as) { $s = strrpos('\\' . $S[$i][1], '\\'); $o[] = [$S[$i][2], $S[$i][3] + $s, substr($S[$i][1], $s), $p === T_NEW ? 1 : 0, $as]; }
+        }
+        return $o;
+    }
     function promo($i) { for ($q = $i - 1; $q > 0; $q--) { $y = $this->S[$q]; if (in_array($y[0], [T_PUBLIC, T_PROTECTED, T_PRIVATE, T_READONLY], true)) return true; if ($y[1] === ',' || $y[1] === '(' || $y[1] === '{') return false; } return false; }
     function backConst($i) { for ($q = $i - 1; $q > 0; $q--) { $y = $this->S[$q]; if ($y[0] === T_CONST) return true; if ($y[1] === ';' || $y[1] === '{' || $y[1] === '}') return false; } return false; }
 }
 function ty($t) { if (!$t) return ''; $s = (string)$t; return preg_replace_callback('/[A-Za-z_][\w\\\\]*/', fn($m) => isset(PRIM[strtolower($m[0])]) ? $m[0] : '\\' . $m[0], $s); }
+function pars($f) { $ps = [];
+    foreach ($f->getParameters() as $p) { $d = null; if ($p->isOptional() && !$p->isVariadic()) { try { $d = $p->isDefaultValueAvailable() ? ($p->getDefaultValueConstantName() ?: str_replace("\n", '', var_export($p->getDefaultValue(), true))) : 'null'; } catch (Throwable $e) { $d = 'null'; } } $ps[] = [ty($p->getType()), $p->name, $d === 'NULL' ? 'null' : $d, $p->isPassedByReference(), $p->isVariadic(), '', 0, 0]; }
+    return $ps; }
 function builtin() {
     $o = [];
     foreach (array_merge(get_declared_classes(), get_declared_interfaces(), get_declared_traits()) as $n) {
         $r = new ReflectionClass($n); if (!$r->isInternal()) continue;
         $c = ['n' => $n, 'k' => $r->isInterface() ? 'interface' : 'class', 'l' => 0, 'c' => 0, 'x' => $r->getParentClass() ? [$r->getParentClass()->name] : [], 'i' => $r->getInterfaceNames(), 't' => [], 'm' => [], 'p' => [], 'q' => [], 'a' => $r->isAbstract() ? 1 : 0, 'f' => $r->isFinal() ? 1 : 0, 'e' => 0, 'b' => 0];
-        foreach ($r->getMethods() as $m) { if ($m->class !== $n || $m->isPrivate()) continue; $ps = [];
-            foreach ($m->getParameters() as $p) { $d = null; if ($p->isOptional() && !$p->isVariadic()) { try { $d = $p->isDefaultValueAvailable() ? ($p->getDefaultValueConstantName() ?: str_replace("\n", '', var_export($p->getDefaultValue(), true))) : 'null'; } catch (Throwable $e) { $d = 'null'; } } $ps[] = [ty($p->getType()), $p->name, $d === 'NULL' ? 'null' : $d, $p->isPassedByReference(), $p->isVariadic(), '', 0, 0]; }
+        foreach ($r->getMethods() as $m) { if ($m->class !== $n || $m->isPrivate()) continue; $ps = pars($m);
             $c['m'][] = ['n' => $m->name, 'l' => 0, 'c' => 0, 's' => $m->isStatic() ? 1 : 0, 'v' => $m->isProtected() ? 'protected' : 'public', 'a' => $m->isAbstract() ? 1 : 0, 'f' => $m->isFinal() ? 1 : 0, 'g' => $ps, 'r' => ty($m->getReturnType() ?: $m->getTentativeReturnType()), 'h' => 0, 'e' => 0]; }
         foreach ($r->getReflectionConstants() as $q) if ($q->class === $n) $c['q'][] = ['n' => $q->name, 'l' => 0, 'c' => 0, 'v' => 'public', 'o' => 0];
         $o[] = $c;
     }
-    $f = array_map(fn($n) => ['n' => $n, 'l' => 0, 'c' => 0], get_defined_functions()['internal']);
+    $f = array_map(fn($n) => ['n' => $n, 'l' => 0, 'c' => 0, 'g' => pars(new ReflectionFunction($n))], get_defined_functions()['internal']);
     return ['ns' => '', 'cls' => $o, 'fns' => $f, 'names' => ''];
 }
 $J = JSON_INVALID_UTF8_SUBSTITUTE | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE;
@@ -305,7 +325,7 @@ while (($l = fgets(STDIN)) !== false) {
     $q = json_decode($l, true); if (!$q) continue;
     if (($q['op'] ?? '') === 'builtin') { echo json_encode(builtin(), $J), "\n"; continue; }
     $s = isset($q['s']) ? base64_decode($q['s']) : file_get_contents($q['f']);
-    try { $p = new P($s); if (isset($q['w'])) $r = $p->occ($q['w'], $s); elseif (!empty($q['u'])) { $r = $p->run(); $r['uses'] = $p->uses; } else $r = $p->run(); } catch (Throwable $e) { $r = ['err' => $e->getMessage() . ' @' . $e->getLine()]; }
+    try { $p = new P($s); if (isset($q['w'])) $r = $p->occ($q['w'], $s); elseif (!empty($q['calls'])) $r = $p->calls(); elseif (!empty($q['u'])) { $r = $p->run(); $r['uses'] = $p->uses; } else $r = $p->run(); } catch (Throwable $e) { $r = ['err' => $e->getMessage() . ' @' . $e->getLine()]; }
     echo json_encode($r, $J), "\n";
 }
 '''

@@ -903,7 +903,7 @@ async function phpRename(ed, R, f, pos, word) {
   if (lib.length) { alert('「' + old + '」 은 ' + (lib[0].path === '<php>' ? 'PHP 내장' : 'vendor 패키지') + ' 의 ' + phLabel(lib[0]) + ' 와 이어져 있어 이름을 바꾸면 깨집니다. 바꾸지 않았습니다.'); return true; }
   if (kind === 'm' && /^__/.test(old)) { toast('매직 메서드는 이름을 바꾸지 않습니다'); return true; }
   const fam = new Set(v.fam.map(p => p.path + ':' + p.line)), hits = []; let asked = 0, dropped = 0;
-  const ls = v.list.filter(o => !o.lib), vend = v.list.length - ls.length, fs = [...new Set(ls.map(o => o.path))];
+  const own = v.list.filter(o => !o.lib), txt = own.filter(o => o.st === 'text'), many = txt.length > 500, ls = many ? own.filter(o => o.st !== 'text') : own, vend = v.list.length - own.length, fs = [...new Set(ls.map(o => o.path))];
   for (const p of fs.slice(0, 400)) {
     const g = await loadFile(R, p, true); if (!g || !g.model) continue;
     if (!tabs.some(x => x.id === fid(R.path, p)) && !isDirty(g)) await refreshQuiet(g);
@@ -920,6 +920,8 @@ async function phpRename(ed, R, f, pos, word) {
   if (v.fam.length > 1) note.push('같이 바뀌는 정의 ' + v.fam.length + '곳(인터페이스·부모·재정의)');
   if (dropped) note.push('이름은 같지만 다른 클래스의 것 ' + dropped + '곳은 뺐습니다');
   if (vend) note.push('vendor 안의 ' + vend + '곳은 바꾸지 않습니다');
+  if (asked > 500) note.push('⚠ 흔한 이름이라 타입 확인은 500곳까지만 했습니다 — 나머지 ' + (asked - 500) + '곳은 「이름만 같은 곳」 에');
+  if (many) note.push('문자열·주석의 같은 글자 ' + txt.length + '곳은 너무 많아 뺐습니다');
   if (fs.length > 400) note.push('⚠ 파일이 많아 앞의 400개만 보여 줍니다');
   const same = await x4('ph.taken', { root: R.key, sym: v.sym, name: nn }).catch(() => ({ list: [] }));
   if (same.list.length) note.unshift('⚠ 「' + nn + '」 이 이미 있습니다 — ' + same.list.map(phLabel).join(', '));
@@ -945,7 +947,7 @@ async function phpRenameVar(R, f, pos, old) {                               // �
 /* 줄 위 표시 — ↑ 부모 · ↓ 구현 n */
 let phLensOn = store.get('phLens', 1), phLensEv = null;
 function phSetup() {                                                       // loadMonaco 가 편집기를 만든 뒤 부른다
-  phLensEv = new monaco.Emitter();
+  phFixSetup(); phLensEv = new monaco.Emitter();
   monaco.editor.registerCommand('dnc.ph.down', (_a, R, sym) => x4('ph.impl', { root: R.key, sym }).then(v => phGo(R, v.list, '구현·재정의 ' + v.list.length)).catch(e => toast(e.message)));
   monaco.editor.registerCommand('dnc.ph.up', (_a, R, sym) => x4('ph.impl', { root: R.key, sym }).then(v => phGo(R, v.up, '부모 쪽 정의 ' + v.up.length)).catch(e => toast(e.message)));
   monaco.languages.registerCodeLensProvider('php', { onDidChange: phLensEv.event, async provideCodeLenses(model) {
@@ -961,9 +963,53 @@ function phSetup() {                                                       // lo
     return { lenses: out, dispose() {} };
   } });
 }
+/* Alt+Enter — 무료 언어 서버는 잘못만 알려 준다. 고치는 것은 phpfix.py 가 만든다(편집기에 넣기만, Ctrl+Z 한 번) */
+const phEdits = es => es.map(e => ({ range: new monaco.Range(e.line, e.col, e.endLine, e.endCol), text: e.text }));
+async function phMake(f, body, from) {
+  const R = roots.find(x => x.path === f.rootPath), ver = f.model.getVersionId();
+  try {
+    if (body.ask) {
+      const v = await x4('ph.choices', Object.assign({ root: R.key, path: f.path, text: f.model.getValue() }, from, { ask: body.ask }));
+      if (!v.list.length) { toast('고를 것이 없습니다'); return; }
+      const p = await phPick({ override: '다시 적을 메서드', ctor: '생성자로 받을 속성', access: '만들 getter · setter' }[body.ask] + ' — Ctrl+Space 체크', v.list, true); if (!p || !p.length) return;
+      body = { act: body.ask, picks: p.map(i => i.id) };
+    }
+    const r = await x4('ph.make', Object.assign({ root: R.key, path: f.path, text: f.model.getValue() }, from, body));
+    if (f.model.getVersionId() !== ver) { toast('그사이 글이 바뀌었습니다 — 다시 불러 주세요'); return; }
+    if (!r.edits.length) { toast(body.act === 'uses' ? '정리할 use 가 없습니다' : '넣을 것이 없습니다'); return; }
+    f.model.pushStackElement(); f.model.pushEditOperations([], phEdits(r.edits), () => null); f.model.pushStackElement();
+    const last = r.edits[r.edits.length - 1], shift = r.edits.slice(0, -1).reduce((n, e) => n + e.text.split('\n').length - 1, 0);
+    if (editor.getModel() === f.model && body.act !== 'uses') { const ln = Math.min(f.model.getLineCount(), last.line + shift + (last.text.startsWith('\n') ? 1 : 0)); editor.revealLineInCenterIfOutsideViewport(ln); editor.setPosition({ lineNumber: ln, column: f.model.getLineFirstNonWhitespaceColumn(ln) || 1 }); }
+  } catch (e) { toast(e.message); }
+}
+const phGen = ask => ed => { const h = phHere(ed); if (h) phMake(h.f, ask === 'uses' || ask === 'implement' ? { act: ask } : { ask }, { line: h.pos.lineNumber }); };
+let phHintOn = store.get('phHint', 1), phHintEv = null;
+function phFixSetup() {
+  monaco.editor.registerCommand('dnc.ph.make', (_a, id, body, from) => { const f = files[id]; if (f) phMake(f, body, from); });
+  monaco.languages.registerCodeActionProvider('php', { async provideCodeActions(model, range, ctx) {
+    const f = fileOfModel(model), R = f && roots.find(x => x.path === f.rootPath), none = { actions: [], dispose() {} }; if (!R || R.kind === 'remote') return none;
+    if (ctx.trigger === 2 && !ctx.markers.length) return none;               // 커서만 옮길 때는 밑줄이 있는 자리에서만 묻는다
+    const pos = range.getStartPosition ? range.getStartPosition() : { lineNumber: range.startLineNumber, column: range.startColumn }, w = model.getWordAtPosition(pos);
+    let v; try { v = await x4('ph.actions', { root: R.key, path: f.path, text: model.getValue(), line: pos.lineNumber, col: pos.column, word: w ? w.word : '' }); } catch (_) { return none; }
+    const from = { line: pos.lineNumber, word: w ? w.word : '' };
+    return { dispose() {}, actions: v.list.map(a => Object.assign({ title: a.title, kind: a.fix ? 'quickfix' : 'refactor', isPreferred: !!a.fix }, a.fix ? { diagnostics: ctx.markers } : {},
+      a.edits ? { edit: { edits: phEdits(a.edits).map(e => ({ resource: model.uri, textEdit: e, versionId: model.getVersionId() })) } } : { command: { id: 'dnc.ph.make', title: a.title, arguments: [fid(f.rootPath, f.path), a.ask ? { ask: a.ask } : { act: a.act }, from] } })) };
+  } }, { providedCodeActionKinds: ['quickfix', 'refactor'] });
+  phHintEv = new monaco.Emitter();
+  monaco.languages.registerInlayHintsProvider('php', { onDidChangeInlayHints: phHintEv.event, async provideInlayHints(model, range, tk) {
+    const f = fileOfModel(model), R = f && roots.find(x => x.path === f.rootPath), none = { hints: [], dispose() {} }; if (!phHintOn || !R || R.kind === 'remote') return none;
+    await new Promise(r => setTimeout(r, 150)); if (tk.isCancellationRequested) return none;   // 치는 동안 몰아 부르지 않게
+    let v; try { v = await x4('ph.hints', { root: R.key, path: f.path, text: model.getValue(), from: range.startLineNumber, to: range.endLineNumber }); } catch (_) { return none; }
+    return { dispose() {}, hints: v.list.map(h => ({ position: { lineNumber: h[0], column: h[1] }, label: h[2] + ':', kind: 2, paddingRight: true })) };
+  } });
+}
+X4('PHP — 인자 이름 힌트 켜기·끄기', '부르는 자리 앞에 흐리게', () => { phHintOn = phHintOn ? 0 : 1; store.set('phHint', phHintOn); if (phHintEv) phHintEv.fire(); toast('인자 이름 힌트를 ' + (phHintOn ? '켰습니다' : '껐습니다')); });
 const PH_CMDS = [['impl', '구현·재정의로 가기', phpImpl, () => [monaco.KeyMod.CtrlCmd | monaco.KeyMod.Alt | monaco.KeyMod.Shift | monaco.KeyCode.KeyB], 'Ctrl+Alt+Shift+B'],
   ['super', '부모 쪽 정의로 가기', phpSuper, () => [monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyU], 'Ctrl+U'],
-  ['tree', '클래스 계층', phpTree, () => [], ''], ['calls', '호출 계층 — 누가 부르나', phpCalls, () => [monaco.KeyMod.CtrlCmd | monaco.KeyMod.Alt | monaco.KeyCode.KeyH], 'Ctrl+Alt+H']];
+  ['tree', '클래스 계층', phpTree, () => [], ''], ['calls', '호출 계층 — 누가 부르나', phpCalls, () => [monaco.KeyMod.CtrlCmd | monaco.KeyMod.Alt | monaco.KeyCode.KeyH], 'Ctrl+Alt+H'],
+  ['override', '부모 메서드 다시 적기', phGen('override'), () => [monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyO], 'Ctrl+O'], ['implement', '빠진 메서드 구현', phGen('implement'), () => [], ''],
+  ['ctor', '생성자 만들기', phGen('ctor'), () => [], ''], ['access', 'getter · setter 만들기', phGen('access'), () => [], ''],
+  ['uses', 'use 정리(안 쓰는 것 빼고 정렬)', phGen('uses'), () => [monaco.KeyMod.CtrlCmd | monaco.KeyMod.Alt | monaco.KeyCode.KeyO], 'Ctrl+Alt+O']];
 PH_CMDS.forEach(([, l, fn, , key]) => EXTRA_CMDS.push({ label: 'PHP — ' + l, sub: '커서 자리 기준', key: key || undefined, run: () => fn(editor) }));
 X4('PHP — 줄 위 표시(↑ 부모 · ↓ 구현) 켜기·끄기', '지금 보는 PHP 파일에', () => { phLensOn = phLensOn ? 0 : 1; store.set('phLens', phLensOn); if (phLensEv) phLensEv.fire(); toast('줄 위 표시를 ' + (phLensOn ? '켰습니다' : '껐습니다')); });
-const phActions = ed => PH_CMDS.forEach(([id, label, fn, keys], i) => ed.addAction({ id: 'dnc-ph-' + id, label, keybindings: keys(), precondition: "editorLangId == 'php'", contextMenuGroupId: 'navigation', contextMenuOrder: 1.5 + i / 10, run: e => fn(e) }));
+const phActions = ed => PH_CMDS.forEach(([id, label, fn, keys], i) => ed.addAction({ id: 'dnc-ph-' + id, label, keybindings: keys(), precondition: "editorLangId == 'php'", contextMenuGroupId: i < 4 ? 'navigation' : '1_modification', contextMenuOrder: 1.5 + i / 10, run: e => fn(e) }));

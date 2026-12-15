@@ -12,6 +12,7 @@ import depgraph
 import ide
 import idehooks
 import lochist
+import phpfix
 import phpindex
 import plantask
 import rectorprev
@@ -34,6 +35,7 @@ class Ide4:
         self.deps = depgraph.Graph()
         self.smap = sessmap.SessionMap()
         self.php = phpindex.Php(os.path.join(localdata, "phpindex"), log)
+        self.pfix = phpfix.Fix(self.php)
         self.agents = agenttask.Agents(os.path.join(localdata, "agents"), ai, log)
         self.plans = plantask.Plans(os.path.join(localdata, "plans"), ai, log, self.agents.limits)
         self.lh = lochist.LocalHistory(os.path.join(localdata, "lochist"))
@@ -290,6 +292,18 @@ class Ide4:
 
     def do_ph_taken(self, d):
         return self.php.taken(self.root(d), d)
+
+    def do_ph_actions(self, d):
+        return self.pfix.actions(self.root(d), d)
+
+    def do_ph_choices(self, d):
+        return self.pfix.choices(self.root(d), d)
+
+    def do_ph_make(self, d):
+        return self.pfix.make(self.root(d), d)
+
+    def do_ph_hints(self, d):
+        return self.pfix.hints(self.root(d), d)
 
     def do_ph_callers(self, d):
         return self.php.callers(self.root(d), d)
