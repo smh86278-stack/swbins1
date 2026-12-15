@@ -111,5 +111,14 @@ class Cp949Test(unittest.TestCase):
                          [("Coupang", "send", UTF.split("\n")[3].strip()), ("Naver", "go", MINE.split("\n")[9].strip())])
 
 
+class MixedTest(unittest.TestCase):
+    def test_utf8_mixed_lines(self):
+        """한 파일에 둘이 섞여도 줄마다 제대로 읽고, 줄 수는 그대로."""
+        b = "class 몰 {\r\n".encode("cp949") + "  public $주문;\r\n".encode("utf-8") + b"  // \xff\xfe\r\n}\r\n"
+        s = phpindex.utf8(b).decode("utf-8")
+        self.assertTrue(s.startswith("class 몰 {\r\n  public $주문;\r\n"))
+        self.assertEqual(s.count("\n"), b.count(b"\n"))
+
+
 if __name__ == "__main__":
     unittest.main()

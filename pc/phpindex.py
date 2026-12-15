@@ -15,13 +15,14 @@ import subprocess
 import threading
 import time
 
+import ide
 import phptype
 
 NOWIN = 0x08000000 if os.name == "nt" else 0
 EXT = (".php", ".inc", ".phtml", ".php5", ".module")
 SKIP = {".git", "node_modules", ".idea", ".vs", ".svn", "__pycache__"}
 MAXB, MAXF = 1024 * 1024, 60000
-VER = 8
+VER = 9
 BUILTIN = "<php>"
 
 # ---------------------------------------------------------------- php 쪽 — 파일 하나를 읽어 JSON 한 줄
@@ -548,11 +549,8 @@ def utf8(b):
         b.decode("utf-8")
         return b
     except UnicodeDecodeError:
-        pass
-    try:
-        return b.decode("cp949").encode("utf-8")
-    except UnicodeDecodeError:
-        return b.decode("utf-8", "replace").encode("utf-8")
+        r = ide.decode(b)                                      # 한 파일에 둘이 섞였으면 줄마다 가린다
+        return b if r.get("binary") else (b"\xef\xbb\xbf" if r["bom"] else b"") + r["text"].encode("utf-8")
 
 
 def _run(reqs, where):

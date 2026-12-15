@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """작업대 1단계(ide.py) — 작업 폴더 밖 막기 · 트리 · git 상태 · 읽기(CP949·이진·크기).  python -m unittest test_ide"""
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -152,6 +153,37 @@ class Ide(unittest.TestCase):
             self.assertEqual(f.read(), "<?php\r\n// 한글\r\n// 두번째\r\n".encode("cp949"))
         self.assertEqual(len(os.listdir(bk)), 1)
         self.assertNotEqual(w["mtime_ns"], r["mtime_ns"])
+
+    def test_mixed_encoding_keeps_untouched_bytes(self):
+        """CP949 와 UTF-8 이 한 파일에 섞인 것 — 줄마다 제대로 보이고, 안 고친 줄은 한 바이트도 안 바뀐다."""
+        u, k = (lambda s: s.encode("utf-8")), (lambda s: s.encode("cp949"))
+        raw = b"<?php\r\n" + k("// 주문을 보낸다\r\n") + u("// 배송 상태를 바꾼다\r\n") + b"$a = 1;\n" + k("$b = '취소';\r\n") + b"// \xff\xfe broken\r\n" + u("// 끝")
+        p = os.path.join(self.root, "mix.php")
+        put(p, raw)
+        r = ide.read_file(self.root, "mix.php")
+        t = r["text"].replace("\r\n", "\n")
+        self.assertEqual(r["encoding"], "utf-8?")
+        for w in ("주문을 보낸다", "배송 상태를 바꾼다", "취소", "끝"):
+            self.assertIn(w, t)
+
+        def save(new):
+            x = ide.read_file(self.root, "mix.php")
+            ide.write_file(self.root, "mix.php", new, x["mtime_ns"], x["encoding"], x["bom"], x["eol"])
+            with open(p, "rb") as f:
+                return f.read()
+        self.assertEqual(save(t), raw)                                                                   # 그대로 저장하면 그대로
+        self.assertEqual(save(t.replace("'취소'", "'반품'").replace("상태를", "단계를")), raw.replace(k("취소"), k("반품")).replace(u("상태를"), u("단계를")))
+        put(p, raw)
+        self.assertEqual(save(t.replace("$a = 1;\n", "$a = 1;\n// 새 줄\n")), raw.replace(b"$a = 1;\n", b"$a = 1;\n" + u("// 새 줄\r\n")))
+        put(p, raw)
+        with self.assertRaises(ValueError):
+            save(t.replace("broken", "fixed"))                                                           # 못 읽은 글자가 든 줄은 거절
+        with open(p, "rb") as f:
+            self.assertEqual(f.read(), raw)
+        self.assertEqual(save(re.sub("// .* broken", "// 고침", t)), raw.replace(b"// \xff\xfe broken", k("// 고침")))
+        both = k("// 주문\n") + u("// 한글\n")                                                            # 통째로는 CP949 로도 읽혀 버리는 짧은 것
+        self.assertEqual(ide.decode(both)["text"], "// 주문\n// 한글\n")
+        self.assertEqual(ide.decode(k("치과\n치\n김치\n"))["encoding"], "cp949")                          # 우연히 UTF-8 로도 읽히는 CP949
 
     def test_write_conflict_and_force(self):
         r = ide.read_file(self.root, "a.py")

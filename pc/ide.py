@@ -4,6 +4,7 @@
 보안: 메신저 서버는 127.0.0.1 만 받고(Host 검사), 작업대 API 는 화면 토큰(X-Token)과 설정 「작업대」 켜짐일 때만 chat.py 가 부른다.
 여기서는 **등록된 작업 폴더(root) 밖은 못 보게** 경로를 실제 경로(realpath)로 풀어 검사하고, .git 안은 숨긴다.
 """
+import difflib
 import hashlib
 import os
 import re
@@ -226,18 +227,89 @@ def decode(raw):
     if b"\0" in raw[:8192]:
         return {"binary": True}
     eol = "crlf" if b"\r\n" in raw[:65536] else "lf"
-    for enc in ("utf-8-sig", "cp949"):
-        try:
-            return {"text": raw.decode(enc), "encoding": "utf-8" if enc == "utf-8-sig" else enc,
-                    "bom": raw.startswith(b"\xef\xbb\xbf"), "eol": eol}
-        except UnicodeDecodeError:
+    bom = raw.startswith(b"\xef\xbb\xbf")
+    try:
+        return {"text": raw.decode("utf-8-sig"), "encoding": "utf-8", "bom": bom, "eol": eol}
+    except UnicodeDecodeError:
+        pass
+    try:
+        t = None if bom else raw.decode("cp949")
+        if t is not None and not any(_is_utf8(b) for b in raw.split(b"\n") if _HAN.search(b)):
+            return {"text": t, "encoding": "cp949", "bom": False, "eol": eol}
+    except UnicodeDecodeError:
+        pass
+    return {"text": "\n".join(t for t, _e, _b in _lines(raw)), "encoding": "utf-8?", "bom": bom, "eol": eol}
+
+
+_HAN = re.compile(rb"[\xe3-\xed][\x80-\xbf][\x80-\xbf]")      # UTF-8 한글·한자 세 바이트(CP949 에서도 우연히 나온다 — 줄 전체가 읽히는지로 가른다)
+
+
+def _is_utf8(b):
+    try:
+        b.decode("utf-8")
+        return True
+    except UnicodeDecodeError:
+        return False
+
+
+def _lines(raw):
+    """한 파일에 UTF-8 과 CP949 가 섞인 것 — 줄마다 가려 읽는다 [(글, ascii·utf-8·cp949·?, 원래 바이트)]. ? 는 어느 쪽으로도 못 읽은 줄."""
+    out = []
+    for b in (raw[3:] if raw.startswith(b"\xef\xbb\xbf") else raw).split(b"\n"):
+        got = {}
+        for e in ("ascii", "utf-8", "cp949"):
+            try:
+                got[e] = b.decode(e)
+                if e == "ascii":
+                    break
+            except UnicodeDecodeError:
+                continue
+        # CP949 두 바이트가 우연히 UTF-8 로도 읽힐 때가 있다(「치」 → ġ) — 한글·한자가 나와야 UTF-8 로 친다
+        e = "ascii" if "ascii" in got else "utf-8" if "utf-8" in got and ("cp949" not in got or re.search(r"[\u3000-\u9fff\uac00-\ud7a3]", got["utf-8"])) else "cp949" if "cp949" in got else "?"
+        out.append((got[e] if e != "?" else b.decode("utf-8", "replace"), e, b))
+    return out
+
+
+def _encode_mixed(text, old, bom, eol):
+    """섞인 파일의 저장 — 안 고친 줄은 원래 바이트 그대로, 고친 줄은 그 자리의 인코딩으로. 못 읽은 글자(�)가 든 줄은 고치지 않는다."""
+    a = _lines(old)
+    ta, tb = [t.rstrip("\r") for t, _e, _b in a], text.split("\n")
+    out, end = [], b"\r\n" if eol == "crlf" else b"\n"
+    i = 0
+    while i < min(len(ta), len(tb)) and ta[i] == tb[i]:
+        i += 1
+    j = 0
+    while j < min(len(ta), len(tb)) - i and ta[len(ta) - 1 - j] == tb[len(tb) - 1 - j]:
+        j += 1
+    ops = [("equal", 0, i, 0, i)] + [(k, p + i, q + i, r + i, s + i) for k, p, q, r, s in difflib.SequenceMatcher(None, ta[i:len(ta) - j], tb[i:len(tb) - j], autojunk=False).get_opcodes()] + [("equal", len(ta) - j, len(ta), len(tb) - j, len(tb))]
+    for k, p, q, r, s in ops:
+        if k == "equal":
+            for n in range(p, q):
+                cr = a[n][2].endswith(b"\r") or n == len(a) - 1 and eol == "crlf"
+                out.append((a[n][2][:-1] if a[n][2].endswith(b"\r") else a[n][2], b"\r\n" if cr else b"\n"))
             continue
-    return {"text": raw.decode("utf-8", "replace"), "encoding": "utf-8?", "bom": False, "eol": eol}
+        near = [a[n][1] for n in list(range(p, q)) + list(range(p - 1, -1, -1)) + list(range(q, len(a))) if a[n][1] in ("utf-8", "cp949")]
+        for n in range(r, s):
+            if "\ufffd" in tb[n]:
+                raise ValueError("%d째 줄에 읽지 못한 글자(�)가 있어 저장하면 원래 글자를 잃습니다 — 그 줄은 그대로 두거나 깨진 글자를 지우고 다시 적어 주세요" % (n + 1))
+            e = a[p + n - r][1] if p + n - r < q and a[p + n - r][1] in ("utf-8", "cp949") else near[0] if near else "utf-8"
+            try:
+                out.append((tb[n].encode(e), end))
+            except UnicodeEncodeError as x:
+                raise ValueError("%d째 줄은 CP949 인데 CP949 로 저장할 수 없는 글자가 있습니다: %r" % (n + 1, tb[n][x.start:x.end]))
+    return (b"\xef\xbb\xbf" if bom else b"") + b"".join(b + (z if n < len(out) - 1 else b"") for n, (b, z) in enumerate(out))
 
 
-def _encode(text, encoding="utf-8", bom=False, eol="lf"):
-    """글 → 바이트 — 읽을 때의 인코딩·BOM·줄바꿈 그대로(저장·덩어리 받기가 같이 쓴다)."""
+def _encode(text, encoding="utf-8", bom=False, eol="lf", old=None):
+    """글 → 바이트 — 읽을 때의 인코딩·BOM·줄바꿈 그대로(저장·덩어리 받기가 같이 쓴다). 섞인 파일(utf-8?)은 지금 바이트 old 가 있어야 지킬 수 있다."""
     text = str(text or "").replace("\r\n", "\n")
+    if encoding == "utf-8?":
+        if old is None:
+            raise ValueError("인코딩이 섞인 파일이라 이 일은 할 수 없습니다")
+        data = _encode_mixed(text, old, bom, eol)
+        if len(data) > READ_MAX:
+            raise ValueError("2MB 넘게는 저장하지 않습니다")
+        return data
     if eol == "crlf":
         text = text.replace("\n", "\r\n")
     if encoding == "cp949":
@@ -268,9 +340,9 @@ def write_file(root_path, rel, text, base_mtime_ns, encoding="utf-8", bom=False,
     st = os.stat(full)
     if not force and str(st.st_mtime_ns) != str(base_mtime_ns or ""):
         raise Conflict("읽은 뒤 다른 곳에서 이 파일이 바뀌었습니다")
-    data = _encode(text, encoding, bom, eol)
     with open(full, "rb") as f:
         old = f.read()
+    data = _encode(text, encoding, bom, eol, old)
     if old == data:
         return {"mtime_ns": str(st.st_mtime_ns), "mtime": int(st.st_mtime), "size": st.st_size, "same": True}
     if backup_dir:
@@ -562,9 +634,13 @@ def git_blame(root_path, rel, text=None, encoding="utf-8", bom=False, eol="lf"):
     rel = _rel(root_path, rel)
     if _g(root_path, "rev-parse", "--git-dir")[0] != 0:
         raise ValueError("git 저장소가 아닙니다")
+    old = None
+    if text is not None and encoding == "utf-8?":
+        with open(resolve(root_path, rel), "rb") as f:
+            old = f.read()
     args = ["git", "-C", root_path, "blame", "--porcelain"] + (["--contents", "-"] if text is not None else []) + ["--", rel]
     try:
-        p = subprocess.run(args, input=_encode(text, encoding, bom, eol) if text is not None else None,
+        p = subprocess.run(args, input=_encode(text, encoding, bom, eol, old) if text is not None else None,
                            capture_output=True, timeout=60, creationflags=_NOWIN)
     except (OSError, subprocess.SubprocessError) as e:
         raise ValueError("git blame 실패: %s" % e)

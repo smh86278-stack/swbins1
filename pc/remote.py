@@ -450,7 +450,6 @@ def read_file(sp, rel):
 
 def write_file(sp, rel, text, base, encoding="utf-8", bom=False, eol="lf", backup_dir="", force=False):
     full = resolve(sp, rel)
-    data = ide._encode(text, encoding, bom, eol)
     c = conn(sp)
 
     def go(c):
@@ -461,6 +460,7 @@ def write_file(sp, rel, text, base, encoding="utf-8", bom=False, eol="lf", backu
             raise ValueError("없는 파일입니다")
         if not force and _stamp(old) != str(base or ""):
             raise ide.Conflict("읽은 뒤 서버에서 이 파일이 바뀌었습니다")
+        data = ide._encode(text, encoding, bom, eol, old)
         if old == data:
             return {"mtime_ns": _stamp(old), "mtime": int(a.st_mtime or 0), "size": len(old), "same": True}
         if backup_dir:
