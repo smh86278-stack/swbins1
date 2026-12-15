@@ -1467,7 +1467,7 @@ function msgTools(t, m, row) {                       // 말풍선 옆 — ↩ �
   mt.append(re, sv, rx, fw, pn);
   return mt;
 }
-/* ---------- 12-07 묶음 A (카톡·다우 메신저와 견줘 빈 곳) ---------- */
+/* ---------- 12-07 묶음 A (카톡·다른 메신저와 견줘 빈 곳) ---------- */
 /* 📌 공지 고정 — 대화마다 말 하나, 이 PC 에만(localStorage dnc-pins) */
 const PIN_KEY = 'dnc-pins';
 function pinAll() { try { return JSON.parse(localStorage.getItem(PIN_KEY) || '{}') || {}; } catch (e) { return {}; } }
