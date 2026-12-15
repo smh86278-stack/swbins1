@@ -4,6 +4,7 @@ chat.py 는 Ide4(...) 를 하나 만들고 handle(이름, 값) 만 부른다(작
 """
 import os
 
+import covread
 import lochist
 
 
@@ -40,3 +41,7 @@ class Ide4:
         r = self.lh.undelete(self.root(d), str(d.get("path") or ""), str(d.get("ref") or ""))
         self.log("[작업대] 지운 파일 되살림 %s" % r["path"])
         return r
+
+    # ------------------------------------------------------ ⑤ 커버리지
+    def do_cov(self, d):
+        return covread.load(self.root(d), str(d.get("name") or ""))
