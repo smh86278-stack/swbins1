@@ -62,6 +62,8 @@ import dnc_more                                           # 넷째 묶음(11-30)
 import dnc_extra                                          # 셋째 묶음 뒷부분(11-26) — diff · 따로 해 보기 · 옆 질문 · 한도 · 남은 프로세스
 import wtscript                                           # 12-15 따로 돌리기 준비·실행 스크립트·포트 묶음
 import sessfind                                           # 12-15 Claude Code 세션 본문 찾기
+import httpcoll                                           # 12-15 .http 환경 파일 · OAuth2 토큰
+from html import escape as html_escape
 import ide                                                # 작업대(IDE, 12-01) — 작업 폴더 파일 트리·읽기
 import dbgp                                               # Ⓘ6 PHP 디버거(Xdebug DBGp ↔ 화면 DAP)
 import refactor                                           # Ⓘ8 리팩터링(메서드·변수 뽑기, 인라인 — ast·php 토큰)
@@ -1648,6 +1650,33 @@ def ide_task_action(data):
     raise ValueError("모르는 요청입니다")
 
 
+def ide_http_env(data):
+    return httpcoll.envs(ide_root(data.get("root")), str(data.get("path") or ""))
+
+
+def ide_oauth(data):
+    """{act: token|status|forget|code, root, path, env, id, force, state, code}."""
+    act = data.get("act") or "token"
+    if act == "code":                                      # 돌아온 주소(또는 code)를 붙여 넣음 — 등록된 redirect 가 https 라 여기로 못 올 때
+        code, st = str(data.get("code") or "").strip(), str(data.get("state") or "")
+        if "code=" in code:
+            q = parse_qs(urlparse(code).query or code)
+            code, st = (q.get("code") or [""])[0], (q.get("state") or [st])[0]
+        if not code:
+            raise ValueError("code 가 없습니다")
+        OAUTH.finish(st, code)
+        return {"ok": True}
+    c = httpcoll.auth_cfg(ide_root(data.get("root")), str(data.get("path") or ""), str(data.get("env") or ""), str(data.get("id") or ""))
+    if act == "status":
+        return OAUTH.status(data["env"], data["id"], c)
+    if act == "forget":
+        OAUTH.forget(data["env"], data["id"], c)
+        return {"ok": True}
+    r = OAUTH.token(data["env"], data["id"], c, bool(data.get("force")))
+    log("[작업대] OAuth %s/%s — %s" % (data["env"], data["id"], r.get("how") or "인가 필요"))
+    return r
+
+
 def ide_root(key):
     r = next((x for x in ide_roots() if x["key"] == key), None)
     if r and r["kind"] == "remote":
@@ -2512,6 +2541,8 @@ def _todo_running():
 
 
 wtscript.DATA = LOCALDATA
+OAUTH = httpcoll.Tokens(os.path.join(LOCALDATA, "oauth-tokens.json"), dpapi_protect if IS_WIN else None,
+                        dpapi_unprotect if IS_WIN else None, PORT)          # 토큰은 윈도만 DPAPI 로 감싸 남김(그 밖은 메모리만)
 SESS = sessfind.Index(CLAUDE_PROJECTS, os.path.join(LOCALDATA, "sessfind.json.gz"))
 ACT = activity.Activity(os.path.join(LOCALDATA, "activity"), os.path.join(LOCALDATA, "activity.json"), _todo_running)
 
@@ -3120,6 +3151,19 @@ class Handler(http.server.BaseHTTPRequestHandler):
             with open(os.path.join(RES, "ide.html"), encoding="utf-8") as f:
                 html = f.read().replace("__TOKEN__", TOKEN)
             return self._send(200, html.encode("utf-8"), "text/html; charset=utf-8")
+        if u.path == "/oauth/cb":                                                    # 12-15 .http OAuth2 인가 코드 — 브라우저가 돌아오는 곳(state 로만 받는다)
+            q = parse_qs(u.query)
+            g = lambda k: (q.get(k) or [""])[0]
+            try:
+                if g("error"):
+                    raise ValueError("%s %s" % (g("error"), g("error_description")))
+                OAUTH.finish(g("state"), g("code"))
+                msg, ok = "토큰을 받았습니다. 이 창을 닫고 작업대에서 다시 보내 주세요.", True
+            except ValueError as e:
+                msg, ok = "토큰을 받지 못했습니다 — %s" % e, False
+            page = ("<!DOCTYPE html><meta charset=utf-8><title>D&amp;C OAuth</title><body style='font:15px sans-serif;padding:40px;background:#f6f1e7'>"
+                    "<h3>%s</h3><p>%s</p></body>") % ("✔" if ok else "✘", html_escape(msg))
+            return self._send(200 if ok else 400, page.encode("utf-8"), "text/html; charset=utf-8")
         if u.path.startswith("/vendor/") or u.path.startswith("/emotes/"):           # 작업대 라이브러리(Monaco 등, MIT) · 반응 이모티콘 — 그 폴더 밖은 못 나감
             top = u.path.split("/")[1]
             base = os.path.realpath(os.path.join(RES, top))
@@ -3718,6 +3762,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     return self._send(403, {"error": "작업대가 꺼져 있습니다 — 메신저 설정에서 켜 주세요"})
                 try:
                     return self._send(200, ide_logs_edit(data))
+                except ValueError as e:
+                    return self._send(400, {"error": str(e)})
+            if u.path in ("/api/ide/httpenv", "/api/ide/oauth"):                    # 12-15 .http 환경 {root, path} · OAuth2 {root, path, env, id, act}
+                if not ide_on():
+                    return self._send(403, {"error": "작업대가 꺼져 있습니다 — 메신저 설정에서 켜 주세요"})
+                try:
+                    return self._send(200, ide_http_env(data) if u.path == "/api/ide/httpenv" else ide_oauth(data))
                 except ValueError as e:
                     return self._send(400, {"error": str(e)})
             if u.path in ("/api/ide/test", "/api/ide/http"):                        # Ⓘ3 테스트 돌리기 {root, kind, targets} · 멈추기 {id, stop} · .http 요청 {method, url, headers, body}

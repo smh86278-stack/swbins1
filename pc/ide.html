@@ -529,6 +529,7 @@ header .ib,header a.ib,.tbar .ib,#hunkBar .ib{white-space:nowrap;flex:none}
     <tr><td><kbd>Shift</kbd>+<kbd>F10</kbd> · <kbd>Ctrl</kbd>+<kbd>F5</kbd></td><td>실행 — 마지막 실행 구성(위 「▶」 단추). <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>F10</kbd> 고르기·만들기(package.json·composer 추천), <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F10</kbd> 지금 파일(테스트 파일이면 테스트). 터미널의 <b>파일:줄</b>을 누르면 그 줄로</td></tr>
     <tr><td>테스트 탭</td><td>unittest · pytest · phpunit 결과를 나무로 — 실패한 것 먼저, 두 번 누르면 그 줄, 「실패만 다시」</td></tr>
     <tr><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>R</kbd></td><td>.http 파일 요청 보내기(요청 위 「▶ 보내기」, <code>@이름 = 값</code> → <code>{{이름}}</code>, <code>###</code> 로 나눔) · 응답은 「⇠ 응답」 탭</td></tr>
+    <tr><td>.http 환경·OAuth·묶음</td><td>PhpStorm 과 같은 <code>http-client.env.json</code>·<code>http-client.private.env.json</code>(비밀 값, .gitignore 에) — 파일 맨 위 「환경: … ▾」로 고르면 <code>{{host}}</code> 등에. 환경의 <code>Security.Auth.&lt;id&gt;</code>(OAuth2 — Client Credentials·Password·Authorization Code·Refresh Token)를 <code>{{$auth.token("id")}}</code> 로 쓰면 토큰을 받아 이 PC 에만 두고 만료 전에 갱신. <code>{{$uuid}} {{$timestamp}} {{$isoTimestamp}} {{$randomInt}}</code>. 요청 위 주석 <code># @name 이름</code> · <code># @set 변수 = $.data[0].id</code>(또는 <code>header 이름</code>·<code>status</code>) — 다음 요청의 <code>{{변수}}</code> 로 · <code># @assert status == 200</code> · <code>$.items.length &gt; 0</code> · <code>body contains 성공</code> · <code>ms &lt; 500</code> · <code>$.x exists</code>. 맨 위 「▶▶ 모두 보내기」 — 차례로 보내고 「묶음 결과」 탭에 통과·실패 표</td></tr>
     <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd></td><td>마크다운 미리 보기(고치면 따라 바뀜) · 그림 파일은 열면 그림으로</td></tr>
     <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>`</kbd></td><td>브랜치 바꾸기·새로 만들기 (위 「⎇ 브랜치」 단추도) · 명령 찾기 「stash」 「로컬 기록」</td></tr>
     <tr><td><kbd>Ctrl</kbd>+<kbd>W</kbd></td><td>탭 닫기</td></tr><tr><td><kbd>Ctrl</kbd>+<kbd>`</kbd></td><td>터미널 열기·접기</td></tr>
@@ -2272,23 +2273,137 @@ $('#testTarget').onkeydown = e => { if (e.key === 'Enter' && cur && cur.kind ===
 $('#testFailed').onclick = () => { const t = cur; if (!t || t.kind !== 'tests' || !t.res) return; const ns = t.res.cases.filter(c => (c.status === 'fail' || c.status === 'error') && c.node).map(c => c.node); if (ns.length) testGo(t, ns); };
 $('#testStop').onclick = () => { const t = cur; if (t && t.run && t.run.state === 'running') post('/api/ide/test', { id: t.run.id, stop: true }).catch(e => toast(e.message)); };
 $('#testKind').onchange = () => { if (cur && cur.kind === 'tests') cur.tool = $('#testKind').value; };
-/* .http — ### 로 나눈 요청마다 위에 「▶ 보내기」. @이름 = 값 을 {{이름}} 에 넣는다. 응답은 「⇠ 응답」 탭(읽기 전용) */
+/* .http — ### 로 나눈 요청마다 위에 「▶ 보내기」. @이름 = 값 을 {{이름}} 에 넣는다. 응답은 「⇠ 응답」 탭(읽기 전용)
+   12-15 넓힘(PhpStorm HTTP Client 와 같은 파일 모양):
+   · 환경 — http-client.env.json / http-client.private.env.json 의 {"dev": {…}} 값을 {{이름}} 에. 파일 맨 위 「환경: … ▾」로 고른다
+   · {{$auth.token("id")}} — 환경의 Security.Auth.<id>(OAuth2) 로 받은 토큰(메신저가 받고·남기고·갱신). {{$uuid}} {{$timestamp}} {{$isoTimestamp}} {{$randomInt}}
+   · 요청 위·안의 주석 줄: # @name 이름 · # @set 변수 = $.경로 | header 이름 | status · # @assert status == 200 | $.a.b != "x" | body contains 글 | ms < 500 | $.items exists
+     @set 으로 받은 값은 이 작업 폴더에서 다음 요청의 {{변수}} 로 이어진다(메신저를 다시 켜면 비움)
+   · 파일 맨 위 「▶▶ 모두 보내기」 — 위에서부터 차례로 보내고 검사 결과 표를 「묶음 결과」 탭에 */
 const isHttp = m => /\.(http|rest)$/i.test(m.uri.path);
+const HTTP_DIR = /^\s*(?:#|\/\/)\s*@(name|set|assert)\s+(.*)$/i;
 function httpBlocks(m) {
-  const L = m.getLinesContent(), vars = {}, out = []; let cur0 = null;
+  const L = m.getLinesContent(), vars = {}, out = []; let cur0 = null, head = 0, sepName = '';
   const flush = end => { if (cur0) { cur0.end = end; out.push(cur0); } cur0 = null; };
   for (let i = 0; i < L.length; i++) {
     const s = L[i], v = /^@([\w.-]+)\s*=\s*(.*)$/.exec(s);
-    if (/^###/.test(s)) { flush(i); continue; }
+    if (/^###/.test(s)) { flush(i); head = i + 1; sepName = s.replace(/^###\s*/, '').trim(); continue; }
     if (v) { vars[v[1]] = v[2].trim(); continue; }
     if (!cur0 && /^\s*(#|\/\/)/.test(s)) continue;
-    if (!cur0 && /^\s*((GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\s+)?(https?:\/\/|\{\{)\S+/i.test(s)) cur0 = { start: i + 1 };
+    if (!cur0 && /^\s*((GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\s+)?(https?:\/\/|\{\{)\S+/i.test(s)) cur0 = { start: i + 1, head: head + 1, name: sepName };
   }
   flush(L.length);
+  for (const b of out) {                                  // 지시 줄 — 「###」 뒤부터 요청 끝까지
+    b.sets = []; b.asserts = [];
+    for (const s of L.slice(b.head - 1, b.end)) {
+      const d = HTTP_DIR.exec(s); if (!d) continue;
+      const k = d[1].toLowerCase(), x = d[2].trim();
+      if (k === 'name') b.name = x;
+      else if (k === 'set') { const q = /^([\w.-]+)\s*=\s*(.+)$/.exec(x); if (q) b.sets.push({ name: q[1], from: q[2].trim() }); }
+      else b.asserts.push(x);
+    }
+  }
   return { vars, blocks: out };
 }
-function httpReq(m, b, vars) {
-  const sub = s => s.replace(/\{\{\s*([\w.-]+)\s*\}\}/g, (a, k) => k in vars ? vars[k] : a);
+const httpGlobals = {};                                    // 작업 폴더 → {변수: 값} (@set 으로 받은 것)
+const httpEnvCache = {};                                   // 파일 → {at, v}
+function httpEnvOf(m) { const f = fileOfModel(m); return f ? store.get('httpEnv::' + f.rootPath + '::' + f.path, '') : ''; }
+async function httpEnvs(m, fresh) {
+  const f = fileOfModel(m); if (!f || !f.root) return { envs: {}, auth: {} };
+  const k = f.rootPath + '::' + f.path, c = httpEnvCache[k];
+  if (c && !fresh && Date.now() - c.at < 5000) return c.v;
+  let v; try { v = await post('/api/ide/httpenv', { root: f.root, path: f.path }); } catch (e) { toast(e.message); v = { envs: {}, auth: {} }; }
+  httpEnvCache[k] = { at: Date.now(), v };
+  if (v.warn && !c) toast(v.warn);
+  return v;
+}
+async function httpPickEnv(m) {
+  const v = await httpEnvs(m, true), names = Object.keys(v.envs || {}), f = fileOfModel(m);
+  if (!names.length) { toast('환경 파일(http-client.env.json)이 없습니다 — .http 와 같은 폴더나 작업 폴더 맨 위에 두세요'); return; }
+  const cur1 = httpEnvOf(m), ans = await askText('환경 이름 — ' + names.join(' · ') + '\n(빈칸이면 환경 없이)', cur1 || names[0]);
+  if (ans == null) return;
+  const nm = ans.trim();
+  if (nm && !names.includes(nm)) { toast('없는 환경입니다: ' + nm); return; }
+  store.set('httpEnv::' + f.rootPath + '::' + f.path, nm);
+  toast(nm ? '환경 「' + nm + '」' + ((v.auth[nm] || []).length ? ' · OAuth ' + v.auth[nm].join(', ') : '') : '환경 없이');
+  if (httpLensEv) httpLensEv.fire();                       // CodeLens 다시 그리기
+}
+function jget(o, path) {                                   // $.a.b[0].c · .length
+  if (!/^\$/.test(path)) return undefined;
+  const parts = path.slice(1).match(/\.[^.[\]]+|\[\d+\]|\["[^"]*"\]/g) || [];
+  let v = o;
+  for (const p of parts) {
+    if (v == null) return undefined;
+    const k = p[0] === '[' ? (p[1] === '"' ? p.slice(2, -2) : +p.slice(1, -1)) : p.slice(1);
+    v = k === 'length' && (Array.isArray(v) || typeof v === 'string') ? v.length : v[k];
+  }
+  return v;
+}
+function httpPick(r, from, json) {                         // @set·@assert 의 왼쪽 값
+  const f = from.trim();
+  if (f === 'status') return r.status;
+  if (f === 'ms') return r.ms;
+  if (f === 'size') return r.size;
+  if (f === 'body') return r.body;
+  const h = /^header\s+(.+)$/i.exec(f);
+  if (h) { const x = r.headers.find(y => y[0].toLowerCase() === h[1].trim().toLowerCase()); return x ? x[1] : undefined; }
+  if (f[0] === '$') return json === undefined ? undefined : jget(json, f);
+  return undefined;
+}
+function httpLit(s) { const t = s.trim(); try { return JSON.parse(t); } catch (e) { return t.replace(/^'(.*)'$/, '$1'); } }
+function httpAssert(r, json, expr) {
+  const m = /^(status|ms|size|body|header\s+\S+|\$\S*)\s+(==|!=|>=|<=|>|<|contains|!contains|matches|exists|!exists)\s*(.*)$/i.exec(expr.trim());
+  if (!m) return { ok: false, expr, got: '알아볼 수 없는 검사' };
+  const got = httpPick(r, m[1], json), op = m[2].toLowerCase(), want = m[3] === '' ? undefined : httpLit(m[3]);
+  const gs = typeof got === 'object' && got !== null ? JSON.stringify(got) : String(got);
+  let ok;
+  switch (op) {
+    case '==': ok = got === want || (got != null && typeof want !== 'object' && String(got) === String(want)); break;
+    case '!=': ok = !(got === want || (got != null && String(got) === String(want))); break;
+    case '>': ok = +got > +want; break; case '>=': ok = +got >= +want; break;
+    case '<': ok = +got < +want; break; case '<=': ok = +got <= +want; break;
+    case 'contains': ok = got != null && gs.includes(String(want)); break;
+    case '!contains': ok = got == null || !gs.includes(String(want)); break;
+    case 'matches': try { ok = got != null && new RegExp(String(want)).test(gs); } catch (e) { ok = false; } break;
+    case 'exists': ok = got !== undefined && got !== null; break;
+    case '!exists': ok = got === undefined || got === null; break;
+  }
+  return { ok, expr, got: got === undefined ? '(없음)' : gs.length > 120 ? gs.slice(0, 120) + '…' : gs };
+}
+async function httpAuth(m, id, env) {                      // {{$auth.token("id")}} — 처음엔 브라우저로 로그인이 필요할 수 있다
+  const f = fileOfModel(m);
+  if (!env) throw new Error('{{$auth.token("' + id + '")}} 를 쓰려면 파일 맨 위 「환경」을 먼저 고르세요');
+  const ask = () => post('/api/ide/oauth', { act: 'token', root: f.root, path: f.path, env, id });
+  let r = await ask();
+  if (r.need_auth) {
+    window.open(r.need_auth, '_blank');
+    const back = await askText('브라우저에서 로그인·허용한 뒤 확인을 누르세요.\n돌아온 주소가 ' + r.redirect + ' 가 아니라면(https 로 등록된 경우) 브라우저 주소창의 돌아온 주소 전체를 붙여 넣으세요.', '');
+    if (back == null) throw new Error('토큰 받기를 그만뒀습니다');
+    if (back.trim()) await post('/api/ide/oauth', { act: 'code', code: back.trim(), state: r.state });
+    r = await ask();
+    if (r.need_auth) throw new Error('아직 토큰이 없습니다 — 로그인 후 다시 보내 주세요');
+  }
+  return r.token;
+}
+async function httpPrepare(m, b, vars) {                   // 파일 @변수 < 환경 < @set 받은 값 < 동적 값·토큰
+  const f = fileOfModel(m), env = httpEnvOf(m), ev = env ? ((await httpEnvs(m)).envs || {})[env] || {} : {};
+  const all = Object.assign({}, vars, ev, httpGlobals[f ? f.rootPath : ''] || {});
+  const raw = m.getLinesContent().slice(b.start - 1, b.end).join('\n');
+  for (const mm of raw.matchAll(/\{\{\s*\$auth\.token\(\s*["']([\w.-]+)["']\s*\)\s*\}\}/g)) all['$auth.token("' + mm[1] + '")'] = await httpAuth(m, mm[1], env);
+  const dyn = { $uuid: () => crypto.randomUUID(), $timestamp: () => String(Math.floor(Date.now() / 1000)), $isoTimestamp: () => new Date().toISOString(), $randomInt: () => String(Math.floor(Math.random() * 1000)) };
+  const sub1 = s => s.replace(/\{\{\s*([^{}]+?)\s*\}\}/g, (a, k) => {
+    const t = /^\$auth\.token\(\s*["']([\w.-]+)["']\s*\)$/.exec(k);
+    if (t) return all['$auth.token("' + t[1] + '")'] || a;
+    if (dyn[k]) return dyn[k]();
+    return k in all ? String(all[k]) : a;
+  });
+  const sub = s => sub1(sub1(s));                         // 환경 값 안의 {{다른 값}} 까지
+  const rq = httpReq(m, b, null, sub);
+  Object.defineProperty(rq, 'sub', { value: sub });        // @assert 의 {{변수}} 에도(JSON 으로는 안 나간다)
+  return rq;
+}
+function httpReq(m, b, vars, subFn) {
+  const sub = subFn || (s => s.replace(/\{\{\s*([\w.-]+)\s*\}\}/g, (a, k) => k in vars ? vars[k] : a));
   const L = m.getLinesContent().slice(b.start - 1, b.end).filter(s => !/^\s*(#|\/\/)/.test(s) || false);
   const first = sub(L[0].trim()).replace(/\s+HTTP\/[\d.]+$/i, ''), mm = /^(?:([A-Z]+)\s+)?(\S+)$/i.exec(first) || [null, 'GET', first];
   const headers = {}; let i = 1;
@@ -2296,32 +2411,85 @@ function httpReq(m, b, vars) {
   const body = sub(L.slice(i + 1).join('\n').replace(/\s+$/, ''));
   return { method: (mm[1] || 'GET').toUpperCase(), url: mm[2], headers, body };
 }
+function httpAfter(m, b, r, sub) {                               // @set 받아 두기 · @assert 검사
+  const f = fileOfModel(m), g = httpGlobals[f ? f.rootPath : ''] = httpGlobals[f ? f.rootPath : ''] || {};
+  let json; if (/json/i.test(r.type) || /^\s*[\[{]/.test(r.body)) { try { json = JSON.parse(r.body); } catch (e) {} }
+  const set = [];
+  for (const s of b.sets) { const v = httpPick(r, s.from, json); if (v !== undefined) { g[s.name] = typeof v === 'object' ? JSON.stringify(v) : String(v); set.push(s.name); } }
+  return { json, set, checks: b.asserts.map(a => httpAssert(r, json, sub ? sub(a) : a)) };
+}
+async function httpShow(m, id0, tab, label, text, json) {
+  const f = fileOfModel(m), id = id0 + (f ? f.rootPath + '::' + f.path : m.uri.toString());
+  let t = tabs.find(x => x.id === id);
+  await loadMonaco();
+  if (!t) { t = { kind: 'view', id, root: f && f.root, rootPath: f ? f.rootPath : '', tab, label: '', model: monaco.editor.createModel('', json ? 'json' : 'plaintext') }; tabs.push(t); }
+  else monaco.editor.setModelLanguage(t.model, json ? 'json' : 'plaintext');
+  t.label = label; t.model.setValue(text); t.view = null;
+  await show(t);
+}
+const httpSize = n => n >= 1024 ? Math.round(n / 1024) + 'KB' : n + 'B';
 async function httpSend(m, line) {
-  const { vars, blocks } = httpBlocks(m), b = blocks.find(x => line >= x.start && line <= x.end) || blocks.find(x => x.start === line);
+  const { vars, blocks } = httpBlocks(m), b = blocks.find(x => line >= x.start && line <= x.end) || blocks.find(x => x.start === line) || blocks.find(x => line >= x.head && line <= x.end);
   if (!b) { toast('보낼 요청이 없습니다 — 「GET https://…」 줄 위에서'); return; }
-  const rq = httpReq(m, b, vars), f = fileOfModel(m);
+  let rq; try { rq = await httpPrepare(m, b, vars); } catch (e) { toast(e.message); return; }
   toast(rq.method + ' ' + rq.url + ' 보내는 중…');
   let r; try { r = await post('/api/ide/http', rq); } catch (e) { toast(e.message); return; }
   lastHttp = { rq, r };
-  let body = r.body; const json = /json/i.test(r.type) || /^\s*[\[{]/.test(body);
-  if (json) { try { body = JSON.stringify(JSON.parse(body), null, 2); } catch (e) {} }
-  const text = 'HTTP ' + r.status + ' ' + r.reason + '   · ' + r.ms + 'ms · ' + (r.size >= 1024 ? Math.round(r.size / 1024) + 'KB' : r.size + 'B') + (r.cut ? ' (2MB 까지만)' : '') + '\n' + rq.method + ' ' + rq.url + '\n\n'
+  const a = httpAfter(m, b, r, rq.sub);
+  let body = r.body; const json = a.json !== undefined;
+  if (json) body = JSON.stringify(a.json, null, 2);
+  const chk = a.checks.length ? a.checks.map(c => (c.ok ? '✔ ' : '✘ ') + c.expr + (c.ok ? '' : '   ← 실제 ' + c.got)).join('\n') + '\n' : '';
+  const text = 'HTTP ' + r.status + ' ' + r.reason + '   · ' + r.ms + 'ms · ' + httpSize(r.size) + (r.cut ? ' (2MB 까지만)' : '') + '\n' + rq.method + ' ' + rq.url + '\n'
+    + (chk ? '\n' + chk : '') + (a.set.length ? '받아 둠: ' + a.set.join(', ') + '\n' : '') + '\n'
     + r.headers.map(h => h[0] + ': ' + h[1]).join('\n') + '\n\n' + body;
-  const id = 'resp::' + (f ? f.rootPath + '::' + f.path : m.uri.toString());
-  let t = tabs.find(x => x.id === id);
-  await loadMonaco();
-  if (!t) { t = { kind: 'view', id, root: f && f.root, rootPath: f ? f.rootPath : '', tab: '응답', label: '', model: monaco.editor.createModel('', json ? 'json' : 'plaintext') }; tabs.push(t); }
-  else monaco.editor.setModelLanguage(t.model, json ? 'json' : 'plaintext');
-  t.label = '응답 — ' + rq.method + ' ' + rq.url + ' → ' + r.status; t.model.setValue(text); t.view = null;
-  await show(t);
+  await httpShow(m, 'resp::', '응답', '응답 — ' + rq.method + ' ' + rq.url + ' → ' + r.status, text, json);
+  if (a.checks.some(c => !c.ok)) toast('검사 ' + a.checks.filter(c => !c.ok).length + '개 실패');
 }
+async function httpRunAll(m) {                              // ▶▶ 모두 보내기 — 위에서부터 차례로, 결과 표
+  const { vars, blocks } = httpBlocks(m), rows = [], env = httpEnvOf(m);
+  if (!blocks.length) { toast('보낼 요청이 없습니다'); return; }
+  toast(blocks.length + '개 요청을 차례로 보냅니다…');
+  const t0 = Date.now();
+  for (const [n, b] of blocks.entries()) {
+    const row = { n: n + 1, name: b.name || '', line: b.start };
+    try {
+      const rq = await httpPrepare(m, b, vars); row.rq = rq;
+      const r = await post('/api/ide/http', rq); row.r = r;
+      const a = httpAfter(m, b, r, rq.sub); row.a = a;
+      row.ok = a.checks.length ? a.checks.every(c => c.ok) : r.status < 400;
+    } catch (e) { row.err = e.message; row.ok = false; }
+    rows.push(row);
+  }
+  const pass = rows.filter(r => r.ok).length, L = [];
+  L.push('묶음 결과 — ' + pass + '/' + rows.length + ' 통과 · ' + ((Date.now() - t0) / 1000).toFixed(1) + '초' + (env ? ' · 환경 ' + env : ''), '');
+  for (const w of rows) {
+    const head = (w.ok ? '✔ ' : '✘ ') + String(w.n).padStart(2) + '  ' + (w.name || '(이름 없음)') + '  · ' + w.line + '줄';
+    L.push(head);
+    if (w.err) { L.push('     오류: ' + w.err); continue; }
+    L.push('     ' + w.rq.method + ' ' + w.rq.url + '  →  ' + w.r.status + ' ' + w.r.reason + ' · ' + w.r.ms + 'ms · ' + httpSize(w.r.size));
+    for (const c of w.a.checks) L.push('     ' + (c.ok ? '✔ ' : '✘ ') + c.expr + (c.ok ? '' : '   ← 실제 ' + c.got));
+    if (!w.a.checks.length && w.r.status >= 400) L.push('     ✘ 검사가 없어 상태 코드로 판단(400 이상)');
+    if (w.a.set.length) L.push('     받아 둠: ' + w.a.set.join(', '));
+  }
+  L.push('', '─── 응답 본문(요청마다 앞 1,500자) ───');
+  for (const w of rows) if (w.r) L.push('', '#' + w.n + ' ' + (w.name || '') + ' → ' + w.r.status, w.r.body.length > 1500 ? w.r.body.slice(0, 1500) + '…' : w.r.body);
+  await httpShow(m, 'runall::', '묶음 결과', '묶음 결과 — ' + pass + '/' + rows.length + ' 통과', L.join('\n'), false);
+  toast(pass === rows.length ? '모두 통과 (' + pass + ')' : (rows.length - pass) + '개 실패 — 묶음 결과 탭');
+}
+let httpLensEv = null;
 let lastHttp = null;                                                          // 2차 ③ 마지막 .http 요청·응답 — 「Mock 규칙으로」
 function httpSetup() {
   if (!monaco.editor.registerCommand) return;
   monaco.editor.registerCommand('dnc.http', (_a, uri, line) => { const m = monaco.editor.getModel(monaco.Uri.parse(uri)); if (m) httpSend(m, line); });
-  monaco.languages.registerCodeLensProvider('*', { provideCodeLenses(m) {
+  monaco.editor.registerCommand('dnc.httpAll', (_a, uri) => { const m = monaco.editor.getModel(monaco.Uri.parse(uri)); if (m) httpRunAll(m); });
+  monaco.editor.registerCommand('dnc.httpEnv', (_a, uri) => { const m = monaco.editor.getModel(monaco.Uri.parse(uri)); if (m) httpPickEnv(m); });
+  httpLensEv = new monaco.Emitter();
+  monaco.languages.registerCodeLensProvider('*', { onDidChange: httpLensEv.event, provideCodeLenses(m) {
     if (!isHttp(m)) return { lenses: [], dispose() {} };
-    return { lenses: httpBlocks(m).blocks.map(b => ({ range: new monaco.Range(b.start, 1, b.start, 1), command: { id: 'dnc.http', title: '▶ 보내기 (Ctrl+Alt+R)', arguments: [m.uri.toString(), b.start] } })), dispose() {} };
+    const bl = httpBlocks(m).blocks, f = fileOfModel(m), env = httpEnvOf(m), r1 = new monaco.Range(1, 1, 1, 1);
+    const top = bl.length ? [{ range: r1, command: { id: 'dnc.httpAll', title: '▶▶ 모두 보내기(' + bl.length + ')', arguments: [m.uri.toString()] } },
+      { range: r1, command: { id: 'dnc.httpEnv', title: '환경: ' + (env || '없음') + ' ▾', arguments: [m.uri.toString()] } }] : [];
+    return { lenses: top.concat(bl.map(b => ({ range: new monaco.Range(b.start, 1, b.start, 1), command: { id: 'dnc.http', title: '▶ 보내기 (Ctrl+Alt+R)' + (b.name ? ' · ' + b.name : ''), arguments: [m.uri.toString(), b.start] } }))), dispose() {} };
   }, resolveCodeLens: (_m, l) => l });
 }
 /* 마크다운 미리 보기 — marked(MIT) 로 그려 sandbox iframe(스크립트 X)에. 그 파일을 고치면 따라 바뀐다 */
