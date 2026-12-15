@@ -22,7 +22,7 @@ NOWIN = 0x08000000 if os.name == "nt" else 0
 EXT = (".php", ".inc", ".phtml", ".php5", ".module")
 SKIP = {".git", "node_modules", ".idea", ".vs", ".svn", "__pycache__"}
 MAXB, MAXF = 1024 * 1024, 60000
-VER = 9
+VER = 10
 BUILTIN = "<php>"
 
 # ---------------------------------------------------------------- php 쪽 — 파일 하나를 읽어 JSON 한 줄
@@ -197,12 +197,7 @@ class P {
                 elseif ($z[0] === T_VARIABLE && ($S[$i + 4][1] ?? '') === ';' && ($m = $this->fnOf($st))) foreach ($m['g'] as $q) if ('$' . $q[1] === $z[1]) $ty = $m['dp'][$q[1]] ?? $q[0];
                 if ($ty && !in_array($ty, $this->cls[$c]['pt'][$S[$i + 1][1]] ?? [], true)) $this->cls[$c]['pt'][$S[$i + 1][1]][] = $ty;
             }
-            if ($k === T_RETURN && ($m = $this->fnOf($st)) && !$m['r'] && empty($m['dr']) && count($m['ri'] ?? []) < 3) {   // 돌려주는 타입을 안 적은 함수 — return new X; · $this; · $this->x;
-                $ty = ''; $ix = $this->near($st); $z = $S[$i + 1] ?? [0, '']; $q = $S[$i + 2] ?? [0, ''];
-                if ($z[0] === T_NEW && isset(NM[$q[0]])) { $e = ($S[$i + 3][1] ?? '') === '(' ? $this->skip($i + 3, '(', ')') + 1 : $i + 3; if (($S[$e][1] ?? '') === ';') $ty = $this->nty($q[1]); }
-                elseif ($z[1] === '$this' && $q[1] === ';') $ty = 'static'; elseif ($z[1] === '$this' && $q[0] === T_OBJECT_OPERATOR && ($S[$i + 4][1] ?? '') === ';') $ty = '$' . $S[$i + 3][1];
-                if ($ty) { if ($ix[0] === 'm') $this->cls[$ix[1]]['m'][$ix[2]]['ri'][] = $ty; else $this->fns[$ix[1]]['ri'][] = $ty; }
-            }
+            if ($k === T_RETURN && ($S[$i + 1][1] ?? ';') !== ';' && ($m = $this->fnOf($st)) && !$m['r'] && empty($m['dr'])) $this->need[$m['l'] . ':' . $m['c']] = 1;   // 돌려주는 타입을 안 적은 함수 — rets() 가 return 식을 읽는다
             if ($c === null && $k === T_CONST) { $this->cons[] = ['n' => ($this->ns ? $this->ns . '\\' : '') . $S[$i + 1][1], 'l' => $S[$i + 1][2], 'c' => $S[$i + 1][3]]; }
             if ($x === '{' || $k === T_CURLY_OPEN || $k === T_DOLLAR_OPEN_CURLY_BRACES) { if ($pend && ($pend[0] === 'c' ? $pend[2] : $pend[3]) === $i) { $st[] = $pend; $pend = null; } else $st[] = null; $mods = []; }
             elseif ($x === '}') { $q = array_pop($st); if ($q && $q[0] === 'c') $this->cls[$q[1]]['e'] = $t[2]; elseif ($q && $q[0] === 'f' && $q[1]) $this->endOf($q[1], $t[2]); $mods = []; }
@@ -265,10 +260,11 @@ class P {
 
     /* ---- 식의 타입 — 나무로 적어 주고 푸는 것은 파이썬(phptype.py). '' 는 모름.
        [C,클래스,new 의 인자…] 글로 정해진 것 · [U,클래스] 부모 · [V,식] 변수에서 온 것 · [T,타입,문서 타입] · [P,식,속성] · [R,식,메서드,인자…] · [Q,식,상수] · [F,함수,인자…]
-       [I,식,열쇠?] 원소 · [A,식] 배열 · [H,열쇠,식,…] 열쇠 있는 배열 · [K,식] X::class · [B,식,이름,몇째 인자,콜백의 몇째,인자…] 콜백 인자 · [|,식,…] */
+       [I,식,열쇠?] 원소 · [A,식] 배열 · [H,열쇠,식,…] 열쇠 있는 배열 · [K,식] X::class · [B,식,이름,몇째 인자,콜백의 몇째,인자…] 콜백 인자 · [|,식,…]
+       [L,식] 클로저가 돌려주는 것 · [X,식] 값으로 든 클로저를 부름 · [S] 부른 쪽 자신(색인의 return 식에서만 $this · static) */
     function top($k) { for ($z = count($this->st) - 1; $z >= 0; $z--) if (isset($this->st[$z][$k])) return $this->st[$z][$k]; return ''; }
     function me() { $c = $this->top('c'); return $c !== '' && $c[0] === '@' ? '@' . $this->rel . ':' . substr($c, 1) : $c; }
-    function cn($x) { $w = strtolower($x); if ($w === 'self' || $w === 'static') return ['C', $this->me()]; if ($w === 'parent') return ['U', $this->me()]; return ['C', $this->r($x)]; }
+    function cn($x) { $w = strtolower($x); if ($w === 'static' && $this->rec) return ['S']; if ($w === 'self' || $w === 'static') return ['C', $this->me()]; if ($w === 'parent') return ['U', $this->me()]; return ['C', $this->r($x)]; }
     static function un($es) { $o = []; $u = false; foreach ($es as $e) { if ($e === '') { $u = true; continue; } if ($e[0] === 'V') $e = $e[1]; foreach ($e[0] === '|' ? array_slice($e, 1) : [$e] as $q) if (!in_array($q, $o, true)) $o[] = $q; } return !$o ? '' : (count($o) === 1 && !$u ? $o[0] : ['|', ...array_slice($o, 0, 12)]); }
     static function cap($e) { return $e !== '' && strlen((string)json_encode($e)) > 1500 ? '' : $e; }
     static function mg($a, $b) { if ($a === $b) return $a; $o = []; foreach ($a + $b as $k => $_) { $p = $a[$k] ?? ''; $q = $b[$k] ?? ''; $o[$k] = $p === $q ? $p : self::cap(self::un([$p, $q])); } return $o; }
@@ -286,7 +282,7 @@ class P {
         if ($k === T_VARIABLE) {
             if ($p === T_DOUBLE_COLON) { [$e, $s] = $this->cx($i - 2); return [$e === '' ? '' : ['P', $e, substr($x, 1)], $s]; }
             if ($ar) return ['', $this->ex($i - 2)[1]]; if ($p === '$') return ['', $i - 1];
-            if ($x === '$this') return [['C', $this->me()], $i];
+            if ($x === '$this') return [$this->rec ? ['S'] : ['C', $this->me()], $i];
             $v = $this->V[$x] ?? ''; return [$v !== '' && ($v[0] === 'C' || $v[0] === 'U') ? ['V', $v] : $v, $i];
         }
         if (isset(NM[$k]) || $k === T_STATIC || ($p === T_DOUBLE_COLON && preg_match('/^[A-Za-z_]\w*$/', $x))) {
@@ -302,13 +298,13 @@ class P {
         if ($x === ')' && isset($M[$i])) {
             $j = $M[$i]; $a = $S[$j - 1] ?? [0, '']; $b = $S[$j - 2][0] ?? 0; $ar = isset(self::ARW[$b]);
             if (isset(NM[$a[0]]) || $a[0] === T_STATIC || ($ar || $b === T_DOUBLE_COLON) && preg_match('/^[A-Za-z_]\w*$/', $a[1])) {
-                if ($ar || $b === T_DOUBLE_COLON) { [$e, $s] = $ar ? $this->ex($j - 3) : $this->cx($j - 3); return [$e === '' ? '' : self::cap(['R', $e, $a[1], ...$this->args($j, $i)]), $s]; }
+                if ($ar || $b === T_DOUBLE_COLON) { [$e, $s] = $ar ? $this->ex($j - 3) : $this->cx($j - 3); return [$e === '' ? '' : (self::cap(['R', $e, $a[1], ...$this->args($j, $i)]) ?: self::cap(['R', $e, $a[1]])), $s]; }
                 if ($b === T_NEW) { $e = $this->cn($a[1]); return [$e[0] === 'C' ? self::cap([...$e, ...$this->args($j, $i)]) ?: $e : $e, $j - 2]; }
-                return [$b === T_FUNCTION ? '' : self::cap(['F', $this->fname($a[1]), ...$this->args($j, $i)]), $j - 1];
+                return [$b === T_FUNCTION ? '' : (self::cap(['F', $this->fname($a[1]), ...$this->args($j, $i)]) ?: ['F', $this->fname($a[1])]), $j - 1];
             }
             if ($a[0] === T_ARRAY) return [$this->lit($j, $i), $j - 1];
             if ($a[0] === T_CLASS) return ['', $j - 2];
-            if ($a[0] === T_VARIABLE || $a[1] === ')' || $a[1] === ']') return ['', $this->ex($j - 1)[1]];
+            if ($a[0] === T_VARIABLE || $a[1] === ')' || $a[1] === ']') { [$e, $s] = $this->ex($j - 1); return [$e === '' ? '' : ['X', $e], $s]; }
             if (in_array($a[0], [T_ISSET, T_EMPTY, T_EXIT, T_EVAL, T_LIST, T_FUNCTION, T_FN, T_MATCH], true)) return ['', $j - 1];
             return [$this->val($j + 1, $i - 1), $j];
         }
@@ -326,7 +322,7 @@ class P {
     function val($a, $b) {                                      // 식 하나 통째로
         $S = $this->S; while ($a <= $b && ($S[$a][1] === '&' || $S[$a][1] === '@')) $a++;
         if ($a > $b) return ''; $k = $S[$a][0];
-        if ($k === T_CLONE) return $this->val($a + 1, $b); if ($k === T_FN || $k === T_THROW || $k === T_STATIC && ($S[$a + 1][0] ?? 0) === T_FN) return '';
+        if ($k === T_CLONE) return $this->val($a + 1, $b); if ($k === T_THROW) return ''; if ($k === T_STATIC && in_array($S[$a + 1][0] ?? 0, [T_FN, T_FUNCTION], true)) $k = $S[++$a][0]; if ($k === T_FN || $k === T_FUNCTION) return $this->clo($a, $b);
         if ($k === T_MATCH && ($S[$u = ($this->M[$a + 1] ?? $b) + 1][1] ?? '') === '{') { $vs = []; foreach ($this->split($u + 1, $this->M[$u] - 1) as [$p, $q]) { $z = $this->find($p, $q, T_DOUBLE_ARROW); if ($z > 0) $vs[] = $this->val($z + 1, $q); } return self::cap(self::un($vs)); }
         $q = $c = $n = -1; $d = 0;
         for ($p = $a; $p <= $b; $p++) {
@@ -337,6 +333,30 @@ class P {
         if ($c > 0) return self::cap(self::un([$c === $q + 1 ? $this->val($a, $q - 1) : $this->val($q + 1, $c - 1), $this->val($c + 1, $b)]));
         if ($n > 0) return self::cap(self::un([$this->val($a, $n - 1), $this->val($n + 1, $b)]));
         [$e, $s] = $this->ex($b); return $s === $a ? $e : '';
+    }
+    function clo($a, $b) {                                      // 클로저 → [L, 돌려주는 식] — 적힌 타입이 없으면 몸통을 앞에서부터 가볍게 훑는다
+        if (isset($this->lm[$a])) return $this->lm[$a]; $this->lm[$a] = ''; $S = $this->S; $M = $this->M; $j = $a + 1; if ($S[$j][1] === '&') $j++;
+        if (!isset($M[$j])) return ''; [$ps, $e] = $this->params($j); $old = $this->V; $in = $S[$a][0] === T_FN ? $old : []; $z = $e + 1; $r = '';
+        if (($S[$z][0] ?? 0) === T_USE && isset($M[$z + 1])) { for ($q = $z + 2; $q < $M[$z + 1]; $q++) if ($S[$q][0] === T_VARIABLE && isset($old[$S[$q][1]])) $in[$S[$q][1]] = $old[$S[$q][1]]; $z = $M[$z + 1] + 1; }
+        if (($S[$z][1] ?? '') === ':') { $z++; $r = $this->type($z); }
+        if ($r !== '') return $this->lm[$a] = ['L', $this->tt($r)];
+        $cb = array_filter($ps, fn($q) => !$q[0]) ? $this->cbk($a) : null;
+        foreach ($ps as $qi => $q) { $ty = $this->tt($q[0]); if ($ty === '' && $cb) $ty = self::cap(['B', $cb[0], $cb[1], $cb[2], $qi, ...$cb[3]]); $in['$' . $q[1]] = $ty !== '' && $q[4] ? ['A', $ty] : $ty; }
+        $this->V = $in; $o = [];
+        if ($S[$a][0] === T_FN) $o[] = $this->val($z + 1, $b);
+        elseif (($S[$z][1] ?? '') === '{' && isset($M[$z])) for ($p = $z + 1; $p < $M[$z]; $p++) {
+            $k = $S[$p][0];
+            if ($k === T_FUNCTION || $k === T_CLASS && $S[$p - 1][0] === T_NEW) { while ($p < $M[$z] && $S[$p][1] !== '{') $p = ($M[$p] ?? 0) > $p ? $M[$p] + 1 : $p + 1; $p = $M[$p] ?? $p; continue; }
+            if ($k === T_YIELD || $k === T_YIELD_FROM) { $o = []; break; }
+            if ($k === T_RETURN) $o[] = $this->val($p + 1, $this->stop($p + 1) - 1);
+            elseif ($k === T_VARIABLE && ($S[$p + 1][1] ?? '') === '=' && !isset(self::ARW[$S[$p - 1][0]]) && $S[$p - 1][0] !== T_DOUBLE_COLON) { $E = $this->val($p + 2, $this->stop($p + 2) - 1); $this->V[$S[$p][1]] = in_array($S[$p - 1][1], [';', '{'], true) && !isset($this->V[$S[$p][1]]) ? $E : self::cap(self::un([$E, $this->V[$S[$p][1]] ?? ''])); }
+        }
+        $this->V = $old; $E = $o ? self::cap(self::un($o)) : ''; return $this->lm[$a] = $E === '' ? '' : ['L', $E];
+    }
+    function rets($src, $idx) {                                 // 타입을 안 적은 함수들의 return 식 — 색인할 때
+        $this->rec = true; $this->need = $idx->need; $this->occ([], $src, $idx); if (!$this->ri) return;
+        $put = function (&$m) { $q = $this->ri[$m['l'] . ':' . $m['c']] ?? null; if ($q) $m['ri'] = $q; };
+        foreach ($idx->cls as &$c) foreach ($c['m'] as &$m) $put($m); unset($c, $m); foreach ($idx->fns as &$m) $put($m);
     }
     function destr($a, $b, $E, $z) {                            // [$a, 'k' => $b] = E — 자리 $z 에서 정해진다
         if ($this->S[$a][0] === T_LIST) $a++;
@@ -383,12 +403,13 @@ class P {
     const CT = [T_IF => 1, T_ELSEIF => 1, T_ELSE => 1, T_WHILE => 1, T_FOR => 1, T_FOREACH => 1, T_SWITCH => 1, T_TRY => 1, T_CATCH => 1, T_FINALLY => 1, T_DO => 1];
     const CE = [T_ENDIF => 1, T_ENDWHILE => 1, T_ENDFOR => 1, T_ENDFOREACH => 1, T_ENDSWITCH => 1];
     const CD = [T_ELSE => 1, T_DO => 1, T_BOOLEAN_AND => 1, T_BOOLEAN_OR => 1, T_LOGICAL_AND => 1, T_LOGICAL_OR => 1, T_COALESCE => 1];
+    public $need = [], $rec = false, $ri = [], $lm = [];
     public $V = [], $M = [], $due = [], $st = [], $chain = null, $rel = '', $tb = [];
-    function occ($want, $src) {
+    function occ($want, $src, $idx = null) {
         $S = $this->S; $n = $this->n; $o = []; $pend = []; $pe = -1; $L = array_fill_keys($want, 1);
         $st = &$this->st; $V = &$this->V; $due = &$this->due; $top = fn($k) => $this->top($k);
         for ($i = 0, $q = []; $i < $n; $i++) { $k = $S[$i][0]; if ($k === '(' || $k === '[' || $k === '{' || $k === T_CURLY_OPEN || $k === T_DOLLAR_OPEN_CURLY_BRACES || $k === T_ATTRIBUTE) $q[] = $i; elseif (($k === ')' || $k === ']' || $k === '}') && $q) { $b = array_pop($q); $this->M[$b] = $i; $this->M[$i] = $b; } }
-        $M = $this->M; $idx = new P($src); $idx->run(); $cm = [];
+        $M = $this->M; if (!$idx) { $idx = new P($src); $idx->run(); } $cm = [];
         foreach ($idx->cls as $c) $cm[$c['l'] . ':' . $c['c']] = $c; $this->ns = ''; $this->use = $this->uf = $this->uc = [];
         for ($i = 0; $i < $n; $i++) {
             $t = $S[$i]; $k = $t[0]; $x = $t[1]; $pv = $S[$i - 1] ?? [0, '']; $nx = $S[$i + 1] ?? [0, ''];
@@ -415,10 +436,11 @@ class P {
                 foreach ($ps as $qi => $q) { $ty = $this->tt($q[0], $dp[$q[1]] ?? ''); if ($ty === '' && $cb) $ty = self::cap(['B', $cb[0], $cb[1], $cb[2], $qi, ...$cb[3]]); if ($ty !== '' && $q[4]) $ty = ['A', $ty]; $in['$' . $q[1]] = $ty; }
                 $V = $in;
                 $b = $e; while ($b < $n && $S[$b][1] !== '{' && $S[$b][1] !== ';') { if ($k === T_FN && $S[$b][0] === T_DOUBLE_ARROW) break; $b++; }
-                if ($k === T_FN) $due[$this->stop($b + 1)][] = ['all', $old]; elseif (($S[$b][1] ?? '') === '{') $pend[$b] = ($nm ? ['fn' => $nm[1], 'fl' => $nm[2]] : []) + ['sv' => $old, 'rf' => $rf];
+                if ($k === T_FN) $due[$this->stop($b + 1)][] = ['all', $old]; elseif (($S[$b][1] ?? '') === '{') $pend[$b] = ($nm ? ['fn' => $nm[1], 'fl' => $nm[2], 'fk' => $nm[2] . ':' . $nm[3]] : ['fk' => '']) + ['sv' => $old, 'rf' => $rf];
                 if ($nm && isset($L[strtolower($nm[1])])) $o[] = [$top('c') && $st && end($st) && isset(end($st)['c']) ? 'dm' : 'df', $nm[2], $nm[3], strlen($nm[1]), '', $top('c'), $nm[1]];
                 if ($nm) { $i = $j; } continue;
             }
+            if ($this->rec && $k === T_RETURN && isset($this->need[$q = $top('fk')]) && count($this->ri[$q] ?? []) < 5) { $E = $this->val($i + 1, $this->stop($i + 1) - 1); if ($E !== '' && !in_array($E, $this->ri[$q] ?? [], true)) $this->ri[$q][] = $E; }
             if (isset(self::CT[$k]) && $pv[0] !== T_DOUBLE_COLON) {
                 $e = $nx[1] === '(' && isset($M[$i + 1]) ? $M[$i + 1] : $i; $b = $e + 1; $y = $S[$b][1] ?? ''; $alt = $y === ':';
                 if ($alt && ($k === T_ELSE || $k === T_ELSEIF) && $st && isset(end($st)['alt'])) $this->close(array_pop($st), $i, $k);
@@ -533,7 +555,7 @@ while (($l = fgets(STDIN)) !== false) {
     if (($q['op'] ?? '') === 'builtin') { echo json_encode(builtin(), $J), "\n"; continue; }
     $s = isset($q['s']) ? base64_decode($q['s']) : file_get_contents($q['f']);
     if (!isset($q['s']) && preg_match('/[\x80-\xff]/', $s) && !preg_match('//u', $s)) { echo "{\"enc\":1}\n"; continue; }   // CP949 — 파이썬이 UTF-8 로 바꿔 다시 준다
-    try { $p = new P($s); $p->rel = $q['n'] ?? ''; if (isset($q['w'])) $r = $p->occ($q['w'], $s); elseif (!empty($q['calls'])) $r = $p->calls(); elseif (!empty($q['u'])) { $r = $p->run(); $r['uses'] = $p->uses; } else $r = $p->run(); } catch (Throwable $e) { $r = ['err' => $e->getMessage() . ' @' . $e->getLine()]; }
+    try { $p = new P($s); $p->rel = $q['n'] ?? ''; if (isset($q['w'])) $r = $p->occ($q['w'], $s); elseif (!empty($q['calls'])) $r = $p->calls(); elseif (!empty($q['u'])) { $r = $p->run(); $r['uses'] = $p->uses; } else { $r = $p->run(); if ($p->need) { $z = new P($s); $z->rel = $p->rel; try { $z->rets($s, $p); $r['cls'] = $p->cls; $r['fns'] = $p->fns; } catch (Throwable $e) {} } } } catch (Throwable $e) { $r = ['err' => $e->getMessage() . ' @' . $e->getLine()]; }
     echo json_encode($r, $J), "\n";
 }
 '''
@@ -674,7 +696,7 @@ class Index(phptype.Types):
             for r in gone:
                 self.f.pop(r, None)
             if todo:
-                for (r, s), v in zip(todo, _run([{"f": os.path.join(self.root, r)} for r, _ in todo], self.store)):
+                for (r, s), v in zip(todo, _run([{"f": os.path.join(self.root, r), "n": r} for r, _ in todo], self.store)):
                     self.f[r] = [s, v if isinstance(v, dict) and "err" not in v else {"cls": [], "fns": [], "names": " ", "bad": 1}]
             if todo or gone or not self.cls:
                 self._link()

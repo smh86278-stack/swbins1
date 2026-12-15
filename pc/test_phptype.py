@@ -94,12 +94,38 @@ function make(string $c) {}
 function coll($i) {}
 /** @return array<int, A> */
 function all() {}
+/**
+ * @template R
+ * @param callable(): R $cb
+ * @return R
+ */
+function tx(callable $cb) {}
+
+/* 타입을 하나도 안 적은 옛날식 */
+class Legacy
+{
+    private static $inst;
+    static function getInstance() { if (!self::$inst) { self::$inst = new self(); } $r = new static; return $r; }
+    function api($kind) { if ($kind == 'a') { $x = new A; } else { $x = new B; } return $x; }
+    function list2() { $o = array(); foreach (array(1, 2) as $n) { $o[] = new A; } return $o; }
+    function chain() { return $this; }
+    function deep() { return $this->api('a')->b(); }
+    function loop1($n) { return $n ? $this->loop2($n) : new C; }
+    function loop2($n) { return $this->loop1($n); }
+    function row() { return array('a' => new A, 'n' => 1); }
+    function gen() { $f = function () { return new C; }; return 1; }
+}
+class Legacy2 extends Legacy {}
+class Typed { /** @return A */ function mk() {} }
+class Typed2 extends Typed { function mk() { return new B; } }
+function factory($k) { switch ($k) { case 1: return new A; case 2: return new B; } return null; }
 """
 
 USE = r"""<?php
 namespace M;
 use L\{A, A2, B, C, E, Coll, AColl, Proxy, Face, Old, Other};
-use function L\{make, coll, all};
+use L\{Legacy, Legacy2, Typed2};
+use function L\{make, coll, all, tx, factory};
 
 function branches($q, A $a, ?B $n = null, $u = null)
 {
@@ -200,6 +226,30 @@ function scopes(A $x, $y, $z)
 }
 """
 
+USE += r"""
+function legacy($q)
+{
+    Legacy2::getInstance()->zz();            // Legacy2
+    Legacy::getInstance()->api('x')->zz();   // A|B
+    $l = new Legacy2;
+    foreach ($l->list2() as $v) { $v->zz(); }   // A
+    $l->chain()->zz();                       // Legacy2
+    $l->deep()->zz();                        // B
+    $l->loop2(1)->zz();                      // C
+    $l->row()['a']->zz();                    // A
+    $l->gen()->zz();                         // ?
+    (new Typed2)->mk()->zz();                // A
+    factory(1)->zz();                        // A|B
+    tx(fn () => new A)->zz();                // A
+    tx(function () use ($l) { $z = $l->deep(); if (!$z) { return null; } return $z; })->zz();   // B
+    tx(function (): C { return foo(); })->zz();   // C
+    $f = function () { return new B; };
+    $f()->zz();                              // B
+    array_map(fn ($p) => $p->b(), all())[0]->zz();   // B
+    coll(array_map(function ($p) { return $p->b()->c(); }, all()))->first()->zz();   // C
+}
+"""
+
 DROP = r"""<?php
 namespace M;
 use L\{A, A2, Other, Face, Proxy};
@@ -251,7 +301,7 @@ class PhpTypeTest(unittest.TestCase):
                     if got.get(i) != m.group(1).lower():
                         bad.append((i, l.strip(), got.get(i)))
         self.assertEqual(bad, [])
-        self.assertGreater(n, 65)
+        self.assertGreater(n, 80)
 
     def test_never_dropped_silently(self):
         """이름 바꾸기에서 조용히 빠지면 안 되는 자리 — 변수·매직은 「아니다」 라고 하지 않는다."""

@@ -236,7 +236,7 @@ class Types:
         _c, k, ar = atom
         me = (atom,)
         sup = self.supers(k, ar)
-        hit = False
+        hit, late = False, []
         for n, env in sup:
             r = self.own(n, "p" if kind == "P" else "m", name)
             if not r or n != k and r[1]["v"] == "private" and r[0]["k"] != "trait":
@@ -247,6 +247,12 @@ class Types:
                 t = self.sub(self.pick(parse(m.get("t") or ""), parse(m.get("dt") or "")), env, me, own)
             else:
                 t = self.ret(m, env, me, own, args, d)
+            if t:
+                return t
+            if kind == "R" and m.get("ri"):
+                late.append((m, n))
+        for m, n in late:                                            # 적힌 타입이 위에도 없으면 return 식으로
+            t = self.infer(m, n, me)
             if t:
                 return t
         for n, env in sup:                                           # @property · @method · 생성자에서 넣은 것
@@ -273,14 +279,18 @@ class Types:
         """함수·메서드가 돌려주는 타입 — 인자에서 정해지는 템플릿까지."""
         env = self.bind(m, env, args)
         t = self.sub(self.pick(parse(m.get("r") or ""), parse(m.get("dr") or "")), env, me, own)
-        for s in (m.get("ri") or []) if not t else []:
-            if s[0] == "$":
-                t += self.decl(me[0], "P", s[1:], (), d + 1) if me and d < 8 else ()
-            else:
-                t += self.sub(parse(s), env, me, own)
         if not classes(t) and m["n"].rsplit("\\", 1)[-1].lower() in MAKERS and args and args[0]:   # 컨테이너 — make(X::class)
             t = uniq(t + sum((a[1] for a in self.ev(args[0], d + 1) if a[0] == "k"), ()))
         return t
+
+    def infer(self, m, where, me=()):
+        """타입을 안 적은 함수 — 색인할 때 적어 둔 return 식들로. 서로 부르며 도는 것은 모름으로 끊는다."""
+        k = ("ri", where, m["l"], m["c"], me)
+        if k not in self.memo:
+            self.memo[k] = ()
+            put = lambda e: e if not isinstance(e, list) else ["=", me] if e == ["S"] else [put(x) for x in e]  # noqa: E731
+            self.memo[k] = uniq(sum((self.ev(put(e)) for e in m["ri"]), ()))
+        return self.memo[k]
 
     def bind(self, m, env, args):
         tp = m.get("tp")
@@ -311,6 +321,8 @@ class Types:
                     got[a[1]] = uniq(got.get(a[1], ()) + w)
             elif a[0] == "a":
                 self.unify(a[1], self.item(v), names, got, d + 1)
+            elif a[0] == "f":
+                self.unify(a[2], uniq(sum((b[2] for b in v if b[0] == "f"), ())), names, got, d + 1)
             elif a[0] == "c" and a[2]:
                 for b in classes(v):
                     env = next((e for n, e in self.supers(b[1], b[2]) if n == a[1]), None)
@@ -366,6 +378,12 @@ class Types:
             return uniq(sum((self.decl(a, k, e[2], e[3:]) for a in classes(self.ev(e[1], d + 1))), ()))
         if k == "Q":                                                 # 열거형의 하나
             return tuple(a for a in classes(self.ev(e[1], d + 1)) if (self.own(a[1], "q", e[2]) or (0, {}))[1].get("o"))
+        if k == "=":
+            return e[1]
+        if k == "L":
+            return (("f", (), self.ev(e[1], d + 1)),)
+        if k == "X":
+            return uniq(sum((a[2] for a in self.ev(e[1], d + 1) if a[0] == "f"), ()))
         if k == "K":
             return (("k", self.ev(e[1], d + 1)),)
         if k == "A":
@@ -404,12 +422,14 @@ class Types:
             return (("a", self.item(t)),) if n == "iterator_to_array" else t
         if n in ITEM:
             return self.item(a)
+        if n == "array_map":
+            return (("a", uniq(sum((b[2] for b in a if b[0] == "f"), ()))),)
         if n == "array_chunk":
             return (("a", a),)
         if n == "array_column":
             return ()
         m = self.func(name)
-        return self.ret(m, {}, (), (), args, d) if m else ()
+        return self.ret(m, {}, (), (), args, d) or (self.infer(m, m["file"]) if m.get("ri") else ()) if m else ()
 
     def param(self, e, d):
         """콜백 인자의 타입 — 부르는 쪽 문서의 callable(A, B) 에서."""
