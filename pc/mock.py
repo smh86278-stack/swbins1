@@ -3,8 +3,12 @@
 규칙(메서드·경로 :이름 · * · 조건 글자) → 상태·헤더·본문(틀 {{params.id}} …)·지연·일부러 오류(%)·웹훅.
 맞는 규칙이 없으면 「넘겨줄 곳」(진짜 서버)으로 넘기거나 404. 요청은 모두 기록(최근 300).
 설정은 chat.py 가 정한 json 파일 하나(규칙 목록·포트·넘겨줄 곳). 메신저를 다시 켜면 꺼진 채로 시작한다.
+12-15 웹훅 수신기 — 받은 요청은 log_path(jsonl)에도 남아 다시 켜도 보이고, 「다시 보내기」(내 앱 주소로 그대로) · 서명(HMAC) 확인.
 """
+import base64
 import collections
+import hashlib
+import hmac
 import http.server
 import json
 import os
@@ -151,8 +155,9 @@ def parse_headers(text):
 
 
 class Mock:
-    def __init__(self, conf_path=None):
+    def __init__(self, conf_path=None, log_path=None):
         self.conf_path = conf_path
+        self.log_path = log_path
         self.lock = threading.Lock()
         self.srv = None
         self.err = ""
@@ -166,6 +171,36 @@ class Mock:
                     self.conf = clean_conf(json.load(f))
             except (OSError, ValueError):
                 pass
+        self._load_log()
+
+    def _load_log(self):
+        """남겨 둔 기록 — 마지막 LOG_MAX 개만 읽고, 파일이 너무 길면 그만큼으로 줄여 다시 쓴다."""
+        if not self.log_path or not os.path.isfile(self.log_path):
+            return
+        items = []
+        try:
+            with open(self.log_path, encoding="utf-8") as f:
+                lines = f.readlines()
+            for ln in lines[-LOG_MAX:]:
+                try:
+                    v = json.loads(ln)
+                except ValueError:
+                    continue
+                if isinstance(v, dict) and isinstance(v.get("seq"), int):
+                    items.append(v)
+            if len(lines) > LOG_MAX * 2:
+                self._rewrite_log(items)
+        except OSError:
+            return
+        self.reqs.extend(items)
+        self.seq = max([x["seq"] for x in items] + [0])
+
+    def _rewrite_log(self, items):
+        tmp = self.log_path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            for x in items:
+                f.write(json.dumps(x, ensure_ascii=False) + "\n")
+        os.replace(tmp, self.log_path)
 
     # ── 설정 ──
     def save(self, conf):
@@ -235,6 +270,11 @@ class Mock:
         with self.lock:
             self.reqs.clear()
             self.hits.clear()
+            if self.log_path and os.path.isfile(self.log_path):
+                try:
+                    os.remove(self.log_path)
+                except OSError:
+                    pass
         return {"ok": True}
 
     def log_after(self, after=0):
@@ -247,6 +287,13 @@ class Mock:
             item["seq"] = self.seq
             item["t"] = time.time()
             self.reqs.append(item)
+            if self.log_path:
+                try:
+                    os.makedirs(os.path.dirname(self.log_path) or ".", exist_ok=True)
+                    with open(self.log_path, "a", encoding="utf-8") as f:
+                        f.write(json.dumps(item, ensure_ascii=False) + "\n")
+                except (OSError, TypeError, ValueError):
+                    pass
 
     # ── 요청 하나 ──
     def handle(self, h):
@@ -261,7 +308,9 @@ class Mock:
             conf = self.conf
         rule, params = find_rule(conf["rules"], method, path, u.query, body)
         rec = {"method": method, "path": path, "query": u.query, "headers": hdrs, "body": body[:KEEP],
-               "rule": "", "rule_name": "", "kind": "req"}
+               "rule": "", "rule_name": "", "kind": "req", "size": len(raw)}
+        if raw and len(raw) <= KEEP and body.encode("utf-8") != raw:          # 글로 그대로 안 돌아가는 본문(이진·다른 인코딩) — 서명 확인·다시 보내기용 원본
+            rec["raw_b64"] = base64.b64encode(raw).decode("ascii")
         cors = [("Access-Control-Allow-Origin", "*"), ("Access-Control-Allow-Headers", "*"),
                 ("Access-Control-Allow-Methods", ", ".join(METHODS))] if conf["cors"] else []
 
@@ -324,6 +373,72 @@ class Mock:
         self._reply(h, 404, [("Content-Type", "application/json; charset=utf-8")] + cors, out.encode("utf-8"))
         rec.update(status=404, resp=out, kind="miss", ms=int((time.time() - t0) * 1000))
         self._rec(rec)
+
+    # ── 12-15 웹훅 수신기 ──
+    def _item(self, seq):
+        with self.lock:
+            x = next((y for y in self.reqs if y.get("seq") == seq), None)
+        if not x:
+            raise ValueError("그 기록이 없습니다(비웠거나 오래돼 빠짐)")
+        return x
+
+    @staticmethod
+    def raw_of(x):
+        return base64.b64decode(x["raw_b64"]) if x.get("raw_b64") else str(x.get("body") or "").encode("utf-8")
+
+    def replay(self, seq, url):
+        """받은 요청을 url 로 그대로(메서드·헤더·본문) 다시 보낸다 — 결과도 기록(kind replay)."""
+        x = self._item(int(seq))
+        url = str(url or "").strip()
+        if not re.match(r"^https?://[^\s]+$", url):
+            raise ValueError("보낼 주소는 http:// 나 https:// 로")
+        if x.get("size", 0) > KEEP:
+            raise ValueError("본문이 %dKB 를 넘어 앞부분만 남아 있어 그대로 보낼 수 없습니다" % (KEEP // 1024))
+        skip = {"host", "content-length", "connection", "accept-encoding", "transfer-encoding", "keep-alive"}
+        hd = {k: v for k, v in x.get("headers") or [] if k.lower() not in skip}
+        data = self.raw_of(x) if x["method"] not in ("GET", "HEAD") else None
+        t0 = time.time()
+        rq = urllib.request.Request(url, data=data, method=x["method"], headers=hd)
+        try:
+            with urllib.request.urlopen(rq, timeout=30) as r:
+                status, rh, out = r.status, list(r.getheaders()), r.read(KEEP)
+        except urllib.error.HTTPError as e:
+            status, rh, out = e.code, list(e.headers.items()), e.read(KEEP)
+        except (OSError, ValueError) as e:
+            status, rh, out = 0, [], ("보내지 못했습니다 — %s" % e).encode("utf-8")
+        rec = {"method": x["method"], "path": url, "query": "", "headers": list(hd.items()), "body": x.get("body", ""),
+               "rule": "", "rule_name": "다시 보내기 ← #%d" % x["seq"], "kind": "replay", "status": status,
+               "resp": out.decode("utf-8", "replace"), "resp_headers": rh, "ms": int((time.time() - t0) * 1000)}
+        self._rec(rec)
+        return {"status": status, "ms": rec["ms"], "resp": rec["resp"][:4000], "seq": rec["seq"]}
+
+    def verify(self, seq, secret, header, scheme="hex", algo="sha256"):
+        """서명 확인 — 기록한 원본 본문을 secret 으로 HMAC 해 header 값과 견준다. secret 은 남기지 않는다.
+        scheme: hex(GitHub sha256=… 도) · base64(Shopify·카페24 류) · stripe(t=…,v1=… — 「t.본문」 을 서명)."""
+        x = self._item(int(seq))
+        if not secret:
+            raise ValueError("비밀 키(secret)를 넣어 주세요")
+        if algo not in ("sha256", "sha1", "sha512"):
+            raise ValueError("알고리즘은 sha256·sha1·sha512")
+        got = next((v for k, v in x.get("headers") or [] if k.lower() == str(header or "").strip().lower()), None)
+        if got is None:
+            raise ValueError("그 헤더가 이 요청에 없습니다: %s" % header)
+        body, key, dig = self.raw_of(x), str(secret).encode("utf-8"), getattr(hashlib, algo)
+        if x.get("size", 0) > KEEP:
+            raise ValueError("본문이 %dKB 를 넘어 앞부분만 남아 있어 확인할 수 없습니다" % (KEEP // 1024))
+        if scheme == "stripe":
+            parts = dict(p.split("=", 1) for p in got.split(",") if "=" in p)
+            t, sig = parts.get("t", ""), parts.get("v1", "")
+            want = hmac.new(key, t.encode() + b"." + body, dig).hexdigest()
+            ok = bool(sig) and hmac.compare_digest(want, sig)
+            return {"ok": ok, "expected": want, "got": sig, "note": "t=%s" % t}
+        mac = hmac.new(key, body, dig).digest()
+        want = base64.b64encode(mac).decode() if scheme == "base64" else mac.hex()
+        g = got.strip()
+        if scheme != "base64" and "=" in g and g.split("=", 1)[0].lower() in ("sha1", "sha256", "sha512"):
+            g = g.split("=", 1)[1]                                # GitHub 「sha256=…」
+        ok = hmac.compare_digest(want.lower() if scheme != "base64" else want, g.lower() if scheme != "base64" else g)
+        return {"ok": ok, "expected": want, "got": g}
 
     @staticmethod
     def _reply(h, status, headers, data):

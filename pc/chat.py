@@ -1762,7 +1762,7 @@ def ide_log_ok(path):
     raise ValueError("로그 목록에 넣은 파일·폴더나 작업 폴더 안 파일만 볼 수 있습니다")
 
 
-MOCK = mock.Mock(os.path.join(LOCALDATA, "ide-mock.json"))  # 2차 ③ Mock API — 메신저를 다시 켜면 꺼진 채로
+MOCK = mock.Mock(os.path.join(LOCALDATA, "ide-mock.json"), os.path.join(LOCALDATA, "ide-mock-log.jsonl"))  # 2차 ③ Mock API — 메신저를 다시 켜면 꺼진 채로(기록은 남음, 12-15)
 
 
 dbgp.DIR = os.path.join(LOCALDATA, "xdebug")                 # Ⓘ6 받은 Xdebug DLL 자리
@@ -3795,6 +3795,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
                         return self._send(200, MOCK.start() if act == "start" else MOCK.stop())
                     if act == "clear":
                         return self._send(200, MOCK.clear())
+                    if act == "replay":                                             # 12-15 웹훅 다시 보내기 {seq, url}
+                        log("[작업대] Mock 다시 보내기 #%s → %s" % (data.get("seq"), data.get("url")))
+                        return self._send(200, MOCK.replay(data.get("seq") or 0, data.get("url")))
+                    if act == "verify":                                             # 12-15 서명 확인 {seq, secret, header, scheme, algo}
+                        return self._send(200, MOCK.verify(data.get("seq") or 0, data.get("secret"), data.get("header"),
+                                                           data.get("scheme") or "hex", data.get("algo") or "sha256"))
                     return self._send(400, {"error": "모르는 act"})
                 except ValueError as e:
                     return self._send(400, {"error": str(e)})

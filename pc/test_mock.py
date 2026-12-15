@@ -98,5 +98,60 @@ class MockTest(unittest.TestCase):
         self.assertFalse(m.info()["running"])
 
 
+class WebhookTest(unittest.TestCase):                      # 12-15 웹훅 수신기 — 남는 기록 · 다시 보내기 · 서명 확인
+    def test_log_replay_verify(self):
+        import base64
+        import hashlib
+        import hmac
+        import threading
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+        tmp = tempfile.mkdtemp()
+        p, app = free_port(), free_port()
+        got = []
+
+        class App(BaseHTTPRequestHandler):                  # 「내 앱」 — 다시 보낸 요청을 받는다
+            def log_message(self, *a):
+                pass
+
+            def do_POST(self):
+                n = int(self.headers.get("Content-Length") or 0)
+                got.append((self.path, self.headers.get("X-Shop-Hmac"), self.rfile.read(n)))
+                self.send_response(202)
+                self.send_header("Content-Length", "2")
+                self.end_headers()
+                self.wfile.write(b"ok")
+        srv = HTTPServer(("127.0.0.1", app), App)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        log = os.path.join(tmp, "log.jsonl")
+        m = mock.Mock(os.path.join(tmp, "m.json"), log)
+        m.save({"port": p, "rules": [{"method": "POST", "path": "/hook", "status": 200, "body": "{}"}]})
+        m.start()
+        try:
+            body = '{"order": 7, "name": "주문"}'
+            sig = base64.b64encode(hmac.new(b"s3cret", body.encode(), hashlib.sha256).digest()).decode()
+            gh = "sha256=" + hmac.new(b"s3cret", body.encode(), hashlib.sha256).hexdigest()
+            call("http://127.0.0.1:%d/hook" % p, "POST", body, {"X-Shop-Hmac": sig, "X-Hub-Signature-256": gh, "Content-Type": "application/json"})
+            seq = m.log_after(0)["items"][-1]["seq"]
+            self.assertTrue(m.verify(seq, "s3cret", "x-shop-hmac", "base64")["ok"])
+            self.assertTrue(m.verify(seq, "s3cret", "X-Hub-Signature-256", "hex")["ok"])
+            self.assertFalse(m.verify(seq, "wrong", "X-Shop-Hmac", "base64")["ok"])
+            with self.assertRaises(ValueError):
+                m.verify(seq, "s3cret", "X-None", "hex")
+            r = m.replay(seq, "http://127.0.0.1:%d/webhooks/shop" % app)
+            self.assertEqual((r["status"], r["resp"]), (202, "ok"))
+            self.assertEqual(got[0], ("/webhooks/shop", sig, body.encode()))              # 헤더·본문 그대로
+            with self.assertRaises(ValueError):
+                m.replay(seq, "file:///etc/passwd")
+            m2 = mock.Mock(os.path.join(tmp, "m.json"), log)                              # 다시 켜도 기록이 남는다
+            kinds = [x["kind"] for x in m2.log_after(0)["items"]]
+            self.assertEqual(kinds, ["req", "replay"])
+            self.assertEqual(m2.seq, m.seq)
+            m2.clear()
+            self.assertFalse(os.path.exists(log))
+        finally:
+            m.stop()
+            srv.shutdown()
+
+
 if __name__ == "__main__":
     unittest.main()
