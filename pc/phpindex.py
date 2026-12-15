@@ -4,6 +4,7 @@
 무료 언어 서버에 없는 구현·재정의로 가기 · 클래스 계층 · 이름 바꾸기 · 호출 계층 · 고치기가 이 색인을 쓴다.
 변수의 타입은 여기서 쉬운 것만 안다($this·self·new·적힌 타입). 모르는 자리는 「ask」 로 돌려주고 화면이 언어 서버의 「정의」 답으로 가린다.
 """
+import base64
 import gzip
 import hashlib
 import json
@@ -18,7 +19,7 @@ NOWIN = 0x08000000 if os.name == "nt" else 0
 EXT = (".php", ".inc", ".phtml", ".php5", ".module")
 SKIP = {".git", "node_modules", ".idea", ".vs", ".svn", "__pycache__"}
 MAXB, MAXF = 1024 * 1024, 60000
-VER = 5
+VER = 6
 BUILTIN = "<php>"
 
 # ---------------------------------------------------------------- php 쪽 — 파일 하나를 읽어 JSON 한 줄
@@ -46,10 +47,15 @@ function res($n, $ns, $use) {
     if (isset($use[$h])) return $use[$h] . ($k === false ? '' : substr($n, $k));
     return ($ns ? $ns . '\\' : '') . $n;
 }
+function cutw($x, $p, $off, $w, $pre) {                          // 낱말 중간이면 true
+    $a = $p ? $x[$p - 1] : ' '; $b = $x[$off] ?? ' ';
+    return preg_match($pre, $a) || preg_match('/\w/', $b) || (ord($w[0]) > 127 && ord($a) > 127) || (ord($w[strlen($w) - 1]) > 127 && ord($b) > 127);
+}
 class P {
     public $S = [], $n, $ns = '', $use = [], $uf = [], $uc = [], $uses = [], $cls = [], $fns = [], $cons = [], $names = [], $docs = [], $fun = [];
     function __construct($src) {
         foreach (toks($src) as $t) {
+            if ($t[0] === T_DOC_COMMENT || $t[0] === T_COMMENT) $this->words($t[1]);
             if ($t[0] === T_DOC_COMMENT) { $doc = $t; continue; }
             if (isset(WS[$t[0]])) continue;
             if (!empty($doc)) { $this->docs[count($this->S)] = $doc; $doc = null; }
@@ -57,6 +63,7 @@ class P {
         }
         $this->n = count($this->S);
     }
+    function words($x) { if (preg_match_all('/[A-Za-z_]\w*|[\w\x80-\xff]*[\x80-\xff][\w\x80-\xff]*/', $x, $m)) foreach ($m[0] as $w) $this->names[strtolower($w)] = 1; if (preg_match_all('/[\x80-\xff]+/', $x, $m)) foreach ($m[0] as $w) $this->names[$w] = 1; }
     function r($n) { return res($n, $this->ns, $this->use); }
     function type(&$i) {                                        // 타입 글 — 이름은 네임스페이스까지 풀어서
         $o = '';
@@ -123,8 +130,8 @@ class P {
             $t = $S[$i]; $k = $t[0]; $x = $t[1]; $pv = $i ? $S[$i - 1] : [0, ''];
             if (isset(NM[$k])) { foreach (explode('\\', strtolower($x)) as $w) $this->names[$w] = 1; }
             elseif ($k === T_VARIABLE) $this->names[strtolower(substr($x, 1))] = 1;
-            elseif ($k === T_CONSTANT_ENCAPSED_STRING && strlen($x) < 200 && preg_match_all('/[A-Za-z_]\w*/', $x, $mm)) foreach ($mm[0] as $w) $this->names[strtolower($w)] = 1;
-            elseif ($k === T_ENCAPSED_AND_WHITESPACE && preg_match_all('/[A-Za-z_]\w*/', $x, $mm)) foreach ($mm[0] as $w) $this->names[strtolower($w)] = 1;
+            elseif ($k === T_CONSTANT_ENCAPSED_STRING && strlen($x) < 200) $this->words($x);
+            elseif ($k === T_ENCAPSED_AND_WHITESPACE) $this->words($x);
             if ($k === T_ATTRIBUTE) { continue; }
             if ($k === T_NAMESPACE && isset($S[$i + 1]) && (isset(NM[$S[$i + 1][0]]) || $S[$i + 1][1] === '{')) {
                 $this->ns = isset(NM[$S[$i + 1][0]]) ? $S[$i + 1][1] : ''; $this->use = $this->uf = $this->uc = []; $mods = []; continue;
@@ -192,7 +199,7 @@ class P {
         if ($this->cons) $o['cons'] = $this->cons;
         return $o;
     }
-    function docType($s) { $o = ''; foreach (preg_split('/([|&?()\[\]<>,])/', $s, -1, PREG_SPLIT_DELIM_CAPTURE) as $w) $o .= preg_match('/^\\\\?[A-Za-z_][\w\\\\]*$/', $w) ? (isset(PRIM[strtolower($w)]) ? strtolower($w) : '\\' . $this->r($w)) : ($w === '$this' ? 'static' : $w); return $o; }
+    function docType($s) { $o = ''; foreach (preg_split('/([|&?()\[\]<>,])/', $s, -1, PREG_SPLIT_DELIM_CAPTURE) as $w) $o .= preg_match('/^\\\\?[A-Za-z_\x80-\xff][\w\\\\\x80-\xff]*$/', $w) ? (isset(PRIM[strtolower($w)]) ? strtolower($w) : '\\' . $this->r($w)) : ($w === '$this' ? 'static' : $w); return $o; }
     function endOf($ix, $l) { if ($ix[0] === 'm') $this->cls[$ix[1]]['m'][$ix[2]]['e'] = $l; else $this->fns[$ix[1]]['e'] = $l; }
 
     /* 이름이 나오는 자리 — [종류, 줄, 칸, 길이, 받는 쪽, 클래스, 함수]. 종류: m p sm sc sp(쓰는 곳) dm dp dk dc df(정의) c(클래스 이름) f(함수 부름) cb(콜백 글) s(글) */
@@ -274,12 +281,12 @@ class P {
                     $h = $S[$i - 3][1] ?? ''; if (strtolower($z[1]) === 'class') $h = $S[$i - 5][1] ?? '';
                     if (($h === '[' || $h === '(') && ($nx[1] === ']' || $nx[1] === ')')) { $o[] = ['cb', $t[2], $t[3] + 1, strlen($q), $r, $top('c'), $top('fn')]; continue; }
                 }
-                foreach ($L as $w => $_) { $w = (string)$w; $off = 0; while (($p = stripos($x, $w, $off)) !== false) { $off = $p + strlen($w); if (($p && preg_match('/[\w]/', $x[$p - 1])) || ($off < strlen($x) && preg_match('/[\w]/', $x[$off]))) continue; $b = substr($x, 0, $p); $nl = substr_count($b, "\n"); $o[] = ['s', $t[2] + $nl, $nl ? $p - strrpos($b, "\n") - 1 : $t[3] + $p, strlen($w), '', $top('c'), $top('fn')]; } }
+                foreach ($L as $w => $_) { $w = (string)$w; $off = 0; while (($p = stripos($x, $w, $off)) !== false) { $off = $p + strlen($w); if (cutw($x, $p, $off, $w, '/\w/')) continue; $b = substr($x, 0, $p); $nl = substr_count($b, "\n"); $o[] = ['s', $t[2] + $nl, $nl ? $p - strrpos($b, "\n") - 1 : $t[3] + $p, strlen($w), '', $top('c'), $top('fn')]; } }
             }
             if ($x === '{' || $k === T_CURLY_OPEN || $k === T_DOLLAR_OPEN_CURLY_BRACES) { if ($pend && $pend[0] === $i) { $st[] = $pend[1]; $pend = null; } else $st[] = null; }
             elseif ($x === '}') array_pop($st);
         }
-        foreach (toks($src) as $t) if ($t[0] === T_DOC_COMMENT || $t[0] === T_COMMENT) foreach ($L as $w => $_) { $w = (string)$w; $x = $t[1]; $off = 0; while (($p = stripos($x, $w, $off)) !== false) { $off = $p + strlen($w); if (($p && preg_match('/[\w$]/', $x[$p - 1])) || ($off < strlen($x) && preg_match('/\w/', $x[$off]))) continue; $b = substr($x, 0, $p); $nl = substr_count($b, "\n"); preg_match('/[\w\\\\]*$/', $b, $mm); $full = $mm[0] . $w; preg_match('/([\w\\\\]+)::\$?$/', $b, $m2); $o[] = ['d', $t[2] + $nl, $nl ? $p - strrpos($b, "\n") - 1 : $t[3] + $p, strlen($w), $this->r($full), '', '', $m2 ? $this->r($m2[1]) : '']; } }
+        foreach (toks($src) as $t) if ($t[0] === T_DOC_COMMENT || $t[0] === T_COMMENT) foreach ($L as $w => $_) { $w = (string)$w; $x = $t[1]; $off = 0; while (($p = stripos($x, $w, $off)) !== false) { $off = $p + strlen($w); if (cutw($x, $p, $off, $w, '/[\w$]/')) continue; $b = substr($x, 0, $p); $nl = substr_count($b, "\n"); preg_match('/[\w\\\\\x80-\xff]*$/', $b, $mm); $full = $mm[0] . $w; preg_match('/([\w\\\\\x80-\xff]+)::\$?$/', $b, $m2); $o[] = ['d', $t[2] + $nl, $nl ? $p - strrpos($b, "\n") - 1 : $t[3] + $p, strlen($w), $this->r($full), '', '', $m2 ? $this->r($m2[1]) : '']; } }
         return $o;
     }
     function calls() {                                          // [줄, 칸, 이름, new?, [[줄, 칸, 종류, 이름], …]] — 종류: lit named spread var etc
@@ -325,6 +332,7 @@ while (($l = fgets(STDIN)) !== false) {
     $q = json_decode($l, true); if (!$q) continue;
     if (($q['op'] ?? '') === 'builtin') { echo json_encode(builtin(), $J), "\n"; continue; }
     $s = isset($q['s']) ? base64_decode($q['s']) : file_get_contents($q['f']);
+    if (!isset($q['s']) && preg_match('/[\x80-\xff]/', $s) && !preg_match('//u', $s)) { echo "{\"enc\":1}\n"; continue; }   // CP949 — 파이썬이 UTF-8 로 바꿔 다시 준다
     try { $p = new P($s); if (isset($q['w'])) $r = $p->occ($q['w'], $s); elseif (!empty($q['calls'])) $r = $p->calls(); elseif (!empty($q['u'])) { $r = $p->run(); $r['uses'] = $p->uses; } else $r = $p->run(); } catch (Throwable $e) { $r = ['err' => $e->getMessage() . ' @' . $e->getLine()]; }
     echo json_encode($r, $J), "\n";
 }
@@ -335,8 +343,39 @@ def php_exe():
     return shutil.which("php")
 
 
+def utf8(b):
+    """파일 바이트 → UTF-8 바이트. 한국 회사 소스에 흔한 CP949 면 바꾼다(편집기가 읽는 법 ide.decode 와 같은 순서)."""
+    try:
+        b.decode("utf-8")
+        return b
+    except UnicodeDecodeError:
+        pass
+    try:
+        return b.decode("cp949").encode("utf-8")
+    except UnicodeDecodeError:
+        return b.decode("utf-8", "replace").encode("utf-8")
+
+
 def _run(reqs, where):
-    """요청 줄들 → 답 줄들. 큰 일은 php 여러 개로 나눈다."""
+    """요청 줄들 → 답 줄들. UTF-8 이 아닌 파일은 바꿔서 한 번 더."""
+    res = _php(reqs, where)
+    again = [i for i, v in enumerate(res) if isinstance(v, dict) and v.get("enc")]
+    todo = []
+    for i in again:
+        try:
+            with open(reqs[i]["f"], "rb") as h:
+                q = dict(reqs[i], s=base64.b64encode(utf8(h.read())).decode())
+        except OSError:
+            q = dict(reqs[i], s="")
+        q.pop("f", None)
+        todo.append(q)
+    for i, v in zip(again, _php(todo, where) if todo else []):
+        res[i] = v
+    return res
+
+
+def _php(reqs, where):
+    """php 를 돌린다 — 큰 일은 여러 개로 나눈다."""
     exe = php_exe()
     if not exe:
         raise ValueError("PHP 기능은 이 PC 에 php 가 있어야 합니다(PATH) — 코드를 돌리지 않고 글을 읽는 데만 씁니다")
@@ -580,11 +619,7 @@ class Index:
     def lines(self, f):
         with open(os.path.join(self.root, f), "rb") as h:
             b = h.read()
-        enc = "utf-8"
-        try:
-            b.decode("utf-8")
-        except UnicodeDecodeError:
-            enc = "cp949"
+        b, enc = utf8(b), "utf-8"
         if b.startswith(b"\xef\xbb\xbf"):                     # BOM 은 첫 줄 칸에서 뺀다
             b = b[3:]
         return b.split(b"\n"), enc
@@ -650,7 +685,6 @@ class Index:
         rq = []
         for f in fs:
             if texts and f in texts:
-                import base64
                 rq.append({"s": base64.b64encode(texts[f].encode("utf-8")).decode(), "w": ws})
             else:
                 rq.append({"f": os.path.join(self.root, f), "w": ws})
@@ -665,7 +699,9 @@ class Index:
                 with open(os.path.join(self.root, f), "rb") as h:
                     bom = 3 if h.read(3) == b"\xef\xbb\xbf" else 0
             for o in v:
-                o[2] = self.col(ls, enc, o[1], o[2] - (bom if o[1] == 1 else 0))
+                c = o[2] - (bom if o[1] == 1 else 0)
+                o[2] = self.col(ls, enc, o[1], c)
+                o[3] = self.col(ls, enc, o[1], c + o[3]) - o[2]   # 길이도 바이트 → 편집기 칸(한글 이름)
             out[f] = v
         return out
 
