@@ -48,6 +48,7 @@ from urllib.parse import quote
 import checkpoint                    # ↶ 수정 작업 전후 스냅샷(refs/dnc/<id>/before|after)
 import dnc_more                      # 11-30 폴더 더하기 · 모델 표식 줄
 import dnc_extra                     # ③ 위험 작업 이름 · ⑤ 따로 해 보기(worktree)
+import wtscript                      # 12-15 따로 돌리기 준비·실행 스크립트·포트 묶음(.dnc-worktree.json)
 
 import jira_watch
 
@@ -1472,7 +1473,12 @@ class Runner:
             w = dnc_extra.wt_add(workdir, jid)      # ⑤ 따로 해 보기 — 저장소 옆 .dnc-wt/<작업> 에서 dnc/<작업> 브랜치로
             if w:
                 w["origin"] = workdir
-                job.update(workdir=w["workdir"], wt=w, prompt=job["prompt"] + dnc_extra.WT_NOTE % w["branch"])
+                rng = wtscript.ports(w["path"])           # 작업마다 겹치지 않는 포트 묶음 — claude 가 서버를 띄워 볼 때
+                note = dnc_extra.WT_NOTE % w["branch"]
+                if rng:
+                    w["ports"] = rng
+                    note += " 개발 서버를 띄워 확인할 땐 포트 %d~%d 만 써라(환경 변수 DNC_PORT=%d · DNC_PORTS)." % (rng[0], rng[1], rng[0])
+                job.update(workdir=w["workdir"], wt=w, prompt=job["prompt"] + note)
             else:
                 job["wt_note"] = "git 저장소가 아니라 따로 하지 못하고 그 폴더에서 했습니다"
         elif thread_no:
@@ -1844,6 +1850,12 @@ class Runner:
             job["setup_note"] = run_setup(setup, job["workdir"])
             self.update_job(jid, setup_note=job["setup_note"])
             C.log("[실행] %s %s" % (jid, job["setup_note"]))
+        if job.get("wt") and not job.get("resume_id") and not job.get("auto_resumed"):   # 따로 돌리기 준비 스크립트(허락한 것만)
+            wnote = wtscript.setup(job["wt"], setup_blocked)
+            if wnote:
+                job["setup_note"] = ((job.get("setup_note") or "") + "\n" + wnote).strip()
+                self.update_job(jid, setup_note=job["setup_note"])
+                C.log("[실행] %s %s" % (jid, wnote))
         snap = checkpoint.writes(tools)               # 파일을 바꿀 수 있는 작업만 — 「이 작업 전으로 되돌리기」
         if snap and not job.get("auto_resumed"):     # 이어 한 작업은 처음 시작 전 상태를 그대로 둔다
             checkpoint.snap(job["workdir"], jid, "before")
@@ -1866,6 +1878,8 @@ class Runner:
                 at = args.index("-p")
                 args[at:at] = ["--settings", guard]
             env = dict(os.environ)
+            if isinstance(job.get("wt"), dict) and job["wt"].get("path"):
+                env.update(wtscript.env(job["wt"]))          # DNC_PORT·DNC_PORTS·DNC_ROOT_PATH·DNC_WORKSPACE
             if not IS_WIN:                                   # Finder 로 띄운 앱은 PATH 가 짧다 — claude(node) 가 돌 수 있게
                 extra = [os.path.dirname(args[0])] + [os.path.dirname(find_tool(t)) for t in ("npx", "uvx")] + \
                     ["/opt/homebrew/bin", "/usr/local/bin", os.path.expanduser("~/.local/bin")]   # MCP 서버(npx·uvx)와 그것이 부르는 node 도

@@ -15,6 +15,7 @@ import time
 from datetime import datetime, timedelta
 
 import checkpoint
+import wtscript                     # 12-15 따로 돌리기 준비·실행 스크립트·포트 묶음
 
 IS_WIN = os.name == "nt"
 _NOWIN = 0x08000000 if IS_WIN else 0
@@ -258,6 +259,7 @@ def wt_drop(wt):
     if not _wt_ok(wt):
         raise ValueError("따로 해 본 작업 공간이 아닙니다")
     repo, path, br = wt["repo"], wt["path"], wt["branch"]
+    wtscript.release(path)                               # 띄운 개발 서버를 끄고 포트 묶음을 돌려받는다
     if os.path.isdir(path):
         _wt_unlink(wt)                                   # 먼저 연결을 끊어 원본 폴더 속이 같이 지워지는 일을 막는다
         _run(["git", "-C", repo, "worktree", "remove", "--force", path], timeout=300)

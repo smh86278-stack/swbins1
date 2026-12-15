@@ -60,6 +60,7 @@ import chat_runner
 import checkpoint                                         # ↶ 이 작업 전으로 되돌리기(11-26)
 import dnc_more                                           # 넷째 묶음(11-30) — 규칙 제안 · 절전 막기
 import dnc_extra                                          # 셋째 묶음 뒷부분(11-26) — diff · 따로 해 보기 · 옆 질문 · 한도 · 남은 프로세스
+import wtscript                                           # 12-15 따로 돌리기 준비·실행 스크립트·포트 묶음
 import ide                                                # 작업대(IDE, 12-01) — 작업 폴더 파일 트리·읽기
 import dbgp                                               # Ⓘ6 PHP 디버거(Xdebug DBGp ↔ 화면 DAP)
 import refactor                                           # Ⓘ8 리팩터링(메서드·변수 뽑기, 인라인 — ast·php 토큰)
@@ -1617,6 +1618,8 @@ def ide_task_action(data):
             v.append({"id": tid, "title": title or wt["branch"], "base": r["path"], "wt": wt, "at": time.strftime("%Y-%m-%d %H:%M")})
             write_json(IDE_TASKS, v)
         log("[작업대] 새 작업 %s · %s" % (wt["branch"], wt["path"]))
+        if wtscript.approved(wt["repo"]):              # 허락한 준비 스크립트(.dnc-worktree.json setup)는 뒤에서
+            threading.Thread(target=lambda: log("[작업대] %s %s" % (wt["branch"], wtscript.setup(wt, chat_runner.setup_blocked))), daemon=True).start()
         return {"ok": True, "path": wt["workdir"], "branch": wt["branch"], "copied": wt.get("copied", 0), "links": len(wt.get("links") or [])}
     root = ide_root(data.get("root"))
     if act == "commit":
@@ -2054,11 +2057,40 @@ def thread_jobx(key):
     else:
         wt = thread_wt(t)
         out = {"job": t.get("job"), "wt": dict(dnc_extra.wt_state(wt), origin=wt.get("origin") or wt.get("repo")) if wt else None}
+        if out["wt"] and out["wt"].get("exists"):
+            out["wt"]["script"] = wtscript.status(wt)
         JOBX_CACHE[key] = (time.time(), out)
         out = dict(out)
     out["side"] = side_load().get(key, [])[-10:]
     out["term"] = bool(ide_on() and term.HAVE and term_job(key)[1])          # 🧰 「터미널로 이어 하기」 단추를 보일지
     return out
+
+
+def wtscript_action(data):
+    """따로 돌리기 준비·실행 스크립트 — 허락(이 PC 에서 이 내용만) · ▶ 실행 · ■ 멈춤 · 로그."""
+    t = thread_by_key(data.get("key"))
+    wt = thread_wt(t)
+    if not wt or not os.path.isdir(str(wt.get("path") or "")):
+        raise ValueError("따로 해 본 작업 공간이 없습니다")
+    act = data.get("act")
+    if act == "approve":
+        c = wtscript.approve(wt["repo"])
+        log("[따로] 스크립트 허락 %s · setup=%s · run=%s" % (wt["repo"], c["setup"][:60], c["run"][:60]))
+        r = wtscript.status(wt)
+        if data.get("setup") and c["setup"]:
+            r["note"] = wtscript.setup(wt, chat_runner.setup_blocked)
+            r = dict(wtscript.status(wt), note=r["note"])
+    elif act == "run":
+        r = wtscript.run(wt)
+        log("[따로] 실행 %s · 포트 %s" % (wt["branch"], r.get("ports")))
+    elif act == "stop":
+        r = wtscript.stop(wt)
+    elif act == "log":
+        r = {"text": wtscript.tail(wt, data.get("kind") or "run")}
+    else:
+        raise ValueError("모르는 동작입니다")
+    JOBX_CACHE.pop(t.get("key"), None)
+    return r
 
 
 def worktree_action(data):
@@ -2468,6 +2500,7 @@ def _todo_running():
     return None
 
 
+wtscript.DATA = LOCALDATA
 ACT = activity.Activity(os.path.join(LOCALDATA, "activity"), os.path.join(LOCALDATA, "activity.json"), _todo_running)
 
 
@@ -3444,6 +3477,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self._send(200, job_diff(data))
             if u.path == "/api/worktree":                                           # ⑤ 따로 해 보기 {key, action: merge|drop}
                 return self._send(200, worktree_action(data))
+            if u.path == "/api/wtscript":                                           # 12-15 {key, act: approve|run|stop|log, kind}
+                return self._send(200, wtscript_action(data))
             if u.path == "/api/side":                                               # P4 옆 질문 {key, q}
                 return self._send(200, side_ask(data))
             if u.path == "/api/leftover":                                           # P10 남은 프로세스 {key} · {key, pids, kill}

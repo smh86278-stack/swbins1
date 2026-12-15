@@ -1017,6 +1017,14 @@ button.worked:hover{color:var(--text);text-decoration:underline}
 .leftov li{padding:3px 0;border-bottom:1px dotted var(--line)}
 .leftov code{display:block;color:var(--muted);font-size:11px;word-break:break-all}
 .wtinfo{font-size:12px;color:var(--muted);margin:2px 0 6px}
+.wthint{display:block;font-size:11.5px;color:var(--muted);margin:0 0 6px}
+.wtscript{border:1px solid var(--line);border-radius:8px;padding:6px 8px;margin:0 0 8px;font-size:12px}
+.wtscript .wsl{display:flex;gap:8px;align-items:baseline;margin:1px 0}
+.wtscript .wsl b{flex:none;width:30px;color:var(--muted);font-weight:600}
+.wtscript .wsl code{font-size:11.5px;word-break:break-all}
+.wtscript small.ok{color:var(--ok,#3a7d44)}.wtscript small.bad{color:var(--bad,#b3412f)}
+.wtscript .acts2{margin-top:4px}
+pre.wtlog{max-height:60vh;overflow:auto;font-size:11.5px;white-space:pre-wrap;margin:0}
 .tlrow{border-left:2px solid var(--line);padding:4px 0 4px 8px;margin:0 0 4px}.tlrow b{display:block;font-size:13px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tlrow small{color:var(--muted);font-size:11px}.tlrow.undone{opacity:.6;border-left-style:dashed}.tlrow .acts2{margin-top:2px}
 #graphBox{flex:1;min-height:0;overflow:hidden;position:relative}
 #graphBox svg{width:100%;height:100%;display:block}
@@ -3812,6 +3820,53 @@ async function wtAct(t, action, quiet) {
     delete jobxCache[t.key]; return r;
   } catch (e) { wtFail(t, action, e.message); return null; }
 }
+/* 12-15 따로 돌리기 준비·실행 스크립트(.dnc-worktree.json) · 작업별 포트 */
+async function wtScriptAct(t, act, extra) {
+  try { const r = await api('/api/wtscript', Object.assign({ key: t.key, act }, extra || {})); delete jobxCache[t.key]; return r; }
+  catch (e) { toast(e.message); return null; }
+}
+function wtScriptSec(box, t, s) {
+  if (!s) return;
+  if (!s.conf) {
+    const h = el('small', 'wthint', '저장소 맨 위에 .dnc-worktree.json 을 두면 따로 돌릴 때 준비(composer install 등)·개발 서버 실행을 맡길 수 있어요');
+    h.title = '{"setup": "composer install --no-interaction", "run": "php -S 127.0.0.1:%DNC_PORT% -t public", "ports": 10}\n작업마다 포트 묶음을 따로 잡아 DNC_PORT·DNC_PORTS 로 넘깁니다';
+    box.append(h); return;
+  }
+  const w = el('div', 'wtscript'), redraw = () => { if (cur && cur.key === t.key && infoOn) drawInfo(cur); };
+  const line = (k, v) => { const d = el('div', 'wsl'); d.append(el('b', '', k), el('code', '', v)); return d; };
+  if (s.setup_cmd) w.append(line('준비', s.setup_cmd));
+  if (s.run_cmd) w.append(line('실행', s.run_cmd));
+  if (s.ports) w.append(line('포트', s.ports[0] + '~' + s.ports[1] + '  (DNC_PORT=' + s.ports[0] + ')'));
+  const st = s.setup;
+  if (st) w.append(el('small', st.ok ? 'ok' : 'bad', '준비 스크립트 ' + (st.ok ? '성공' : st.why || '실패(' + st.code + ')') + (st.s != null ? ' · ' + st.s + '초' : '')));
+  const r = el('div', 'acts2');
+  if (!s.approved) {
+    const a = el('button', 'ghost', '스크립트 허락');
+    a.title = '저장소 파일에 적힌 명령이라 이 PC 에서 한 번 허락해야 돌립니다. 내용이 바뀌면 다시 허락';
+    a.onclick = async () => {
+      if (!confirm('이 저장소의 .dnc-worktree.json 명령을 허락할까요?\n\n준비: ' + (s.setup_cmd || '(없음)') + '\n실행: ' + (s.run_cmd || '(없음)') + '\n\n허락하면 앞으로 이 저장소를 따로 돌릴 때마다 준비 스크립트를 먼저 돌립니다. 내용이 바뀌면 다시 묻습니다.')) return;
+      const res = await wtScriptAct(t, 'approve', { setup: !!s.setup_cmd });
+      if (res) toast(res.note || '허락했어요'); redraw();
+    };
+    r.append(a);
+  } else if (s.run_cmd) {
+    if (s.running) {
+      if (s.url) { const o = el('button', 'ghost', '↗ ' + s.url.replace('http://', '')); o.onclick = () => window.open(s.url, '_blank'); r.append(o); }
+      const sp = el('button', 'ghost', '■ 멈춤'); sp.onclick = async () => { await wtScriptAct(t, 'stop'); redraw(); }; r.append(sp);
+    } else {
+      const go = el('button', 'ghost', '▶ 실행'); go.title = '실행 스크립트를 이 작업 공간에서 띄웁니다(합치거나 버리면 같이 꺼요)';
+      go.onclick = async () => { const res = await wtScriptAct(t, 'run'); if (res) toast(res.running ? '띄웠어요' + (res.url ? ' — ' + res.url : '') : '띄웠지만 바로 끝났어요 — 로그를 봐 주세요'); setTimeout(redraw, 800); };
+      r.append(go);
+    }
+  }
+  for (const [k, lb] of [['run', '실행 로그'], ['setup', '준비 로그']]) {
+    if (k === 'setup' ? !st : (!s.run_cmd || !s.approved)) continue;
+    const b = el('button', 'ghost', lb);
+    b.onclick = async () => { const res = await wtScriptAct(t, 'log', { kind: k }); if (!res) return; const md = dModal(lb + ' — 마지막 부분'); md.box.append(el('pre', 'wtlog', res.text || '(아직 비어 있어요)')); };
+    r.append(b);
+  }
+  w.append(r); box.append(w);
+}
 function infoMore3(box, t) {
   if (!t.job || !state.local) return;
   const live = ['sent', 'queued', 'running'].includes(t.status);
@@ -3820,6 +3875,7 @@ function infoMore3(box, t) {
   if (wt && wt.exists) {
     box.append(el('div', 'sec', '따로 해 보기'));
     box.append(el('div', 'wtinfo', '⎇ ' + wt.branch + ' · 합칠 커밋 ' + (wt.ahead || 0) + ' · 아직 커밋 안 한 파일 ' + (wt.dirty || 0) + (live ? ' — 일이 끝나면 합치거나 버릴 수 있어요' : '')));
+    wtScriptSec(box, t, wt.script);
     const r = el('div', 'acts2'), mg = el('button', 'ghost', sib ? '이걸로 합치기' : '합치기'), dp = el('button', 'ghost', '버리기');
     mg.disabled = dp.disabled = live;
     mg.title = '따로 해 본 변경을 커밋하고 지금 브랜치에 합칩니다(--no-ff). 충돌이면 아무것도 바꾸지 않고 알려요' + (sib ? ' — 다른 시도는 버립니다' : '');
