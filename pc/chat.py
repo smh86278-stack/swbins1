@@ -64,6 +64,7 @@ import wtscript                                           # 12-15 따로 돌리�
 import sessfind                                           # 12-15 Claude Code 세션 본문 찾기
 import httpcoll                                           # 12-15 .http 환경 파일 · OAuth2 토큰
 import composerchk                                        # 12-15 composer audit · outdated
+import portwatch                                          # 12-15 작업이 연 포트
 from html import escape as html_escape
 import ide                                                # 작업대(IDE, 12-01) — 작업 폴더 파일 트리·읽기
 import dbgp                                               # Ⓘ6 PHP 디버거(Xdebug DBGp ↔ 화면 DAP)
@@ -840,6 +841,31 @@ def jobs_dir():
     if JOBS_DIR:
         return JOBS_DIR
     return RUNNER.jobs_dir if RUNNER.on() else ""
+
+
+def port_roots():
+    """포트를 셀 작업 → [pid…] — 일하는 중인 작업의 claude 본체 · 따로 돌리기 「▶ 실행」으로 띄운 서버(최근 80개 작업에서)."""
+    out, runs = {}, wtscript._load("wt-ports.json", {})
+    for d in {x for x in (jobs_dir(), getattr(RUNNER, "jobs_dir", "")) if x}:
+        try:
+            names = sorted((n for n in os.listdir(d) if n.endswith(".json")), reverse=True)[:80]
+        except OSError:
+            continue
+        for fn in names:
+            j = read_json_quiet(os.path.join(d, fn))
+            if not isinstance(j, dict) or not j.get("id"):
+                continue
+            roots = []
+            if j.get("status") == "running" and str(j.get("claude_pid") or "").isdigit():
+                roots.append(int(j["claude_pid"]))
+            wt = j.get("wt")
+            if isinstance(wt, dict) and wt.get("path"):
+                pid = (runs.get(wtscript._key(wt["path"])) or {}).get("pid")
+                if pid and wtscript._alive(pid):
+                    roots.append(int(pid))
+            if roots:
+                out[j["id"]] = roots
+    return out
 
 
 def local_jobs():
@@ -2419,6 +2445,7 @@ class Box:
             t.update(thread_extra(t, held))
             t["stall"] = stall_minutes(t)
             t["now"] = job_now(t)
+            t["ports"] = PORTS.get(t.get("job")) if t.get("job") else []
             out.append(t)
         return out + sched_threads(held)               # ⏰ 예약한 새 지시
 
@@ -2544,6 +2571,7 @@ def _todo_running():
 wtscript.DATA = LOCALDATA
 OAUTH = httpcoll.Tokens(os.path.join(LOCALDATA, "oauth-tokens.json"), dpapi_protect if IS_WIN else None,
                         dpapi_unprotect if IS_WIN else None, PORT)          # 토큰은 윈도만 DPAPI 로 감싸 남김(그 밖은 메모리만)
+PORTS = portwatch.Watch(lambda: port_roots(), skip=(PORT, 8610, 8611))   # 12-15 대화 목록의 열린 포트(8초마다)
 SESS = sessfind.Index(CLAUDE_PROJECTS, os.path.join(LOCALDATA, "sessfind.json.gz"))
 ACT = activity.Activity(os.path.join(LOCALDATA, "activity"), os.path.join(LOCALDATA, "activity.json"), _todo_running)
 
@@ -3968,7 +3996,8 @@ def main():
     threading.Thread(target=hold_loop, daemon=True, name="hold").start()   # 맡아 둔 이어 말하기 — 그 대화의 일이 끝나면 보낸다
     threading.Thread(target=AWAKE.loop, daemon=True, name="awake").start()
     threading.Thread(target=ACT.loop, daemon=True, name="activity").start()
-    threading.Thread(target=SESS.loop, daemon=True, name="sessfind").start()   # 12-15 세션 본문 색인(1분마다 늘어난 부분만)   # 12-15 창·앱 사용 시간(설정에서 켰을 때만 기록)
+    threading.Thread(target=SESS.loop, daemon=True, name="sessfind").start()
+    PORTS.start()                                                              # 12-15 작업이 연 포트   # 12-15 세션 본문 색인(1분마다 늘어난 부분만)   # 12-15 창·앱 사용 시간(설정에서 켰을 때만 기록)
     threading.Thread(target=pr_loop, daemon=True, name="pr").start()        # PR 지켜보기 — 걸어 둔 대화가 없으면 할 일 없음   # 일하는 동안 절전 막기(스레드 하나에서만 켜고 끈다)
     RUNNER.start()                                   # 꺼져 있으면 아무것도 하지 않는다(설정만 가끔 본다)
     log("D&C 메신저 시작 — http://127.0.0.1:%d/" % PORT)
