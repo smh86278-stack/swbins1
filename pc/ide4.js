@@ -426,7 +426,8 @@ function spDraw(t) {
   }
   const tk = s.tasks; if (!tk.length) return;
   const ok = s.stages[2].ok;
-  t.body.append(el('div', 'pn-h', '할 일 ' + tk.filter(x => x.done).length + '/' + tk.length + (ok ? '' : ' — 확인하면 시작할 수 있습니다')));
+  const th = el('div', 'pn-h', '할 일 ' + tk.filter(x => x.done).length + '/' + tk.length + (ok ? '' : ' — 확인하면 시작할 수 있습니다')); t.body.append(th);
+  if (ok && tk.some(x => !x.done)) th.append(pBtn('나눠서 동시에…', '남은 할 일을 하나씩 떨어진 작업 공간의 claude 여럿에게', () => openPlan(s.stages[2].text, s.title, '먼저 이 문서들을 읽고 그대로 따릅니다(문서는 고치지 않음). 커밋 안 된 문서는 작업 공간에 없으니 아래 내용을 씁니다.\n\n[요구]\n' + s.stages[0].text.slice(0, 1600) + '\n\n[설계]\n' + s.stages[1].text.slice(0, 2200))));
   for (const k of tk) {
     const r = el('div', 'pn-r'), c = el('input'), m = el('div', 'm'); c.type = 'checkbox'; c.checked = k.done; c.disabled = !k.box; if (k.done) r.style.opacity = .55;
     c.onchange = async () => { try { t.list = (await x4('sp.tick', { root: t.R.key, name: s.name, n: k.n, done: c.checked })).list; } catch (e) { toast(e.message); } panelShow(t); };
@@ -684,3 +685,71 @@ function dgSvg(t, v) {
 X4('의존성 그래프 — 폴더 그림 · 순환 · 계층 규칙', 'PHP · JS/TS · 파이썬 · .claude/layers.json', () => openDeps());
 X4('영향 보기 — 커밋 안 한 것이 어디까지 번지나', '바뀐 파일을 쓰는 파일 · 돌려 볼 테스트', () => openDeps(true));
 X4('영향 보기 — 지금 파일을 쓰는 곳 전부', '거쳐서 쓰는 곳까지', () => { if (cur && cur.kind === 'file') openDeps([cur.path]); else toast('파일 탭에서 쓸 수 있습니다'); });
+
+/* ⑮ 계획 할 일 → 각각 병렬 에이전트 (서버 plantask.py) */
+const PL_ST = { wait: ['기다림', ''], run: ['하는 중', 'warn'], ok: ['끝남', 'good'], none: ['바꾼 것 없음', ''], err: ['안 됨', 'bad'], stop: ['멈춤', ''], skip: ['건너뜀', 'warn'] };
+STATUS_EXTRA.push(async sp => { let v; try { v = await x4('pl.view', { short: true }); } catch (e) { return; } if (!v.run) return; const s = sp('병렬 할 일 ' + v.run, 'on', '누르면 병렬 할 일'); s.style.cursor = 'pointer'; s.onclick = () => openPlan(); });
+async function openPlan(text, title, extra) {
+  const R = localRoot(); if (!R) return;
+  const t = await openPanel('pl' + R.key, '⫴ 병렬', '병렬 할 일 — ' + R.name, plDraw, { R });
+  if (text != null) { t.form = { text, title: title || '', extra: extra || '', off: {} }; await plSplit(t); }
+}
+async function plSplit(t) { try { Object.assign(t.form, await x4('pl.split', { text: t.form.text })); } catch (e) { toast(e.message); } if (cur === t) panelShow(t); }
+const plSig = v => JSON.stringify([v.hold, v.list.map(p => [p.id, p.sum && p.sum.t, p.items.map(x => x.state)])]);
+async function plCall(t, name, b) { try { const v = await x4(name, Object.assign({ root: t.R.key }, b)); t.v = v; t.sig = plSig(v); if (cur === t) panelShow(t); loadStatus(); return v; } catch (e) { toast(e.message); } }
+function plDraw(t) {
+  const v = t.v, B = t.body;
+  t.bar.append(el('b', '', '병렬 할 일'), pBtn('＋ 할 일 목록', '', () => { t.form = t.form ? null : { text: '', title: '', extra: '', off: {} }; panelShow(t); }), el('span', 'k', '파일 고치기만 · 지금 폴더는 그대로 · Claude 사용량을 일마다 씁니다'));
+  panelTick(t, 2500, async () => { let q; try { q = await x4('pl.view', { root: t.R.key }); } catch (e) { return; } if (plSig(q) !== t.sig) { t.v = q; t.sig = plSig(q); if (cur === t && !t.form) panelShow(t); } else for (const p of q.list) for (const x of p.items) { const m = document.getElementById('pl-' + p.id + '-' + x.n); if (m && x.sec != null) m.textContent = x.sec + '초 ' + ((x.tools || [])[0] || ''); } });
+  if (t.form) B.append(plForm(t));
+  if (!v) { plCall(t, 'pl.view', {}); return; }
+  if (v.hold) B.append(el('div', 'tl-more', '구독 5시간 한도를 ' + v.hold + '% 써서 새 일은 기다립니다 — 풀리면 이어서 합니다'));
+  if (!v.list.length && !t.form) B.append(el('div', 'tl-more', '아직 없습니다 — 「＋ 할 일 목록」에 붙여 넣거나, 「스펙 문서」·계획 검토 창의 「나눠서 동시에」'));
+  for (const p of v.list) {
+    const act = (a, b) => plCall(t, 'pl.act', Object.assign({ act: a, id: p.id }, b)), live = p.items.some(x => x.state === 'wait' || x.state === 'run'), oks = p.items.filter(x => x.state === 'ok'), h = el('div', 'pn-h', p.title + ' — ' + oks.length + '/' + p.items.length + ' ');
+    const showDiff = async (n, name) => { try { const d = await x4('pl.act', { root: t.R.key, act: 'diff', id: p.id, n }); openPanel('agd', '≠ ' + name, name, agDiff, { diff: d.diff }); } catch (e) { toast(e.message); } };
+    h.append(el('span', 'k', ymd(p.t).slice(5) + ' · 동시에 ' + p.par + '개 '));
+    if (live) h.append(pBtn('모두 멈추기', '', () => act('stop')));
+    else {
+      if (oks.length > 1) h.append(pBtn('부딪치나 보기', '끝난 것끼리 같은 곳을 고쳤는지(git merge-tree)', async () => { try { const c = (await x4('pl.act', { root: t.R.key, act: 'clash', id: p.id })).list; (t.clash = t.clash || {})[p.id] = c; if (cur === t) panelShow(t); } catch (e) { toast(e.message); } }));
+      if (oks.length) h.append(pBtn(p.sum ? '다시 모으기' : '하나로 모으기', '끝난 것을 새 브랜치 하나에 차례로 합칩니다 — 지금 폴더는 그대로', () => act('gather')));
+      h.append(pBtn('치우기', '이 계획과 dnc/plan-' + p.id + '… 브랜치를 지웁니다', () => { if (confirm('「' + p.title + '」 과 그 결과 브랜치를 모두 지울까요? 합치지 않은 고침은 사라집니다.')) act('drop'); }));
+    }
+    B.append(h);
+    if (p.dirty) B.append(el('div', 'tl-more', '시작할 때 커밋 안 한 파일 ' + p.dirty + '개는 들어가지 않았습니다(마지막 커밋에서 시작)'));
+    const c = (t.clash || {})[p.id]; if (c) B.append(el('div', 'tl-more', c.length ? '부딪침 — ' + c.map(x => x.a + '번 ↔ ' + x.b + '번 (' + x.files.slice(0, 3).join(', ') + ')').join(' · ') : '끝난 것끼리 부딪치지 않습니다'));
+    if (p.sum) {
+      const r = el('div', 'pn-r'), m = el('div', 'm'); m.append(el('b', '', p.sum.branch + ' 에 모음 — ' + p.sum.got.join(', ') + '번'), Object.assign(el('div', 'pn-t', p.sum.stat.trim()), { style: 'font-family:var(--mono);font-size:12px' }));
+      for (const b of p.sum.bad) m.append(el('div', 'pn-t err', b.n + '번은 부딪쳐서 뺐습니다: ' + b.files.join(', ') + ' — 그 일을 「다시」 하거나 손으로 합치세요'));
+      r.append(el('span', 'tag ' + (p.sum.bad.length ? 'warn' : 'good'), '모음'), m, pBtn('전체 diff', '', () => showDiff(0, p.title)), pBtn('합치기…', '터미널에서 git merge', () => { if (confirm('지금 브랜치에 합칩니다:\n\ngit merge --no-ff ' + p.sum.branch)) runCfg({ name: '합치기', cmd: 'git merge --no-ff "' + p.sum.branch + '"' }, t.R); })); B.append(r);
+    }
+    for (const x of p.items) {
+      const r = el('div', 'pn-r'), m = el('div', 'm'), [n, cl] = PL_ST[x.state], k = p.id + '-' + x.n, tx = el('div', 'pn-t', x.text); tx.hidden = !((t.open || {})[k] || x.state === 'err');
+      m.append(el('b', '', x.n + '. ' + x.title), el('div', 'k', (x.deps.length ? '먼저 ' + x.deps.join(', ') + '번 · ' : '') + (x.ms ? Math.round(x.ms / 1000) + '초' : '') + (x.note ? ' · 덧붙인 말 있음' : '')));
+      if (x.state === 'run') { const s = el('div', 'k', ''); s.id = 'pl-' + k; m.append(s); }
+      if (x.stat) m.append(Object.assign(el('div', 'pn-t', x.stat.trim()), { style: 'font-family:var(--mono);font-size:12px' })); if (x.text) m.append(tx);
+      r.append(el('span', 'tag ' + cl, n), m);
+      if (x.state === 'ok') r.append(pBtn('diff', '', () => showDiff(x.n, x.n + '. ' + x.title)));
+      if (x.state === 'run' || x.state === 'wait') r.append(pBtn('멈추기', '', () => act('stop', { n: x.n }))); else r.append(pBtn('다시…', '덧붙일 말을 적고 처음부터 다시', async () => { const q = await askText(x.n + '번을 다시 — 덧붙일 말(없으면 비워 두기)', '', { multi: true }); if (q != null) act('again', { n: x.n, note: q }); }));
+      if (x.text) { m.style.cursor = 'pointer'; m.onclick = () => { (t.open = t.open || {})[k] = tx.hidden; tx.hidden = !tx.hidden; }; m.title = '누르면 보고 펴기·접기'; }
+      B.append(r);
+    }
+  }
+}
+function plForm(t) {
+  const f = t.form, d = el('div', 'ag-f'), nm = el('input'), tx = el('textarea'), r = el('div'), par = el('select'), ml = el('select'); nm.placeholder = '이름(선택)'; nm.value = f.title; nm.oninput = () => { f.title = nm.value; };
+  tx.rows = f.list && f.list.length ? 5 : 9; tx.value = f.text; tx.placeholder = '- [ ] 1. 할 일\n  - 파일: src/A.php\n- [ ] 2. 다른 할 일\n  - 먼저: 1'; tx.onchange = () => { f.text = tx.value; plSplit(t); };
+  for (const n of [1, 2, 3, 4]) { const o = el('option', '', '동시에 ' + n + '개'); o.value = n; par.append(o); } par.value = f.par || 2; par.onchange = () => { f.par = +par.value; };
+  for (const [v, n] of [['', '기본 모델'], ['haiku', 'haiku(가볍게)']]) { const o = el('option', '', n); o.value = v; ml.append(o); } ml.value = f.model || ''; ml.onchange = () => { f.model = ml.value; };
+  d.append(nm, tx);
+  const L = f.list || []; if (f.text.trim() && !L.length) d.append(el('div', 'k', '할 일 목록을 찾지 못했습니다 — 줄 맨 앞이 「- [ ] 」 나 「1. 」 이어야 합니다'));
+  for (const x of L) { const z = el('label', 'm'), c = el('input'); c.type = 'checkbox'; c.checked = f.off[x.n] == null ? !x.done : !f.off[x.n]; c.onchange = () => { f.off[x.n] = !c.checked; }; z.append(c, ' ' + x.n + '. ' + x.title + (x.deps.length ? ' (먼저 ' + x.deps.join(', ') + ')' : '') + (x.files.length ? ' — ' + x.files.slice(0, 4).join(', ') : '')); d.append(z); }
+  for (const w of f.warn || []) d.append(el('div', 'k', '⚠ ' + w));
+  r.append(par, ml, pBtn('시작', '', async () => {
+    if (tx.value !== f.text) { f.text = tx.value; await plSplit(t); return; }
+    const picks = L.filter(x => f.off[x.n] == null ? !x.done : !f.off[x.n]).map(x => x.n); if (!picks.length) { toast('시킬 할 일을 고르세요'); return; }
+    if (!confirm('할 일 ' + picks.length + '개를 claude 에게 맡깁니다(동시에 ' + par.value + '개). 일마다 구독 사용량을 씁니다. 시작할까요?')) return;
+    const v = await plCall(t, 'pl.start', { title: f.title, text: f.text, picks, par: +par.value, model: ml.value, extra: f.extra }); if (v) { t.form = null; panelShow(t); }
+  }), pBtn('그만', '', () => { t.form = null; panelShow(t); })); d.append(r); return d;
+}
+X4('병렬 할 일 — 목록을 나눠 claude 여럿에게 동시에', '차례(먼저)·부딪침 미리 보기 · 새 브랜치 하나로 모으기', () => openPlan());

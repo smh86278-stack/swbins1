@@ -576,6 +576,7 @@ header .ib,header a.ib,.tbar .ib,#hunkBar .ib{white-space:nowrap;flex:none}
     <tr><td>이벤트 훅</td><td>명령 찾기 「이벤트 훅」 — 파일 저장(파일 모양으로 거르기) · 커밋한 뒤 · claude 일 끝에 정해 둔 명령을 뒤에서 돌림. 예: 저장 → <code>php -l {file}</code>, claude 일 끝 → <code>vendor/bin/phpunit</code>. 실패하면 알림, 파일이 바뀌면(포매터) 다시 읽음. 작업대 창이 열려 있을 때만. 설정은 이 PC 에만(저장소에 안 넣음 — 남의 저장소가 명령을 못 돌리게), 지우기·push 명령은 막음</td></tr>
     <tr><td>세션 지도</td><td>명령 찾기 「세션 지도」 — 최근 claude 세션마다 이 저장소(작업 공간 포함)에서 고친 파일, 둘 이상이 같이 고친 파일 ⚠, 「합쳐 보기」로 작업 공간(worktree)끼리 합치면 부딪칠 파일을 미리(git merge-tree — 실제로 합치지 않고 커밋 안 한 것까지 봄). 세션 기록의 Edit·Write 만 셉니다(Bash 로 바꾼 것은 안 보임)</td></tr>
     <tr><td>Claude 한도</td><td>아래 상태 줄의 「5시간 37% · 한 주 42%」 — 구독 한도를 얼마나 썼는지, Claude Code 가 알려 주는 값 그대로(작업대 터미널 claude 의 상태 줄과 AI 기능 응답에서 읽음, 따로 묻지 않아 사용량을 더 쓰지 않음). 풀리기 전에 다 찰 속도면 ⚠. 누르면 ◔ 탭 — 풀리는 시각·시간당 속도·지난 7일. 내 상태 줄 설정은 그대로 나옵니다</td></tr>
+    <tr><td>병렬 할 일</td><td>명령 찾기 「병렬 할 일」 — 할 일 목록(붙여 넣기 · 「스펙 문서」의 할 일 · claude 계획 검토 창의 「나눠서 동시에」)을 하나씩 떨어진 작업 공간의 claude 에게 동시에(1~4개). 「먼저: 1」 이 있으면 그 결과 위에서 차례로, 같은 파일을 고칠 일은 시작 전에 알림. 끝나면 일마다 diff, 서로 부딪치는 것 미리 보기, 「하나로 모으기」(새 브랜치 <code>dnc/plan-…</code>, 지금 폴더는 그대로) → 보고 합치기. 파일 고치기만 되고 명령·push 는 없음</td></tr>
     <tr><td>의존성 그래프</td><td>명령 찾기 「의존성 그래프」 — PHP·JS/TS·파이썬 파일이 서로 무엇을 쓰는지 폴더끼리 그림으로(선·칸을 누르면 그 자리 목록), <b>순환</b>(가장 짧은 고리와 그 줄), <b>계층 규칙</b>(<code>.claude/layers.json</code> — 견본은 지금 모습 그대로, 허용을 줄이면 어긴 줄이 나옴), <b>영향</b> — 지금 파일·커밋 안 한 파일을 바꾸면 어디까지 번지는지와 돌려 볼 테스트. 글만 읽으므로 동적 호출(<code>new $x</code>·<code>include $f</code>)은 안 나옵니다</td></tr>
     <tr><td>리팩터링 미리 보기</td><td><b>이름 바꾸기</b> — 이름 위에서 오른쪽 단추 「이름 바꾸기 미리 보기」(<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F6</kbd>): 바뀔 곳을 파일별로 보고 골라서. 언어 서버가 찾은 곳은 체크되어 있고, 글자만 같은 곳(문자열·주석·동적 호출)은 「글자만」으로 따로 — 보고 체크. <b>Rector</b> — 명령 찾기 「Rector 미리 보기」: 작업 폴더의 rector(vendor/bin)와 <code>rector.php</code> 로 먼저 diff 만 보고 고른 파일만 적용(그 전 내용은 로컬 이력에). 없으면 <code>composer require --dev rector/rector</code></td></tr>
     <tr><td>cron · 큐</td><td>명령 찾기 「cron · 큐 모니터」 — 줄마다 마지막으로 돈 때·다음 차례·빠진 듯한 실행·로그 끝의 오류. 이 PC 폴더는 안의 crontab 파일(<code>crontab</code>·<code>*.cron</code>·<code>cron.d/*</code>), 원격(SSH) 폴더는 서버의 <code>crontab -l</code>·<code>/etc/cron.d</code> 를 읽기만 합니다. 돈 때는 명령이 쓰는 로그(<code>&gt;&gt; 파일</code>·<code>tee</code>)가 바뀐 때로 짐작하니 로그가 없는 줄은 「모름」. 큐는 열어 둔 DB 탭의 <code>jobs</code>·<code>failed_jobs</code>·<code>messenger_messages</code> 표에서 밀린 수·가장 오래 기다린 것·실패</td></tr>
@@ -2905,7 +2906,8 @@ async function planReview(t) {
       if (decision === 'terminal') { fold(false); showT(t); }
     };
     ok.onclick = () => send('approve'); rev.onclick = () => send('revise'); term2.onclick = () => send('terminal');
-    ft.replaceChildren(el('span', 'grow'), term2, rev, ok); ft.style.marginTop = '8px';
+    const pp = el('button', 'ib', '나눠서 동시에…'); pp.title = '계획의 할 일을 하나씩 떨어진 작업 공간의 claude 여럿에게 — 이 계획은 터미널에 그대로 둡니다'; pp.onclick = () => { close(); openPlan(String(pl.plan), (String(pl.plan).match(/^#\s+(.+)/m) || [])[1] || ''); };
+    ft.replaceChildren(el('span', 'grow'), pp, term2, rev, ok); ft.style.marginTop = '8px';
   };
   draw();
 }

@@ -12,6 +12,7 @@ import depgraph
 import ide
 import idehooks
 import lochist
+import plantask
 import rectorprev
 import remote
 import selfrev
@@ -32,6 +33,7 @@ class Ide4:
         self.deps = depgraph.Graph()
         self.smap = sessmap.SessionMap()
         self.agents = agenttask.Agents(os.path.join(localdata, "agents"), ai, log)
+        self.plans = plantask.Plans(os.path.join(localdata, "plans"), ai, log, self.agents.limits)
         self.lh = lochist.LocalHistory(os.path.join(localdata, "lochist"))
 
     def handle(self, name, d):
@@ -236,3 +238,31 @@ class Ide4:
         if act == "rules":
             return {"path": depgraph.make_rules(r, e)}
         return depgraph.summary(r, e, cut, dep)
+
+    # ------------------------------------------------------ ⑮ 계획 할 일 → 병렬 에이전트
+    def do_pl_split(self, d):
+        ts, warn = plantask.split(str(d.get("text") or "")[:200000])
+        return {"list": ts, "warn": warn}
+
+    def do_pl_view(self, d):
+        if d.get("short"):
+            return {"run": sum(t["state"] in plantask.LIVE for p in self.plans.view()["list"] for t in p["items"])}
+        self.plans.tick()                                      # 한도가 풀렸으면 기다리던 것을 시작
+        return self.plans.view(self.root(d))
+
+    def do_pl_start(self, d):
+        picks = [int(n) for n in d.get("picks") or []]
+        pid = self.plans.start(self.root(d), d.get("title"), str(d.get("text") or "")[:200000], picks, d.get("par"), d.get("model") or "", d.get("extra") or "")
+        return dict(self.plans.view(self.root(d)), id=pid)
+
+    def do_pl_act(self, d):
+        act, pid, n = d.get("act"), str(d.get("id") or ""), int(d.get("n") or 0)
+        if act == "diff":
+            return self.plans.diff(pid, n)
+        if act == "clash":
+            return {"list": self.plans.clash(pid)}
+        fn = {"again": lambda: self.plans.again(pid, n, d.get("note")), "stop": lambda: self.plans.stop(pid, n), "gather": lambda: self.plans.gather(pid), "drop": lambda: self.plans.drop(pid)}.get(act)
+        if not fn:
+            raise ValueError("모르는 act")
+        fn()
+        return self.plans.view(self.root(d))
