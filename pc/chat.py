@@ -63,6 +63,7 @@ import dnc_extra                                          # 셋째 묶음 뒷부
 import wtscript                                           # 12-15 따로 돌리기 준비·실행 스크립트·포트 묶음
 import sessfind                                           # 12-15 Claude Code 세션 본문 찾기
 import httpcoll                                           # 12-15 .http 환경 파일 · OAuth2 토큰
+import composerchk                                        # 12-15 composer audit · outdated
 from html import escape as html_escape
 import ide                                                # 작업대(IDE, 12-01) — 작업 폴더 파일 트리·읽기
 import dbgp                                               # Ⓘ6 PHP 디버거(Xdebug DBGp ↔ 화면 DAP)
@@ -3767,10 +3768,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     return self._send(200, ide_logs_edit(data))
                 except ValueError as e:
                     return self._send(400, {"error": str(e)})
-            if u.path in ("/api/ide/httpenv", "/api/ide/oauth"):                    # 12-15 .http 환경 {root, path} · OAuth2 {root, path, env, id, act}
+            if u.path in ("/api/ide/httpenv", "/api/ide/oauth", "/api/ide/composer"):   # 12-15 .http 환경 {root, path} · OAuth2 {root, path, env, id, act} · composer 점검 {root}
                 if not ide_on():
                     return self._send(403, {"error": "작업대가 꺼져 있습니다 — 메신저 설정에서 켜 주세요"})
                 try:
+                    if u.path == "/api/ide/composer":
+                        log("[작업대] composer 점검 %s" % data.get("root"))
+                        return self._send(200, composerchk.check(ide_root(data.get("root"))))
                     return self._send(200, ide_http_env(data) if u.path == "/api/ide/httpenv" else ide_oauth(data))
                 except ValueError as e:
                     return self._send(400, {"error": str(e)})
