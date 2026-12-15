@@ -7,9 +7,11 @@ import time
 
 import agenttask
 import covread
+import cronmon
 import ide
 import idehooks
 import lochist
+import remote
 import selfrev
 import sessmap
 import specdoc
@@ -17,9 +19,10 @@ import usagemeter
 
 
 class Ide4:
-    def __init__(self, localdata, ide_root, ide_roots, terms, log, ai, blocked):
+    def __init__(self, localdata, ide_root, ide_roots, terms, log, ai, blocked, rsp=lambda key: None):
         self.localdata, self.ide_root, self.ide_roots, self.terms, self.log = localdata, ide_root, ide_roots, terms, log
         self.ai = ai                                           # ai(글, 폴더, 종류, 도구, 차례 수, 모델) → ide.AiRun
+        self.rsp = rsp                                         # 원격(SSH) 폴더 key → 접속 정보 또는 None
         self.runs = {}                                         # AI 실행 id → 그때의 자료(⑥ 변경분 줄 등)
         self.spruns = {}                                       # ⑨ 초안 실행 id → (폴더, 이름, 단계, 그때 지문 둘)
         self.hooks = idehooks.Hooks(os.path.join(localdata, "ide-hooks.json"), blocked, log)
@@ -185,3 +188,17 @@ class Ide4:
 
     def do_sp_task(self, d):
         return {"text": specdoc.task_prompt(self.root(d), str(d.get("name") or ""), int(d.get("n") or 0))}
+
+    # ------------------------------------------------------ ⑫ cron · 큐
+    def do_cr_view(self, d):
+        sp = self.rsp(d.get("root"))
+        if not sp:
+            return cronmon.local(self.root(d))
+        c = remote.conn(sp)
+        return cronmon.remote(sp, lambda cmd: c.exec(cmd)[1].decode("utf-8", "replace"))
+
+    def do_cr_queue(self, d):
+        kind = "mysql" if d.get("kind") == "mysql" else "sqlite"
+        rp, conn = (self.root(d), None) if kind == "sqlite" else ("", d.get("conn"))
+        names = [t["name"] for t in ide.db_tables(kind, rp, d.get("path"), conn) if t["type"] != "view"]
+        return {"list": cronmon.queue(lambda q: ide.db_query(kind, q, rp, d.get("path"), conn)["rows"], names)}

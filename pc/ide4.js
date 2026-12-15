@@ -447,3 +447,56 @@ async function spMake(t, name, stage, note) {
   await spLoad(t);
 }
 X4('스펙 문서 — 요구 → 설계 → 할 일', '단계마다 claude 초안 · 고치고 확인 · .claude/specs/', openSpec);
+
+/* ⑫ cron · 큐 모니터 (서버 cronmon.py — 읽기만) */
+const CR_ST = { ok: ['돌았음', 'good'], err: ['오류 줄', 'bad'], late: ['빠진 듯', 'bad'], wait: ['차례', 'warn'], nolog: ['로그 없음', 'warn'], unknown: ['모름', ''], boot: ['켜질 때', ''], bad: ['표기 이상', 'bad'] };
+async function openCron() {
+  if (!root) { toast('왼쪽에서 작업 폴더를 먼저 고르세요'); return; }
+  await openPanel('cr' + root.key, '◴ cron', 'cron · 큐 — ' + root.name, crDraw, { R: root });
+}
+const crAgo = s => { const d = Math.max(0, Date.now() / 1000 - s); return d < 90 ? '방금' : d < 5400 ? Math.round(d / 60) + '분 전' : d < 129600 ? Math.round(d / 3600) + '시간 전' : Math.round(d / 86400) + '일 전'; };
+async function crDraw(t) {
+  const stat = el('span', 'k', ''), only = el('input'), lb = el('label'); only.type = 'checkbox'; only.checked = !!t.only; lb.append(only, ' 볼 것만'); only.onchange = () => { t.only = only.checked; show_(); };
+  t.bar.append(el('b', '', 'cron · 큐'), pBtn('↻', '다시 읽기', () => load()), lb, stat);
+  const show_ = () => {
+    const v = t.v, B = t.body; B.replaceChildren(); if (!v) return;
+    B.append(el('div', 'pn-h', 'cron ' + v.jobs.length + '줄 — ' + v.where));
+    if (!v.jobs.length) B.append(el('div', 'tl-more', t.R.kind === 'remote' ? '이 계정의 crontab 과 /etc/cron.d 에서 읽을 수 있는 줄이 없습니다' : '폴더 안에 crontab 파일이 없습니다 — 서버의 cron 은 왼쪽 「원격(SSH)」 폴더를 고르고 여세요'));
+    const order = { late: 0, err: 1, bad: 2, nolog: 3, wait: 4, ok: 5, unknown: 6, boot: 7 };
+    for (const j of v.jobs.slice().sort((a, b) => order[a.state] - order[b.state])) {
+      if (t.only && order[j.state] > 3) continue;
+      const r = el('div', 'pn-r'), m = el('div', 'm'), [n, c] = CR_ST[j.state];
+      m.append(el('b', '', j.note || j.name), el('div', 'k', j.expr + ' · ' + (j.note ? j.name + ' · ' : '') + (j.user ? j.user + ' · ' : '') + j.src + ':' + j.line), el('div', 'k', (j.last ? '마지막 ' + ymd(j.last).slice(5) + ' (' + crAgo(j.last) + ')' : '마지막 모름') + (j.prev ? ' · 지난 차례 ' + ymd(j.prev).slice(5) : '') + (j.next ? ' · 다음 ' + ymd(j.next).slice(5) : '')));
+      if (j.why) m.append(el('div', '', j.why));
+      if (j.errs.length) m.append(Object.assign(el('div', 'pn-t err', j.errs.join('\n')), { style: 'font-family:var(--mono);font-size:12px' }));
+      const more = el('div', 'pn-t', j.cmd + (j.log ? '\n로그: ' + j.log : '') + (j.tail && j.tail.length ? '\n\n' + j.tail.join('\n') : '')); more.style.fontFamily = 'var(--mono)'; more.hidden = true; m.append(more);
+      r.append(el('span', 'tag ' + c, n), m);
+      if (j.script) r.append(pBtn('코드', j.script, e => { e.stopPropagation(); openFile(j.script, false, 0, t.R); }));
+      if (j.errs.length || j.state === 'late') r.append(pBtn('claude 로', '이 줄과 로그 끝을 claude 터미널 입력 칸에', e => { e.stopPropagation(); toClaude('cron 작업을 봐 주세요. 원인을 찾아 설명하고, 고치기 전에 물어봐 주세요.\n' + j.expr + ' ' + j.cmd + '\n상태: ' + j.why + (j.tail ? '\n로그 끝(' + j.log + '):\n' + j.tail.concat(j.errs).join('\n') : '')); }));
+      r.title = '누르면 명령과 로그 끝'; r.onclick = () => { more.hidden = !more.hidden; }; B.append(r);
+    }
+    B.append(el('div', 'pn-h', '큐'));
+    if (!t.qs.length) B.append(el('div', 'tl-more', '열어 둔 DB 탭에서 찾습니다 — MySQL 연결이나 SQLite 파일을 먼저 열고 ↻'));
+    for (const [name, q] of t.qs) {
+      if (q.error) { B.append(el('div', 'tl-more', name + ' — ' + q.error)); continue; }
+      if (!q.list.length) { B.append(el('div', 'tl-more', name + ' — 큐 표(jobs·failed_jobs·messenger_messages)가 없습니다')); continue; }
+      for (const x of q.list) {
+        if (x.kind === 'skip') continue;
+        if (x.kind === 'failed') { const r = el('div', 'pn-r'), m = el('div', 'm'); m.append(el('b', '', '실패 ' + x.count + '건'), el('div', 'k', name + ' · ' + x.table + (x.last ? ' · 마지막 ' + x.last : ''))); if (x.rows.length) m.append(Object.assign(el('div', 'pn-t', x.rows.map(z => z[1] + ' [' + z[0] + '] ' + z[2].split('\n')[0]).join('\n')), { style: 'font-family:var(--mono);font-size:12px' })); r.append(el('span', 'tag ' + (x.count ? 'bad' : 'good'), x.count ? '실패' : '없음'), m); B.append(r); continue; }
+        if (!x.queues.length) B.append(el('div', 'tl-more', name + ' · ' + x.table + ' — 비어 있음'));
+        for (const z of x.queues) { const r = el('div', 'pn-r'), m = el('div', 'm'), old = z.wait > 600; m.append(el('b', '', z.name + ' — ' + z.count + '개'), el('div', 'k', name + ' · ' + x.table + ' · 하는 중 ' + z.busy + (z.wait ? ' · 가장 오래 기다린 것 ' + Math.round(z.wait / 60) + '분' : z.since ? ' · 가장 오래된 것 ' + z.since : '') + (z.tries > 1 ? ' · 많게는 ' + z.tries + '번 시도' : ''))); r.append(el('span', 'tag ' + (old ? 'bad' : 'good'), old ? '밀림' : '큐'), m); B.append(r); }
+      }
+    }
+  };
+  const load = async () => {
+    if (t.busy) return; t.busy = true; stat.textContent = '읽는 중…';
+    try { t.v = await x4('cr.view', { root: t.R.key }); stat.textContent = ''; } catch (e) { stat.textContent = e.message; }
+    t.qs = [];
+    for (const d of tabs.filter(x => x.kind === 'db')) { try { t.qs.push([d.tab, await x4('cr.queue', dbBody(d))]); } catch (e) { t.qs.push([d.tab, { error: e.message }]); } }
+    t.busy = false; if (cur === t) show_();
+  };
+  t.qs = t.qs || []; t.reload = load; if (t.v) show_();
+  panelTick(t, 60000, () => t.reload());
+  await load();
+}
+X4('cron · 큐 모니터 — 마지막 실행 · 빠진 실행 · 밀린 큐', 'crontab 파일 또는 원격(SSH) 서버 · 읽기만', openCron);
