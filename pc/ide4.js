@@ -507,6 +507,7 @@ async function renamePreview(ed) {
   ed = ed || editor; const m = ed && ed.getModel(), f = m && fileOfModel(m), pos = ed && ed.getPosition(), w = f && m.getWordAtPosition(pos);
   if (!w) { toast('바꿀 이름 위에 커서를 두고 부르세요'); return; }
   const R = roots.find(x => x.path === f.rootPath); if (!R) return;
+  if (f.r.lang === 'php' && R.kind !== 'remote' && await phpRename(ed, R, f, pos, w.word)) return;
   const old = w.word.replace(/^\$/, ''), nn = await askText('「' + old + '」 의 새 이름 — 바뀔 곳을 먼저 보여 줍니다', old);
   if (!nn || nn === old) return;
   if (!/^[\p{L}_][\p{L}\p{N}_]*$/u.test(nn)) { toast('이름으로 쓸 수 없는 글자가 있습니다'); return; }
@@ -539,9 +540,9 @@ async function renamePreview(ed) {
 }
 function rnDraw(t) {
   const n = () => t.hits.filter(h => h.on).length, go = pBtn('', '고른 곳만 바꾸고 저장합니다(원본은 백업, 열린 탭에서 Ctrl+Z)', () => rnApply(t)), lab = () => { go.textContent = '고른 ' + n() + '곳 바꾸기'; go.disabled = !n(); }; lab();
-  t.bar.append(el('b', '', t.old + ' → ' + t.nn), go, el('span', 'k', '언어 서버 ' + t.hits.filter(h => h.lsp).length + ' · 글자만 ' + t.hits.filter(h => !h.lsp).length));
+  t.bar.append(el('b', '', t.old + ' → ' + t.nn), go, el('span', 'k', t.groups ? t.groups.map(([g, s]) => s.split(' — ')[0] + ' ' + t.hits.filter(h => h.lsp === g).length).join(' · ') : '언어 서버 ' + t.hits.filter(h => h.lsp).length + ' · 글자만 ' + t.hits.filter(h => !h.lsp).length));
   if (t.note) t.body.append(el('div', 'tl-more', t.note)); if (t.more) t.body.append(el('div', 'tl-more', '⚠ 글자만 같은 곳은 찾기 한도(200줄·6초)까지만 나왔습니다'));
-  for (const [lsp, title] of [[true, '언어 서버가 찾은 곳'], [false, '글자만 같은 곳 — 다른 것일 수 있으니 보고 체크']]) {
+  for (const [lsp, title] of t.groups || [[true, '언어 서버가 찾은 곳'], [false, '글자만 같은 곳 — 다른 것일 수 있으니 보고 체크']]) {
     const hs = t.hits.filter(h => h.lsp === lsp); if (!hs.length) continue;
     t.body.append(el('div', 'pn-h', title + ' ' + hs.length));
     for (const f of new Set(hs.map(h => h.f))) {
@@ -567,7 +568,8 @@ async function rnApply(t) {
     const was = isDirty(f); f.model.pushStackElement(); f.model.pushEditOperations([], xs.map(h => ({ range: h.rg, text: h.text })), () => null); f.model.pushStackElement();
     if (!was) { await save(f, false, true); if (!isDirty(f)) saved++; }
   }
-  tabs = tabs.filter(x => x !== t); if (cur === t) { cur = null; const g = [...by.keys()][0]; await openFile(g.path, false, by.get(g)[0].rg.startLineNumber, t.R); }
+  if (t.after) await t.after(by, saved === by.size);
+  tabs = tabs.filter(x => x !== t); if (cur === t) { cur = null; const g = [...by.keys()].find(x => !x.model.isDisposed()) || [...by.keys()][0]; await openFile(g.path, false, by.get(g)[0].rg.startLineNumber, t.R); }
   dirCache = {}; drawTree(); drawTabs(); if (sidePane === 'chg') loadChanges();
   toast(hs.length + '곳을 바꿨습니다 — ' + saved + '개 파일 저장' + (by.size - saved ? ' · ' + (by.size - saved) + '개는 저장 안 함' : ''));
 }
@@ -753,3 +755,215 @@ function plForm(t) {
   }), pBtn('그만', '', () => { t.form = null; panelShow(t); })); d.append(r); return d;
 }
 X4('병렬 할 일 — 목록을 나눠 claude 여럿에게 동시에', '차례(먼저)·부딪침 미리 보기 · 새 브랜치 하나로 모으기', () => openPlan());
+
+/* ===== PHP 깊이 (12-15) — 구현·재정의로 가기 · 클래스 계층 · 호출 계층 · 타입까지 보는 이름 바꾸기 (서버 phpindex.py) =====
+   색인이 먼저 답하고, 변수 타입을 모르는 자리만 언어 서버의 「정의」 로 가린다. 그래도 모르면 모른다고 보여 준다. */
+const phWarm = {};
+ON_LOAD.push(f => {
+  if (f.r.lang !== 'php' || !f.model || /^ssh:/.test(f.rootPath || '') || phWarm[f.rootPath]) return;
+  phWarm[f.rootPath] = 1; x4('ph.warm', { root: f.root }).catch(() => { delete phWarm[f.rootPath]; });
+});
+/* 고르기 창 — items {label, sub, note}. multi 면 체크해서 여러 개 → 배열, 아니면 하나 */
+function phPick(title, items, multi) {
+  return new Promise(res => {
+    const back = el('div', 'ph-back'), box = el('div', 'ph-pick'), q = el('input'), ls = el('div', 'ph-ls'), on = new Set(multi ? items.filter(i => i.on) : []); let sel = 0, view = items;
+    q.placeholder = title; q.setAttribute('aria-label', title); box.append(el('b', '', title), q, ls); back.append(box); document.body.append(back);
+    const done = v => { back.remove(); if (editor && cur && cur.kind === 'file') editor.focus(); res(v); };
+    const draw = () => {
+      ls.replaceChildren();
+      view.slice(0, 300).forEach((it, i) => {
+        const r = el('div', 'ph-i' + (i === sel ? ' on' : '')); if (multi) { const c = el('input'); c.type = 'checkbox'; c.checked = on.has(it); c.tabIndex = -1; r.append(c); }
+        r.append(el('span', 'm', it.label), el('span', 'k', it.sub || '')); r.onmousedown = e => { e.preventDefault(); sel = i; if (multi) { on.has(it) ? on.delete(it) : on.add(it); draw(); } else done(it); }; ls.append(r);
+        if (i === sel) setTimeout(() => r.scrollIntoView({ block: 'nearest' }), 0);
+      });
+      if (!view.length) ls.append(el('div', 'pn-t', '맞는 것이 없습니다'));
+    };
+    q.oninput = () => { const s = q.value.toLowerCase(); view = items.filter(i => (i.label + ' ' + (i.sub || '')).toLowerCase().includes(s)); sel = 0; draw(); };
+    q.onkeydown = e => {
+      e.stopPropagation();
+      if (e.key === 'Escape') { e.preventDefault(); done(null); } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); sel = Math.max(0, Math.min(view.length - 1, sel + (e.key === 'ArrowDown' ? 1 : -1))); draw(); }
+      else if (multi && e.key === ' ' && e.ctrlKey && view[sel]) { e.preventDefault(); on.has(view[sel]) ? on.delete(view[sel]) : on.add(view[sel]); draw(); }
+      else if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); done(multi ? items.filter(i => on.has(i)) : view[sel] || null); }
+    };
+    if (multi) { const b = pBtn('고른 것 넣기', 'Enter · Ctrl+Space 로 체크', () => done(items.filter(i => on.has(i)))), a = pBtn('모두', '모두 체크·풀기', () => { const all = view.every(i => on.has(i)); view.forEach(i => all ? on.delete(i) : on.add(i)); draw(); }), ft = el('div', 'ph-ft'); ft.append(a, b); box.append(ft); }
+    back.onmousedown = e => { if (e.target === back) done(null); };
+    draw(); setTimeout(() => q.focus(), 0);
+  });
+}
+function phHere(ed) {
+  ed = ed || editor; const m = ed && ed.getModel(), f = m && fileOfModel(m), pos = ed && ed.getPosition();
+  if (!f || f.r.lang !== 'php') { toast('PHP 파일에서 쓸 수 있습니다'); return null; }
+  const R = roots.find(x => x.path === f.rootPath); if (!R || R.kind === 'remote') { toast('원격(SSH) 폴더에서는 아직 안 됩니다'); return null; }
+  return { ed, m, f, R, pos, w: m.getWordAtPosition(pos) };
+}
+async function phDef(f, line, col) {                                        // 언어 서버의 정의 → 작업 폴더 안 [{path, line}] · 모르면 null
+  const g = await lspReady(f.model); if (!g) return null;
+  let r; try { r = await lspReq(g.lsp, 'textDocument/definition', { textDocument: { uri: g.lspUri }, position: { line: line - 1, character: col - 1 } }, 5000); } catch (_) { return null; }
+  const a = (r ? (Array.isArray(r) ? r : [r]) : []).map(l => { const t = lspTarget(g, l.targetUri || l.uri), q = l.targetSelectionRange || l.range; return { path: t ? t.rel : '', line: q ? q.start.line + 1 : 0 }; });
+  return a.length ? a : null;
+}
+/* 커서 밑 이름 → {sym} — 색인이 모르면 언어 서버, 그래도 모르면 둘러싼 메서드(encl) */
+async function phSym(h, encl) {
+  if (h.w) {
+    const v = await x4('ph.sym', { root: h.R.key, path: h.f.path, line: h.pos.lineNumber, col: h.w.startColumn + (h.w.word[0] === '$' ? 1 : 0), word: h.w.word, text: h.m.getValue() });
+    if (v.sym) return { sym: v.sym };
+    h.k = v.k;
+    if (v.k && v.k !== 'v') for (const d of await phDef(h.f, h.pos.lineNumber, h.w.startColumn) || []) if (d.path) return { def: d };
+  }
+  return encl ? { encl: { path: h.f.path, line: h.pos.lineNumber } } : null;
+}
+const phShort = n => String(n || '').split('\\').pop();
+const phLabel = p => p.name ? phShort(p.cls) + '::' + p.name : phShort(p.cls);
+const phOpen = (R, p) => p.path && p.path !== '<php>' ? openFile(p.path, false, p.line, R).then(() => { if (p.col > 1 && editor && cur && cur.path === p.path) editor.setPosition({ lineNumber: p.line, column: p.col }); }) : toast('PHP 내장 — ' + phLabel(p));
+async function phGo(R, list, title) {
+  const p = list.length < 2 ? list[0] : await phPick(title, list.map(p => ({ label: phLabel(p), sub: (p.path === '<php>' ? 'PHP 내장' : p.path + ':' + p.line) + (p.abs ? ' · 추상' : ''), p }))).then(x => x && x.p);
+  if (p) await phOpen(R, p);
+}
+async function phpImpl(ed) {
+  const h = phHere(ed); if (!h) return;
+  try {
+    const s = await phSym(h, 1), v = await x4('ph.impl', Object.assign({ root: h.R.key }, s));
+    if (!v.list.length) { toast(v.sym.kind === 'c' ? '이 클래스를 잇는 클래스가 없습니다' : '다시 적은 곳이 없습니다'); return; }
+    await phGo(h.R, v.list, (v.sym.kind === 'c' ? '잇는 클래스 ' : '구현·재정의 ') + v.list.length);
+  } catch (e) { toast(e.message); }
+}
+async function phpSuper(ed) {
+  const h = phHere(ed); if (!h) return;
+  try {
+    const v = await x4('ph.impl', { root: h.R.key, encl: { path: h.f.path, line: h.pos.lineNumber } });
+    if (!v.up.length) { toast('부모·인터페이스에 같은 것이 없습니다'); return; }
+    await phGo(h.R, v.up, '부모 쪽 정의 ' + v.up.length);
+  } catch (e) { toast(e.message); }
+}
+async function phpTree(ed) {
+  const h = phHere(ed); if (!h) return;
+  try {
+    let s = await phSym(h), v; try { if (s) v = await x4('ph.tree', Object.assign({ root: h.R.key }, s)); } catch (_) {}
+    if (!v) v = await x4('ph.tree', { root: h.R.key, cls: 1, encl: { path: h.f.path, line: h.pos.lineNumber } });
+    await openPanel('pht', '⋔ 클래스 계층', '클래스 계층 — ' + v.me.cls, phTreeDraw, { R: h.R, v });
+  } catch (e) { toast(e.message); }
+}
+const PH_CK = { class: '클래스', interface: '인터페이스', trait: '트레이트', enum: 'enum', '?': '색인에 없음' }, PH_HOW = { extends: '부모', implements: '구현', use: '트레이트' };
+function phTreeDraw(t) {
+  const v = t.v, R = t.R;
+  t.bar.append(el('b', '', v.me.cls), pBtn('⟳', '다시 읽기', async () => { try { t.v = await x4('ph.tree', { root: R.key, sym: { cls: v.me.key, kind: 'c', name: v.me.cls } }); if (cur === t) panelShow(t); } catch (e) { toast(e.message); } }), el('span', 'k', '아래 ' + v.total + '개 · 누르면 그 파일, 오른쪽 「중심」 은 그 클래스부터'));
+  const row = (n, d, me) => {
+    const r = el('div', 'pn-r' + (me ? ' ph-me' : '')); r.style.paddingLeft = 20 + d * 20 + 'px';
+    r.append(el('span', 'm', n.cls), el('span', 'k', (n.how ? PH_HOW[n.how] + ' · ' : '') + (n.abs && n.ck === 'class' ? '추상 ' : '') + (PH_CK[n.ck] || n.ck)), el('span', 'n', n.path === '<php>' ? 'PHP 내장' : n.path ? n.path + ':' + n.line : ''));
+    if (n.path && n.path !== '<php>') { r.title = '누르면 그 줄로'; r.onclick = () => phOpen(R, n); }
+    if (!me && n.ck !== '?') { const b = pBtn('중심', '이 클래스를 가운데로', async e => { e.stopPropagation(); try { t.v = await x4('ph.tree', { root: R.key, sym: { cls: n.key, kind: 'c', name: n.cls } }); t.label = '클래스 계층 — ' + n.cls; panelShow(t); } catch (x) { toast(x.message); } }); r.append(b); }
+    t.body.append(r);
+  };
+  const walk = (ns, d) => ns.forEach(n => { row(n, d); walk(n.kids || [], d + 1); });
+  if (v.up.length) { t.body.append(el('div', 'pn-h', '위 — 부모·인터페이스·트레이트')); walk(v.up, 0); }
+  t.body.append(el('div', 'pn-h', '이 클래스')); row(v.me, 0, true);
+  t.body.append(el('div', 'pn-h', '아래 — 이것을 잇는 것 ' + v.total)); walk(v.down, 0); if (!v.down.length) t.body.append(el('div', 'pn-t', '없습니다'));
+}
+async function phpCalls(ed) {
+  const h = phHere(ed); if (!h) return;
+  try {
+    const s = await phSym(h, 1), v = await x4('ph.callers', Object.assign({ root: h.R.key }, s));
+    await openPanel('phc', '⇄ 호출 계층', '호출 계층', phCallsDraw, { R: h.R, sym: v.sym, me: v.me, dir: 'callers', first: v.list });
+  } catch (e) { toast(e.message); }
+}
+const phName = s => s.kind === 'f' || s.kind === 'c' ? s.name : phShort(s.cls) + '::' + s.name;
+function phCallsDraw(t) {
+  const sw = dir => async () => { t.dir = dir; t.first = null; panelShow(t); };
+  const a = pBtn('부르는 쪽', '누가 이것을 부르나', sw('callers')), b = pBtn('불리는 쪽', '이것이 무엇을 부르나(PHP 내장 함수는 뺌)', sw('callees')); (t.dir === 'callers' ? a : b).classList.add('on');
+  t.bar.append(el('b', '', t.me ? phLabel(t.me) : phName(t.sym)), a, b, el('span', 'k', '▸ 를 누르면 한 단계 더'));
+  const kids = async (sym, box, d, path, first) => {
+    let ls; try { ls = first || (await x4('ph.' + t.dir, { root: t.R.key, sym })).list; } catch (e) { box.append(el('div', 'pn-t err', e.message)); return; }
+    if (!ls.length) { const r = el('div', 'pn-r k', t.dir === 'callers' ? '부르는 곳이 없습니다' : '부르는 것이 없습니다'); r.style.paddingLeft = 20 + d * 20 + 'px'; box.append(r); return; }
+    for (const n of ls) {
+      const r = el('div', 'pn-r'), sub = el('div'), key = n.sym && n.sym.kind !== 'c' ? n.sym.cls + '::' + n.sym.name : '', loop = path.includes(key); r.style.paddingLeft = 8 + d * 20 + 'px';
+      const tw = el('button', 'ph-tw', key && !loop ? '▸' : ''); tw.disabled = !key || loop; tw.setAttribute('aria-label', '펼치기');
+      tw.onclick = async e => { e.stopPropagation(); if (sub.childNodes.length) { sub.replaceChildren(); tw.textContent = '▸'; return; } tw.textContent = '▾'; await kids(n.sym, sub, d + 1, path.concat(key)); };
+      const at = t.dir === 'callers' ? n.at[0] : n, nm = t.dir === 'callers' ? (n.fn ? (n.cls ? phShort(n.cls) + '::' : '') + n.fn : n.path.split('/').pop() + ' (맨 바깥)') : n.to ? (n.new ? 'new ' + phShort(n.to.cls) : phLabel(n.to)) : n.name;
+      const sure = t.dir === 'callers' ? n.sure : !!n.to;
+      r.append(tw, el('span', 'm', nm + (loop ? ' ↻' : ''))); if (!sure) { const g = el('span', 'tag warn', '이름만 같음'); g.title = '변수 타입을 몰라 이름만 맞춘 것입니다'; r.append(g); } if (n.lib) r.append(el('span', 'tag', 'vendor'));
+      r.append(el('span', 'k', t.dir === 'callers' && n.at.length > 1 ? n.at.length + '곳' : ''), el('span', 'n', n.path + ':' + at.line)); r.title = at.text; r.onclick = () => openFile(n.path, false, at.line, t.R);
+      box.append(r, sub);
+    }
+  };
+  kids(t.sym, t.body, 0, [t.sym.cls + '::' + t.sym.name], t.first);
+}
+/* 이름 바꾸기 — true 면 여기서 처리함(취소 포함), false 면 예전 방식(글자 찾기)으로 */
+async function phpRename(ed, R, f, pos, word) {
+  const old = word.replace(/^\$/, ''), dirty = Object.values(files).filter(x => x.rootPath === R.path && x.r.lang === 'php' && isDirty(x));
+  if (dirty.length) { toast('저장 안 한 PHP 파일이 ' + dirty.length + '개 있습니다 — 모두 저장(Ctrl+K S)한 뒤 다시 불러 주세요'); return true; }
+  const h = phHere(ed); if (!h) return true;
+  let s; try { s = await phSym(h); } catch (e) { toast(e.message); return false; }
+  if (!s && h.k === 'v') return phpRenameVar(R, f, pos, old);
+  if (!s) return false;
+  const nn = await askText('「' + old + '」 의 새 이름 — 바뀔 곳을 먼저 보여 줍니다', old); if (!nn || nn === old) return true;
+  if (!/^[A-Za-z_\x80-\uffff][\w\x80-\uffff]*$/.test(nn)) { toast('이름으로 쓸 수 없는 글자가 있습니다'); return true; }
+  toast('바뀔 곳을 찾는 중…');
+  let v; try { v = await x4('ph.uses', Object.assign({ root: R.key }, s)); } catch (e) { toast(e.message); return true; }
+  const lib = v.fam.filter(p => p.lib), kind = v.sym.kind;
+  if (lib.length) { alert('「' + old + '」 은 ' + (lib[0].path === '<php>' ? 'PHP 내장' : 'vendor 패키지') + ' 의 ' + phLabel(lib[0]) + ' 와 이어져 있어 이름을 바꾸면 깨집니다. 바꾸지 않았습니다.'); return true; }
+  if (kind === 'm' && /^__/.test(old)) { toast('매직 메서드는 이름을 바꾸지 않습니다'); return true; }
+  const fam = new Set(v.fam.map(p => p.path + ':' + p.line)), hits = []; let asked = 0, dropped = 0;
+  const ls = v.list.filter(o => !o.lib), vend = v.list.length - ls.length, fs = [...new Set(ls.map(o => o.path))];
+  for (const p of fs.slice(0, 400)) {
+    const g = await loadFile(R, p, true); if (!g || !g.model) continue;
+    if (!tabs.some(x => x.id === fid(R.path, p)) && !isDirty(g)) await refreshQuiet(g);
+    for (const o of ls.filter(o => o.path === p)) {
+      let st = o.st;
+      if (st === 'ask' && asked++ < 500) { const d = await phDef(g, o.line, o.col); if (d) st = d.some(q => fam.has(q.path + ':' + q.line)) ? 'sure' : 'no'; }
+      if (st === 'no') { dropped++; continue; }
+      const rg = new monaco.Range(o.line, o.col, o.line, o.col + o.len), was = g.model.getValueInRange(rg); if (was.toLowerCase() !== old.toLowerCase()) continue;
+      hits.push({ f: g, rg, text: nn, was, lsp: st, on: st === 'sure', line: g.model.getLineContent(o.line) });
+    }
+  }
+  if (!hits.length) { toast('바뀔 곳이 없습니다'); return true; }
+  const note = [];
+  if (v.fam.length > 1) note.push('같이 바뀌는 정의 ' + v.fam.length + '곳(인터페이스·부모·재정의)');
+  if (dropped) note.push('이름은 같지만 다른 클래스의 것 ' + dropped + '곳은 뺐습니다');
+  if (vend) note.push('vendor 안의 ' + vend + '곳은 바꾸지 않습니다');
+  if (fs.length > 400) note.push('⚠ 파일이 많아 앞의 400개만 보여 줍니다');
+  const same = await x4('ph.taken', { root: R.key, sym: v.sym, name: nn }).catch(() => ({ list: [] }));
+  if (same.list.length) note.unshift('⚠ 「' + nn + '」 이 이미 있습니다 — ' + same.list.map(phLabel).join(', '));
+  const me = kind === 'c' && v.fam[0] && v.fam[0].path.split('/').pop().toLowerCase() === (old + '.php').toLowerCase() ? v.fam[0].path : '';
+  if (me) note.push('파일 이름도 ' + nn + '.php 로 바꿉니다');
+  await openPanel('rn', '⇄ 이름 바꾸기', old + ' → ' + nn, rnDraw, { R, old, nn, hits, note: note.join(' · '), more: v.more, groups: [['sure', '타입까지 맞는 곳'], ['ask', '이름만 같은 곳 — 변수 타입을 몰라 확인이 필요합니다'], ['text', '글자만 같은 곳 — 문자열·주석, 보고 체크']], after: me ? async (_by, saved) => {
+    if (!saved) { toast('저장 안 된 파일이 있어 파일 이름은 그대로 두었습니다'); return; }
+    try { const r = await x4('ph.mvfile', { root: R.key, path: me, name: nn }), id = fid(R.path, me), had = tabs.some(x => x.id === id); tabs = tabs.filter(x => x.id !== id); dropFile(id); if (had) await openFile(r.path, true, 0, R); } catch (e) { toast(e.message); }
+  } : null });
+  return true;
+}
+async function phpRenameVar(R, f, pos, old) {                               // 함수 안 변수 — 언어 서버가 같은 변수로 보는 자리만
+  const g = await lspReady(f.model); if (!g) return false;
+  let r; try { r = await lspReq(g.lsp, 'textDocument/documentHighlight', { textDocument: { uri: g.lspUri }, position: lspPos(pos) }, 8000); } catch (_) { return false; }
+  if (!r || !r.length) return false;
+  if (old === 'this') { toast('$this 는 바꿀 수 없습니다'); return true; }
+  const nn = await askText('변수 「$' + old + '」 의 새 이름', old); if (!nn || nn.replace(/^\$/, '') === old) return true;
+  const n2 = nn.replace(/^\$/, ''); if (!/^[A-Za-z_\x80-\uffff][\w\x80-\uffff]*$/.test(n2)) { toast('이름으로 쓸 수 없는 글자가 있습니다'); return true; }
+  const es = r.map(x => lspRange(x.range)).map(rg => ({ rg, t: f.model.getValueInRange(rg) })).filter(x => x.t.replace(/^\$/, '') === old).map(x => ({ range: x.rg, text: (x.t[0] === '$' ? '$' : '') + n2 }));
+  f.model.pushStackElement(); f.model.pushEditOperations([], es, () => null); f.model.pushStackElement(); toast('$' + old + ' → $' + n2 + ' ' + es.length + '곳(Ctrl+Z 로 되돌림)');
+  return true;
+}
+/* 줄 위 표시 — ↑ 부모 · ↓ 구현 n */
+let phLensOn = store.get('phLens', 1), phLensEv = null;
+function phSetup() {                                                       // loadMonaco 가 편집기를 만든 뒤 부른다
+  phLensEv = new monaco.Emitter();
+  monaco.editor.registerCommand('dnc.ph.down', (_a, R, sym) => x4('ph.impl', { root: R.key, sym }).then(v => phGo(R, v.list, '구현·재정의 ' + v.list.length)).catch(e => toast(e.message)));
+  monaco.editor.registerCommand('dnc.ph.up', (_a, R, sym) => x4('ph.impl', { root: R.key, sym }).then(v => phGo(R, v.up, '부모 쪽 정의 ' + v.up.length)).catch(e => toast(e.message)));
+  monaco.languages.registerCodeLensProvider('php', { onDidChange: phLensEv.event, async provideCodeLenses(model) {
+    const f = fileOfModel(model), R = f && roots.find(x => x.path === f.rootPath), none = { lenses: [], dispose() {} }; if (!phLensOn || !R || R.kind === 'remote') return none;
+    if (!f.phLens || !isDirty(f)) try { f.phLens = (await x4('ph.lens', { root: R.key, path: f.path })).list; f.phLensV = model.getVersionId(); } catch (_) { return none; }
+    if (isDirty(f) && f.phLensV !== model.getVersionId()) return none;      // 고치는 동안은 줄이 어긋나니 숨겼다가 저장하면 다시
+    const out = [];
+    for (const l of f.phLens) {
+      const range = new monaco.Range(l.line, 1, l.line, 1), sym = { cls: l.cls, kind: l.kind, name: l.name };
+      if (l.up) out.push({ range, command: { id: 'dnc.ph.up', title: '↑ 부모' + (l.up > 1 ? ' ' + l.up : ''), arguments: [R, sym] } });
+      if (l.down) out.push({ range, command: { id: 'dnc.ph.down', title: '↓ ' + (l.kind === 'c' ? '잇는 클래스 ' : l.abs ? '구현 ' : '재정의 ') + l.down, arguments: [R, sym] } });
+    }
+    return { lenses: out, dispose() {} };
+  } });
+}
+const PH_CMDS = [['impl', '구현·재정의로 가기', phpImpl, () => [monaco.KeyMod.CtrlCmd | monaco.KeyMod.Alt | monaco.KeyMod.Shift | monaco.KeyCode.KeyB], 'Ctrl+Alt+Shift+B'],
+  ['super', '부모 쪽 정의로 가기', phpSuper, () => [monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyU], 'Ctrl+U'],
+  ['tree', '클래스 계층', phpTree, () => [], ''], ['calls', '호출 계층 — 누가 부르나', phpCalls, () => [monaco.KeyMod.CtrlCmd | monaco.KeyMod.Alt | monaco.KeyCode.KeyH], 'Ctrl+Alt+H']];
+PH_CMDS.forEach(([, l, fn, , key]) => EXTRA_CMDS.push({ label: 'PHP — ' + l, sub: '커서 자리 기준', key: key || undefined, run: () => fn(editor) }));
+X4('PHP — 줄 위 표시(↑ 부모 · ↓ 구현) 켜기·끄기', '지금 보는 PHP 파일에', () => { phLensOn = phLensOn ? 0 : 1; store.set('phLens', phLensOn); if (phLensEv) phLensEv.fire(); toast('줄 위 표시를 ' + (phLensOn ? '켰습니다' : '껐습니다')); });
+const phActions = ed => PH_CMDS.forEach(([id, label, fn, keys], i) => ed.addAction({ id: 'dnc-ph-' + id, label, keybindings: keys(), precondition: "editorLangId == 'php'", contextMenuGroupId: 'navigation', contextMenuOrder: 1.5 + i / 10, run: e => fn(e) }));

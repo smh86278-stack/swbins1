@@ -12,6 +12,7 @@ import depgraph
 import ide
 import idehooks
 import lochist
+import phpindex
 import plantask
 import rectorprev
 import remote
@@ -32,6 +33,7 @@ class Ide4:
         self.rector = rectorprev.Rector(log)
         self.deps = depgraph.Graph()
         self.smap = sessmap.SessionMap()
+        self.php = phpindex.Php(os.path.join(localdata, "phpindex"), log)
         self.agents = agenttask.Agents(os.path.join(localdata, "agents"), ai, log)
         self.plans = plantask.Plans(os.path.join(localdata, "plans"), ai, log, self.agents.limits)
         self.lh = lochist.LocalHistory(os.path.join(localdata, "lochist"))
@@ -266,3 +268,46 @@ class Ide4:
             raise ValueError("모르는 act")
         fn()
         return self.plans.view(self.root(d))
+
+    # ------------------------------------------------------ PHP 깊이 — 색인·계층·이름 바꾸기
+    def do_ph_warm(self, d):
+        return self.php.warm(self.root(d))
+
+    def do_ph_sym(self, d):
+        return self.php.sym(self.root(d), d)
+
+    def do_ph_impl(self, d):
+        return self.php.impl(self.root(d), d)
+
+    def do_ph_lens(self, d):
+        return self.php.lens(self.root(d), str(d.get("path") or ""))
+
+    def do_ph_tree(self, d):
+        return self.php.tree(self.root(d), d)
+
+    def do_ph_uses(self, d):
+        return self.php.uses(self.root(d), d)
+
+    def do_ph_taken(self, d):
+        return self.php.taken(self.root(d), d)
+
+    def do_ph_callers(self, d):
+        return self.php.callers(self.root(d), d)
+
+    def do_ph_callees(self, d):
+        return self.php.callees(self.root(d), d)
+
+    def do_ph_mvfile(self, d):
+        """클래스 이름을 바꾼 뒤 파일 이름도 — 같은 폴더 안에서 .php 만, 있는 파일은 덮지 않는다."""
+        r, a = self.root(d), str(d.get("path") or "")
+        n = str(d.get("name") or "")
+        if not a.lower().endswith(".php") or not n.isidentifier():
+            raise ValueError("파일 이름을 바꿀 수 없습니다")
+        b = (a.rsplit("/", 1)[0] + "/" if "/" in a else "") + n + ".php"
+        src, dst = ide.resolve(r, a), ide.resolve(r, b)
+        if os.path.exists(dst) and os.path.normcase(dst) != os.path.normcase(src):
+            raise ValueError("이미 있는 파일입니다 — " + b)
+        self.lh.touch(r)
+        os.rename(src, dst)
+        self.log("[작업대] 파일 이름 바꿈 %s → %s" % (a, b))
+        return {"path": b}
