@@ -80,6 +80,7 @@ import notes                                              # 📝 노트(12-03) �
 import mock                                               # 2차 ③ 작업대 Mock API(12-14) — 127.0.0.1 가짜 API 서버
 import todos                                              # 12-11 칸반 「할 일」 — 내 할 일 · Jira 가져오기 · 시간 기록
 import activity                                           # 12-15 창·앱 사용 시간(켜야 기록, 이 PC 에만)
+import webprev                                            # 12-15 ⑥ 작업대 미리 보기 브라우저 칸 — localhost 개발 서버를 탭 안에서
 
 if len(sys.argv) > 2 and sys.argv[1] == "--term-hook":     # exe 판 — 작업대 터미널 claude 의 훅(ⓑ 상태)만 하고 바로 끝(창·서버 없음)
     sys.exit(term.hook_main(sys.argv[2:]))
@@ -1763,7 +1764,8 @@ def ide_log_ok(path):
     raise ValueError("로그 목록에 넣은 파일·폴더나 작업 폴더 안 파일만 볼 수 있습니다")
 
 
-MOCK = mock.Mock(os.path.join(LOCALDATA, "ide-mock.json"), os.path.join(LOCALDATA, "ide-mock-log.jsonl"))  # 2차 ③ Mock API — 메신저를 다시 켜면 꺼진 채로(기록은 남음, 12-15)
+MOCK = mock.Mock(os.path.join(LOCALDATA, "ide-mock.json"), os.path.join(LOCALDATA, "ide-mock-log.jsonl"))
+WEBPREV = webprev.Preview(block=(PORT,))                  # 12-15 ⑥ 메신저 포트는 미리 보기로 못 열게  # 2차 ③ Mock API — 메신저를 다시 켜면 꺼진 채로(기록은 남음, 12-15)
 
 
 dbgp.DIR = os.path.join(LOCALDATA, "xdebug")                 # Ⓘ6 받은 Xdebug DLL 자리
@@ -3804,6 +3806,18 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     if act == "verify":                                             # 12-15 서명 확인 {seq, secret, header, scheme, algo}
                         return self._send(200, MOCK.verify(data.get("seq") or 0, data.get("secret"), data.get("header"),
                                                            data.get("scheme") or "hex", data.get("algo") or "sha256"))
+                    return self._send(400, {"error": "모르는 act"})
+                except ValueError as e:
+                    return self._send(400, {"error": str(e)})
+            if u.path == "/api/ide/web":                                            # 12-15 ⑥ 미리 보기 칸 {act: open(url)·stop}
+                if not ide_on():
+                    return self._send(403, {"error": "작업대가 꺼져 있습니다 — 메신저 설정에서 켜 주세요"})
+                try:
+                    act = data.get("act")
+                    if act == "open":
+                        return self._send(200, WEBPREV.start(data.get("url")))
+                    if act == "stop":
+                        return self._send(200, WEBPREV.stop())
                     return self._send(400, {"error": "모르는 act"})
                 except ValueError as e:
                     return self._send(400, {"error": str(e)})
