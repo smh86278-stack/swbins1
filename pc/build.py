@@ -54,6 +54,7 @@ def main():
            "--add-data", os.path.join(HERE, "browser-guard.js") + os.pathsep + ".",   # 브라우저 안전장치 훅(node 로 돈다)
            "--add-data", os.path.join(HERE, "bash-guard.js") + os.pathsep + ".",      # 읽기 지시의 위험한 git 옵션 막는 훅(node)
            "--add-data", os.path.join(HERE, "danger-guard.js") + os.pathsep + ".",    # 수정 작업의 지우기·push 등 허락 받는 훅(node, 11-26)
+           "--add-data", os.path.join(HERE, "say-hook.js") + os.pathsep + ".",        # 도는 작업에 말 걸기 훅(node, 12-16)
            # 펫 코드·그림(pet\)은 12-02 「사무실」로 바꿔 더는 묶지 않는다
            *(["--add-data", COMPANY + os.pathsep + "."] if os.path.isfile(COMPANY) else []),
            *(["--collect-all", "winpty"] if sys.platform == "win32" and _has("winpty") else []),   # 🧰 터미널 pywinpty(MIT, ConPTY DLL 포함)

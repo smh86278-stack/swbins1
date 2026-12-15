@@ -502,6 +502,82 @@ async function crDraw(t) {
 }
 X4('cron · 큐 모니터 — 마지막 실행 · 빠진 실행 · 밀린 큐', 'crontab 파일 또는 원격(SSH) 서버 · 읽기만', openCron);
 
+/* 프로세스 (12-16, 서버 procs.py) — 개발 서버·큐 워커·npm dev 를 한곳에서 켜고 끄고 출력 보기 */
+const PR_ST = { on: ['도는 중', 'good'], off: ['꺼짐', ''], fell: ['저절로 꺼짐', 'bad'] };
+async function openProcs() {
+  const R = localRoot(); if (!R) return;
+  await openPanel('pr' + R.key, '▷ 프로세스', '프로세스 — ' + R.name, prDraw, { R });
+}
+async function prDraw(t) {
+  const stat = el('span', 'k', '읽는 중…'), only = el('input'), lb = el('label'); only.type = 'checkbox'; only.checked = !!t.only; lb.append(only, ' 오류 줄만'); lb.title = '아래 출력에서 오류처럼 보이는 줄만';
+  const list = el('div'), head = el('div', 'pn-h'), out = el('pre', 'pn-t pr-log'); out.tabIndex = 0;
+  t.body.append(list, head, out); t.body.classList.add('pr-body');
+  t.at = 0; t.text = '';
+  const act = async (a, id) => { stat.textContent = '…'; try { t.v = await x4('pr.act', { root: t.R.key, act: a, id }); if (id && a !== 'auto' && a !== 'noauto') { t.pick = a === 'drop' ? '' : id; t.at = 0; t.text = ''; } } catch (e) { toast(e.message); } show_(); await log(); };
+  const put = async o => { try { t.v = await x4('pr.put', Object.assign({ root: t.R.key }, o)); t.pick = t.v.id; t.at = 0; t.text = ''; } catch (e) { toast(e.message); } show_(); await log(); };
+  const add = async x => {
+    const cmd = await askText('명령 — ' + t.R.path + ' 에서 계속 켜 둡니다 (예: php artisan serve · npm run dev)', x ? x.cmd : ''); if (!cmd || !cmd.trim()) return;
+    const name = await askText('이름', x ? x.name : cmd.trim().slice(0, 30)); if (name == null) return;
+    await put({ id: x && x.id, cmd: cmd.trim(), name: name.trim(), start: !x });
+    if (x && x.state === 'on' && x.cmd !== cmd.trim()) toast('바꾼 명령은 「다시」 를 누르면 적용됩니다');
+  };
+  t.bar.append(el('b', '', '프로세스'), pBtn('▶ 모두', '이 폴더의 것을 모두 켭니다', () => act('allon')), pBtn('■ 모두', '이 폴더의 것을 모두 끕니다', () => act('alloff')), pBtn('＋', '명령 더하기', () => add()), lb, stat);
+  const paint = () => {
+    const stick = out.scrollHeight - out.scrollTop - out.clientHeight < 40, rx = /\b(error|exception|fatal|failed|fail|panic|traceback|unhandled|EADDRINUSE|SQLSTATE)\b|오류|실패/i, no = /\b(0|no) (errors?|fail(ed|ures?)?)\b|\berrors?: 0\b/i;
+    const frag = document.createDocumentFragment();
+    for (const ln of t.text.split('\n')) { const bad = rx.test(ln) && !no.test(ln) && !ln.startsWith('── '); if (t.only && !bad) continue; const d = el('div', bad ? 'bad' : ln.startsWith('── ') ? 'k' : '', ln || ' '); frag.append(d); }
+    out.replaceChildren(frag); if (stick || t.jump) { out.scrollTop = out.scrollHeight; t.jump = false; }
+  };
+  only.onchange = () => { t.only = only.checked; t.jump = true; paint(); };
+  const show_ = () => {
+    const v = t.v; if (!v) return; list.replaceChildren();
+    const on = v.list.filter(x => x.state === 'on').length; stat.textContent = v.list.length ? on + '/' + v.list.length + ' 도는 중' : '';
+    if (!v.list.some(x => x.id === t.pick)) { t.pick = (v.list.find(x => x.state !== 'off') || v.list[0] || {}).id || ''; t.at = 0; t.text = ''; }
+    for (const x of v.list) {
+      const r = el('div', 'pn-r' + (x.id === t.pick ? ' on' : '')), m = el('div', 'm'), [n, c] = PR_ST[x.state], k = el('div', 'k', x.cmd);
+      const top = el('div'); top.append(el('b', '', x.name));
+      for (const p of x.ports) { const a = el('a', '', ':' + p); a.href = 'http://127.0.0.1:' + p + '/'; a.target = '_blank'; a.rel = 'noopener'; a.title = '브라우저로 열기'; a.onclick = e => e.stopPropagation(); top.append(' ', a); }
+      m.append(top, k);
+      const why = [];
+      if (x.state === 'on') why.push(crAgo(x.at) + (crAgo(x.at) === '방금' ? ' 켬' : '부터'));
+      if (x.state === 'fell') why.push(crAgo(x.at) + ' 꺼짐' + (x.code != null ? ' (종료 코드 ' + x.code + ')' : x.lost ? ' — 메신저가 다시 뜬 사이에' : '') + (x.gave_up ? ' · 자꾸 꺼져서 다시 켜기를 그만뒀습니다' : x.auto ? ' · 곧 다시 켭니다' : ''));
+      if (why.length) m.append(el('div', 'k', why.join(' · ')));
+      if (x.stale) { const w = el('div', 'pr-stale', '코드가 바뀌었습니다 — ' + x.stale + ' · 다시 켜야 새 코드로 돕니다'); w.title = '이 명령은 켤 때 읽은 코드를 계속 씁니다. 하던 일을 끊을 수 있어 저절로 다시 켜지는 않습니다'; m.append(w); }
+      if (x.err) m.append(Object.assign(el('div', 'k pr-err', '오류 줄 ' + x.errs + ' · ' + x.err), { title: x.err }));
+      const b = (tx, ti, a) => pBtn(tx, ti, e => { e.stopPropagation(); act(a, x.id); });
+      r.append(el('span', 'tag ' + c, n), m);
+      if (x.state === 'on') r.append(b('다시', '껐다가 다시 켭니다', 'restart'), b('끄기', '이 명령과 그 아래 프로세스를 끕니다', 'stop')); else r.append(b('켜기', '켭니다 — 출력은 새로 시작', 'start'));
+      const au = b(x.auto ? '저절로 켜기 ✓' : '저절로 켜기', '저절로 꺼지면 다시 켭니다(5분에 다섯 번 꺼지면 그만). PC 를 껐다 켠 뒤에는 켜지 않습니다', x.auto ? 'noauto' : 'auto'); au.setAttribute('aria-pressed', String(x.auto)); r.append(au);
+      r.append(pBtn('✎', '이름·명령 고치기', e => { e.stopPropagation(); add(x); }), pBtn('×', '목록에서 빼기(돌고 있으면 끕니다)', e => { e.stopPropagation(); if (confirm('「' + x.name + '」 을(를) 목록에서 뺄까요?' + (x.state === 'on' ? ' 돌고 있는 것도 끕니다.' : ''))) act('drop', x.id); }));
+      r.title = '누르면 아래에 출력'; r.onclick = () => { t.pick = x.id; t.at = 0; t.text = ''; t.jump = true; show_(); log(); };
+      list.append(r);
+    }
+    if (!v.list.length && !v.suggest.length) list.append(el('div', 'tl-more', '계속 켜 둘 명령이 없습니다 — ＋ 로 더하세요(개발 서버·큐 워커·npm run dev)'));
+    if (v.suggest.length) {
+      list.append(el('div', 'pn-h', '이 폴더에서 찾은 것'));
+      for (const s of v.suggest) { const r = el('div', 'pn-r'), m = el('div', 'm'); m.append(el('b', '', s.name), el('div', 'k', s.cmd + ' · ' + s.why)); r.append(m, pBtn('더하고 켜기', s.cmd, () => put({ cmd: s.cmd, name: s.name, start: true }))); list.append(r); }
+    }
+    if (v.others.length) list.append(el('div', 'tl-more', '다른 폴더에서 도는 것 — ' + v.others.map(o => o.name + ' (' + o.root.replace(/\\/g, '/').split('/').pop() + ')').join(' · ')));
+    const p = v.list.find(x => x.id === t.pick); head.replaceChildren(); head.hidden = out.hidden = !p;
+    if (p) head.append(el('span', '', p.name + ' 출력'), el('span', 'g'), pBtn('claude 로', '상태와 출력 끝을 claude 터미널 입력 칸에', () => toClaude('계속 켜 둔 프로세스를 봐 주세요. 원인을 찾아 설명하고, 고치기 전에 물어봐 주세요.\n명령: ' + p.cmd + '\n상태: ' + PR_ST[p.state][0] + (p.code != null ? ' (종료 코드 ' + p.code + ')' : '') + '\n출력 끝:\n' + t.text.trim().split('\n').slice(-60).join('\n'))));
+  };
+  const log = async () => {
+    if (!t.pick || t.logging) return; t.logging = true; const id = t.pick;
+    try { const r = await x4('pr.log', { id, at: t.at }); if (id === t.pick) { const ch = r.reset || r.text; t.text = ((r.reset ? '' : t.text) + r.text).slice(-400000); t.at = r.at; if (ch) paint(); } } catch (e) { out.textContent = e.message; }
+    t.logging = false; if (id !== t.pick) log();
+  };
+  t.reload = async () => { if (t.busy) return; t.busy = true; try { t.v = await x4('pr.view', { root: t.R.key }); show_(); } catch (e) { stat.textContent = e.message; } t.busy = false; await log(); };
+  t.logNow = log; t.jump = true;
+  panelTick(t, 1500, () => { t.n = (t.n || 0) + 1; t.n % 3 ? t.logNow() : t.reload(); });
+  if (t.v) show_();
+  await t.reload();
+}
+STATUS_EXTRA.push(async sp => {
+  let v; try { v = await x4('pr.view', { short: true }); } catch (e) { return; }
+  if (v.fell) sp('프로세스 꺼짐 ' + v.fell, 'hi', '켜 둔 프로세스가 저절로 꺼졌습니다 — 명령 찾기 「프로세스」'); else if (v.on) sp('프로세스 ' + v.on, '', '작업대가 켜 둔 개발 서버·큐 워커');
+});
+X4('프로세스 — 개발 서버 · 큐 워커 · npm dev 켜고 끄기', '출력 · 포트 · 저절로 다시 켜기 · 코드 바뀜 알림', openProcs);
+
 /* ⑭ 리팩터링 미리 보기 — 이름 바꾸기(언어 서버 + 글자만 같은 곳) · Rector diff (서버 rectorprev.py) */
 async function renamePreview(ed) {
   ed = ed || editor; const m = ed && ed.getModel(), f = m && fileOfModel(m), pos = ed && ed.getPosition(), w = f && m.getWordAtPosition(pos);

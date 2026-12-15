@@ -1873,7 +1873,8 @@ class Runner:
             if mcp:
                 at = args.index("-p")
                 args[at:at] = ["--mcp-config", mcp]          # -p 앞에(--allowedTools 처럼 여러 값을 받는 옵션 뒤에 두지 않는다)
-            guard = guard_settings(tools, os.path.join(logs, jid), C)
+            guard = guard_settings(tools, os.path.join(logs, jid), C, say=os.path.join(self.jobs_dir, jid))
+            self.update_job(jid, say_ok=say_ready(C))      # 메신저가 「바로 전하기」 를 보일지
             if guard:
                 at = args.index("-p")
                 args[at:at] = ["--settings", guard]
@@ -2220,13 +2221,14 @@ def guard_tools(tools, C):
     return tools
 
 
-def guard_settings(tools, base, C):
+def guard_settings(tools, base, C, say=""):
     """작업에 거는 안전장치 훅(PreToolUse)의 --settings 파일, 걸 것이 없으면 "". 훅은 node 로 돈다.
     - 브라우저 도구가 있으면 browser-guard.js — 브라우저 동작(matcher mcp__browser__.*), Bash 로 브라우저 직접 조종(matcher Bash).
       보내기·삭제·결제 같은 단추는 사람이 '진행해도 됩니다' 라고 답하기 전엔 막는다.
     - Bash 가 정해진 명령만 허용된 작업(읽기 지시의 Bash(git log:*) 등)이면 bash-guard.js — git 의 파일 쓰기·외부 명령 옵션,
       명령 잇기를 막는다(2026-10-19 보안 점검: git log --output 으로 설정을 써서 아무 명령이나 돌릴 수 있었다).
       Read·Glob·Grep 에도(matcher Read|Glob|Grep) — 비밀 자리와 홈·드라이브 맨 위 통째 검색을 막는다(2026-10-28).
+    say 에 작업 파일 앞머리(<작업 폴더>/<id>)를 주면 하는 중에 보낸 말을 전하는 say-hook.js 도 건다(steer.py, 12-16).
     guard_tools 를 먼저 거친 목록이어야 한다(훅 파일이 없는 도구는 이미 빠져 있다)."""
     node = (find_tool("node") or "node").replace("\\", "/")
     hook = lambda js: {"type": "command", "command": '"%s" "%s"' % (node, js.replace("\\", "/"))}
@@ -2253,11 +2255,22 @@ def guard_settings(tools, base, C):
     # 어차피 무엇이든 읽을 수 있어 붙이지 않는다. node 가 없으면 예전처럼 Read 는 그대로 둔다(읽기 지시가 통째로 죽지 않게).
     if not bash_full and any(t in ("Read", "Glob", "Grep") for t in tools) and _guard_js(C, "bash-guard.js"):
         pre.append({"matcher": "Read|Glob|Grep", "hooks": [hook(_guard_js(C, "bash-guard.js"))]})
-    if not pre:
+    hooks = {"PreToolUse": pre} if pre else {}
+    if say and say_ready(C):
+        sh = hook(_guard_js(C, "say-hook.js"))
+        sh["command"] += ' "%s"' % say.replace("\\", "/")
+        hooks["PostToolUse"] = [{"matcher": "*", "hooks": [sh]}]
+        hooks["Stop"] = [{"hooks": [sh]}]
+    if not hooks:
         return ""
     path = base + ".guard.json"
-    C.write_json(path, {"hooks": {"PreToolUse": pre}})
+    C.write_json(path, {"hooks": hooks})
     return path
+
+
+def say_ready(C):
+    """도는 작업에 말을 전할 수 있나 — node 와 훅 파일이 있어야 한다."""
+    return bool(find_tool("node") and _guard_js(C, "say-hook.js"))
 
 
 def cap_error(res, cfg):

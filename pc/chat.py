@@ -58,6 +58,8 @@ from urllib.parse import parse_qs, urlparse
 
 import chat_runner
 import checkpoint                                         # ↶ 이 작업 전으로 되돌리기(11-26)
+import steer                                         # 도는 작업에 말 걸기(12-16)
+import prback                                        # PR 되돌려 맡기기(12-16)
 import dnc_more                                           # 넷째 묶음(11-30) — 규칙 제안 · 절전 막기
 import dnc_extra                                          # 셋째 묶음 뒷부분(11-26) — diff · 따로 해 보기 · 옆 질문 · 한도 · 남은 프로세스
 import wtscript                                           # 12-15 따로 돌리기 준비·실행 스크립트·포트 묶음
@@ -1274,6 +1276,92 @@ def sched_add(data):
     return {"ok": True, "scheduled": at, "key": key, "id": item["id"]}
 
 
+SAID_PATH = os.path.join(LOCALDATA, "said.json")   # 하는 중에 전한 말 {대화 key: [{ts, text, job}]} — 메일이 아니라 따로 남긴다
+
+
+def say_job(t):
+    """지금 말을 전할 수 있는 작업(이 PC 에서 도는 중이고 전하는 훅이 붙은 것), 없으면 None."""
+    if not t or t.get("status") != "running" or not t.get("job"):
+        return None
+    j = job_read(t["job"])
+    return j if j and j.get("status") == "running" and j.get("say_ok") else None
+
+
+def job_home(jid):
+    return next((d for d in (jobs_dir(), getattr(RUNNER, "jobs_dir", "")) if d and os.path.isfile(os.path.join(d, "%s.json" % jid))), "")
+
+
+def hold_say(key, hid):
+    """맡아 둔 말을 지금 하는 일에 바로 전한다(steer.py) — 멈추지 않는다. 전해진 게 확인되면 say_settle 이 대기열에서 뺀다."""
+    t = next((x for x in BOX.threads() if x["key"] == key), None)
+    j = say_job(t)
+    if not j:
+        raise ValueError("지금 이 PC 에서 도는 중인 일에만 바로 전할 수 있습니다 — 대기열에 두면 끝나고 이어서 보냅니다")
+    with HELD_LOCK:
+        h = load_held()
+        x = next((y for y in h.get(key, []) if y.get("id") == hid), None)
+        if not x:
+            raise ValueError("이미 보냈거나 지운 말입니다")
+        d = x.get("data") or {}
+        if d.get("files") or d.get("picks"):
+            raise ValueError("파일·선택지가 붙은 말은 바로 전할 수 없습니다 — 일이 끝나면 보냅니다")
+        if not x.get("say"):
+            x["say"] = {"job": j["id"], "name": steer.put(job_home(j["id"]), j["id"], hid, d.get("text"))}
+            x.pop("sched", None)
+            x.pop("until", None)
+            save_held(h)
+    BOX.version += 1
+    log("바로 전하기 T%s — 다음 도구가 끝날 때 (%s)" % (t.get("no"), j["id"]))
+    return {"ok": True, "say": True, "id": hid}
+
+
+def say_take_back(x):
+    """전하려던 말을 거둔다 → True 거둠(대기열로) · False 이미 전해짐."""
+    s = x.get("say")
+    if not s:
+        return True
+    home = job_home(s.get("job"))
+    return steer.withdraw(home, s["job"], s["name"]) if home else True
+
+
+def say_settle():
+    """전한 말을 대기열에서 빼 대화 기록으로 옮기고, 일이 끝나도록 못 전한 말은 표시를 떼어 평소처럼 보내게 한다. → 바뀐 개수"""
+    if not any(x.get("say") for v in load_held().values() for x in v):
+        return 0
+    n, done = 0, []
+    with HELD_LOCK:
+        h = load_held()
+        for key, items in h.items():
+            keep = []
+            for x in items:
+                s = x.get("say")
+                if not s:
+                    keep.append(x)
+                    continue
+                home, j = job_home(s.get("job")), job_read(s.get("job"))
+                said = bool(home) and steer.state(home, s["job"], s["name"]) == "said"
+                if not said and j and j.get("status") == "running":
+                    keep.append(x)                   # 아직 — 도구 하나가 길게 도는 중일 수 있다
+                    continue
+                if said or not say_take_back(x):
+                    done.append((key, {"ts": time.time(), "text": str((x.get("data") or {}).get("text") or ""), "job": s["job"]}))
+                else:
+                    x.pop("say", None)
+                    keep.append(x)
+                if home:
+                    steer.clear(home, s["job"], s["name"])
+                n += 1
+            h[key] = keep
+        for key, row in done:
+            steer.add_log(SAID_PATH, key, row)
+        if n:
+            save_held(h)
+    if n:
+        BOX.version += 1
+        log("바로 전하기 — 전함 %d · 못 전해 이어서 보냄 %d" % (len(done), n - len(done)))
+    return n
+
+
 def sched_threads(held):
     """새 지시 예약(new:…) — 목록에 보일 「예약」 대화. 메일이 아직 없으니 말은 비어 있고 맡아 둔 말 칸에만 나온다."""
     out = []
@@ -1294,6 +1382,9 @@ def sched_threads(held):
 def hold_cancel(key, hid):
     with HELD_LOCK:
         h = load_held()
+        x = next((y for y in h.get(str(key or ""), []) if y.get("id") == hid), None)
+        if x and not say_take_back(x):
+            raise ValueError("이미 전한 말입니다")
         h[str(key or "")] = [x for x in h.get(str(key or ""), []) if x.get("id") != hid]
         save_held(h)
         n = len(h.get(str(key or ""), []))
@@ -1307,8 +1398,11 @@ def held_paused(t, items):
 
 
 def hold_action(data):
-    """맡아 둔 말 다루기 — {key,id} 취소 · {key,id,move:-1|1} 순서 · {key,id,jump} 맨 앞으로 + 지금 일 멈춤 · {key,resume} 멈춘 대기열 이어서."""
+    """맡아 둔 말 다루기 — {key,id} 취소 · {key,id,move:-1|1} 순서 · {key,id,jump} 맨 앞으로 + 지금 일 멈춤 · {key,id,say} 지금 하는 일에 바로 전하기
+    · {key,resume} 멈춘 대기열 이어서."""
     key, hid = str(data.get("key") or ""), data.get("id")
+    if data.get("say"):
+        return hold_say(key, hid)
     if not (data.get("move") or data.get("jump") or data.get("resume")):
         return hold_cancel(key, hid)
     stop = False
@@ -1323,7 +1417,10 @@ def hold_action(data):
         elif i < 0:
             raise ValueError("이미 보냈거나 지운 말입니다")
         elif data.get("jump"):
+            if not say_take_back(items[i]):
+                raise ValueError("이미 전한 말입니다")
             x = items.pop(i)
+            x.pop("say", None)
             x["go"] = True
             x.pop("until", None)
             x.pop("limit", None)
@@ -1344,6 +1441,7 @@ def hold_action(data):
 
 def hold_flush():
     """맡아 둔 말 — 그 대화의 일이 끝났으면 맨 앞 하나를 보낸다(보내면 다시 '보냄' 이라 다음 것은 또 기다린다)."""
+    say_settle()
     h = load_held()
     if not any(h.values()):
         return 0
@@ -1383,7 +1481,7 @@ def hold_flush():
             if time.time() - float(item.get("ts") or 0) > 86400:     # 대화가 사라지고 하루 — 버린다
                 hold_cancel(key, item.get("id"))
             continue
-        if t.get("status") in HOLD_STATUSES or held_paused(t, items):
+        if t.get("status") in HOLD_STATUSES or held_paused(t, items) or item.get("say"):   # 전하는 중인 말은 say_settle 이 정리한 뒤에
             continue
         try:
             send(dict(item.get("data") or {}, key=key, now=True))
@@ -1924,6 +2022,44 @@ def pr_check(key, w):
              events=(w.get("events") or []) + ev, err="", at=time.time(), url=cur.get("url"), title=cur.get("title"), ci=cur["ci"])
     if ev:
         log("[PR] %s 새 일 %d개 — %s" % (w["ref"], len(ev), ev[0]["text"][:80]))
+    if w.get("auto"):
+        pr_back(key, w)
+    return w
+
+
+def pr_thread(key):
+    """되돌려 맡길 수 있는 대화 — 번호가 있고 수정 허용이어야 한다."""
+    t = next((x for x in BOX.threads() if x["key"] == key), None)
+    if not t or not t.get("no"):
+        raise ValueError("아직 번호가 없는 대화입니다 — 첫 회신이 오면 맡길 수 있습니다")
+    if t.get("mode") != "write":
+        raise ValueError("읽기 전용 대화라 고칠 수 없습니다 — 수정 허용 대화에서 쓰세요")
+    return t
+
+
+def pr_back(key, w, once=False):
+    """되돌려 맡기기(12-16) — CI 실패·충돌·리뷰를 이 대화의 대기열에 넣는다(지금 일이 있으면 끝난 뒤에). once 면 「지금 맡기기」 — 지난 기록과 상관없이 지금 걸린 것."""
+    try:
+        t = pr_thread(key)
+        cur = prback.look(w["ref"])
+        todo, back, why = prback.plan({} if once else w.get("back"), cur)
+        if once:
+            back = dict(w.get("back") or {}, **{k: v for k, v in back.items() if k != "tries"}, tries=0)   # 사람이 눌렀으면 횟수를 새로 센다
+        if todo["ci"] or todo["conflict"] or todo["said"]:
+            lg = prback.logs(w["ref"], todo["ci"])
+            hold_add({"text": prback.prompt(w["ref"], cur, todo, lg)}, t)
+            what = " · ".join(x for x in ("CI 실패" if todo["ci"] else "", "충돌" if todo["conflict"] else "", "리뷰 %d" % len(todo["said"]) if todo["said"] else "") if x)
+            w["backs"] = ((w.get("backs") or []) + [{"at": time.time(), "what": what}])[-20:]
+            log("[PR] %s 되돌려 맡김 T%s — %s" % (w["ref"], t["no"], what))
+        elif once:
+            raise ValueError("아직 검사가 도는 중입니다 — 끝난 뒤에 맡기세요" if cur["pending"] else "지금 실패한 검사나 충돌이 없습니다")
+        if why:
+            w["events"] = (w.get("events") or []) + [{"kind": "멈춤", "text": why, "at": time.time()}]
+        w.update(back=back, back_err="")
+    except Exception as e:
+        if once:
+            raise
+        w["back_err"] = str(e)[:300]
     return w
 
 
@@ -1932,15 +2068,10 @@ def pr_loop():
     while True:
         try:
             for key in list(pr_load()):
-                with PR_LOCK:
+                with PR_LOCK:                                                  # 보는 동안 켜고 끄면 덮어쓰거나 두 번 맡기지 않게 끝까지 잡는다
                     d = pr_load()
-                    if key not in d:
-                        continue
-                w = pr_check(key, dict(d[key]))
-                with PR_LOCK:
-                    d = pr_load()
-                    if key in d and d[key].get("ref") == w.get("ref"):
-                        d[key] = w
+                    if key in d:
+                        d[key] = pr_check(key, dict(d[key]))
                         _write_local(PR_PATH, d)
         except Exception:
             log("PR 확인 실패 — %s" % traceback.format_exc(limit=2))
@@ -1948,7 +2079,7 @@ def pr_loop():
 
 
 def pr_action(data):
-    """{key, ref} 지켜보기 시작 · {key, clear} 그만 · {key, ack} 쌓인 일 지우기 · {key, now} 지금 확인."""
+    """{key, ref} 지켜보기 시작 · {key, clear} 그만 · {key, ack} 쌓인 일 지우기 · {key, now} 지금 확인 · {key, auto: true|false} 저절로 되돌려 맡기기 · {key, fix} 지금 걸린 것 한 번 맡기기."""
     key = str(data.get("key") or "")
     if not key:
         raise ValueError("대화가 없습니다")
@@ -1962,6 +2093,15 @@ def pr_action(data):
             if not dnc_more.pr_parse(data["ref"]):
                 raise ValueError("PR 은 owner/repo#12 또는 https://github.com/owner/repo/pull/12 로 적어 주세요")
             d[key] = pr_check(key, {"ref": str(data["ref"]).strip()})
+        elif "auto" in data and key in d:
+            if data["auto"]:
+                pr_thread(key)
+                d[key].update(auto=True, back={})
+                pr_back(key, d[key])
+            else:
+                d[key].update(auto=False, back_err="")
+        elif data.get("fix") and key in d:
+            pr_back(key, d[key], once=True)
         elif data.get("now") and key in d:
             d[key] = pr_check(key, d[key])
         _write_local(PR_PATH, d)
@@ -2042,7 +2182,8 @@ def thread_extra(t, held):
         refs.update(int(x) for x in TREF_RE.findall(text))
     refs.discard(t.get("no"))
     items = held.get(t["key"], [])
-    hl = [{"id": x.get("id"), "ts": x.get("ts"), "until": x.get("until"), "go": bool(x.get("go")), "sched": bool(x.get("sched")),
+    hl = [{"id": x.get("id"), "ts": x.get("ts"), "until": x.get("until"), "go": bool(x.get("go")), "sched": bool(x.get("sched")), "say": bool(x.get("say")),
+           "plain": not ((x.get("data") or {}).get("files") or (x.get("data") or {}).get("picks")),
            "text": str((x.get("data") or {}).get("text") or "")[:400]}
           for x in items]
     first = next((m for m in t.get("msgs") or [] if not m.get("bot")), None)
@@ -2502,6 +2643,7 @@ class Box:
             t["archived"] = t["key"] in arch and (t.get("ts") or 0) <= float(arch[t["key"]] or 0)
             t.update(thread_extra(t, held))
             t["stall"] = stall_minutes(t)
+            t["can_say"] = bool(say_job(t))         # 「바로 전하기」 를 보일지(12-16)
             t["now"] = job_now(t)
             t["ports"] = PORTS.get(t.get("job")) if t.get("job") else []
             out.append(t)
@@ -3134,7 +3276,13 @@ def send(data):
         # 일하는 중인 대화에 이어 말하면 — 지금 일이 끝날 때까지 맡아 뒀다가 같은 대화로 보낸다(hold_loop)
         t = next((x for x in BOX.threads() if x["key"] == data["key"]), None)
         if t and t.get("no") and t.get("status") in HOLD_STATUSES:
-            return hold_add(data, t)
+            r = hold_add(data, t)
+            if data.get("say"):                     # 바로 전하기 — 못 전하면 이유를 알리고 대기열에 그대로 둔다
+                try:
+                    r.update(hold_say(t["key"], r["id"]))
+                except (ValueError, OSError) as e:
+                    r["say_error"] = str(e)
+            return r
     cfg, _ = load_cfg()
     files = clean_files(data.get("files"))
     subject, body, reply_to, shown = compose(cfg, data, BOX.threads())
@@ -3607,7 +3755,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 "jira_prefix": cfg.get("jira_prefix") or "",
                 "support_email": str(COMPANY.get("support_email") or "").strip(),    # 실패 카드의 ✉ 문의 — 없으면 기록 복사만
                 "threads": [{k: t.get(k) for k in ("key", "no", "title", "mode", "status", "ts", "last", "last_bot", "progress", "urgent", "unread", "archived",
-                                                    "job", "tags", "refs", "held", "stall", "folder", "now")} for t in BOX.threads()],
+                                                    "job", "tags", "refs", "held", "stall", "folder", "now", "can_say")} for t in BOX.threads()],
             })
         if u.path == "/api/thread":
             key = (parse_qs(u.query).get("key") or [""])[0]
@@ -3615,7 +3763,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if not t:
                 return self._send(404, {"error": "없는 대화"})
             saved = {str(x.get("mts")) for x in load_saved() if x["key"] == key}
-            return self._send(200, dict(t, reacts=load_reacts().get(key, {}), saved=sorted(saved)))
+            return self._send(200, dict(t, reacts=load_reacts().get(key, {}), saved=sorted(saved),
+                                        said=steer.load_log(SAID_PATH).get(key, [])))
         if u.path == "/api/saved":                                                  # ☆ 저장한 말 목록
             return self._send(200, {"saved": load_saved(), "reacts": REACTS})
         if u.path == "/api/office":                                                 # 🏢 사무실 — Lv·경험치·퀘스트·기록
@@ -4186,7 +4335,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self._send(200, AWAKE.configure(data))
             if u.path == "/api/rules":                                              # 규칙 제안 {id, dismiss} · {id, folder, text}
                 return self._send(200, rules_action(data))
-            if u.path == "/api/held":                                               # 맡아 둔 이어 말하기 {key,id} 취소 · move · jump · resume
+            if u.path == "/api/held":                                               # 맡아 둔 이어 말하기 {key,id} 취소 · move · jump · say · resume
                 return self._send(200, hold_action(data))
             if u.path == "/api/urgent":                                             # 🔥 급건 표시 {key, on}
                 return self._send(200, set_urgent(data.get("key"), bool(data.get("on"))))
@@ -4311,6 +4460,7 @@ def main():
     threading.Thread(target=AWAKE.loop, daemon=True, name="awake").start()
     threading.Thread(target=ACT.loop, daemon=True, name="activity").start()
     threading.Thread(target=SESS.loop, daemon=True, name="sessfind").start()
+    ide4_get().procs.begin()                                                   # 12-16 작업대 프로세스 — 꺼진 것 살피기
     threading.Thread(target=lambda: ide4_get().agents.loop(ide_on), daemon=True, name="agents").start()   # 4차 ⑦ 예약 에이전트 — 정해 둔 것이 없으면 할 일 없음
     mcp_setup()                                                                # 12-15 ④-1 D&C 도구 토큰·설정 파일
     PORTS.start()                                                              # 12-15 작업이 연 포트   # 12-15 세션 본문 색인(1분마다 늘어난 부분만)   # 12-15 창·앱 사용 시간(설정에서 켰을 때만 기록)

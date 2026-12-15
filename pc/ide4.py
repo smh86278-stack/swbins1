@@ -18,6 +18,7 @@ import phpfw
 import phpindex
 import phpsql
 import plantask
+import procs
 import rectorprev
 import remote
 import selfrev
@@ -44,6 +45,7 @@ class Ide4:
         self.agents = agenttask.Agents(os.path.join(localdata, "agents"), ai, log)
         self.plans = plantask.Plans(os.path.join(localdata, "plans"), ai, log, self.agents.limits)
         self.lh = lochist.LocalHistory(os.path.join(localdata, "lochist"))
+        self.procs = procs.Procs(localdata, log, blocked)
 
     def handle(self, name, d):
         fn = getattr(self, "do_" + name.replace(".", "_").replace("-", "_"), None) if name.replace(".", "").replace("-", "").isalnum() else None
@@ -275,6 +277,31 @@ class Ide4:
             raise ValueError("모르는 act")
         fn()
         return self.plans.view(self.root(d))
+
+    # ------------------------------------------------------ 프로세스 (12-16) — 개발 서버·큐 워커를 한곳에서
+    def do_pr_view(self, d):
+        return self.procs.count() if d.get("short") else self.procs.view(self.root(d))
+
+    def do_pr_put(self, d):
+        i = self.procs.put(self.root(d), d)
+        if d.get("start"):
+            self.procs.start(i)
+        return dict(self.procs.view(self.root(d)), id=i)
+
+    def do_pr_act(self, d):
+        act, i = d.get("act"), str(d.get("id") or "")
+        if act in ("start", "stop", "restart", "drop"):
+            getattr(self.procs, act)(i)
+        elif act in ("auto", "noauto"):
+            self.procs.flag(i, act == "auto")
+        elif act in ("allon", "alloff"):
+            self.procs.all(self.root(d), act == "allon")
+        else:
+            raise ValueError("모르는 act")
+        return self.procs.view(self.root(d))
+
+    def do_pr_log(self, d):
+        return self.procs.tail(str(d.get("id") or ""), int(d.get("at") or 0))
 
     # ------------------------------------------------------ PHP 깊이 — 색인·계층·이름 바꾸기
     def do_ph_warm(self, d):
