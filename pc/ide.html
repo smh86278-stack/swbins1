@@ -530,6 +530,7 @@ header .ib,header a.ib,.tbar .ib,#hunkBar .ib{white-space:nowrap;flex:none}
     <tr><td><kbd>Shift</kbd>+<kbd>F10</kbd> · <kbd>Ctrl</kbd>+<kbd>F5</kbd></td><td>실행 — 마지막 실행 구성(위 「▶」 단추). <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>F10</kbd> 고르기·만들기(package.json·composer 추천), <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F10</kbd> 지금 파일(테스트 파일이면 테스트). 터미널의 <b>파일:줄</b>을 누르면 그 줄로</td></tr>
     <tr><td>테스트 탭</td><td>unittest · pytest · phpunit 결과를 나무로 — 실패한 것 먼저, 두 번 누르면 그 줄, 「실패만 다시」</td></tr>
     <tr><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>R</kbd></td><td>.http 파일 요청 보내기(요청 위 「▶ 보내기」, <code>@이름 = 값</code> → <code>{{이름}}</code>, <code>###</code> 로 나눔) · 응답은 「⇠ 응답」 탭</td></tr>
+    <tr><td>요청 ↔ 코드</td><td>명령 찾기 「cURL 붙여 넣기 → .http 요청」(크롬 개발자 도구 「Copy as cURL」 bash·cmd 둘 다) · 요청 위 「⧉ 코드로」 → PHP cURL · Guzzle · curl 명령 복사(환경 값·토큰을 넣은 채로) · 「JSON → PHP 클래스」 — 고른 글·지금 탭(응답 탭·.json)·마지막 .http 응답에서 DTO 와 fromArray() 를 만듦(PHP 8.1 readonly 또는 7.4, 이름공간)</td></tr>
     <tr><td>.http 환경·OAuth·묶음</td><td>PhpStorm 과 같은 <code>http-client.env.json</code>·<code>http-client.private.env.json</code>(비밀 값, .gitignore 에) — 파일 맨 위 「환경: … ▾」로 고르면 <code>{{host}}</code> 등에. 환경의 <code>Security.Auth.&lt;id&gt;</code>(OAuth2 — Client Credentials·Password·Authorization Code·Refresh Token)를 <code>{{$auth.token("id")}}</code> 로 쓰면 토큰을 받아 이 PC 에만 두고 만료 전에 갱신. <code>{{$uuid}} {{$timestamp}} {{$isoTimestamp}} {{$randomInt}}</code>. 요청 위 주석 <code># @name 이름</code> · <code># @set 변수 = $.data[0].id</code>(또는 <code>header 이름</code>·<code>status</code>) — 다음 요청의 <code>{{변수}}</code> 로 · <code># @assert status == 200</code> · <code>$.items.length &gt; 0</code> · <code>body contains 성공</code> · <code>ms &lt; 500</code> · <code>$.x exists</code>. 맨 위 「▶▶ 모두 보내기」 — 차례로 보내고 「묶음 결과」 탭에 통과·실패 표</td></tr>
     <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd></td><td>마크다운 미리 보기(고치면 따라 바뀜) · 그림 파일은 열면 그림으로</td></tr>
     <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>`</kbd></td><td>브랜치 바꾸기·새로 만들기 (위 「⎇ 브랜치」 단추도) · 명령 찾기 「stash」 「로컬 기록」</td></tr>
@@ -2509,6 +2510,39 @@ async function httpCodeCopy(m, line) {
   catch (e) { toast(e.message); }
 }
 let lastCode = '';
+/* 12-15 JSON → PHP 클래스 — 고른 글 · 지금 탭(응답·.json) · 마지막 .http 응답 · 붙여 넣기 순으로 JSON 을 찾는다 */
+function jsonFrom(text) {
+  if (!text) return null;
+  const t = String(text), i = t.search(/[\[{]/);                            // 응답 탭은 머리(HTTP 200 …) 뒤에 본문이 있다
+  for (const start of [0, i, t.indexOf('\n\n{'), t.indexOf('\n\n[')].filter(x => x >= 0)) {
+    try { const v = JSON.parse(t.slice(start).trim()); if (v && typeof v === 'object') return v; } catch (e) {}
+  }
+  const m = /\n\n([\[{][\s\S]*)$/.exec(t); if (m) { try { return JSON.parse(m[1]); } catch (e) {} }
+  return null;
+}
+async function jsonToClass() {
+  let v = null, from = '', name = '';
+  const sel = editor && editor.getSelection && !editor.getSelection().isEmpty() ? editor.getModel().getValueInRange(editor.getSelection()) : '';
+  if (sel) { v = jsonFrom(sel); from = '고른 글'; }
+  if (!v && cur && cur.model) { v = jsonFrom(cur.model.getValue()); from = '이 탭'; if (v && cur.path) name = cur.path.split('/').pop().replace(/\.\w+$/, ''); }
+  if (!v && lastHttp) { v = jsonFrom(lastHttp.r.body); from = '마지막 .http 응답'; name = (lastHttp.rq.url.split('?')[0].split('/').filter(x => x && !/^\d+$/.test(x)).pop() || ''); }
+  if (!v) { const t = await askText('JSON 을 붙여 넣으세요(객체 {…} 나 객체 배열 [{…}])', '', { multi: true }); if (t == null) return; v = jsonFrom(t); from = '붙여 넣은 글'; }
+  if (!v) { toast('JSON 을 찾지 못했습니다'); return; }
+  const nm = await askText('클래스 이름 (' + from + '에서 읽음)', HttpCode._.pascal(name || 'Response'));
+  if (nm == null) return;
+  const ver = await askText('PHP 버전 — 8 = 8.1+ readonly 생성자 · 7 = 7.4 타입 속성\n이름공간도 쓰려면 뒤에 붙이세요(예: 8 App\\Dto)', store.get('jsonPhpVer', '8'));
+  if (ver == null) return;
+  const [vv, ns] = ver.trim().split(/\s+/, 2); store.set('jsonPhpVer', ver.trim());
+  let out; try { out = HttpCode.jsonToPhp(v, { name: nm.trim() || 'Response', php: vv === '7' ? 7 : 8, ns: ns || '' }); } catch (e) { toast(e.message); return; }
+  lastCode = out;
+  await loadMonaco();
+  const id = 'json2php::' + (nm.trim() || 'Response');
+  let t = tabs.find(x => x.id === id);
+  if (!t) { t = { kind: 'view', id, root: root && root.key, rootPath: root ? root.path : '', tab: (nm.trim() || 'Response') + '.php', label: '', model: monaco.editor.createModel('', 'php') }; tabs.push(t); }
+  t.label = 'JSON → PHP 클래스 — ' + from + ' (읽기 전용, 복사해서 쓰세요)'; t.model.setValue(out); t.view = null;
+  await show(t);
+  try { await navigator.clipboard.writeText(out); toast('만들어서 복사했어요'); } catch (e) { toast('만들었어요 — 탭에서 복사하세요'); }
+}
 let lastHttp = null;                                                          // 2차 ③ 마지막 .http 요청·응답 — 「Mock 규칙으로」
 function httpSetup() {
   if (!monaco.editor.registerCommand) return;
@@ -4104,7 +4138,7 @@ function cmdItems() {
     T('이 줄을 고친 커밋 보기', '', lineCommit), T('브랜치 바꾸기', 'Ctrl+Shift+`', () => quickOpen('branch')),
     T('stash — 넣어 두기·꺼내기', '', () => quickOpen('stash')), T('로컬 기록(저장 때 남은 판)', '', () => quickOpen('hist')),
     T('실행 — 마지막 구성', 'Shift+F10', runLast), T('실행 구성 고르기·만들기', 'Alt+Shift+F10', () => quickOpen('run')), T('지금 파일 실행·테스트', 'Ctrl+Shift+F10', runHere),
-    T('설정(편집기·EditorConfig)', 'Ctrl+Alt+S · Ctrl+,', openSettings), T('DB — MySQL 연결', '', () => quickOpen('mysql')), T('로그 보기', '로그 파일 따라가기·거르기·합치기', () => { tlAddTo = null; quickOpen('logs'); }), T('cURL 붙여 넣기 → .http 요청', '크롬 「Copy as cURL」(bash·cmd)도', curlPaste), T('.http 요청 → 코드로 복사', 'PHP cURL · Guzzle · curl', () => httpCodeCopy()), T('Mock API', '가짜 API 서버 — 규칙·지연·오류·요청 기록·웹훅', () => openMock()), T('Mock — 마지막 .http 응답으로 규칙 만들기', '', mkFromHttp), T('DB — SQLite 파일 열기', '트리에서 .db·.sqlite', () => quickOpen('file')),
+    T('설정(편집기·EditorConfig)', 'Ctrl+Alt+S · Ctrl+,', openSettings), T('DB — MySQL 연결', '', () => quickOpen('mysql')), T('로그 보기', '로그 파일 따라가기·거르기·합치기', () => { tlAddTo = null; quickOpen('logs'); }), T('JSON → PHP 클래스', '고른 글·이 탭·마지막 .http 응답 → DTO(fromArray)', jsonToClass), T('cURL 붙여 넣기 → .http 요청', '크롬 「Copy as cURL」(bash·cmd)도', curlPaste), T('.http 요청 → 코드로 복사', 'PHP cURL · Guzzle · curl', () => httpCodeCopy()), T('Mock API', '가짜 API 서버 — 규칙·지연·오류·요청 기록·웹훅', () => openMock()), T('Mock — 마지막 .http 응답으로 규칙 만들기', '', mkFromHttp), T('DB — SQLite 파일 열기', '트리에서 .db·.sqlite', () => quickOpen('file')),
     T('디버그 시작', 'Shift+F9', () => dbgStart()), T('PHP 웹 요청 받기 ' + (phpWeb.on ? '끄기' : '켜기'), '', () => { pane('dbg'); phpWebToggle(); }), T('PHP 내장 웹 서버로 띄우기(디버그)', '', () => { pane('dbg'); phpServe(); }), T('PHP 웹 디버그 — php.ini 줄', '', phpIni), T('디버그 칸', 'Alt+5', () => pane('dbg')), T('중단점 모두 보기', '', () => pane('dbg')),
     T('AI — 고른 부분 claude 에 묻기', 'Ctrl+Alt+Q', () => editor && aiAsk(editor)), T('AI — 고른 부분 고쳐 줘', 'Ctrl+Alt+I', () => editor && aiFix(editor)), T('AI 칸', '', () => { drawer('side'); pane('ai'); }),
     T('리팩터링 — 메서드 뽑기', 'Ctrl+Alt+M', () => editor && refactorDo(editor, 'method')), T('리팩터링 — 변수 뽑기', 'Ctrl+Alt+V', () => editor && refactorDo(editor, 'var')), T('리팩터링 — 변수 인라인', 'Ctrl+Alt+N', () => editor && refactorDo(editor, 'inline')), T('리팩터링 — 인자 바꾸기', 'Ctrl+F6', () => editor && sigDo(editor)), T('리팩터링 — 다른 파일로 옮기기', 'F6', () => editor && moveDo(editor)), T('AI 이어 쓰기', 'Alt+\\', () => editor && aiInline(editor)),

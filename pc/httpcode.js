@@ -199,5 +199,117 @@
     return p.join(' \\\n  ') + '\n';
   }
 
-  root.HttpCode = { words, fromCurl, toHttp, toPhpCurl, toGuzzle, toCurl, phpArr };
+  // ---------- JSON → PHP 클래스(12-15, quicktype 에서 기능만)
+  // opt: {name:'Order', php:8|7, ns:'App\\Dto', readonly:true}  → PHP 글자(클래스 여러 개, 안쪽부터)
+  const RESERVED = new Set(['class', 'list', 'array', 'string', 'int', 'float', 'bool', 'object', 'function', 'new', 'default', 'case', 'match', 'static', 'self', 'parent', 'null', 'true', 'false', 'void', 'mixed', 'iterable', 'callable', 'resource', 'namespace', 'use', 'interface', 'trait', 'enum', 'abstract', 'final', 'public', 'private', 'protected', 'readonly', 'echo', 'print', 'return', 'if', 'else', 'for', 'foreach', 'while', 'do', 'switch', 'break', 'continue', 'try', 'catch', 'throw', 'include', 'require', 'global', 'const', 'var', 'and', 'or', 'xor', 'clone', 'empty', 'isset', 'unset', 'exit', 'die', 'eval', 'goto', 'instanceof', 'insteadof', 'yield', 'fn', 'declare', 'extends', 'implements']);
+  function camel(k) {
+    let s = String(k).replace(/[^A-Za-z0-9_]+/g, '_').replace(/_+([A-Za-z0-9])/g, (a, c) => c.toUpperCase()).replace(/^_+|_+$/g, '');
+    if (!s) s = 'field';
+    if (/^\d/.test(s)) s = 'f' + s;
+    return s[0].toLowerCase() + s.slice(1);
+  }
+  function pascal(k) { const c = camel(k); return c[0].toUpperCase() + c.slice(1); }
+  function single(n) { return /ies$/i.test(n) ? n.slice(0, -3) + 'y' : /(ss|us|is)$/i.test(n) ? n : /(ses|xes|ches|shes)$/i.test(n) ? n.slice(0, -2) : /s$/i.test(n) && n.length > 1 ? n.slice(0, -1) : n + 'Item'; }
+
+  function jsonToPhp(value, opt) {
+    opt = opt || {};
+    const php8 = String(opt.php || 8) !== '7', ro = php8 && opt.readonly !== false, classes = [], used = new Set();
+    const uniq = n => { let x = RESERVED.has(n.toLowerCase()) ? n + 'Data' : n, i = 2; while (used.has(x.toLowerCase())) x = n + i++; used.add(x.toLowerCase()); return x; };
+    // 같은 키 여러 객체를 하나로 — {key: {types:Set, objs:[…], arrs:[…], n}}
+    function shape(objs) {
+      const f = new Map();
+      for (const o of objs) for (const [k, v] of Object.entries(o)) {
+        const e = f.get(k) || { types: new Set(), objs: [], items: [], n: 0 };
+        e.n++;
+        if (v === null) e.types.add('null');
+        else if (Array.isArray(v)) { e.types.add('array'); e.items.push(...v); }
+        else if (typeof v === 'object') { e.types.add('object'); e.objs.push(v); }
+        else e.types.add(typeof v === 'number' ? (Number.isInteger(v) ? 'int' : 'float') : typeof v === 'boolean' ? 'bool' : 'string');
+        f.set(k, e);
+      }
+      return f;
+    }
+    function scalar(types) {
+      const t = [...types].filter(x => x !== 'null');
+      if (t.length === 1) return t[0];
+      if (t.length === 2 && t.includes('int') && t.includes('float')) return 'float';
+      return t.length ? 'mixed' : 'mixed';
+    }
+    const GENERIC = new Set(['Item', 'Data', 'Result', 'Info', 'Detail', 'Value', 'Option', 'List', 'Row', 'Record', 'Entry', 'Node', 'Element', 'Meta']);
+    const child = (parent, n) => GENERIC.has(n) ? parent + n : n;
+    function build(name, objs) {
+      const cls = uniq(name), f = shape(objs), props = [], idx = classes.length;
+      classes.push(null);                                                // 자리만 — 안쪽 클래스가 먼저 나오게 뒤에 채운다
+      const pnames = new Set();
+      for (const [k, e] of f) {
+        let p = camel(k), i = 2; while (pnames.has(p)) p = camel(k) + i++; pnames.add(p);
+        const opt1 = e.n < objs.length || e.types.has('null');
+        let type, doc = '', from;
+        const src = '$data[' + pq(k) + ']';
+        if (e.types.has('object') && !e.types.has('array')) {
+          const c = build(child(cls, pascal(k)), e.objs); type = c;
+          from = opt1 ? 'isset(' + src + ') ? ' + c + '::fromArray(' + src + ') : null' : c + '::fromArray(' + src + ')';
+        } else if (e.types.has('array') && !e.types.has('object')) {
+          const objsIn = e.items.filter(x => x && typeof x === 'object' && !Array.isArray(x));
+          type = 'array';
+          if (objsIn.length && objsIn.length === e.items.length) {
+            const c = build(child(cls, pascal(single(k))), objsIn); doc = c + '[]';
+            from = 'array_map([' + c + '::class, ' + "'fromArray'" + '], ' + src + ' ?? [])';
+          } else {
+            const st = e.items.length ? scalar(shape(e.items.map(x => ({ x }))).get('x').types) : 'mixed';
+            doc = (st === 'mixed' ? 'mixed' : st) + '[]';
+            from = src + ' ?? []';
+          }
+        } else {
+          type = scalar(e.types);
+          from = opt1 ? src + ' ?? null' : src;
+        }
+        const nullable = opt1 && type !== 'mixed' && type !== 'array';
+        props.push({ k, p, type: (nullable ? '?' : '') + type, doc, from, opt: opt1 && type !== 'array' });
+      }
+      const L = [];
+      L.push((php8 && ro && opt.finalClass !== false ? 'final ' : '') + 'class ' + cls, '{');
+      if (php8) {
+        L.push('    public function __construct(');
+        for (const x of props.filter(y => !y.opt).concat(props.filter(y => y.opt))) {   // 기본값 있는 인자는 뒤로(8.1 경고)
+          if (x.doc) L.push('        /** @var ' + x.doc + ' */');
+          L.push('        public ' + (ro ? 'readonly ' : '') + x.type + ' $' + x.p + (x.opt ? ' = null' : '') + ',');
+        }
+        L.push('    ) {', '    }', '');
+      } else {
+        for (const x of props) {
+          if (x.doc) L.push('    /** @var ' + x.doc + ' */');
+          L.push('    public ' + x.type + ' $' + x.p + (x.opt ? ' = null' : x.type === 'array' ? ' = []' : '') + ';');
+        }
+        if (props.length) L.push('');
+      }
+      L.push('    public static function fromArray(array $data): self', '    {');
+      if (php8) {
+        L.push('        return new self(');
+        for (const x of props) L.push('            ' + x.p + ': ' + x.from + ',');
+        L.push('        );');
+      } else {
+        L.push('        $o = new self();');
+        for (const x of props) L.push('        $o->' + x.p + ' = ' + x.from + ';');
+        L.push('        return $o;');
+      }
+      L.push('    }', '}');
+      classes[idx] = L.join('\n');
+      return cls;
+    }
+    let top = value;
+    const rootName = pascal(opt.name || 'Root');
+    if (Array.isArray(top)) {
+      const objs = top.filter(x => x && typeof x === 'object' && !Array.isArray(x));
+      if (!objs.length) throw new Error('객체가 든 JSON 이어야 합니다');
+      build(single(rootName) === rootName + 'Item' ? rootName : pascal(single(rootName)), objs);
+    } else if (top && typeof top === 'object') build(rootName, [top]);
+    else throw new Error('객체({…})나 객체 배열([{…}])인 JSON 이어야 합니다');
+    const head = ['<?php', ''];
+    if (php8) head.splice(1, 0, '', 'declare(strict_types=1);');
+    if (opt.ns) head.push('namespace ' + String(opt.ns).replace(/[^\w\\]/g, '') + ';', '');
+    return head.join('\n') + '\n' + classes.reverse().join('\n\n') + '\n';
+  }
+
+  root.HttpCode = { words, fromCurl, toHttp, toPhpCurl, toGuzzle, toCurl, phpArr, jsonToPhp, _: { camel, pascal, single } };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -2,6 +2,7 @@
 import os
 import shutil
 import subprocess
+import tempfile
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -66,6 +67,25 @@ assert.strictEqual(sh, "curl \\\n  -X PATCH \\\n  'https://a' \\\n  -H 'A: it'\\
 const back = H.fromCurl(H.toCurl(req));
 assert.deepStrictEqual([back.method, back.url, back.body], [req.method, req.url, req.body]);
 assert.strictEqual(H.toHttp(req, '주문'), "### 주문\nPOST https://a.test/o?x=it's\nContent-Type: application/json\nX-Key: k\n\n" + req.body + '\n');
+// JSON → PHP 클래스
+const J = { order_no: 'A1', total: 1200, buyer: { name: '김', phone: null }, items: [{ sku: 'x', qty: 1 }, { sku: 'y', qty: 2, option: 'red' }], tags: ['a'], 'class': 'x', '2nd': 1 };
+const p8 = H.jsonToPhp(J, { name: 'order', ns: 'App\\Dto' });
+assert.ok(p8.includes('final class Order\n'));
+assert.ok(p8.includes('final class OrderItem\n'), '흔한 이름은 부모 이름을 붙인다');
+assert.ok(p8.includes('public readonly ?string $option = null,'));
+assert.ok(p8.indexOf('$option = null') > p8.indexOf('readonly int $qty'), '기본값 있는 인자는 뒤로');
+assert.ok(p8.includes("orderNo: $data['order_no'],"));
+assert.ok(p8.includes("items: array_map([OrderItem::class, 'fromArray'], $data['items'] ?? []),"));
+assert.ok(p8.includes('/** @var string[] */'));
+assert.ok(p8.includes('$f2nd'));
+assert.ok(p8.indexOf('class OrderBuyer') < 0 && p8.indexOf('class Buyer') < p8.indexOf('class Order\n'), '안쪽 클래스가 먼저');
+const p7 = H.jsonToPhp([{ id: 1 }, { id: 2.5, name: 'n' }], { name: 'products', php: 7 });
+assert.ok(p7.includes('class Product\n') && !p7.includes('readonly') && !p7.includes('strict_types'));
+assert.ok(p7.includes('public float $id;'));
+assert.ok(p7.includes("$o->name = $data['name'] ?? null;"));
+assert.throws(() => H.jsonToPhp(3));
+assert.strictEqual(H._.single('categories'), 'category'); assert.strictEqual(H._.single('status'), 'status'); assert.strictEqual(H._.single('boxes'), 'box');
+require('fs').writeFileSync(process.argv[2], p8); require('fs').writeFileSync(process.argv[3], p7);
 console.log('ok');
 """
 
@@ -80,9 +100,19 @@ def _node():
 class HttpCodeTest(unittest.TestCase):
     @unittest.skipUnless(_node(), "node 가 없음")
     def test_httpcode_js(self):
-        r = subprocess.run([_node() or "node", "-e", JS, os.path.join(HERE, "httpcode.js")], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
-        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertIn("ok", r.stdout)
+        tmp = tempfile.mkdtemp(prefix="hcode-")
+        try:
+            a, b = os.path.join(tmp, "p8.php"), os.path.join(tmp, "p7.php")
+            r = subprocess.run([_node() or "node", "-e", JS, os.path.join(HERE, "httpcode.js"), a, b], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertIn("ok", r.stdout)
+            php = shutil.which("php")
+            if php:                                           # 만든 PHP 가 문법에 맞나(이 PC 의 php 로)
+                for f in (a, b):
+                    lint = subprocess.run([php, "-l", f], capture_output=True, text=True, errors="replace", timeout=60)
+                    self.assertEqual(lint.returncode, 0, lint.stdout + lint.stderr)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
 
 
 if __name__ == "__main__":
