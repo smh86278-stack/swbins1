@@ -601,3 +601,86 @@ function rcDraw(t) {
   }
 }
 X4('Rector 미리 보기 — diff 를 보고 고른 파일만', 'rector process --dry-run · rector.php', openRector);
+
+/* ⑬ 의존성 그래프 — 폴더 그림 · 순환 · 계층 규칙 · 영향 (서버 depgraph.py) */
+async function openDeps(impact) {
+  const R = localRoot(); if (!R) return;
+  const t = await openPanel('dg' + R.key, '⬡ 의존성', '의존성 그래프 — ' + R.name, dgDraw, { R });
+  if (impact) dgImpact(t, impact === true ? [] : impact);
+}
+const dgCall = (t, act, b) => x4('dg.view', Object.assign({ root: t.R.key, depth: t.depth || 2, act }, b));
+async function dgLoad(t) { t.stat = '읽는 중…'; if (cur === t && t.bar) t.bar.lastChild.textContent = t.stat; try { t.v = await dgCall(t, ''); t.stat = ''; } catch (e) { t.stat = e.message; } if (cur === t) panelShow(t); }
+async function dgImpact(t, paths) { try { const v = await dgCall(t, 'impact', { paths }); t.side = { title: paths.length ? paths[0] + ' 을(를) 바꾸면' : '커밋 안 한 파일 ' + v.starts.length + '개의 영향', impact: v }; } catch (e) { toast(e.message); return; } if (cur === t) { panelShow(t); const s = $('#dgSide'); if (s) s.scrollIntoView(); } }
+function dgDraw(t) {
+  const v = t.v, dep = el('select'); for (const n of [1, 2, 3, 4]) { const o = el('option', '', '폴더 ' + n + '단계'); o.value = n; dep.append(o); } dep.value = t.depth || 2; dep.onchange = () => { t.depth = +dep.value; t.side = null; t.on = ''; dgLoad(t); };
+  const f = curFilePath(t);
+  t.bar.append(el('b', '', '의존성'), dep, pBtn('↻', '다시 읽기(바뀐 파일만)', () => dgLoad(t)), pBtn('커밋 안 한 것의 영향', '지금 바뀐 파일을 쓰는 파일들과 돌려 볼 테스트', () => dgImpact(t, [])));
+  if (f) t.bar.append(pBtn('「' + f.split('/').pop() + '」의 영향', f, () => dgImpact(t, [f])));
+  t.bar.append(pBtn(v && v.rules ? '규칙 고치기' : '규칙 만들기', '.claude/layers.json — 견본은 지금 모습 그대로 허용', async () => { try { const r = await dgCall(t, 'rules'); dirCache = {}; drawTree(); openFile(r.path, false, 0, t.R); } catch (e) { toast(e.message); } }), el('span', 'k', t.stat || ''));
+  if (!v) { if (!t.stat) dgLoad(t); return; }
+  const B = t.body;
+  B.append(el('div', 'tl-more', '파일 ' + v.files + '개 · 이어짐 ' + v.links + ' · 순환 ' + v.ncycles + (v.rules ? ' · 규칙 어김 ' + v.nvio : '') + (v.cut ? ' · ⚠ 커서 다 못 읽음' : '') + (v.gmore ? ' · 많이 이어진 폴더 60개만 그림' : '')));
+  if (v.ruleerr) B.append(el('div', 'pn-t err', v.ruleerr));
+  if (v.gedges.length) B.append(dgSvg(t, v)); else B.append(el('div', 'tl-more', '폴더끼리 이어진 것이 없습니다 — 단계를 바꿔 보세요'));
+  const jump = (p, l) => openFile(p, false, l || 0, t.R), row = (tag, cls, main, sub, fn) => { const r = el('div', 'pn-r'), m = el('div', 'm'); m.append(el('div', '', main)); if (sub) m.append(el('div', 'k', sub)); if (tag) r.append(el('span', 'tag ' + cls, tag)); r.append(m); if (fn) r.onclick = fn; return r; };
+  if (t.side) {
+    const h = el('div', 'pn-h', t.side.title); h.id = 'dgSide'; h.append(pBtn('닫기', '', () => { t.side = null; t.on = ''; panelShow(t); })); B.append(h);
+    const s = t.side;
+    if (s.impact) {
+      const L = s.impact.list, tests = L.filter(x => x.test);
+      B.append(el('div', 'tl-more', L.length ? '바로 쓰는 파일 ' + L.filter(x => x.d === 1).length + ' · 거쳐서 ' + L.filter(x => x.d > 1).length + ' · 그중 테스트 ' + tests.length : '이 파일을 쓰는 곳을 찾지 못했습니다(동적 호출은 안 나옵니다)'));
+      if (L.length) { const r = el('div', 'pn-r'); r.append(pBtn('claude 에게 영향 검토', '바뀐 파일과 쓰는 파일 목록을 claude 터미널 입력 칸에', () => toClaude('아래 파일을 바꿨습니다(또는 바꾸려 합니다). 이 파일들을 쓰는 곳이 깨지지 않는지 실제 코드를 읽고 확인해 주세요. 고치기 전에 먼저 알려 주세요.\n[바뀌는 파일]\n' + s.impact.starts.join('\n') + '\n[쓰는 파일 — 거리]\n' + L.slice(0, 80).map(x => x.d + ' ' + x.path).join('\n')))); B.append(r); }
+      for (const x of tests.concat(L.filter(x => !x.test))) B.append(row(x.test ? '테스트' : x.d === 1 ? '바로' : x.d + '단계', x.test ? 'good' : x.d === 1 ? 'warn' : '', x.path, x.d > 1 ? x.via + ' 을(를) 거쳐' : '', () => jump(x.path)));
+    } else if (s.pairs) for (const x of s.pairs) B.append(row('', '', x.from + ':' + x.line, '→ ' + x.to, () => jump(x.from, x.line)));
+    else for (const [p, i, o] of s.files) { const r = row('', '', p, '쓰는 곳 ' + i + ' · 쓰는 것 ' + o, () => jump(p)); r.append(pBtn('영향', '', e => { e.stopPropagation(); dgImpact(t, [p]); })); B.append(r); }
+  }
+  if (v.vio.length) { B.append(el('div', 'pn-h', '계층 규칙을 어긴 곳 ' + v.nvio)); for (const x of v.vio) B.append(row(x.a + ' → ' + x.b, 'bad', x.from + ':' + x.line, '→ ' + x.to, () => jump(x.from, x.line))); }
+  if (v.cycles.length) {
+    B.append(el('div', 'pn-h', '순환 ' + v.ncycles + ' — 서로 물고 있어 따로 떼거나 시험하기 어려운 묶음'));
+    for (const c of v.cycles) { const r = el('div', 'pn-r'), m = el('div', 'm'); m.append(el('b', '', c.n + '개 파일')); for (const x of c.ring) { const a = el('div', 'k', x.from + ':' + x.line + ' → ' + x.to); a.style.cursor = 'pointer'; a.onclick = e => { e.stopPropagation(); jump(x.from, x.line); }; m.append(a); } if (c.n > c.ring.length) m.append(el('div', 'k', '가장 짧은 고리만 보임 · 묶음 전체: ' + c.files.slice(0, 12).map(p => p.split('/').pop()).join(', ') + (c.n > 12 ? ' …' : '')));
+      r.append(el('span', 'tag bad', '순환'), m, pBtn('claude 로', '끊을 방법을 물어봅니다', () => toClaude('아래 순환 참조를 끊을 가장 작은 방법을 코드를 읽고 제안해 주세요. 아직 고치지는 마세요.\n' + c.ring.map(x => x.from + ':' + x.line + ' → ' + x.to).join('\n')))); B.append(r); }
+  }
+  if (v.top.length) { B.append(el('div', 'pn-h', '많이 쓰이는 파일 — 바꿀 때 조심')); for (const [p, i, o] of v.top.slice(0, 15)) { const r = row(i + '곳', '', p, '이 파일이 쓰는 것 ' + o, () => jump(p)); r.append(pBtn('영향', '', e => { e.stopPropagation(); dgImpact(t, [p]); })); B.append(r); } }
+}
+function curFilePath(t) { const x = [...tabs].reverse().find(q => q.kind === 'file' && q.rootPath === t.R.path && q.id === t.last) || tabs.filter(q => q.kind === 'file' && q.rootPath === t.R.path).pop(); return x ? x.path : ''; }
+function dgSvg(t, v) {
+  const NS = 'http://www.w3.org/2000/svg', S = (n, a, tx) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); if (tx != null) e.textContent = tx; return e; };
+  const names = new Set(v.groups.filter(g => g.in + g.out).map(g => g.name)), E = v.gedges.filter(([a, b]) => names.has(a) && names.has(b)), G = v.groups.filter(g => names.has(g.name));
+  const comp = {}; v.gcycles.forEach((c, i) => c.forEach(n => { comp[n] = 'c' + i; }));
+  const rank = {}, left = new Set(G.map(g => g.name)), tail = []; let k0 = 0;                                     // 거꾸로 가는 선이 가장 적게 되는 차례(들어오는 것이 없으면 앞, 나가는 것이 없으면 뒤, 나머지는 나감-들어옴이 큰 것부터)
+  while (left.size) {
+    const o = {}, i = {}; for (const [a, b, n] of E) if (left.has(a) && left.has(b)) { o[a] = (o[a] || 0) + n; i[b] = (i[b] || 0) + n; }
+    const L = [...left], sink = L.find(n => !o[n]), src = L.find(n => !i[n]);
+    if (sink != null) { tail.unshift(sink); left.delete(sink); } else { const p = src != null ? src : L.sort((x, y) => (o[y] - i[y]) - (o[x] - i[x]))[0]; rank[p] = k0++; left.delete(p); }
+  }
+  tail.forEach(n => { rank[n] = k0++; });
+  const lev = {}, back = (a, b) => rank[b] < rank[a];                                                             // 쓰는 쪽이 왼쪽, 쓰이는 쪽이 오른쪽 — 거꾸로 가는 선이 순환을 만드는 선
+  for (const g of G.slice().sort((x, y) => rank[y.name] - rank[x.name])) lev[g.name] = Math.max(0, ...E.filter(e => e[0] === g.name && !back(e[0], e[1])).map(e => lev[e[1]] + 1));
+  const top = Math.max(0, ...G.map(g => lev[g.name]));
+  const cols = []; for (const g of G) { const c = top - lev[g.name]; (cols[c] = cols[c] || []).push(g); }
+  const used = cols.filter(Boolean), pos = {}, W = 170, H = 40, GX = 64, GY = 16;
+  used.forEach((c, i) => {                                                                                       // 앞 칸 이웃의 가운데로 줄 세우기 — 선이 덜 꼬이게
+    const mid = g => { const ys = E.filter(e => e[1] === g.name && pos[e[0]]).map(e => pos[e[0]].y); return ys.length ? ys.reduce((a, b) => a + b, 0) / ys.length : 1e9; };
+    c.map(g => [comp[g.name] || '', mid(g), g]).sort((a, b) => a[1] - b[1] || (a[0] < b[0] ? -1 : 1)).forEach(([, , g], j) => { pos[g.name] = { x: 14 + i * (W + GX), y: 14 + j * (H + GY) }; });
+  });
+  const w = 28 + used.length * (W + GX) - GX, h = 28 + Math.max(1, ...used.map(c => c.length)) * (H + GY), box = el('div', 'dg-w'), svg = S('svg', { viewBox: `0 0 ${w} ${h}`, style: `display:block;width:100%;max-width:${w}px;min-width:${Math.round(w * 0.62)}px` });
+  const vio = new Set(v.vio.map(x => x.from.split('/').slice(0, -1).slice(0, v.depth).join('/') + '>' + x.to.split('/').slice(0, -1).slice(0, v.depth).join('/')));
+  for (const [a, b, n] of E) {
+    const p = pos[a], q = pos[b], rev = q.x <= p.x, x1 = rev ? p.x : p.x + W, x2 = rev && q.x < p.x ? q.x + W : q.x, y1 = p.y + H / 2 + (rev ? 8 : 0), y2 = q.y + H / 2 + (rev ? 8 : 0), k = rev ? -46 : 46;
+    const same = p.x === q.x, d = same ? `M${p.x} ${y1} C${p.x - 46} ${y1} ${q.x - 46} ${y2} ${q.x} ${y2}` : `M${x1} ${y1} C${x1 + k} ${y1} ${x2 - k} ${y2} ${x2} ${y2}`;
+    const cyc = comp[a] && comp[a] === comp[b] && back(a, b), bad = cyc || vio.has(a + '>' + b), e = S('path', { d, 'stroke-width': Math.min(6, 1 + Math.log2(n)), class: (bad ? 'bad' : '') + (t.on && t.on !== a && t.on !== b ? ' dim' : '') });
+    e.append(S('title', {}, a + ' → ' + b + ' · ' + n + '곳' + (bad ? (vio.has(a + '>' + b) ? ' · 규칙 어김' : '') + (cyc ? ' · 순환을 만드는 선' : '') : '')));
+    e.onclick = async () => { try { t.side = { title: a + ' → ' + b, pairs: (await dgCall(t, 'pair', { a, b })).list }; panelShow(t); } catch (x) { toast(x.message); } };
+    svg.append(e);
+  }
+  for (const g of G) {
+    const p = pos[g.name], n = S('g', { class: 'n' + (comp[g.name] ? ' cy' : '') + (t.on === g.name ? ' on' : ''), transform: `translate(${p.x},${p.y})` }), nm = g.name.length > 24 ? '…' + g.name.slice(-23) : g.name;
+    n.append(S('rect', { width: W, height: H }), S('text', { x: 8, y: 16 }, nm), S('text', { x: 8, y: 32, class: 'k' }, '파일 ' + g.files + ' · 쓰임 ' + g.in + ' · 씀 ' + g.out), S('title', {}, g.name));
+    n.onclick = async () => { if (t.on === g.name) { t.on = ''; t.side = null; panelShow(t); return; } t.on = g.name; try { t.side = { title: g.name, files: (await dgCall(t, 'inside', { a: g.name })).list }; } catch (x) { toast(x.message); } panelShow(t); };
+    svg.append(n);
+  }
+  box.append(svg); if (svg.querySelector('path.bad')) { const z = el('div'); z.append(el('div', 'tl-more', '빨간 선 = 거꾸로 가서 순환을 만들거나 규칙을 어기는 곳 — 누르면 그 줄들'), box); return z; } return box;
+}
+X4('의존성 그래프 — 폴더 그림 · 순환 · 계층 규칙', 'PHP · JS/TS · 파이썬 · .claude/layers.json', () => openDeps());
+X4('영향 보기 — 커밋 안 한 것이 어디까지 번지나', '바뀐 파일을 쓰는 파일 · 돌려 볼 테스트', () => openDeps(true));
+X4('영향 보기 — 지금 파일을 쓰는 곳 전부', '거쳐서 쓰는 곳까지', () => { if (cur && cur.kind === 'file') openDeps([cur.path]); else toast('파일 탭에서 쓸 수 있습니다'); });

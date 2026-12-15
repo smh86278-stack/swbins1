@@ -8,6 +8,7 @@ import time
 import agenttask
 import covread
 import cronmon
+import depgraph
 import ide
 import idehooks
 import lochist
@@ -28,6 +29,7 @@ class Ide4:
         self.spruns = {}                                       # ⑨ 초안 실행 id → (폴더, 이름, 단계, 그때 지문 둘)
         self.hooks = idehooks.Hooks(os.path.join(localdata, "ide-hooks.json"), blocked, log)
         self.rector = rectorprev.Rector(log)
+        self.deps = depgraph.Graph()
         self.smap = sessmap.SessionMap()
         self.agents = agenttask.Agents(os.path.join(localdata, "agents"), ai, log)
         self.lh = lochist.LocalHistory(os.path.join(localdata, "lochist"))
@@ -218,3 +220,19 @@ class Ide4:
 
     def do_rc_conf(self, d):
         return {"path": rectorprev.make_conf(self.root(d))}
+
+    # ------------------------------------------------------ ⑬ 의존성 그래프
+    def do_dg_view(self, d):
+        r, dep = self.root(d), max(1, min(6, int(d.get("depth") or 2)))
+        e, cut = self.deps.build(r)
+        act = d.get("act") or ""
+        if act == "pair":
+            return {"list": depgraph.pair(e, str(d.get("a")), str(d.get("b")), dep)}
+        if act == "inside":
+            return {"list": depgraph.inside(e, str(d.get("a")), dep)}
+        if act == "impact":                                    # paths 가 없으면 커밋 안 한 파일들
+            ps = [str(p) for p in d.get("paths") or []] or [x["path"] for x in ide.changes(r)]
+            return {"starts": [p for p in ps if p in e], "other": [p for p in ps if p not in e], "list": depgraph.impact(e, ps)[:2000]}
+        if act == "rules":
+            return {"path": depgraph.make_rules(r, e)}
+        return depgraph.summary(r, e, cut, dep)
