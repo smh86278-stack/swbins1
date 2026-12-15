@@ -80,6 +80,7 @@ import notes                                              # 📝 노트(12-03) �
 import mock                                               # 2차 ③ 작업대 Mock API(12-14) — 127.0.0.1 가짜 API 서버
 import todos                                              # 12-11 칸반 「할 일」 — 내 할 일 · Jira 가져오기 · 시간 기록
 import activity                                           # 12-15 창·앱 사용 시간(켜야 기록, 이 PC 에만)
+import intercept                                          # 12-15 ⑨ 작업대 HTTP 가로채기 프록시 — 127.0.0.1, 기록은 메모리에만
 import webprev                                            # 12-15 ⑥ 작업대 미리 보기 브라우저 칸 — localhost 개발 서버를 탭 안에서
 
 if len(sys.argv) > 2 and sys.argv[1] == "--term-hook":     # exe 판 — 작업대 터미널 claude 의 훅(ⓑ 상태)만 하고 바로 끝(창·서버 없음)
@@ -1765,6 +1766,7 @@ def ide_log_ok(path):
 
 
 MOCK = mock.Mock(os.path.join(LOCALDATA, "ide-mock.json"), os.path.join(LOCALDATA, "ide-mock-log.jsonl"))
+ICPT = intercept.Intercept(os.path.join(LOCALDATA, "ide-intercept.json"), block=(PORT,))   # 12-15 ⑨ 메신저를 다시 켜면 꺼진 채로
 WEBPREV = webprev.Preview(block=(PORT,))                  # 12-15 ⑥ 메신저 포트는 미리 보기로 못 열게  # 2차 ③ Mock API — 메신저를 다시 켜면 꺼진 채로(기록은 남음, 12-15)
 
 
@@ -3370,6 +3372,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     return self._send(200, tr.info()) if tr else self._send(404, {"error": "그 테스트 실행이 없습니다(메신저가 다시 떴을 수 있음)"})
                 if u.path == "/api/ide/mock":                                        # 2차 ③ Mock API 설정·켜짐
                     return self._send(200, MOCK.info())
+                if u.path == "/api/ide/icpt":                                        # 12-15 ⑨ 가로채기 설정·기록 {after}
+                    return self._send(200, ICPT.log_after(int(arg("after")) if arg("after").isdigit() else 0))
                 if u.path == "/api/ide/mocklog":                                     # 2차 ③ 받은 요청 {after}
                     return self._send(200, MOCK.log_after(int(arg("after")) if arg("after").isdigit() else 0))
                 if u.path == "/api/ide/logs":                                        # 2차 ② 넣어 둔 로그 파일·폴더
@@ -3806,6 +3810,28 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     if act == "verify":                                             # 12-15 서명 확인 {seq, secret, header, scheme, algo}
                         return self._send(200, MOCK.verify(data.get("seq") or 0, data.get("secret"), data.get("header"),
                                                            data.get("scheme") or "hex", data.get("algo") or "sha256"))
+                    return self._send(400, {"error": "모르는 act"})
+                except ValueError as e:
+                    return self._send(400, {"error": str(e)})
+            if u.path == "/api/ide/icpt":                                           # 12-15 ⑨ 가로채기 {act: save·start·stop·clear·get·answer·curl}
+                if not ide_on():
+                    return self._send(403, {"error": "작업대가 꺼져 있습니다 — 메신저 설정에서 켜 주세요"})
+                try:
+                    act = data.get("act")
+                    if act == "save":
+                        return self._send(200, ICPT.save(data.get("conf")))
+                    if act in ("start", "stop"):
+                        log("[작업대] 가로채기 %s" % act)
+                        return self._send(200, ICPT.start() if act == "start" else ICPT.stop())
+                    if act == "clear":
+                        return self._send(200, ICPT.clear())
+                    if act == "get":
+                        return self._send(200, ICPT.get(data.get("seq") or 0))
+                    if act == "curl":
+                        return self._send(200, {"text": intercept.curl_of(ICPT.get(data.get("seq") or 0))})
+                    if act == "answer":                                             # 멈춘 요청 {seq, how: send·pass·drop, method, url, headers, body}
+                        return self._send(200, ICPT.answer(data.get("seq") or 0, data.get("how"), data.get("method"), data.get("url"),
+                                                           data.get("headers"), data.get("body")))
                     return self._send(400, {"error": "모르는 act"})
                 except ValueError as e:
                     return self._send(400, {"error": str(e)})

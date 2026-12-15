@@ -248,6 +248,12 @@ main{grid-row:2;display:grid;grid-template-rows:32px minmax(0,1fr) auto;min-widt
 /* 2차 ③ Mock API */
 #mockView{position:absolute;inset:0;display:grid;grid-template-rows:auto minmax(0,1fr);background:var(--solid)}
 #mockView[hidden]{display:none}
+#icView{position:absolute;inset:0;display:grid;grid-template-rows:auto minmax(0,1fr);background:var(--solid)} #icView[hidden]{display:none} #icView .lbar{flex-wrap:wrap} #icView .lbar>b{flex:none;white-space:nowrap} #icPort{width:6em;flex:none!important} #icTarget{flex:1;min-width:16em} #icRx{width:16em} #icStat{color:var(--muted);font-size:12px} #icRun.on{color:var(--gadd)}
+.ic-body{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);min-height:0} .ic-body>div{overflow:auto;min-height:0;border-right:1px solid var(--line)}
+.ic-l{display:flex;gap:8px;padding:3px 8px;font:12px var(--mono);cursor:default;border-left:3px solid transparent} .ic-l:hover{background:color-mix(in srgb,var(--line) 35%,transparent)} .ic-l.on{background:color-mix(in srgb,var(--line) 60%,transparent);border-left-color:var(--gmod)}
+.ic-l .u{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .ic-l .st{min-width:4.5em;text-align:right} .ic-l.wait{background:#fbeccb;border-left-color:#e0a92e} .ic-l.error .st,.ic-l.drop .st{color:#b3412f} .ic-l.tunnel{opacity:.6} .ic-l .k{color:var(--muted)}
+#icDet{padding:8px 10px} #icDet h4{margin:10px 0 4px;font-size:12.5px} #icDet pre{background:#f6f2e8;padding:6px;font:12px Consolas,monospace;white-space:pre-wrap;word-break:break-all;max-height:22em;overflow:auto;margin:0}
+#icDet textarea,#icDet input.u{width:100%;font:12px Consolas,monospace} #icDet textarea{min-height:7em} #icDet .acts{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
 #webView{position:absolute;inset:0;display:grid;grid-template-rows:auto minmax(0,1fr);background:var(--solid)} #webView[hidden]{display:none}
 #wbUrl{flex:1;min-width:12em;font:12.5px Consolas,monospace} #wbWrap{position:relative;overflow:auto;background:#e8e4da} #wbWrap iframe{display:block;border:0;width:100%;height:100%;margin:0 auto;background:#fff} #wbWrap iframe.dev{box-shadow:0 0 0 1px #8b8577,0 6px 24px rgba(0,0,0,.18)}
 #wbPick.on{background:#e0a92e;color:#fff} .wbpick pre{max-height:12em;overflow:auto;background:#f6f2e8;padding:6px;font:12px Consolas,monospace;white-space:pre-wrap;word-break:break-all} .wbpick textarea{width:100%;min-height:5em}
@@ -468,7 +474,7 @@ header .ib,header a.ib,.tbar .ib,#hunkBar .ib{white-space:nowrap;flex:none}
     <div id="logView" hidden><div class="lbar"><b id="logTitle">로그</b><label id="logAllL"><input type="checkbox" id="logAll"> 모든 브랜치</label><input id="logQ" type="search" placeholder="메시지·이름·번호로 거르기" autocomplete="off"><button class="ib" id="logReload" title="다시 읽기">다시 읽기</button></div>
       <div class="lbody"><div id="logList"></div><div id="logDetail"></div></div></div><div id="dbView" hidden><div class="lbar"><b>DB</b><span id="dbSrc"></span><label class="dbw" title="끄면 읽기 전용(SQLite mode=ro · MySQL READ ONLY 트랜잭션)"><input type="checkbox" id="dbWrite"> 쓰기 허용</label><button class="ib" id="dbReload" title="표 목록 다시">↻</button><button class="ib" id="dbRun" title="실행 — Ctrl+Enter (고른 부분만)">▶ 실행</button><button class="ib" id="dbCsv" title="결과를 CSV 로 복사">CSV 복사</button><button class="ib" id="dbEr" title="ER 다이어그램 — 표·관계(FK·이름으로 추정)">ER</button><span id="dbStat"></span></div>
       <div class="dbody"><div id="dbTables"></div><div class="dmain"><textarea id="dbSql" spellcheck="false" placeholder="SELECT … — Ctrl+Enter 실행 (고른 부분만 돌림)"></textarea><div id="dbEdit" hidden><b>✎</b><span class="g" id="dbEdInfo"></span><button class="ib" id="dbAddRow" title="빈 줄 더하기 — 비워 둔 칸은 기본값">＋ 줄</button><button class="ib" id="dbDelRow" title="# 칸을 눌러 고른 줄 지우기 (Delete)">− 고른 줄</button><button class="ib" id="dbUndo" title="아직 안 적용한 바꾸기 모두 버리기">되돌리기</button><button class="ib" id="dbApply" title="바꾼 것을 한 트랜잭션으로 — 문장을 먼저 보여 줌">적용</button></div><div id="dbGrid"></div></div></div></div>
-    <div id="tailView" hidden><div class="lbar"><b>로그</b><span id="tlSrc"></span><button class="ib" id="tlAdd" title="파일 더 붙이기 — 여러 파일을 시각 순서로 합쳐 봅니다">＋ 파일</button><span id="tlLv"></span><input id="tlQ" type="search" placeholder="거르기 — 낱말 · -빼기 · /정규식/i" autocomplete="off"><button class="ib" id="tlFollow" title="새 줄을 따라 맨 아래로 — 위로 올리면 멈춥니다">⏵ 따라가는 중</button><button class="ib" id="tlMore" title="파일 앞쪽 256KB 더 읽기">↑ 앞쪽</button><button class="ib" id="tlClear" title="화면만 비우기 — 파일은 그대로, 이제부터 붙는 줄만">비우기</button><span id="tlStat"></span></div><div id="tlBody"></div></div><div id="webView" hidden><div class="lbar"><button class="ib" id="wbBack" title="뒤로">◀</button><button class="ib" id="wbFwd" title="앞으로">▶</button><button class="ib" id="wbReload" title="다시 읽기(Ctrl+R 은 작업대가 다시 읽힙니다)">⟳</button><input id="wbUrl" spellcheck="false" title="이 PC 의 개발 서버 주소 — http://127.0.0.1:포트/…"><select id="wbW" title="칸 너비 — 폰·태블릿 화면 흉내"><option value="">전체</option><option>1280</option><option>1024</option><option>768</option><option>390</option></select><label title="파일을 저장하면 다시 읽기"><input type="checkbox" id="wbAuto"> 저장하면 새로</label><button class="ib" id="wbPick" title="페이지에서 요소를 눌러 고르면 선택자·HTML·스타일을 claude 로">🎯 고르기</button><button class="ib" id="wbOut" title="기본 브라우저로 열기">↗</button></div><div id="wbWrap"></div></div><div id="mockView" hidden><div class="lbar"><b>Mock API</b><button class="ib" id="mkRun" title="이 PC(127.0.0.1)에서만 받습니다">▶ 켜기</button><input id="mkPort" type="number" min="1024" max="65535" title="포트"><a id="mkUrl" href="#" title="눌러서 주소 복사"></a><input id="mkProxy" type="text" placeholder="맞는 규칙이 없으면 넘겨줄 진짜 서버 — 예: https://api.example.com (비우면 404)" autocomplete="off"><label title="브라우저에서 부를 수 있게 Access-Control-Allow-* 를 붙이고 OPTIONS 를 통과"><input type="checkbox" id="mkCors"> CORS</label><button class="ib" id="mkAdd" title="새 규칙">＋ 규칙</button><button class="ib" id="mkClear" title="받은 요청 기록·맞은 횟수 비우기">기록 비우기</button><span id="mkStat"></span></div><div class="mk-body"><div id="mkRules"></div><div id="mkEdit"></div><div id="mkLogBox"><div id="mkLog"></div><div id="mkDet"></div></div></div></div><div id="setView" hidden><div id="setBody"></div></div><div id="testView" hidden><div class="lbar"><b>테스트</b><select id="testKind" title="테스트 도구"><option>unittest</option><option>pytest</option><option>phpunit</option></select>
+    <div id="tailView" hidden><div class="lbar"><b>로그</b><span id="tlSrc"></span><button class="ib" id="tlAdd" title="파일 더 붙이기 — 여러 파일을 시각 순서로 합쳐 봅니다">＋ 파일</button><span id="tlLv"></span><input id="tlQ" type="search" placeholder="거르기 — 낱말 · -빼기 · /정규식/i" autocomplete="off"><button class="ib" id="tlFollow" title="새 줄을 따라 맨 아래로 — 위로 올리면 멈춥니다">⏵ 따라가는 중</button><button class="ib" id="tlMore" title="파일 앞쪽 256KB 더 읽기">↑ 앞쪽</button><button class="ib" id="tlClear" title="화면만 비우기 — 파일은 그대로, 이제부터 붙는 줄만">비우기</button><span id="tlStat"></span></div><div id="tlBody"></div></div><div id="icView" hidden><div class="lbar"><b>가로채기</b><button class="ib" id="icRun" title="이 PC(127.0.0.1)에서만 받습니다">▶ 켜기</button><input id="icPort" type="number" min="1024" max="65535" title="포트"><input id="icTarget" type="text" placeholder="넘겨줄 서버 — 예: https://api.mall.example (앱의 API 주소를 아래 주소로 바꾸면 여기로 넘김)" autocomplete="off"><label title="요청을 붙잡아 두고 고쳐 보내기·버리기 — 5분 지나면 그대로"><input type="checkbox" id="icBrk"> 멈춤</label><input id="icRx" type="text" placeholder="멈출 조건(정규식, 비우면 모두) — 예: POST .*/orders" autocomplete="off"><label title="자체 서명 인증서의 개발 서버도 넘김"><input type="checkbox" id="icInsec"> 인증서 무시</label><button class="ib" id="icClear">기록 비우기</button><button class="ib" id="icHelp">쓰는 법</button><span id="icStat"></span></div><div class="ic-body"><div id="icLog"></div><div id="icDet"></div></div></div><div id="webView" hidden><div class="lbar"><button class="ib" id="wbBack" title="뒤로">◀</button><button class="ib" id="wbFwd" title="앞으로">▶</button><button class="ib" id="wbReload" title="다시 읽기(Ctrl+R 은 작업대가 다시 읽힙니다)">⟳</button><input id="wbUrl" spellcheck="false" title="이 PC 의 개발 서버 주소 — http://127.0.0.1:포트/…"><select id="wbW" title="칸 너비 — 폰·태블릿 화면 흉내"><option value="">전체</option><option>1280</option><option>1024</option><option>768</option><option>390</option></select><label title="파일을 저장하면 다시 읽기"><input type="checkbox" id="wbAuto"> 저장하면 새로</label><button class="ib" id="wbPick" title="페이지에서 요소를 눌러 고르면 선택자·HTML·스타일을 claude 로">🎯 고르기</button><button class="ib" id="wbOut" title="기본 브라우저로 열기">↗</button></div><div id="wbWrap"></div></div><div id="mockView" hidden><div class="lbar"><b>Mock API</b><button class="ib" id="mkRun" title="이 PC(127.0.0.1)에서만 받습니다">▶ 켜기</button><input id="mkPort" type="number" min="1024" max="65535" title="포트"><a id="mkUrl" href="#" title="눌러서 주소 복사"></a><input id="mkProxy" type="text" placeholder="맞는 규칙이 없으면 넘겨줄 진짜 서버 — 예: https://api.example.com (비우면 404)" autocomplete="off"><label title="브라우저에서 부를 수 있게 Access-Control-Allow-* 를 붙이고 OPTIONS 를 통과"><input type="checkbox" id="mkCors"> CORS</label><button class="ib" id="mkAdd" title="새 규칙">＋ 규칙</button><button class="ib" id="mkClear" title="받은 요청 기록·맞은 횟수 비우기">기록 비우기</button><span id="mkStat"></span></div><div class="mk-body"><div id="mkRules"></div><div id="mkEdit"></div><div id="mkLogBox"><div id="mkLog"></div><div id="mkDet"></div></div></div></div><div id="setView" hidden><div id="setBody"></div></div><div id="testView" hidden><div class="lbar"><b>테스트</b><select id="testKind" title="테스트 도구"><option>unittest</option><option>pytest</option><option>phpunit</option></select>
         <input type="text" id="testTarget" placeholder="대상 — 비우면 모두 (파일·모듈·이름)" autocomplete="off"><button class="ib" id="testRun" title="돌리기 (Ctrl+Shift+F10 은 지금 파일)">▶ 돌리기</button><button class="ib" id="testFailed" title="실패한 것만 다시">실패만 다시</button><button class="ib" id="testStop" title="멈추기">■ 멈추기</button><span id="testState"></span></div>
       <div class="lbody"><div id="testList"></div><div id="testDetail"></div></div></div>
     <iframe id="prevFrame" title="미리 보기" sandbox="" hidden></iframe><iframe id="chatFrame" title="대화" hidden></iframe>
@@ -551,6 +557,7 @@ header .ib,header a.ib,.tbar .ib,#hunkBar .ib{white-space:nowrap;flex:none}
     <tr><td><kbd>Shift</kbd>+<kbd>F10</kbd> · <kbd>Ctrl</kbd>+<kbd>F5</kbd></td><td>실행 — 마지막 실행 구성(위 「▶」 단추). <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>F10</kbd> 고르기·만들기(package.json·composer 추천), <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F10</kbd> 지금 파일(테스트 파일이면 테스트). 터미널의 <b>파일:줄</b>을 누르면 그 줄로</td></tr>
     <tr><td>테스트 탭</td><td>unittest · pytest · phpunit 결과를 나무로 — 실패한 것 먼저, 두 번 누르면 그 줄, 「실패만 다시」</td></tr>
     <tr><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>R</kbd></td><td>.http 파일 요청 보내기(요청 위 「▶ 보내기」, <code>@이름 = 값</code> → <code>{{이름}}</code>, <code>###</code> 로 나눔) · 응답은 「⇠ 응답」 탭</td></tr>
+    <tr><td>HTTP 가로채기</td><td>명령 찾기 「HTTP 가로채기」 — 127.0.0.1 에 프록시를 켜고 ① 대신 받기(앱의 API 주소를 그 주소로, 「넘겨줄 서버」에 진짜 API — https 도 내용까지) ② 앞쪽 프록시(CURLOPT_PROXY·HTTP_PROXY — https 는 터널만). 요청·응답 헤더·본문·시간, cURL·.http 복사, 응답을 Mock 규칙으로. 「멈춤」(정규식 조건)을 켜면 요청을 붙잡아 고쳐서 보내기·그대로·버리기(5분 지나면 그대로). 기록은 메모리에만</td></tr>
     <tr><td>미리 보기 브라우저</td><td>명령 찾기 「미리 보기 브라우저」 — 이 PC 의 개발 서버(localhost·127.0.0.1, 포트 숫자만 써도 됨)를 작업대 탭 안에서. 127.0.0.1 에만 뜨는 작은 프록시가 칸 안에 보이게 해 줍니다(다른 PC·바깥 주소·허브 포트는 못 엶, 한 시간 안 보면 꺼짐). ◀ ▶ ⟳ · 너비(1280·1024·768·390 — 폰 흉내) · 「저장하면 새로」 · 🎯 고르기: 페이지의 요소를 누르면 선택자·크기·글꼴·색·HTML 이 나오고, 바라는 것을 적어 「claude 터미널로」 · 복사 · 코드에서 찾기(id·class)</td></tr>
     <tr><td>ER 다이어그램</td><td>DB 탭의 「ER」 단추(명령 찾기 「ER 다이어그램」) — 표·열(🔑 기본 키, → 관계 열)과 관계: FK 는 실선, FK 가 없는 옛 DB 는 <code>xxx_id</code>·<code>xxx_no</code> 를 이름이 맞는 표(xxx·xxxs·tb_xxx)의 기본 키로 잇는 추정(점선, 끌 수 있음). 표를 끌어 옮기면 자리를 기억, Ctrl+휠 크기, 표를 누르면 그 관계만 진하게, 두 번 누르면 그 표 보기. 표가 60개를 넘으면 관계 많은 것부터 — 「중심 표」로 이웃만. Mermaid 복사 · SVG 저장</td></tr>
     <tr><td>PHP 프로파일</td><td>PHP 파일을 열고 명령 찾기 「PHP 프로파일 — 지금 파일 재기」(Xdebug profile 모드로 터미널에서, 결과는 작업대 데이터 profiles 폴더) → 「PHP 프로파일 보기」(그 폴더와 작업 폴더 맨 위의 cachegrind.out.*, .gz 도). 함수마다 호출 수·자기 시간·포함 시간·메모리, 머리를 눌러 정렬·찾기·내장 함수 빼기, 줄을 누르면 부른 쪽·불린 쪽과 「코드 열기」</td></tr>
@@ -1292,8 +1299,8 @@ async function show(t) {
   $('#hunkBar').hidden = t.kind !== 'diff';
   $('#revBar').hidden = t.kind !== 'rdiff';
   $('#logView').hidden = t.kind !== 'log';
-  $('#testView').hidden = t.kind !== 'tests'; $('#prevFrame').hidden = t.kind !== 'prev'; $('#dbView').hidden = t.kind !== 'db'; $('#setView').hidden = t.kind !== 'set'; $('#tailView').hidden = t.kind !== 'tail'; $('#mockView').hidden = t.kind !== 'mock'; $('#webView').hidden = t.kind !== 'web';
-  if (['tests', 'prev', 'db', 'set', 'tail', 'mock', 'web'].includes(t.kind)) { $('#editor').hidden = $('#diffEd').hidden = true; ({ tests: testShow, prev: prevDraw, db: dbShow, set: setDraw, tail: tlShow, mock: mkShow, web: wbShow })[t.kind](t); info(); return; }
+  $('#testView').hidden = t.kind !== 'tests'; $('#prevFrame').hidden = t.kind !== 'prev'; $('#dbView').hidden = t.kind !== 'db'; $('#setView').hidden = t.kind !== 'set'; $('#tailView').hidden = t.kind !== 'tail'; $('#mockView').hidden = t.kind !== 'mock'; $('#webView').hidden = t.kind !== 'web'; $('#icView').hidden = t.kind !== 'icpt';
+  if (['tests', 'prev', 'db', 'set', 'tail', 'mock', 'web', 'icpt'].includes(t.kind)) { $('#editor').hidden = $('#diffEd').hidden = true; ({ tests: testShow, prev: prevDraw, db: dbShow, set: setDraw, tail: tlShow, mock: mkShow, web: wbShow, icpt: icShow })[t.kind](t); info(); return; }
   if (t.kind === 'chat') { $('#editor').hidden = $('#diffEd').hidden = true; chatShow(t); info(); return; }
   if (t.kind === 'log') { $('#editor').hidden = $('#diffEd').hidden = true; logShow(t); info(); return; }
   if (t.kind === 'file' && f && f.r.binary) { $('#editor').hidden = $('#diffEd').hidden = true; $('#empty').hidden = false; $('#empty').firstElementChild.replaceChildren(el('h2', '', t.path.split('/').pop()), el('p', '', '그림·이진 파일이라 글로 보여 줄 수 없습니다')); imgShow(t, f); info(); return; }
@@ -1320,7 +1327,7 @@ async function show(t) {
   rvDrawAll();
   info();
 }
-const TAB_MARK = { log: '⎇ ', rdiff: '◷ ', tests: '▶ ', view: '⇠ ', prev: '◫ ', db: '⛁ ', set: '⚙ ', tail: '☰ ', mock: '⇄ ', web: '🌐 ' };
+const TAB_MARK = { log: '⎇ ', rdiff: '◷ ', tests: '▶ ', view: '⇠ ', prev: '◫ ', db: '⛁ ', set: '⚙ ', tail: '☰ ', mock: '⇄ ', web: '🌐 ', icpt: '⇆ ' };
 function drawTabs() {
   const box = $('#tabs'); box.replaceChildren();
   for (const t of tabs) {
@@ -1353,7 +1360,7 @@ function close(t) {
   dropFile(t.id);
   if (cur === t) {
     cur = tabs[i] || tabs[i - 1] || null;
-    if (cur) show(cur); else { curFile = ''; editor && editor.setModel(null); diffEd && diffEd.setModel(null); $('#editor').hidden = false; $('#diffEd').hidden = $('#chatFrame').hidden = $('#hunkBar').hidden = $('#revBar').hidden = $('#logView').hidden = $('#testView').hidden = $('#prevFrame').hidden = $('#dbView').hidden = $('#setView').hidden = $('#tailView').hidden = $('#mockView').hidden = $('#webView').hidden = true; $('#empty').hidden = false; drawTabs(); info(); }
+    if (cur) show(cur); else { curFile = ''; editor && editor.setModel(null); diffEd && diffEd.setModel(null); $('#editor').hidden = false; $('#diffEd').hidden = $('#chatFrame').hidden = $('#hunkBar').hidden = $('#revBar').hidden = $('#logView').hidden = $('#testView').hidden = $('#prevFrame').hidden = $('#dbView').hidden = $('#setView').hidden = $('#tailView').hidden = $('#mockView').hidden = $('#webView').hidden = $('#icView').hidden = true; $('#empty').hidden = false; drawTabs(); info(); }
   } else drawTabs();
   saveTabs();
 }
@@ -3936,6 +3943,109 @@ $('#mkClear').onclick = async () => { try { await post('/api/ide/mock', { act: '
 $('#dbEr').onclick = () => erOpen(cur && cur.kind === 'db' ? cur : null);
 $('#mkUrl').onclick = e => { e.preventDefault(); if (mk.url) navigator.clipboard.writeText(mk.url).then(() => toast('주소를 복사했습니다')); };
 
+/* 12-15 ⑨ HTTP 가로채기 — 서버 intercept.py(127.0.0.1). 대신 받기(앱의 API 주소를 이 주소로) · 앞쪽 프록시(HTTP_PROXY) · 멈춤(고쳐 보내기·그대로·버리기) */
+const ic = { log: [], after: 0, pick: 0, conf: null, running: false, url: '', waiting: [], det: null, edit: null };
+async function openIcpt() {
+  let t = tabs.find(x => x.kind === 'icpt');
+  if (!t) { t = { kind: 'icpt', id: 'icpt::', rootPath: '', tab: '가로채기', label: 'HTTP 가로채기 — 내 앱 ↔ 바깥 API 를 보고 멈춰 고치기(127.0.0.1)' }; tabs.push(t); }
+  drawer(null); await show(t);
+  if (!t.timer) t.timer = setInterval(() => { if (!tabs.includes(t)) { clearInterval(t.timer); return; } icPoll(t); }, 1000);
+  return t;
+}
+async function icPoll(t) {
+  let r; try { r = await get('/api/ide/icpt', { after: ic.after }); } catch (e) { return; }
+  const before = ic.waiting.join(',');
+  ic.conf = r.conf; ic.running = r.running; ic.url = r.url; ic.err = r.err; ic.waiting = r.waiting || [];
+  const alive = new Set(r.alive || []);
+  ic.log = ic.log.filter(x => alive.has(x.seq));
+  for (const x of r.log) { const i = ic.log.findIndex(y => y.seq === x.seq); if (i >= 0) ic.log[i] = x; else ic.log.push(x); }
+  const top = ic.log.length ? Math.max(...ic.log.map(x => x.seq)) : 0, open = ic.log.filter(x => x.state === 'go' || x.state === 'wait');
+  ic.after = open.length ? Math.min(...open.map(x => x.seq)) - 1 : top;
+  const now = ic.waiting.join(',');
+  if (now && now !== before && cur !== t) toast('가로채기 — 요청을 멈춰 두었습니다(' + ic.waiting.length + '개). 「가로채기」 탭에서 보내 주세요');
+  const sig = JSON.stringify(ic.log) + ic.pick + ic.running;
+  if (cur === t) { icBar(); if (sig !== ic.sig) { ic.sig = sig; icLogDraw(); } if (ic.pick && (!ic.det || ic.det.seq !== ic.pick || ic.det.state !== (ic.log.find(x => x.seq === ic.pick) || {}).state)) icDetLoad(); }
+}
+async function icShow(t) { await icPoll(t); icBar(); icLogDraw(); icDetDraw(); }
+function icBar() {
+  const c = ic.conf; if (!c) return;
+  $('#icRun').textContent = ic.running ? '■ 끄기' : '▶ 켜기'; $('#icRun').classList.toggle('on', ic.running);
+  if (document.activeElement !== $('#icPort')) $('#icPort').value = c.port;
+  if (document.activeElement !== $('#icTarget')) $('#icTarget').value = c.target || '';
+  if (document.activeElement !== $('#icRx')) $('#icRx').value = c.brk_rx || '';
+  $('#icBrk').checked = !!c.brk; $('#icInsec').checked = !!c.insecure;
+  $('#icStat').textContent = ic.err ? ic.err : ic.running ? ic.url + (ic.waiting.length ? ' · 멈춤 ' + ic.waiting.length : '') : '꺼짐';
+}
+const IC_ST = { wait: '⏸ 멈춤', go: '…', error: '오류', drop: '버림', tunnel: '터널' };
+function icLogDraw() {
+  const box = $('#icLog'), sc = box.scrollTop; box.replaceChildren(); setTimeout(() => box.scrollTop = sc, 0);
+  if (!ic.log.length) box.append(el('div', 'tl-more', ic.running ? '아직 없습니다 — 「쓰는 법」' : '꺼져 있습니다 — 「▶ 켜기」'));
+  for (const x of ic.log.slice().reverse()) {
+    const d = el('div', 'ic-l ' + x.state + (ic.pick === x.seq ? ' on' : ''));
+    d.append(el('span', 'k', new Date(x.t * 1000).toLocaleTimeString().replace(/^(오전|오후) /, '')), el('span', 'mk-m', x.method), el('span', 'u', x.url),
+      el('span', 'st', x.state === 'done' ? x.status + ' · ' + x.ms + 'ms' + (x.edited ? ' ✎' : '') : x.state === 'tunnel' ? '터널 ' + Math.round((x.size || 0) / 1024) + 'KB' : IC_ST[x.state] || x.state));
+    d.title = x.err || (x.state === 'tunnel' ? 'https 는 풀지 않고 이어만 줍니다 — 내용을 보려면 「대신 받기」로(쓰는 법)' : '');
+    d.onclick = () => { ic.pick = ic.pick === x.seq ? 0 : x.seq; ic.edit = null; icLogDraw(); icDetLoad(); };
+    box.append(d);
+  }
+}
+async function icDetLoad() {
+  if (!ic.pick) { ic.det = null; icDetDraw(); return; }
+  try { ic.det = await post('/api/ide/icpt', { act: 'get', seq: ic.pick }); } catch (e) { ic.det = null; ic.pick = 0; }
+  icDetDraw();
+}
+const icHd = hs => (hs || []).map(h => h[0] + ': ' + h[1]).join('\n');
+const icPretty = s => { try { return /^\s*[\[{]/.test(s) ? JSON.stringify(JSON.parse(s), null, 2) : s; } catch (e) { return s; } };
+function icDetDraw() {
+  const box = $('#icDet'); box.replaceChildren(); const x = ic.det;
+  if (!x) { box.append(el('div', 'tl-more', '왼쪽에서 요청을 누르세요')); return; }
+  const pre = s => { const p = el('pre'); p.textContent = s; return p; };
+  if (x.state === 'wait') {                                       // 멈춘 요청 — 고쳐 보내기
+    const e = ic.edit && ic.edit.seq === x.seq ? ic.edit : (ic.edit = { seq: x.seq, method: x.method, url: x.url, headers: icHd(x.req_headers), body: x.req_b64 ? null : x.req_body });
+    const m = el('input'), u = el('input', 'u'), hd = el('textarea'), bd = el('textarea');
+    m.value = e.method; m.style.width = '7em'; u.value = e.url; hd.value = e.headers; bd.value = e.body == null ? '' : e.body; bd.disabled = e.body == null;
+    m.oninput = () => e.method = m.value; u.oninput = () => e.url = u.value; hd.oninput = () => e.headers = hd.value; bd.oninput = () => e.body = bd.value;
+    const go = el('button', 'ib ok', '고쳐서 보내기'), pass = el('button', 'ib', '그대로 보내기'), drop = el('button', 'ib', '버리기');
+    const ans = async (how) => { try { await post('/api/ide/icpt', Object.assign({ act: 'answer', seq: x.seq, how }, how === 'send' ? { method: e.method, url: e.url, headers: e.headers, body: e.body } : {})); ic.edit = null; toast(how === 'drop' ? '버렸습니다 — 앱은 502 를 받습니다' : '보냈습니다'); } catch (er) { toast(er.message); } };
+    go.onclick = () => ans('send'); pass.onclick = () => ans('pass'); drop.onclick = () => ans('drop');
+    const acts = el('div', 'acts'); acts.append(go, pass, drop);
+    box.append(el('b', '', '⏸ 멈춘 요청 — 5분 안에 정하지 않으면 그대로 보냅니다'), acts, el('h4', '', '메서드 · 주소'), m, u, el('h4', '', '헤더(한 줄에 하나)'), hd, el('h4', '', x.req_b64 ? '본문(이진이라 고칠 수 없음)' : '본문'), bd);
+    return;
+  }
+  const acts = el('div', 'acts'), cu = el('button', 'ib', 'cURL 복사'), ht = el('button', 'ib', '.http 로 복사'), mr = el('button', 'ib', 'Mock 규칙으로');
+  cu.onclick = async () => { try { const r = await post('/api/ide/icpt', { act: 'curl', seq: x.seq }); lastCode = r.text; navigator.clipboard.writeText(r.text).then(() => toast('cURL 을 복사했습니다'), () => toast('복사하지 못했습니다')); } catch (e) { toast(e.message); } };
+  ht.onclick = () => { const t = x.method + ' ' + x.url + '\n' + icHd(x.req_headers) + (x.req_body && !x.req_b64 ? '\n\n' + x.req_body : '') + '\n'; lastCode = t; navigator.clipboard.writeText(t).then(() => toast('.http 글로 복사했습니다 — .http 파일에 붙여 넣고 ▶ 보내기'), () => {}); };
+  mr.title = '이 응답을 그대로 돌려주는 Mock API 규칙 — 바깥 API 없이 시험할 때';
+  mr.onclick = async () => { let path = '/'; try { path = new URL(x.url).pathname; } catch (e) {} const ct = (x.resp_headers || []).find(h => /^content-type$/i.test(h[0]));
+    await openMock(); await mkNewRule({ method: x.method, path, status: x.status || 200, body: icPretty(x.resp_body || ''), headers: ct ? ct[0] + ': ' + ct[1] : '', name: x.method + ' ' + path + ' (가로채기)' }); };
+  if (x.kind !== 'tunnel') acts.append(cu, ht); if (x.state === 'done') acts.append(mr);
+  box.append(el('b', '', x.method + ' ' + x.url), el('div', 'k', (x.kind === 'reverse' ? '대신 받기' : x.kind === 'proxy' ? '앞쪽 프록시' : 'https 터널(내용 안 보임)') + (x.edited ? ' · 고쳐서 보냄' : '') + (x.err ? ' · ' + x.err : '')), acts);
+  if (x.kind === 'tunnel') { box.append(el('p', '', '어디로 ' + (x.size || 0) + '바이트가 오갔는지만 압니다. https 내용을 보려면 앱의 API 주소를 ' + (ic.url || 'http://127.0.0.1:' + (ic.conf ? ic.conf.port : 8702)) + ' 로 바꾸고 「넘겨줄 서버」에 ' + x.url.replace(/:443$/, '') + ' 를 적으세요.')); return; }
+  box.append(el('h4', '', '요청 헤더'), pre(icHd(x.req_headers)));
+  if (x.req_body) box.append(el('h4', '', '요청 본문'), pre(icPretty(x.req_body)));
+  if (x.state === 'done') box.append(el('h4', '', '응답 ' + x.status + ' · ' + x.ms + 'ms · ' + (x.size || 0) + '바이트'), pre(icHd(x.resp_headers)), el('h4', '', '응답 본문'), pre(icPretty(x.resp_body || '')));
+}
+async function icSave(patch) { const prev = Object.assign({}, ic.conf); Object.assign(ic.conf, patch);   // 바로 반영 — 이어서 다른 칸을 바꿔도 덮어쓰지 않게
+  try { const r = await post('/api/ide/icpt', { act: 'save', conf: ic.conf }); ic.conf = r.conf; ic.running = r.running; ic.url = r.url; } catch (e) { ic.conf = prev; toast(e.message); } icBar(); }
+$('#icRun').onclick = async () => { try { const r = await post('/api/ide/icpt', { act: ic.running ? 'stop' : 'start' }); ic.running = r.running; ic.url = r.url; ic.err = r.err; } catch (e) { toast(e.message); } icBar(); icLogDraw(); };
+$('#icPort').onchange = () => icSave({ port: +$('#icPort').value || 8702 });
+$('#icTarget').onchange = () => icSave({ target: $('#icTarget').value.trim() });
+$('#icRx').onchange = () => icSave({ brk_rx: $('#icRx').value.trim() });
+$('#icBrk').onchange = () => icSave({ brk: $('#icBrk').checked });
+$('#icInsec').onchange = () => icSave({ insecure: $('#icInsec').checked });
+$('#icClear').onclick = async () => { try { await post('/api/ide/icpt', { act: 'clear' }); ic.log = []; ic.pick = 0; ic.det = null; icLogDraw(); icDetDraw(); } catch (e) { toast(e.message); } };
+$('#icHelp').onclick = () => {
+  const a = ic.url || 'http://127.0.0.1:' + (ic.conf ? ic.conf.port : 8702), box = el('div', 'ccBox'), cb = el('div', 'cb'), hd = el('div', 'hd'), x = el('button', 'ib', '닫기');
+  hd.append(el('b', '', '가로채기 쓰는 법'), x); x.onclick = () => box.remove();
+  const pre = s => { const p = el('pre'); p.textContent = s; return p; };
+  cb.append(hd,
+    el('h4', '', '① 대신 받기 — https 몰 API 도 내용까지(권장)'), el('p', '', '「넘겨줄 서버」에 진짜 API 주소(예: https://api.mall.example)를 적고, 내 앱 설정의 API 주소를 아래로 바꿉니다. 경로·쿼리는 그대로 넘어갑니다.'), pre(a),
+    el('h4', '', '② 앞쪽 프록시 — 앱 설정을 못 바꿀 때'), el('p', '', 'http 는 내용까지, https 는 어디로 갔는지만 보입니다(인증서를 깔지 않으므로).'),
+    pre("PHP curl:   curl_setopt($ch, CURLOPT_PROXY, '" + a.replace('http://', '') + "');\nGuzzle:     ['proxy' => '" + a + "']\n터미널:     set HTTP_PROXY=" + a + "  (bash: export HTTP_PROXY=" + a + ")"),
+    el('h4', '', '③ 멈춤'), el('p', '', '켜면 조건(정규식 — 「메서드 주소」에 맞춰 봄, 비우면 모두)에 맞는 요청을 붙잡아 둡니다. 헤더·본문·주소를 고쳐 보내거나 버려서 앱이 오류를 어떻게 다루는지 볼 수 있습니다. 5분 지나면 그대로 보냅니다.'),
+    el('p', 'k', '기록은 메신저 메모리에만 두고 파일로 남기지 않습니다(인증 헤더가 들어 있을 수 있어서). 127.0.0.1 에서만 받습니다.'));
+  box.append(cb); document.body.append(box);
+};
 /* 12-15 ⑥ 미리 보기 브라우저 칸 — 이 PC 의 개발 서버(localhost)를 탭 안에서. 서버 webprev.py 가 127.0.0.1 빈 포트에 작은 프록시를 띄워
    칸 안에 보이게(X-Frame-Options 빼기) 하고 「고르기」 스크립트를 넣는다. 요소를 누르면 선택자·HTML·스타일을 claude 터미널로. */
 async function openWeb(url) {
@@ -4752,7 +4862,7 @@ function cmdItems() {
     T('이 줄을 고친 커밋 보기', '', lineCommit), T('브랜치 바꾸기', 'Ctrl+Shift+`', () => quickOpen('branch')),
     T('stash — 넣어 두기·꺼내기', '', () => quickOpen('stash')), T('로컬 기록(저장 때 남은 판)', '', () => quickOpen('hist')),
     T('실행 — 마지막 구성', 'Shift+F10', runLast), T('실행 구성 고르기·만들기', 'Alt+Shift+F10', () => quickOpen('run')), T('지금 파일 실행·테스트', 'Ctrl+Shift+F10', runHere),
-    T('설정(편집기·EditorConfig)', 'Ctrl+Alt+S · Ctrl+,', openSettings), T('DB — MySQL 연결', '', () => quickOpen('mysql')), T('로그 보기', '로그 파일 따라가기·거르기·합치기', () => { tlAddTo = null; quickOpen('logs'); }), T('ER 다이어그램 — 지금 DB 탭', '표·관계(FK·추정) 그림 · Mermaid 복사', () => erOpen()), T('PHP 프로파일 — 지금 파일 재기', 'Xdebug profile 모드로 터미널에서', profRun), T('PHP 프로파일 보기', 'cachegrind.out.* — 자기·포함 시간·호출', profList), T('계획 검토 열기', '터미널 claude 가 낸 계획 — 줄마다 메모 · 승인 · 고쳐서 다시', () => planReview()), T('Claude Code 설정 — 훅·MCP·에이전트·권한', '연결 시험 · 추가 · 지우기', ccPanel), T('리뷰 댓글 — 모아 보기·claude 로 보내기', '줄 우클릭 「리뷰 댓글 달기」 Ctrl+Alt+C', rvPanel), T('Composer — 보안 점검·오래된 패키지', 'composer audit · outdated → 올리기', composerCheck), T('JSON → PHP 클래스', '고른 글·이 탭·마지막 .http 응답 → DTO(fromArray)', jsonToClass), T('cURL 붙여 넣기 → .http 요청', '크롬 「Copy as cURL」(bash·cmd)도', curlPaste), T('.http 요청 → 코드로 복사', 'PHP cURL · Guzzle · curl', () => httpCodeCopy()), T('미리 보기 브라우저', '이 PC 개발 서버(localhost)를 탭 안에서 · 요소 골라 claude 로', () => openWeb()), T('Mock API', '가짜 API 서버 — 규칙·지연·오류·요청 기록·웹훅', () => openMock()), T('Mock — 마지막 .http 응답으로 규칙 만들기', '', mkFromHttp), T('DB — SQLite 파일 열기', '트리에서 .db·.sqlite', () => quickOpen('file')),
+    T('설정(편집기·EditorConfig)', 'Ctrl+Alt+S · Ctrl+,', openSettings), T('DB — MySQL 연결', '', () => quickOpen('mysql')), T('로그 보기', '로그 파일 따라가기·거르기·합치기', () => { tlAddTo = null; quickOpen('logs'); }), T('ER 다이어그램 — 지금 DB 탭', '표·관계(FK·추정) 그림 · Mermaid 복사', () => erOpen()), T('PHP 프로파일 — 지금 파일 재기', 'Xdebug profile 모드로 터미널에서', profRun), T('PHP 프로파일 보기', 'cachegrind.out.* — 자기·포함 시간·호출', profList), T('계획 검토 열기', '터미널 claude 가 낸 계획 — 줄마다 메모 · 승인 · 고쳐서 다시', () => planReview()), T('Claude Code 설정 — 훅·MCP·에이전트·권한', '연결 시험 · 추가 · 지우기', ccPanel), T('리뷰 댓글 — 모아 보기·claude 로 보내기', '줄 우클릭 「리뷰 댓글 달기」 Ctrl+Alt+C', rvPanel), T('Composer — 보안 점검·오래된 패키지', 'composer audit · outdated → 올리기', composerCheck), T('JSON → PHP 클래스', '고른 글·이 탭·마지막 .http 응답 → DTO(fromArray)', jsonToClass), T('cURL 붙여 넣기 → .http 요청', '크롬 「Copy as cURL」(bash·cmd)도', curlPaste), T('.http 요청 → 코드로 복사', 'PHP cURL · Guzzle · curl', () => httpCodeCopy()), T('HTTP 가로채기', '내 앱 ↔ 바깥 API 요청·응답 보기 · 멈춰 고쳐 보내기', () => openIcpt()), T('미리 보기 브라우저', '이 PC 개발 서버(localhost)를 탭 안에서 · 요소 골라 claude 로', () => openWeb()), T('Mock API', '가짜 API 서버 — 규칙·지연·오류·요청 기록·웹훅', () => openMock()), T('Mock — 마지막 .http 응답으로 규칙 만들기', '', mkFromHttp), T('DB — SQLite 파일 열기', '트리에서 .db·.sqlite', () => quickOpen('file')),
     T('디버그 시작', 'Shift+F9', () => dbgStart()), T('PHP 웹 요청 받기 ' + (phpWeb.on ? '끄기' : '켜기'), '', () => { pane('dbg'); phpWebToggle(); }), T('PHP 내장 웹 서버로 띄우기(디버그)', '', () => { pane('dbg'); phpServe(); }), T('PHP 웹 디버그 — php.ini 줄', '', phpIni), T('디버그 칸', 'Alt+5', () => pane('dbg')), T('중단점 모두 보기', '', () => pane('dbg')),
     T('AI — 고른 부분 claude 에 묻기', 'Ctrl+Alt+Q', () => editor && aiAsk(editor)), T('AI — 고른 부분 고쳐 줘', 'Ctrl+Alt+I', () => editor && aiFix(editor)), T('AI 칸', '', () => { drawer('side'); pane('ai'); }),
     T('리팩터링 — 메서드 뽑기', 'Ctrl+Alt+M', () => editor && refactorDo(editor, 'method')), T('리팩터링 — 변수 뽑기', 'Ctrl+Alt+V', () => editor && refactorDo(editor, 'var')), T('리팩터링 — 변수 인라인', 'Ctrl+Alt+N', () => editor && refactorDo(editor, 'inline')), T('리팩터링 — 인자 바꾸기', 'Ctrl+F6', () => editor && sigDo(editor)), T('리팩터링 — 다른 파일로 옮기기', 'F6', () => editor && moveDo(editor)), T('AI 이어 쓰기', 'Alt+\\', () => editor && aiInline(editor)),
