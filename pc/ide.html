@@ -428,6 +428,10 @@ header .ib,header a.ib,.tbar .ib,#hunkBar .ib{white-space:nowrap;flex:none}
 .dnc-rv-z{margin-left:6px;padding:2px 10px;border-left:3px solid #e0a92e;background:color-mix(in srgb,#e0a92e 13%,var(--solid,#fff));color:var(--text);font:12px 'Malgun Gothic',sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;z-index:5;pointer-events:auto} .dnc-rv-z.sent{opacity:.55} #rvBtn.on{color:#b07a12;font-weight:600}
 .ccBox .ccnav{display:flex;gap:4px;margin:6px 0;border-bottom:1px solid var(--line);padding-bottom:6px} .ccBox .ccnav .on{font-weight:700;border-bottom:2px solid var(--spine)}
 .ccBox td.cmd,.ccBox div.cmd{font-family:Consolas,monospace;font-size:11.5px;word-break:break-all;white-space:pre-wrap} .ccBox .good{color:#3a7d44} .ccBox details{margin:4px 0}
+.planbox{width:min(980px,96vw)!important} .planlines{font:12.5px/1.55 Consolas,'Malgun Gothic',monospace;border:1px solid var(--line);max-height:58vh;overflow:auto}
+.planlines .pl{display:flex;gap:8px;cursor:pointer;padding:0 6px} .planlines .pl:hover{background:color-mix(in srgb,var(--spine) 10%,transparent)} .planlines .pl.has{background:color-mix(in srgb,#e0a92e 14%,transparent)}
+.planlines .pl.h .tx{font-weight:700} .planlines .n{flex:none;width:3em;text-align:right;color:var(--muted);user-select:none} .planlines .tx{white-space:pre-wrap;word-break:break-word}
+.planlines .pn{margin:0 6px 2px 4.2em;padding:2px 8px;border-left:3px solid #e0a92e;font-family:'Malgun Gothic',sans-serif} .planall{width:100%;margin-top:6px;box-sizing:border-box}
 .ccBox .ok{color:var(--muted)} .ccBox .err{color:#b3412f;white-space:pre-wrap} .ccBox a{color:inherit}
 #askBox[hidden]{display:none} #askBox .ab{background:var(--solid);color:var(--text);border:1px solid var(--line);box-shadow:0 8px 30px rgba(0,0,0,.25);width:min(620px,92vw);padding:12px 14px;display:grid;gap:8px}
 #askMsg{font-size:12.5px;white-space:pre-wrap;max-height:40vh;overflow:auto} #askIn{font:13px var(--mono);padding:6px 8px;border:1px solid var(--line);background:var(--solid);color:var(--text);outline:none;resize:vertical;min-height:30px}
@@ -540,6 +544,7 @@ header .ib,header a.ib,.tbar .ib,#hunkBar .ib{white-space:nowrap;flex:none}
     <tr><td><kbd>Shift</kbd>+<kbd>F10</kbd> · <kbd>Ctrl</kbd>+<kbd>F5</kbd></td><td>실행 — 마지막 실행 구성(위 「▶」 단추). <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>F10</kbd> 고르기·만들기(package.json·composer 추천), <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F10</kbd> 지금 파일(테스트 파일이면 테스트). 터미널의 <b>파일:줄</b>을 누르면 그 줄로</td></tr>
     <tr><td>테스트 탭</td><td>unittest · pytest · phpunit 결과를 나무로 — 실패한 것 먼저, 두 번 누르면 그 줄, 「실패만 다시」</td></tr>
     <tr><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>R</kbd></td><td>.http 파일 요청 보내기(요청 위 「▶ 보내기」, <code>@이름 = 값</code> → <code>{{이름}}</code>, <code>###</code> 로 나눔) · 응답은 「⇠ 응답」 탭</td></tr>
+    <tr><td>계획 검토</td><td>작업대 터미널의 claude 가 계획 모드(Shift+Tab 두 번)에서 계획을 내면 창이 바로 열립니다 — 줄을 눌러 메모, 「승인」(진행) · 「고쳐서 다시」(메모를 Claude 에게, 고친 계획이 다시 옴) · 「터미널에서 정하기」. 30분 안에 답이 없으면 터미널의 평소 질문으로. 명령 찾기 「계획 검토 열기」</td></tr>
     <tr><td>Claude Code 설정</td><td>명령 찾기 「Claude Code 설정」 — 훅(사용자·프로젝트·이 PC 만, 추가·지우기, 고치기 전 *.dnc-bak), MCP 서버(<code>claude mcp</code> 로 추가·지우기·연결 시험, env·헤더 값은 안 보임), 에이전트(.claude/agents 만들기·고치기), 권한 목록 보기</td></tr>
     <tr><td>리뷰 댓글</td><td>바뀐 파일 차이(오른쪽)나 파일에서 줄을 고르고 우클릭 「리뷰 댓글 달기」(Ctrl+Alt+C) — 줄 아래에 💬 칸으로 보이고, 줄이 밀려도 같은 코드 줄을 따라갑니다. 여러 파일에 모아 두었다가 덩어리 막대 「💬 리뷰」(명령 찾기 「리뷰 댓글」)에서 한 번에 claude 터미널 입력 칸으로(보내기는 직접 Enter) 또는 글로 복사. 보낸 것은 흐리게, 고쳐졌으면 「해결」</td></tr>
     <tr><td>Composer 점검</td><td>명령 찾기 「Composer — 보안 점검·오래된 패키지」 — <code>composer audit</code>(알려진 취약점·버려진 패키지, composer.lock 기준)과 <code>composer outdated --direct</code>(composer.json 에 직접 적은 것). 같은 큰 판은 「올리기」(update), 큰 판이 바뀌면 「큰 판으로」(require ^새판, 확인 뒤) — 터미널에서 돌림. composer 는 PATH 또는 작업 폴더의 composer.phar</td></tr>
@@ -2636,6 +2641,45 @@ async function httpCodeCopy(m, line) {
   catch (e) { toast(e.message); }
 }
 let lastCode = '';
+/* 12-15 ③ 계획 검토 — 터미널 claude 가 계획 모드를 끝내려 할 때(ExitPlanMode 훅) 계획을 여기서 보고 줄마다 메모 → 승인 · 고쳐서 다시 · 터미널에서 */
+let planOpen = '';
+async function planReview(t) {
+  if (!t) { t = terms.find(x => x.alive && x.claude && x.claude.plan); if (!t) { toast('검토를 기다리는 계획이 없습니다 — 터미널 claude 가 계획 모드(Shift+Tab)로 계획을 내면 열립니다'); return; } }
+  let pl; try { pl = await post('/api/ide/term', { act: 'plan', id: t.id }); } catch (e) { toast(e.message); return; }
+  if (!pl || !pl.id) { toast('그 계획은 이미 끝났습니다'); return; }
+  if (planOpen === pl.id) return;
+  planOpen = pl.id;
+  const box = el('div', 'ccBox'), cb = el('div', 'cb planbox'), hd = el('div', 'hd'), body = el('div', 'planlines'), all = el('textarea', 'planall'), ft = el('div', 'hd');
+  hd.append(el('b', '', '계획 검토 — ' + t.title), el('span', 'ok', '줄을 누르면 메모'));
+  all.placeholder = '전체에 하고 싶은 말(선택)'; all.rows = 2;
+  cb.append(hd, body, all, ft); box.append(cb); document.body.append(box);
+  const notes = {}, lines = String(pl.plan).split('\n');
+  const close = () => { box.remove(); planOpen = ''; };
+  const draw = () => {
+    body.replaceChildren();
+    lines.forEach((ln, i) => {
+      const row = el('div', 'pl' + (notes[i] ? ' has' : '') + (/^#{1,6}\s/.test(ln) ? ' h' : '')), no = el('span', 'n', String(i + 1)), tx = el('span', 'tx', ln || ' ');
+      row.append(no, tx); row.onclick = async () => { const v = await askText((i + 1) + '번째 줄 — ' + ln.trim().slice(0, 80), notes[i] || '', { multi: true }); if (v == null) return; if (v.trim()) notes[i] = v.trim(); else delete notes[i]; draw(); };
+      body.append(row);
+      if (notes[i]) body.append(el('div', 'pn', '✎ ' + notes[i]));
+    });
+    const n = Object.keys(notes).length;
+    const ok = el('button', 'ib ok', '승인 — 이대로 진행'), rev = el('button', 'ib no', '고쳐서 다시' + (n ? ' (메모 ' + n + ')' : '')), term2 = el('button', 'ib', '터미널에서 정하기');
+    ok.title = '계획 모드를 끝내고 진행합니다(전체 메모가 있으면 같이 넘김)';
+    rev.title = '거절하고 메모를 Claude 에게 — 계획을 고쳐 다시 보여 줍니다'; rev.disabled = !n && !all.value.trim();
+    term2.title = '여기서 정하지 않고 터미널의 평소 질문으로';
+    all.oninput = () => { rev.disabled = !Object.keys(notes).length && !all.value.trim(); };
+    const send = async (decision) => {
+      const fb = Object.keys(notes).map(Number).sort((a, b) => a - b).map(i => '- ' + (i + 1) + '번째 줄 「' + lines[i].trim().slice(0, 120) + '」 → ' + notes[i]).join('\n') + (all.value.trim() ? (Object.keys(notes).length ? '\n\n' : '') + all.value.trim() : '');
+      try { await post('/api/ide/term', { act: 'plan_answer', id: t.id, plan_id: pl.id, decision, feedback: fb }); } catch (e) { toast(e.message); if (/이미 끝/.test(e.message)) close(); return; }
+      close(); toast(decision === 'approve' ? '승인했습니다 — claude 가 진행합니다' : decision === 'revise' ? '메모를 보냈습니다 — 고친 계획이 오면 다시 열립니다' : '터미널에서 정해 주세요');
+      if (decision === 'terminal') { fold(false); showT(t); }
+    };
+    ok.onclick = () => send('approve'); rev.onclick = () => send('revise'); term2.onclick = () => send('terminal');
+    ft.replaceChildren(el('span', 'grow'), term2, rev, ok); ft.style.marginTop = '8px';
+  };
+  draw();
+}
 /* 12-15 Claude Code 설정 — 훅 · MCP 서버(추가·지우기·연결 시험) · 에이전트 · 권한을 한 창에. 쓰기는 서버가 백업 남기고, MCP 는 claude mcp 명령으로 */
 const CC_SCOPE = { user: '사용자(모든 폴더)', project: '프로젝트(.claude, git 에 담김)', local: '이 PC 만(settings.local)' };
 function ccPanel() {
@@ -3949,9 +3993,9 @@ function fold(on) {
 function fitT(t) { if (!t || $('#term').classList.contains('fold') || t.box.hidden) return; try { t.fit.fit(); } catch (e) {} }
 function tsend(t, s) { if (t.ws && t.ws.readyState === 1) t.ws.send(s); }
 /* ⓑ claude 상태 — 터미널로 띄운 claude 의 훅이 서버 파일에 적은 것(일하는 중·답 기다림·끝) */
-const CL_TEXT = { starting: '켜는 중', idle: '기다리는 중', working: '일하는 중', waiting: '답 기다림', done: '끝남', exited: '닫힘' };
-const CL_ICON = { starting: '○', idle: '○', working: '●', waiting: '!', done: '✓', exited: '·' };
-const CL_CLS = { working: 'work', waiting: 'wait', done: 'done', idle: 'idle', starting: 'idle', exited: 'idle' };
+const CL_TEXT = { starting: '켜는 중', idle: '기다리는 중', working: '일하는 중', waiting: '답 기다림', plan: '계획 검토', done: '끝남', exited: '닫힘' };
+const CL_ICON = { starting: '○', idle: '○', working: '●', waiting: '!', plan: '✎', done: '✓', exited: '·' };
+const CL_CLS = { working: 'work', waiting: 'wait', plan: 'wait', done: 'done', idle: 'idle', starting: 'idle', exited: 'idle' };
 function clNotify(t, st) {                                // 답 기다림·끝 — 창이 뒤에 있거나 그 터미널을 안 보고 있을 때만
   if (!window.Notification || Notification.permission !== 'granted') return;
   if (document.visibilityState === 'visible' && document.hasFocus() && curT === t && !$('#term').classList.contains('fold')) return;
@@ -3973,6 +4017,7 @@ async function pollTerms() {
       if (was && now !== was && (now === 'waiting' || (now === 'done' && was === 'working'))) clNotify(Object.assign(t, { claude: info.claude }), now);
     }
     t.claude = info.claude;
+    if (info.claude && info.claude.plan && planOpen !== info.claude.plan.id) { clNotify(t, 'waiting'); planReview(t); }   // ③ 계획이 오면 바로 연다
   }
   if (changed) { drawTTabs(); loadStatus(); }
   setTitle();
@@ -4415,7 +4460,7 @@ function cmdItems() {
     T('이 줄을 고친 커밋 보기', '', lineCommit), T('브랜치 바꾸기', 'Ctrl+Shift+`', () => quickOpen('branch')),
     T('stash — 넣어 두기·꺼내기', '', () => quickOpen('stash')), T('로컬 기록(저장 때 남은 판)', '', () => quickOpen('hist')),
     T('실행 — 마지막 구성', 'Shift+F10', runLast), T('실행 구성 고르기·만들기', 'Alt+Shift+F10', () => quickOpen('run')), T('지금 파일 실행·테스트', 'Ctrl+Shift+F10', runHere),
-    T('설정(편집기·EditorConfig)', 'Ctrl+Alt+S · Ctrl+,', openSettings), T('DB — MySQL 연결', '', () => quickOpen('mysql')), T('로그 보기', '로그 파일 따라가기·거르기·합치기', () => { tlAddTo = null; quickOpen('logs'); }), T('Claude Code 설정 — 훅·MCP·에이전트·권한', '연결 시험 · 추가 · 지우기', ccPanel), T('리뷰 댓글 — 모아 보기·claude 로 보내기', '줄 우클릭 「리뷰 댓글 달기」 Ctrl+Alt+C', rvPanel), T('Composer — 보안 점검·오래된 패키지', 'composer audit · outdated → 올리기', composerCheck), T('JSON → PHP 클래스', '고른 글·이 탭·마지막 .http 응답 → DTO(fromArray)', jsonToClass), T('cURL 붙여 넣기 → .http 요청', '크롬 「Copy as cURL」(bash·cmd)도', curlPaste), T('.http 요청 → 코드로 복사', 'PHP cURL · Guzzle · curl', () => httpCodeCopy()), T('Mock API', '가짜 API 서버 — 규칙·지연·오류·요청 기록·웹훅', () => openMock()), T('Mock — 마지막 .http 응답으로 규칙 만들기', '', mkFromHttp), T('DB — SQLite 파일 열기', '트리에서 .db·.sqlite', () => quickOpen('file')),
+    T('설정(편집기·EditorConfig)', 'Ctrl+Alt+S · Ctrl+,', openSettings), T('DB — MySQL 연결', '', () => quickOpen('mysql')), T('로그 보기', '로그 파일 따라가기·거르기·합치기', () => { tlAddTo = null; quickOpen('logs'); }), T('계획 검토 열기', '터미널 claude 가 낸 계획 — 줄마다 메모 · 승인 · 고쳐서 다시', () => planReview()), T('Claude Code 설정 — 훅·MCP·에이전트·권한', '연결 시험 · 추가 · 지우기', ccPanel), T('리뷰 댓글 — 모아 보기·claude 로 보내기', '줄 우클릭 「리뷰 댓글 달기」 Ctrl+Alt+C', rvPanel), T('Composer — 보안 점검·오래된 패키지', 'composer audit · outdated → 올리기', composerCheck), T('JSON → PHP 클래스', '고른 글·이 탭·마지막 .http 응답 → DTO(fromArray)', jsonToClass), T('cURL 붙여 넣기 → .http 요청', '크롬 「Copy as cURL」(bash·cmd)도', curlPaste), T('.http 요청 → 코드로 복사', 'PHP cURL · Guzzle · curl', () => httpCodeCopy()), T('Mock API', '가짜 API 서버 — 규칙·지연·오류·요청 기록·웹훅', () => openMock()), T('Mock — 마지막 .http 응답으로 규칙 만들기', '', mkFromHttp), T('DB — SQLite 파일 열기', '트리에서 .db·.sqlite', () => quickOpen('file')),
     T('디버그 시작', 'Shift+F9', () => dbgStart()), T('PHP 웹 요청 받기 ' + (phpWeb.on ? '끄기' : '켜기'), '', () => { pane('dbg'); phpWebToggle(); }), T('PHP 내장 웹 서버로 띄우기(디버그)', '', () => { pane('dbg'); phpServe(); }), T('PHP 웹 디버그 — php.ini 줄', '', phpIni), T('디버그 칸', 'Alt+5', () => pane('dbg')), T('중단점 모두 보기', '', () => pane('dbg')),
     T('AI — 고른 부분 claude 에 묻기', 'Ctrl+Alt+Q', () => editor && aiAsk(editor)), T('AI — 고른 부분 고쳐 줘', 'Ctrl+Alt+I', () => editor && aiFix(editor)), T('AI 칸', '', () => { drawer('side'); pane('ai'); }),
     T('리팩터링 — 메서드 뽑기', 'Ctrl+Alt+M', () => editor && refactorDo(editor, 'method')), T('리팩터링 — 변수 뽑기', 'Ctrl+Alt+V', () => editor && refactorDo(editor, 'var')), T('리팩터링 — 변수 인라인', 'Ctrl+Alt+N', () => editor && refactorDo(editor, 'inline')), T('리팩터링 — 인자 바꾸기', 'Ctrl+F6', () => editor && sigDo(editor)), T('리팩터링 — 다른 파일로 옮기기', 'F6', () => editor && moveDo(editor)), T('AI 이어 쓰기', 'Alt+\\', () => editor && aiInline(editor)),

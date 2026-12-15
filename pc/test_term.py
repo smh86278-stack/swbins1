@@ -58,7 +58,8 @@ class Hooks(unittest.TestCase):                           # ⓑ claude 상태 �
         try:
             sp, st = term.hook_settings("abc123")
             hooks = json.load(open(sp, encoding="utf-8"))["hooks"]
-            self.assertEqual(sorted(hooks), sorted(term.HOOK_EVENTS))
+            self.assertEqual(sorted(hooks), sorted(list(term.HOOK_EVENTS) + ["PermissionRequest"]))
+            self.assertEqual(hooks["PermissionRequest"][0]["matcher"], "ExitPlanMode")             # 계획 검토 훅은 ExitPlanMode 에만
             cmd = hooks["Notification"][0]["hooks"][0]["command"]
             self.assertIn("--term-hook", cmd)
             self.assertNotIn("\\", cmd)                                   # bash·cmd 어느 쪽으로 돌아도 — 슬래시 경로
@@ -71,6 +72,51 @@ class Hooks(unittest.TestCase):                           # ⓑ claude 상태 �
             self.assertEqual(term.read_state(st)["state"], "done")         # 입력이 깨져도 상태는 쓴다
         finally:
             term.STATE_DIR = old
+
+class PlanReview(unittest.TestCase):                      # ③ 계획 검토 — ExitPlanMode 훅이 작업대 답을 기다린다
+    def _run(self, st, payload, answer=None, wait_env=None):
+        import json
+        import subprocess
+        import threading
+        pf, af = term.plan_paths(st)
+
+        def answerer():
+            for _ in range(200):
+                v = term.read_state(pf)
+                if v and v.get("id"):
+                    self.seen = v
+                    term._write_json(af, {"id": v["id"], "decision": answer[0], "feedback": answer[1]})
+                    return
+                time.sleep(0.05)
+        self.seen = None
+        th = threading.Thread(target=answerer) if answer else None
+        if th:
+            th.start()
+        p = subprocess.run([sys.executable, term.__file__, "--term-hook", st, "plan"], input=json.dumps(payload).encode("utf-8"),
+                           capture_output=True, timeout=60)
+        if th:
+            th.join()
+        self.assertEqual(p.returncode, 0)
+        return p.stdout.decode("utf-8")
+
+    def test_approve_revise_and_skip(self):
+        import json
+        d = tempfile.mkdtemp()
+        st = os.path.join(d, "t1.json")
+        plan = {"tool_name": "ExitPlanMode", "tool_input": {"plan": "# 계획\n1. 파일 고치기\n2. 시험"}}
+        self.assertEqual(self._run(st, plan, ("approve", "")), "")                     # 승인은 평소대로 넘기고 작업대가 질문에 키로 답한다
+        self.assertIn("파일 고치기", self.seen["plan"])
+        self.assertEqual(term.read_state(st)["state"], "working")
+        out = json.loads(self._run(st, plan, ("revise", "- 2번째 줄 → 시험 먼저")))["hookSpecificOutput"]
+        self.assertEqual(out["hookEventName"], "PermissionRequest")
+        self.assertEqual(out["decision"]["behavior"], "deny")
+        self.assertIn("시험 먼저", out["decision"]["message"])
+        self.assertEqual(self._run(st, plan, ("terminal", "")), "")                     # 터미널에서 — 평소대로
+        self.assertEqual(term.read_state(st)["state"], "waiting")
+        self.assertEqual(self._run(st, {"tool_input": {}}), "")                         # 계획 글이 없으면 바로 평소대로
+        self.assertFalse(any(os.path.exists(x) for x in term.plan_paths(st)))         # 뒷정리
+        self.assertEqual(term.plan_hook(st, plan, wait=0.3, tick=0.05), "")             # 답이 없으면 시간이 지나 평소대로
+
 
 
 @unittest.skipUnless(term.HAVE, "pywinpty 없음")

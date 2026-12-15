@@ -1798,6 +1798,14 @@ def term_action(data):
     act = data.get("act") or "open"
     if act == "close":
         return TERMS.close(data.get("id"))
+    if act in ("plan", "plan_answer"):                      # 12-15 ③ 계획 검토 — 터미널 claude 가 ExitPlanMode 에서 기다리는 계획
+        tm = TERMS.get(data.get("id"))
+        if not tm:
+            raise ValueError("그 터미널이 없습니다")
+        if act == "plan":
+            return tm.plan() or {}
+        log("[작업대] 계획 %s %s" % (data.get("decision"), tm.title))
+        return tm.plan_answer(str(data.get("plan_id") or ""), data.get("decision"), data.get("feedback") or "")
     if act != "open":
         raise ValueError("모르는 요청입니다")
     kind = data.get("cmd") or "shell"

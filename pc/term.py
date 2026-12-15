@@ -13,6 +13,7 @@
 import base64
 import hashlib
 import json
+import re
 import os
 import shutil
 import struct
@@ -84,6 +85,73 @@ def _env():
 # 일 시작(UserPromptSubmit) · 허락·입력 기다림(Notification) · 끝(Stop) · 세션 시작(SessionStart). 도구마다 부르는 PreToolUse 는 안 씀(느려짐).
 HOOK_EVENTS = {"SessionStart": "idle", "UserPromptSubmit": "working", "Notification": "waiting", "Stop": "done"}
 STATE_DIR = ""                                               # chat.py 가 정한다(LOCALDATA/term)
+PLAN_WAIT = 1800                                             # ③ 계획 검토를 기다리는 최대 초 — 넘으면 터미널에서 평소대로 묻는다
+
+
+def plan_paths(state_file):
+    b = state_file[:-5] if state_file.endswith(".json") else state_file
+    return b + "-plan.json", b + "-plan-answer.json"
+
+
+def _plan_text(data):
+    ti = data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {}
+    txt = str(ti.get("plan") or "")
+    fp = ti.get("planFilePath") or ti.get("plan_file") or ""
+    if not txt.strip() and fp and os.path.isfile(str(fp)):
+        try:
+            with open(str(fp), encoding="utf-8") as f:
+                txt = f.read(200000)
+        except OSError:
+            pass
+    return txt
+
+
+def plan_hook(state_file, data, wait=None, tick=0.5):
+    """ExitPlanMode 훅 — 계획을 파일로 내놓고 작업대의 답을 기다린다. 돌려줄 JSON 글(평소대로면 "")."""
+    plan = _plan_text(data)
+    if not plan.strip():
+        return ""
+    pf, af = plan_paths(state_file)
+    pid = uuid.uuid4().hex[:10]
+    try:
+        os.remove(af)
+    except OSError:
+        pass
+    _write_json(pf, {"id": pid, "plan": plan[:200000], "at": time.time(), "cwd": str(data.get("cwd") or "")})
+    prev = read_state(state_file) or {}
+    _write_json(state_file, dict(prev, state="plan", at=time.time(), msg="계획 검토 기다림", event="ExitPlanMode"))
+    ans, end = None, time.time() + (PLAN_WAIT if wait is None else wait)
+    while time.time() < end:
+        a = read_state(af)
+        if a and a.get("id") == pid:
+            ans = a
+            break
+        if not os.path.isfile(pf):                            # 터미널을 닫았거나 작업대가 치웠다
+            break
+        time.sleep(tick)
+    for x in (pf, af):
+        try:
+            os.remove(x)
+        except OSError:
+            pass
+    d = (ans or {}).get("decision")
+    _write_json(state_file, dict(prev, state="waiting" if d not in ("approve", "revise") else "working", at=time.time(),
+                                 msg="" if d in ("approve", "revise") else "계획 — 터미널에서 정해 주세요", event="plan:" + str(d or "timeout")))
+    # 승인은 훅으로 못 한다 — allow 를 돌려줘도 Claude Code 가 「Would you like to proceed?」 를 그대로 띄운다(12-15 실측, PreToolUse·PermissionRequest 둘 다).
+    # 그래서 평소대로 넘기고, 작업대(Term.plan_answer)가 그 질문이 뜨면 「2. Yes, manually approve edits」 를 대신 누른다
+    if d == "revise":
+        dec = {"behavior": "deny", "message": "계획을 아직 승인하지 않았습니다. 아래 검토 메모대로 계획을 고친 뒤 다시 ExitPlanMode 로 보여 주세요.\n\n"
+               + str(ans.get("feedback") or "")[:20000]}
+    else:
+        return ""
+    return json.dumps({"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": dec}}, ensure_ascii=False)
+
+
+def _write_json(path, v):
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(v, f, ensure_ascii=False)
+    os.replace(tmp, path)
 
 
 def new_id():
@@ -108,6 +176,9 @@ def hook_settings(tid):
     os.makedirs(STATE_DIR, exist_ok=True)
     st = os.path.join(STATE_DIR, "%s.json" % tid)
     hooks = {ev: [{"hooks": [{"type": "command", "command": hook_command(st, s), "timeout": 10}]}] for ev, s in HOOK_EVENTS.items()}
+    # 12-15 ③ 계획 검토 — 계획 모드를 끝내자고 물을 때(ExitPlanMode 의 허락 질문)만 불린다. 작업대가 계획을 보여 주고 승인·고쳐서 다시를 기다린다.
+    # PreToolUse 의 allow 로는 「Would you like to proceed?」 가 그대로 남아(12-15 실측) 질문 자체에 답하는 PermissionRequest 를 쓴다
+    hooks["PermissionRequest"] = [{"matcher": "ExitPlanMode", "hooks": [{"type": "command", "command": hook_command(st, "plan"), "timeout": PLAN_WAIT + 60}]}]
     sp = os.path.join(STATE_DIR, "%s-settings.json" % tid)
     with open(sp, "w", encoding="utf-8") as f:
         json.dump({"hooks": hooks}, f, ensure_ascii=False)
@@ -124,6 +195,11 @@ def hook_main(args):
             data = data if isinstance(data, dict) else {}
         except Exception:                                    # noqa: BLE001 — 못 읽어도 상태는 쓴다
             data = {}
+        if state == "plan":                                  # ③ 계획 검토 — 답을 기다렸다가 JSON 으로 돌려준다
+            out = plan_hook(path, data)
+            if out:                                          # Claude Code 는 UTF-8 로 읽는다(윈도 콘솔 cp949 말고) · 창 모드 exe 는 stdout 이 없어 fd 1
+                os.write(1, out.encode("utf-8"))
+            return 0
         v = {"state": state, "at": time.time(), "session_id": str(data.get("session_id") or ""),
              "msg": str(data.get("message") or "")[:200], "event": str(data.get("hook_event_name") or "")}
         tmp = path + ".tmp"
@@ -295,10 +371,45 @@ class Term:
         st = read_state(self.state_file) or {"state": "starting", "at": self.created}
         if not self.alive:
             st = dict(st, state="exited")
-        return {k: st.get(k) for k in ("state", "at", "msg", "session_id")}
+        v = {k: st.get(k) for k in ("state", "at", "msg", "session_id")}
+        pl = read_state(plan_paths(self.state_file)[0]) if self.alive else None
+        if pl and pl.get("id"):
+            v["plan"] = {"id": pl["id"], "at": pl.get("at"), "len": len(str(pl.get("plan") or ""))}
+        return v
+
+    def plan(self):
+        """③ 기다리는 계획 {id, plan, at} 또는 None."""
+        return read_state(plan_paths(self.state_file)[0]) if self.state_file else None
+
+    def plan_answer(self, pid, decision, feedback=""):
+        if decision not in ("approve", "revise", "terminal"):
+            raise ValueError("모르는 답입니다")
+        pl = self.plan()
+        if not pl or pl.get("id") != pid:
+            raise ValueError("그 계획은 이미 끝났습니다")
+        _write_json(plan_paths(self.state_file)[1], {"id": pid, "decision": decision, "feedback": str(feedback or "")[:20000], "at": time.time()})
+        if decision == "approve":
+            threading.Thread(target=self._press_plan_yes, daemon=True, name="plan-yes").start()
+        return {"ok": True}
+
+    def _tail(self, n=8000):
+        with self.lock:
+            return "".join(self.buf)[-n:]
+
+    def _press_plan_yes(self, wait=25):
+        """③ 승인 — 계획 질문(훅이 도는 동안 이미 그려져 있다)에서 「2. Yes, manually approve edits」(편집마다 묻기) 를 고른다. 질문이 안 보이면 아무것도 안 함."""
+        end = time.time() + wait
+        while time.time() < end and self.alive:
+            flat = re.sub(r"\x1b\[[0-9;?<>]*[A-Za-z~]|\x1b\][^\x07\x1b]*(\x07|\x1b\\)|\s", "", self._tail())
+            if "proceed?" in flat and "manuallyapproveedits" in flat:
+                time.sleep(0.4)                              # 질문 그리기가 끝나 키를 받을 때까지 잠깐
+                self.write("2")
+                return True
+            time.sleep(0.3)
+        return False
 
     def kill(self):
-        for p in (self.state_file, self.state_file.replace(".json", "-settings.json") if self.state_file else ""):
+        for p in (self.state_file, self.state_file.replace(".json", "-settings.json") if self.state_file else "") + (plan_paths(self.state_file) if self.state_file else ()):
             if p:
                 try:
                     os.remove(p)
