@@ -428,6 +428,7 @@ header .ib,header a.ib,.tbar .ib,#hunkBar .ib{white-space:nowrap;flex:none}
 .dnc-rv-z{margin-left:6px;padding:2px 10px;border-left:3px solid #e0a92e;background:color-mix(in srgb,#e0a92e 13%,var(--solid,#fff));color:var(--text);font:12px 'Malgun Gothic',sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;z-index:5;pointer-events:auto} .dnc-rv-z.sent{opacity:.55} #rvBtn.on{color:#b07a12;font-weight:600}
 .ccBox .ccnav{display:flex;gap:4px;margin:6px 0;border-bottom:1px solid var(--line);padding-bottom:6px} .ccBox .ccnav .on{font-weight:700;border-bottom:2px solid var(--spine)}
 .ccBox td.cmd,.ccBox div.cmd{font-family:Consolas,monospace;font-size:11.5px;word-break:break-all;white-space:pre-wrap} .ccBox .good{color:#3a7d44} .ccBox details{margin:4px 0}
+.erbox{width:96vw!important;max-height:90vh!important;display:flex;flex-direction:column} .erbox .hd input:not([type=checkbox]){width:16em} .erwrap{overflow:auto;flex:1;min-height:300px;border:1px solid var(--line);background:#faf7ef}
 .profbox{width:min(1100px,96vw)!important} .profbox .hd input:not([type=checkbox]){width:14em} .profbox th{text-align:left;cursor:pointer;font-weight:600;padding:3px 6px;border-bottom:2px solid var(--line)} .profbox th.on{color:var(--spine)}
 .profbox tr.sel{background:color-mix(in srgb,var(--spine) 12%,transparent)} .profbox tr{cursor:pointer} .pbar{height:3px;background:#c58a2c;margin-top:2px} .profdet{margin-top:8px;border-top:1px solid var(--line);padding-top:4px} .profdet a{margin-right:10px;color:inherit}
 .planbox{width:min(980px,96vw)!important} .planlines{font:12.5px/1.55 Consolas,'Malgun Gothic',monospace;border:1px solid var(--line);max-height:58vh;overflow:auto}
@@ -439,6 +440,7 @@ header .ib,header a.ib,.tbar .ib,#hunkBar .ib{white-space:nowrap;flex:none}
 #askMsg{font-size:12.5px;white-space:pre-wrap;max-height:40vh;overflow:auto} #askIn{font:13px var(--mono);padding:6px 8px;border:1px solid var(--line);background:var(--solid);color:var(--text);outline:none;resize:vertical;min-height:30px}
 #askIn:focus{border-color:var(--spine)} #askBox .abb{display:flex;gap:6px;justify-content:flex-end;align-items:center} #askBox .abb .g{flex:1;color:var(--muted);font-size:11.5px}
 #toast{position:fixed;left:50%;bottom:36px;transform:translateX(-50%);background:var(--spine);color:var(--onspine);padding:7px 14px;font-size:12px;display:none;z-index:9}
+.ersvg .erbg{fill:#fffdf8;stroke:#8b8577}.ersvg .erhd{fill:#e9e1cf;stroke:#8b8577}.ersvg .erhd.view{fill:#dfe8e1}.ersvg .ern{font:600 12.5px 'Malgun Gothic',sans-serif;fill:#2b2a26}.ersvg .erc{font:12px Consolas,'Malgun Gothic',monospace;fill:#2b2a26}.ersvg .erc.pk{font-weight:700}.ersvg .erc.fk{fill:#2f5d8a}.ersvg .ery{font:11px Consolas,monospace;fill:#8b8577;text-anchor:end}.ersvg .ery.l{text-anchor:start}.ersvg .erl{fill:none;stroke:#2f5d8a;stroke-width:1.4}.ersvg .erl.guess{stroke:#b07a12;stroke-dasharray:5 4}.ersvg .erl.on{stroke-width:2.6}.ersvg .erl.dim{opacity:.18}.ersvg .erd{fill:#2f5d8a}.ersvg .erd.on{fill:#b3412f}.ersvg .ert{cursor:move}.ersvg .ert.on .erbg{stroke:#b3412f;stroke-width:2}
 </style>
 </head>
 <body>
@@ -461,7 +463,7 @@ header .ib,header a.ib,.tbar .ib,#hunkBar .ib{white-space:nowrap;flex:none}
       <button class="ib ok" id="hkOk" title="이 덩어리 받기 — git 에 올려 두고(stage) 왼쪽으로 넘깁니다. 파일은 그대로 (Alt+Y)">✓ 받기</button><button class="ib no" id="hkNo" title="이 덩어리 버리기 — 왼쪽 내용으로 되돌리고 저장합니다. Ctrl+Z 로 되살림 (Alt+N)">✕ 버리기</button>
       <button class="ib" id="rvBtn" title="리뷰 댓글 — 줄에 우클릭 「리뷰 댓글 달기」(Ctrl+Alt+C)로 모아 두고 여기서 한 번에 claude 로">💬 리뷰</button><span class="grow"></span><button class="ib ok" id="hkOkAll" title="남은 덩어리를 모두 받기">모두 받기</button><button class="ib no" id="hkNoAll" title="남은 덩어리를 모두 버리고 저장">모두 버리기</button><button class="ib" id="hkReset" title="받은 덩어리를 모두 git 에서 내립니다 — 파일 내용은 그대로">받은 것 되돌리기</button></div><div id="revBar" hidden><span id="revLbl"></span><button class="ib" id="revRestore" title="오른쪽 지금 파일을 이 판(왼쪽) 내용으로 바꿉니다 — 저장은 직접(Ctrl+S), Ctrl+Z 로 되돌림">이 판으로 되돌리기</button><button class="ib" id="revLog" title="이 커밋을 로그에서 보기">로그에서 보기</button></div>
     <div id="logView" hidden><div class="lbar"><b id="logTitle">로그</b><label id="logAllL"><input type="checkbox" id="logAll"> 모든 브랜치</label><input id="logQ" type="search" placeholder="메시지·이름·번호로 거르기" autocomplete="off"><button class="ib" id="logReload" title="다시 읽기">다시 읽기</button></div>
-      <div class="lbody"><div id="logList"></div><div id="logDetail"></div></div></div><div id="dbView" hidden><div class="lbar"><b>DB</b><span id="dbSrc"></span><label class="dbw" title="끄면 읽기 전용(SQLite mode=ro · MySQL READ ONLY 트랜잭션)"><input type="checkbox" id="dbWrite"> 쓰기 허용</label><button class="ib" id="dbReload" title="표 목록 다시">↻</button><button class="ib" id="dbRun" title="실행 — Ctrl+Enter (고른 부분만)">▶ 실행</button><button class="ib" id="dbCsv" title="결과를 CSV 로 복사">CSV 복사</button><span id="dbStat"></span></div>
+      <div class="lbody"><div id="logList"></div><div id="logDetail"></div></div></div><div id="dbView" hidden><div class="lbar"><b>DB</b><span id="dbSrc"></span><label class="dbw" title="끄면 읽기 전용(SQLite mode=ro · MySQL READ ONLY 트랜잭션)"><input type="checkbox" id="dbWrite"> 쓰기 허용</label><button class="ib" id="dbReload" title="표 목록 다시">↻</button><button class="ib" id="dbRun" title="실행 — Ctrl+Enter (고른 부분만)">▶ 실행</button><button class="ib" id="dbCsv" title="결과를 CSV 로 복사">CSV 복사</button><button class="ib" id="dbEr" title="ER 다이어그램 — 표·관계(FK·이름으로 추정)">ER</button><span id="dbStat"></span></div>
       <div class="dbody"><div id="dbTables"></div><div class="dmain"><textarea id="dbSql" spellcheck="false" placeholder="SELECT … — Ctrl+Enter 실행 (고른 부분만 돌림)"></textarea><div id="dbEdit" hidden><b>✎</b><span class="g" id="dbEdInfo"></span><button class="ib" id="dbAddRow" title="빈 줄 더하기 — 비워 둔 칸은 기본값">＋ 줄</button><button class="ib" id="dbDelRow" title="# 칸을 눌러 고른 줄 지우기 (Delete)">− 고른 줄</button><button class="ib" id="dbUndo" title="아직 안 적용한 바꾸기 모두 버리기">되돌리기</button><button class="ib" id="dbApply" title="바꾼 것을 한 트랜잭션으로 — 문장을 먼저 보여 줌">적용</button></div><div id="dbGrid"></div></div></div></div>
     <div id="tailView" hidden><div class="lbar"><b>로그</b><span id="tlSrc"></span><button class="ib" id="tlAdd" title="파일 더 붙이기 — 여러 파일을 시각 순서로 합쳐 봅니다">＋ 파일</button><span id="tlLv"></span><input id="tlQ" type="search" placeholder="거르기 — 낱말 · -빼기 · /정규식/i" autocomplete="off"><button class="ib" id="tlFollow" title="새 줄을 따라 맨 아래로 — 위로 올리면 멈춥니다">⏵ 따라가는 중</button><button class="ib" id="tlMore" title="파일 앞쪽 256KB 더 읽기">↑ 앞쪽</button><button class="ib" id="tlClear" title="화면만 비우기 — 파일은 그대로, 이제부터 붙는 줄만">비우기</button><span id="tlStat"></span></div><div id="tlBody"></div></div><div id="mockView" hidden><div class="lbar"><b>Mock API</b><button class="ib" id="mkRun" title="이 PC(127.0.0.1)에서만 받습니다">▶ 켜기</button><input id="mkPort" type="number" min="1024" max="65535" title="포트"><a id="mkUrl" href="#" title="눌러서 주소 복사"></a><input id="mkProxy" type="text" placeholder="맞는 규칙이 없으면 넘겨줄 진짜 서버 — 예: https://api.example.com (비우면 404)" autocomplete="off"><label title="브라우저에서 부를 수 있게 Access-Control-Allow-* 를 붙이고 OPTIONS 를 통과"><input type="checkbox" id="mkCors"> CORS</label><button class="ib" id="mkAdd" title="새 규칙">＋ 규칙</button><button class="ib" id="mkClear" title="받은 요청 기록·맞은 횟수 비우기">기록 비우기</button><span id="mkStat"></span></div><div class="mk-body"><div id="mkRules"></div><div id="mkEdit"></div><div id="mkLogBox"><div id="mkLog"></div><div id="mkDet"></div></div></div></div><div id="setView" hidden><div id="setBody"></div></div><div id="testView" hidden><div class="lbar"><b>테스트</b><select id="testKind" title="테스트 도구"><option>unittest</option><option>pytest</option><option>phpunit</option></select>
         <input type="text" id="testTarget" placeholder="대상 — 비우면 모두 (파일·모듈·이름)" autocomplete="off"><button class="ib" id="testRun" title="돌리기 (Ctrl+Shift+F10 은 지금 파일)">▶ 돌리기</button><button class="ib" id="testFailed" title="실패한 것만 다시">실패만 다시</button><button class="ib" id="testStop" title="멈추기">■ 멈추기</button><span id="testState"></span></div>
@@ -546,6 +548,7 @@ header .ib,header a.ib,.tbar .ib,#hunkBar .ib{white-space:nowrap;flex:none}
     <tr><td><kbd>Shift</kbd>+<kbd>F10</kbd> · <kbd>Ctrl</kbd>+<kbd>F5</kbd></td><td>실행 — 마지막 실행 구성(위 「▶」 단추). <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>F10</kbd> 고르기·만들기(package.json·composer 추천), <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F10</kbd> 지금 파일(테스트 파일이면 테스트). 터미널의 <b>파일:줄</b>을 누르면 그 줄로</td></tr>
     <tr><td>테스트 탭</td><td>unittest · pytest · phpunit 결과를 나무로 — 실패한 것 먼저, 두 번 누르면 그 줄, 「실패만 다시」</td></tr>
     <tr><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>R</kbd></td><td>.http 파일 요청 보내기(요청 위 「▶ 보내기」, <code>@이름 = 값</code> → <code>{{이름}}</code>, <code>###</code> 로 나눔) · 응답은 「⇠ 응답」 탭</td></tr>
+    <tr><td>ER 다이어그램</td><td>DB 탭의 「ER」 단추(명령 찾기 「ER 다이어그램」) — 표·열(🔑 기본 키, → 관계 열)과 관계: FK 는 실선, FK 가 없는 옛 DB 는 <code>xxx_id</code>·<code>xxx_no</code> 를 이름이 맞는 표(xxx·xxxs·tb_xxx)의 기본 키로 잇는 추정(점선, 끌 수 있음). 표를 끌어 옮기면 자리를 기억, Ctrl+휠 크기, 표를 누르면 그 관계만 진하게, 두 번 누르면 그 표 보기. 표가 60개를 넘으면 관계 많은 것부터 — 「중심 표」로 이웃만. Mermaid 복사 · SVG 저장</td></tr>
     <tr><td>PHP 프로파일</td><td>PHP 파일을 열고 명령 찾기 「PHP 프로파일 — 지금 파일 재기」(Xdebug profile 모드로 터미널에서, 결과는 작업대 데이터 profiles 폴더) → 「PHP 프로파일 보기」(그 폴더와 작업 폴더 맨 위의 cachegrind.out.*, .gz 도). 함수마다 호출 수·자기 시간·포함 시간·메모리, 머리를 눌러 정렬·찾기·내장 함수 빼기, 줄을 누르면 부른 쪽·불린 쪽과 「코드 열기」</td></tr>
     <tr><td>계획 검토</td><td>작업대 터미널의 claude 가 계획 모드(Shift+Tab 두 번)에서 계획을 내면 창이 바로 열립니다 — 줄을 눌러 메모, 「승인」(진행) · 「고쳐서 다시」(메모를 Claude 에게, 고친 계획이 다시 옴) · 「터미널에서 정하기」. 30분 안에 답이 없으면 터미널의 평소 질문으로. 명령 찾기 「계획 검토 열기」</td></tr>
     <tr><td>웹훅 받기</td><td>Mock API 탭이 웹훅 수신기 — 받은 요청은 메신저를 다시 켜도 남고(최근 300), 요청을 눌러 「다시 보내기」(메서드·헤더·본문 그대로 내 앱 주소로) · 「서명 확인」(비밀 키로 HMAC — hex·GitHub sha256=·base64(Shopify·카페24 류)·Stripe t=,v1=). 127.0.0.1 에만 열리니 바깥 서비스의 웹훅은 그쪽 「테스트 보내기」 대신 .http 로 흉내 내세요</td></tr>
@@ -2645,6 +2648,121 @@ async function httpCodeCopy(m, line) {
   catch (e) { toast(e.message); }
 }
 let lastCode = '';
+/* 12-15 ⑮ ER 그림 — 표·열·관계(FK 는 실선, 이름으로 추정한 것은 점선). 표 끌어 옮기기(자리 기억) · Ctrl+휠 크기 · 한 표 중심으로 이웃만 · Mermaid 복사 · SVG 저장 */
+const ER_W = 230, ER_RH = 17, ER_HEAD = 24, ER_MAXC = 14;
+async function erOpen(t) {
+  t = t || (cur && cur.kind === 'db' ? cur : null); if (!t) { toast('DB 탭(SQLite 파일·MySQL)을 먼저 여세요'); return; }
+  let sc; $('#dbStat').textContent = '관계 읽는 중…';
+  try { sc = await post('/api/ide/db', Object.assign(dbBody(t), { schema: true })); } catch (e) { $('#dbStat').textContent = e.message; toast(e.message); return; }
+  $('#dbStat').textContent = '표 ' + sc.tables.length + '개 · 관계 ' + sc.rels.filter(r => !r.guess).length + '개 + 추정 ' + sc.rels.filter(r => r.guess).length + '개';
+  const box = el('div', 'ccBox'), cb = el('div', 'cb erbox'), hd = el('div', 'hd'), wrap = el('div', 'erwrap');
+  const x = el('button', 'ib', '닫기'), fq = el('input'), gl = el('label'), gk = el('input'), mm = el('button', 'ib', 'Mermaid 복사'), sv = el('button', 'ib', 'SVG 저장'), re = el('button', 'ib', '자리 다시');
+  gk.type = 'checkbox'; gk.checked = store.get('er.guess', true); gl.append(gk, ' 추정 관계(점선)');
+  fq.placeholder = '중심 표 — 이웃만 보기(비우면 전체)'; fq.setAttribute('list', 'erList');
+  const dl = el('datalist'); dl.id = 'erList'; for (const tb of sc.tables) { const o = el('option'); o.value = tb.name; dl.append(o); }
+  hd.append(el('b', '', 'ER — ' + (t.tab || '')), fq, dl, gl, re, mm, sv, x);
+  cb.append(hd, el('div', 'ok', '표 머리를 끌어 옮기기 · Ctrl+휠 크기 · 표 이름 두 번 누르면 그 표 보기 · 선에 마우스를 올리면 열'), wrap); box.append(cb); document.body.append(box);
+  const close = () => { box.remove(); document.removeEventListener('keydown', esc, true); };
+  const esc = e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+  x.onclick = close; document.addEventListener('keydown', esc, true);
+  const posKey = 'er.pos:' + t.id; let pos = store.get(posKey, {}), fpos = {}, zoom = 1, hi = '';
+  const P = () => (fq.value.trim() ? fpos : pos);        // 중심 표 보기는 따로 자리(전체 그림 자리는 그대로)
+  const NS = 'http://www.w3.org/2000/svg', S = (tag, a) => { const e = document.createElementNS(NS, tag); for (const k in a || {}) e.setAttribute(k, a[k]); return e; };
+  const visible = () => {
+    const rels = sc.rels.filter(r => gk.checked || !r.guess), names = new Set(sc.tables.map(tb => tb.name));
+    let show = sc.tables;
+    const f = fq.value.trim();
+    if (f && names.has(f)) {
+      const keep = new Set([f]);
+      for (const r of rels) if (r.from === f || r.to === f) { keep.add(r.from); keep.add(r.to); }   // 바로 이어진 표만
+      show = sc.tables.filter(tb => keep.has(tb.name));
+    } else if (sc.tables.length > 60) {
+      const deg = {}; for (const r of rels) { deg[r.from] = (deg[r.from] || 0) + 1; deg[r.to] = (deg[r.to] || 0) + 1; }
+      show = sc.tables.slice().sort((a, b) => (deg[b.name] || 0) - (deg[a.name] || 0)).slice(0, 60);
+    }
+    const sn = new Set(show.map(tb => tb.name));
+    return { show, rels: rels.filter(r => sn.has(r.from) && sn.has(r.to)) };
+  };
+  const hOf = tb => ER_HEAD + ER_RH * Math.min(tb.cols.length, ER_MAXC) + (tb.cols.length > ER_MAXC ? ER_RH : 0) + 6;
+  const layout = (show, rels, force) => {                // 이웃끼리 가깝게 — 연결 많은 표부터 BFS 로 열(column)을 정하고 위에서 아래로
+    const adj = {}; for (const r of rels) { (adj[r.from] = adj[r.from] || []).push(r.to); (adj[r.to] = adj[r.to] || []).push(r.from); }
+    const order = show.slice().sort((a, b) => (adj[b.name] || []).length - (adj[a.name] || []).length), seen = new Set(), colY = [];
+    let base = 0;
+    for (const st of order) {
+      if (seen.has(st.name)) continue;
+      const q = [[st.name, 0]]; seen.add(st.name); let maxL = 0;
+      while (q.length) {
+        const [n, l] = q.shift(); maxL = Math.max(maxL, l); const tb = show.find(z => z.name === n), c = base + l;
+        if (!P()[n] || force) { colY[c] = colY[c] || 20; P()[n] = { x: 20 + c * (ER_W + 70), y: colY[c] }; colY[c] += hOf(tb) + 26; }
+        for (const m of adj[n] || []) if (!seen.has(m) && show.some(z => z.name === m)) { seen.add(m); q.push([m, l + 1]); }
+      }
+      base += maxL + 1;
+    }
+  };
+  const rowY = (tb, col) => { const i = tb.cols.findIndex(c => c.name === col); return ER_HEAD + ER_RH * (i < 0 || i >= ER_MAXC ? 0 : i) + ER_RH / 2 + 2; };
+  let svg;
+  const draw = (force) => {
+    const { show, rels } = visible();
+    layout(show, rels, force);
+    if (force && P() === pos) store.set(posKey, pos);
+    let W = 400, H = 300;
+    for (const tb of show) { W = Math.max(W, P()[tb.name].x + ER_W + 40); H = Math.max(H, P()[tb.name].y + hOf(tb) + 40); }
+    svg = S('svg', { width: W * zoom, height: H * zoom, viewBox: '0 0 ' + W + ' ' + H, class: 'ersvg' });
+    const gE = S('g'), gT = S('g'); svg.append(gE, gT);
+    const byN = {}; for (const tb of show) byN[tb.name] = tb;
+    for (const r of rels) {
+      const a = byN[r.from], b = byN[r.to], pa = P()[r.from], pb = P()[r.to];
+      const ya = pa.y + rowY(a, r.cols[0]), yb = pb.y + rowY(b, r.to_cols[0]);
+      const right = pb.x + ER_W / 2 >= pa.x + ER_W / 2, self = r.from === r.to;
+      const xa = right ? pa.x + ER_W : pa.x, xb = self ? pa.x + ER_W : right ? pb.x : pb.x + ER_W, dx = self ? 50 : Math.max(40, Math.abs(xb - xa) / 2);
+      const d = 'M' + xa + ' ' + ya + ' C' + (xa + (right ? dx : -dx)) + ' ' + ya + ' ' + (xb + (self || !right ? dx : -dx)) + ' ' + yb + ' ' + xb + ' ' + yb;
+      const on = hi && (hi === r.from || hi === r.to);
+      const pth = S('path', { d, class: 'erl' + (r.guess ? ' guess' : '') + (on ? ' on' : '') + (hi && !on ? ' dim' : '') });
+      const tt = S('title'); tt.textContent = r.from + '.' + r.cols.join(',') + ' → ' + r.to + '.' + r.to_cols.join(',') + (r.guess ? '  (이름으로 추정)' : '  (FK)'); pth.append(tt);
+      gE.append(pth, S('circle', { cx: xa, cy: ya, r: 3, class: 'erd' + (on ? ' on' : '') }), S('path', { d: 'M' + xb + ' ' + yb + ' l' + (self || !right ? 7 : -7) + ' -4 l0 8 z', class: 'erd' + (on ? ' on' : '') }));
+    }
+    for (const tb of show) {
+      const p0 = P()[tb.name], g = S('g', { transform: 'translate(' + p0.x + ',' + p0.y + ')', class: 'ert' + (hi === tb.name ? ' on' : '') });
+      const fkCols = new Set(rels.filter(r => r.from === tb.name).flatMap(r => r.cols));
+      g.append(S('rect', { width: ER_W, height: hOf(tb), rx: 4, class: 'erbg' }), S('rect', { width: ER_W, height: ER_HEAD, rx: 4, class: 'erhd' + (tb.type === 'view' ? ' view' : '') }));
+      const tn = S('text', { x: 8, y: 16, class: 'ern' }); tn.textContent = tb.name + (tb.type === 'view' ? ' (뷰)' : ''); g.append(tn);
+      tb.cols.slice(0, ER_MAXC).forEach((c, i) => {
+        const y = ER_HEAD + ER_RH * i + 13, cn = S('text', { x: 8, y, class: 'erc' + (c.pk ? ' pk' : '') + (fkCols.has(c.name) ? ' fk' : '') });
+        cn.textContent = (c.pk ? '🔑 ' : fkCols.has(c.name) ? '→ ' : '') + c.name; const ct = S('text', { x: ER_W - 8, y, class: 'ery' }); ct.textContent = String(c.type || '').slice(0, 16);
+        g.append(cn, ct);
+      });
+      if (tb.cols.length > ER_MAXC) { const more = S('text', { x: 8, y: ER_HEAD + ER_RH * ER_MAXC + 13, class: 'ery l' }); more.textContent = '… 열 ' + (tb.cols.length - ER_MAXC) + '개 더'; g.append(more); }
+      g.onmousedown = e => {                               // 끌어 옮기기 — 머리·몸 어디든
+        if (e.button !== 0) return; e.preventDefault();
+        const sx = e.clientX, sy = e.clientY, ox = p0.x, oy = p0.y; let moved = false;
+        const mv = ev => { moved = true; p0.x = Math.max(0, Math.round(ox + (ev.clientX - sx) / zoom)); p0.y = Math.max(0, Math.round(oy + (ev.clientY - sy) / zoom)); g.setAttribute('transform', 'translate(' + p0.x + ',' + p0.y + ')'); };
+        const up = () => { document.removeEventListener('mousemove', mv); document.removeEventListener('mouseup', up); if (moved) { if (P() === pos) store.set(posKey, pos); draw(); } else { hi = hi === tb.name ? '' : tb.name; draw(); } };
+        document.addEventListener('mousemove', mv); document.addEventListener('mouseup', up);
+      };
+      g.ondblclick = () => { close(); const q = t.dbk === 'mysql' ? '`' + tb.name.replace(/`/g, '``') + '`' : '"' + tb.name.replace(/"/g, '""') + '"'; t.sql = 'SELECT * FROM ' + q + ' LIMIT 200'; $('#dbSql').value = t.sql; dbRun(t); };
+      gT.append(g);
+    }
+    wrap.replaceChildren(svg);
+  };
+  wrap.addEventListener('wheel', e => { if (!e.ctrlKey) return; e.preventDefault(); zoom = Math.min(2, Math.max(0.3, zoom * (e.deltaY < 0 ? 1.1 : 0.9))); draw(); }, { passive: false });
+  gk.onchange = () => { store.set('er.guess', gk.checked); draw(); };
+  fq.onchange = () => { fpos = {}; draw(!!fq.value.trim()); };   // 전체로 돌아올 때는 기억한 자리 그대로
+  re.onclick = () => { if (fq.value.trim()) fpos = {}; else pos = {}; draw(true); };
+  mm.onclick = () => {
+    const { show, rels } = visible(), id = n => n.replace(/[^\w]/g, '_');
+    const txt = 'erDiagram\n' + show.map(tb => '  ' + id(tb.name) + ' {\n' + tb.cols.map(c => '    ' + (String(c.type || 'col').replace(/[^\w]/g, '_') || 'col') + ' ' + id(c.name) + (c.pk ? ' PK' : '')).join('\n') + '\n  }').join('\n') + '\n' +
+      rels.map(r => '  ' + id(r.to) + ' ||--o{ ' + id(r.from) + ' : "' + r.cols.join(',') + (r.guess ? ' (추정)' : '') + '"').join('\n') + '\n';
+    lastCode = txt; navigator.clipboard.writeText(txt).then(() => toast('Mermaid erDiagram 을 복사했습니다 — 문서·PR·Claude 에 붙여 넣기'), () => toast('복사하지 못했습니다'));
+  };
+  sv.onclick = () => {
+    const c = svg.cloneNode(true), st = S('style'); st.textContent = ER_CSS; c.insertBefore(st, c.firstChild); c.setAttribute('xmlns', NS);
+    const a = el('a'); a.href = URL.createObjectURL(new Blob([c.outerHTML], { type: 'image/svg+xml' })); a.download = (t.tab || 'er') + '-er.svg'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  };
+  draw(!Object.keys(pos).length);
+}
+const ER_CSS = '.erbg{fill:#fffdf8;stroke:#8b8577}.erhd{fill:#e9e1cf;stroke:#8b8577}.erhd.view{fill:#dfe8e1}.ern{font:600 12.5px "Malgun Gothic",sans-serif;fill:#2b2a26}' +
+  '.erc{font:12px Consolas,"Malgun Gothic",monospace;fill:#2b2a26}.erc.pk{font-weight:700}.erc.fk{fill:#2f5d8a}.ery{font:11px Consolas,monospace;fill:#8b8577;text-anchor:end}.ery.l{text-anchor:start}' +
+  '.erl{fill:none;stroke:#2f5d8a;stroke-width:1.4}.erl.guess{stroke:#b07a12;stroke-dasharray:5 4}.erl.on{stroke-width:2.6}.erl.dim{opacity:.18}.erd{fill:#2f5d8a}.erd.on{fill:#b3412f}.ert{cursor:move}.ert.on .erbg{stroke:#b3412f;stroke-width:2}';
 /* 12-15 ⑬ Xdebug 프로파일 — 지금 PHP 파일을 profile 모드로 재고(터미널), cachegrind 파일을 표로: 자기·포함 시간·메모리·호출 수·부른 쪽·불린 쪽 */
 async function profRun() {
   const t = cur; if (!t || t.kind !== 'file' || !/\.php$/i.test(t.path)) { toast('재어 볼 PHP 파일을 열고 해 주세요'); return; }
@@ -3810,6 +3928,7 @@ $('#mkProxy').oninput = () => { if (!mk.conf) return; mk.conf.proxy = $('#mkProx
 $('#mkCors').onchange = () => { if (!mk.conf) return; mk.conf.cors = $('#mkCors').checked; mkSave(true); };
 $('#mkAdd').onclick = () => mkNewRule({ path: '/hello', body: '{\n  "message": "안녕",\n  "at": "{{now}}"\n}' });
 $('#mkClear').onclick = async () => { try { await post('/api/ide/mock', { act: 'clear' }); mk.log = []; mk.after = 0; mk.pick = 0; if (mk.conf) for (const r of mk.conf.rules) r.hits = 0; mkRules(); mkLogDraw(); } catch (e) { toast(e.message); } };
+$('#dbEr').onclick = () => erOpen(cur && cur.kind === 'db' ? cur : null);
 $('#mkUrl').onclick = e => { e.preventDefault(); if (mk.url) navigator.clipboard.writeText(mk.url).then(() => toast('주소를 복사했습니다')); };
 
 /* ---------- Ⓘ4 DB 보기 — SQLite 파일(트리에서 .db·.sqlite 를 열면) · MySQL(pymysql 있으면, 암호는 이 창에만). 읽기 전용이 기본 ---------- */
@@ -4553,7 +4672,7 @@ function cmdItems() {
     T('이 줄을 고친 커밋 보기', '', lineCommit), T('브랜치 바꾸기', 'Ctrl+Shift+`', () => quickOpen('branch')),
     T('stash — 넣어 두기·꺼내기', '', () => quickOpen('stash')), T('로컬 기록(저장 때 남은 판)', '', () => quickOpen('hist')),
     T('실행 — 마지막 구성', 'Shift+F10', runLast), T('실행 구성 고르기·만들기', 'Alt+Shift+F10', () => quickOpen('run')), T('지금 파일 실행·테스트', 'Ctrl+Shift+F10', runHere),
-    T('설정(편집기·EditorConfig)', 'Ctrl+Alt+S · Ctrl+,', openSettings), T('DB — MySQL 연결', '', () => quickOpen('mysql')), T('로그 보기', '로그 파일 따라가기·거르기·합치기', () => { tlAddTo = null; quickOpen('logs'); }), T('PHP 프로파일 — 지금 파일 재기', 'Xdebug profile 모드로 터미널에서', profRun), T('PHP 프로파일 보기', 'cachegrind.out.* — 자기·포함 시간·호출', profList), T('계획 검토 열기', '터미널 claude 가 낸 계획 — 줄마다 메모 · 승인 · 고쳐서 다시', () => planReview()), T('Claude Code 설정 — 훅·MCP·에이전트·권한', '연결 시험 · 추가 · 지우기', ccPanel), T('리뷰 댓글 — 모아 보기·claude 로 보내기', '줄 우클릭 「리뷰 댓글 달기」 Ctrl+Alt+C', rvPanel), T('Composer — 보안 점검·오래된 패키지', 'composer audit · outdated → 올리기', composerCheck), T('JSON → PHP 클래스', '고른 글·이 탭·마지막 .http 응답 → DTO(fromArray)', jsonToClass), T('cURL 붙여 넣기 → .http 요청', '크롬 「Copy as cURL」(bash·cmd)도', curlPaste), T('.http 요청 → 코드로 복사', 'PHP cURL · Guzzle · curl', () => httpCodeCopy()), T('Mock API', '가짜 API 서버 — 규칙·지연·오류·요청 기록·웹훅', () => openMock()), T('Mock — 마지막 .http 응답으로 규칙 만들기', '', mkFromHttp), T('DB — SQLite 파일 열기', '트리에서 .db·.sqlite', () => quickOpen('file')),
+    T('설정(편집기·EditorConfig)', 'Ctrl+Alt+S · Ctrl+,', openSettings), T('DB — MySQL 연결', '', () => quickOpen('mysql')), T('로그 보기', '로그 파일 따라가기·거르기·합치기', () => { tlAddTo = null; quickOpen('logs'); }), T('ER 다이어그램 — 지금 DB 탭', '표·관계(FK·추정) 그림 · Mermaid 복사', () => erOpen()), T('PHP 프로파일 — 지금 파일 재기', 'Xdebug profile 모드로 터미널에서', profRun), T('PHP 프로파일 보기', 'cachegrind.out.* — 자기·포함 시간·호출', profList), T('계획 검토 열기', '터미널 claude 가 낸 계획 — 줄마다 메모 · 승인 · 고쳐서 다시', () => planReview()), T('Claude Code 설정 — 훅·MCP·에이전트·권한', '연결 시험 · 추가 · 지우기', ccPanel), T('리뷰 댓글 — 모아 보기·claude 로 보내기', '줄 우클릭 「리뷰 댓글 달기」 Ctrl+Alt+C', rvPanel), T('Composer — 보안 점검·오래된 패키지', 'composer audit · outdated → 올리기', composerCheck), T('JSON → PHP 클래스', '고른 글·이 탭·마지막 .http 응답 → DTO(fromArray)', jsonToClass), T('cURL 붙여 넣기 → .http 요청', '크롬 「Copy as cURL」(bash·cmd)도', curlPaste), T('.http 요청 → 코드로 복사', 'PHP cURL · Guzzle · curl', () => httpCodeCopy()), T('Mock API', '가짜 API 서버 — 규칙·지연·오류·요청 기록·웹훅', () => openMock()), T('Mock — 마지막 .http 응답으로 규칙 만들기', '', mkFromHttp), T('DB — SQLite 파일 열기', '트리에서 .db·.sqlite', () => quickOpen('file')),
     T('디버그 시작', 'Shift+F9', () => dbgStart()), T('PHP 웹 요청 받기 ' + (phpWeb.on ? '끄기' : '켜기'), '', () => { pane('dbg'); phpWebToggle(); }), T('PHP 내장 웹 서버로 띄우기(디버그)', '', () => { pane('dbg'); phpServe(); }), T('PHP 웹 디버그 — php.ini 줄', '', phpIni), T('디버그 칸', 'Alt+5', () => pane('dbg')), T('중단점 모두 보기', '', () => pane('dbg')),
     T('AI — 고른 부분 claude 에 묻기', 'Ctrl+Alt+Q', () => editor && aiAsk(editor)), T('AI — 고른 부분 고쳐 줘', 'Ctrl+Alt+I', () => editor && aiFix(editor)), T('AI 칸', '', () => { drawer('side'); pane('ai'); }),
     T('리팩터링 — 메서드 뽑기', 'Ctrl+Alt+M', () => editor && refactorDo(editor, 'method')), T('리팩터링 — 변수 뽑기', 'Ctrl+Alt+V', () => editor && refactorDo(editor, 'var')), T('리팩터링 — 변수 인라인', 'Ctrl+Alt+N', () => editor && refactorDo(editor, 'inline')), T('리팩터링 — 인자 바꾸기', 'Ctrl+F6', () => editor && sigDo(editor)), T('리팩터링 — 다른 파일로 옮기기', 'F6', () => editor && moveDo(editor)), T('AI 이어 쓰기', 'Alt+\\', () => editor && aiInline(editor)),

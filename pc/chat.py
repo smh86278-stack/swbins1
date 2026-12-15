@@ -3639,6 +3639,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     conn = data.get("conn") if kind == "mysql" else None
                     if data.get("tables"):
                         return self._send(200, {"tables": ide.db_tables(kind, rp, data.get("path"), conn), "mysql": ide.db_has_mysql()})
+                    if data.get("schema"):                                      # 12-15 ⑮ ER 그림 — 표·열·관계(FK + 이름으로 추정)
+                        return self._send(200, ide.db_schema(kind, rp, data.get("path"), conn, data.get("guess", True) is not False))
                     if data.get("edit"):                                        # Ⓘ9 표 편집 {table, edit:[…], run} — run 없으면 문장 보기만
                         run = bool(data.get("run"))
                         r = ide.db_edit(kind, data.get("table"), data.get("edit"), rp, data.get("path"), conn, run)

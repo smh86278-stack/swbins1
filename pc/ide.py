@@ -1074,6 +1074,84 @@ def db_tables(kind, root_path="", rel="", conn=None):
     return out
 
 
+def _singular(n):
+    n = n.lower()
+    if n.endswith("ies") and len(n) > 4:
+        return n[:-3] + "y"
+    if n.endswith(("ses", "xes", "zes", "ches", "shes")):
+        return n[:-2]
+    if n.endswith("s") and not n.endswith("ss"):
+        return n[:-1]
+    return n
+
+
+def guess_rels(tables, have):
+    """FK 가 없는 옛 DB 용 — 「xxx_id」·「xxxId」 열을 이름이 맞는 표(xxx · xxxs · tb_xxx …)의 기본 키로 잇는다(추정, 점선)."""
+    by = {}
+    for t in tables:
+        if t.get("type") == "view":
+            continue
+        pk = [c["name"] for c in t["cols"] if c.get("pk")]
+        if len(pk) != 1:
+            continue
+        nm = t["name"].lower()
+        for k in {nm, _singular(nm), re.sub(r"^(tb|tbl|t)_", "", nm), _singular(re.sub(r"^(tb|tbl|t)_", "", nm))}:
+            by.setdefault(k, (t["name"], pk[0]))
+    out = []
+    for t in tables:
+        if t.get("type") == "view":
+            continue
+        for c in t["cols"]:
+            m = re.match(r"^(.+?)_?(id|no|seq|idx)$", c["name"], re.I)
+            if not m or c.get("pk") and len([x for x in t["cols"] if x.get("pk")]) == 1:
+                continue
+            base = re.sub(r"_$", "", m.group(1)).lower()
+            tgt = by.get(base) or by.get(_singular(base))
+            if not tgt or tgt[0] == t["name"] or (t["name"], c["name"]) in have:
+                continue
+            out.append({"from": t["name"], "cols": [c["name"]], "to": tgt[0], "to_cols": [tgt[1]], "guess": True})
+    return out
+
+
+def db_schema(kind, root_path="", rel="", conn=None, guess=True):
+    """ER 그림용 — 표·열(+ 기본 키) · 관계(FK, 없으면 이름으로 추정한 것은 guess)."""
+    tables = db_tables(kind, root_path, rel, conn)
+    rels = []
+    if kind == "sqlite":
+        con = _sqlite(root_path, rel)
+        try:
+            for t in tables:
+                if t["type"] != "table":
+                    continue
+                fk = {}
+                for r in con.execute('PRAGMA foreign_key_list("%s")' % t["name"].replace('"', '""')):
+                    fk.setdefault(r[0], {"from": t["name"], "cols": [], "to": r[2], "to_cols": []})
+                    fk[r[0]]["cols"].append(r[3])
+                    fk[r[0]]["to_cols"].append(r[4] or "")
+                rels += list(fk.values())
+        finally:
+            con.close()
+    else:
+        con = _mysql(conn)
+        try:
+            with con.cursor() as cur:
+                cur.execute("SELECT CONSTRAINT_NAME, TABLE_NAME, COLUMN_NAME, REFERENCED_TABLE_NAME, REFERENCED_COLUMN_NAME FROM information_schema.KEY_COLUMN_USAGE "
+                            "WHERE TABLE_SCHEMA = DATABASE() AND REFERENCED_TABLE_NAME IS NOT NULL ORDER BY TABLE_NAME, CONSTRAINT_NAME, ORDINAL_POSITION")
+                fk = {}
+                for cn, tn, col, rt, rc in cur.fetchall():
+                    fk.setdefault((tn, cn), {"from": tn, "cols": [], "to": rt, "to_cols": []})
+                    fk[(tn, cn)]["cols"].append(col)
+                    fk[(tn, cn)]["to_cols"].append(rc)
+                rels = list(fk.values())
+        finally:
+            con.rollback()
+            con.close()
+    have = {(r["from"], c) for r in rels for c in r["cols"]}
+    if guess:
+        rels += guess_rels(tables, have)
+    return {"tables": tables, "rels": rels}
+
+
 def db_query(kind, sql, root_path="", rel="", conn=None, write=False):
     """SQL 한 번 → {cols, rows(1000줄까지), more, count, ms}. 쓰기는 write=True 일 때만(SQLite 는 mode=ro 로, MySQL 은 READ ONLY 트랜잭션으로 막음)."""
     sql = str(sql or "").strip()
