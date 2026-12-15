@@ -181,7 +181,7 @@ def hook_settings(tid):
     hooks["PermissionRequest"] = [{"matcher": "ExitPlanMode", "hooks": [{"type": "command", "command": hook_command(st, "plan"), "timeout": PLAN_WAIT + 60}]}]
     sp = os.path.join(STATE_DIR, "%s-settings.json" % tid)
     with open(sp, "w", encoding="utf-8") as f:
-        json.dump({"hooks": hooks}, f, ensure_ascii=False)
+        json.dump({"hooks": hooks, "permissions": {"allow": ["mcp__dnc"]}}, f, ensure_ascii=False)   # 12-15 ④-1 D&C 도구는 읽기만이라 묻지 않게
     return sp, st
 
 

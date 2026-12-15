@@ -81,8 +81,12 @@ import mock                                               # 2차 ③ 작업대 M
 import todos                                              # 12-11 칸반 「할 일」 — 내 할 일 · Jira 가져오기 · 시간 기록
 import activity                                           # 12-15 창·앱 사용 시간(켜야 기록, 이 PC 에만)
 import intercept                                          # 12-15 ⑨ 작업대 HTTP 가로채기 프록시 — 127.0.0.1, 기록은 메모리에만
+import dncmcp                                             # 12-15 ④-1 D&C 를 Claude Code 도구로(MCP) — 읽기만
 import webprev                                            # 12-15 ⑥ 작업대 미리 보기 브라우저 칸 — localhost 개발 서버를 탭 안에서
 
+if len(sys.argv) > 3 and sys.argv[1] == "--mcp":            # 12-15 ④-1 exe 판 — claude 가 띄우는 D&C 도구(MCP stdio)만 하고 끝
+    import dncmcp
+    sys.exit(dncmcp.serve(sys.argv[2], sys.argv[3]))
 if len(sys.argv) > 2 and sys.argv[1] == "--term-hook":     # exe 판 — 작업대 터미널 claude 의 훅(ⓑ 상태)만 하고 바로 끝(창·서버 없음)
     sys.exit(term.hook_main(sys.argv[2:]))
 import tokenlocal                                          # 허브 없는 PC 의 화면 펫 × 토큰 사용량(이 PC 기록을 읽기만)
@@ -1869,7 +1873,8 @@ def term_action(data):
         if not claude:
             raise ValueError("이 PC 에서 claude 를 찾지 못했습니다 — Claude Code 설치 뒤 다시 해 주세요")
         settings, state_file = term.hook_settings(tid)      # ⓑ 일하는 중·답 기다림·끝 — 이 claude 에만 붙는 훅
-        argv = term.shell_running(claude + ["--settings", settings] + (["--resume", job["session_id"]] if kind == "resume" else []))
+        mcp = ["--mcp-config", MCP_CONFIG] if os.path.isfile(MCP_CONFIG) else []   # 12-15 ④-1 D&C 도구(읽기만, 허락 없이 — settings 에서 허용)
+        argv = term.shell_running(claude + ["--settings", settings] + mcp + (["--resume", job["session_id"]] if kind == "resume" else []))
     tm = TERMS.open(cwd, argv, title, data.get("cols"), data.get("rows"), r["path"], tid, state_file)
     log("[작업대] 터미널 열기 %s · %s" % (title, cwd))
     return tm.info()
@@ -3145,6 +3150,94 @@ def find_by_msgid(threads, mid):
 # ----------------------------------------------------------------- 화면 서버
 
 TOKEN = secrets.token_urlsafe(24)
+MCP_TOKEN = secrets.token_urlsafe(24)                       # 12-15 ④-1 D&C 도구(MCP) 전용 — 읽기만 되는 /api/mcp 에만 통한다. 켤 때마다 새로
+MCP_TOKEN_FILE = os.path.join(LOCALDATA, "dnc-mcp.token")
+MCP_CONFIG = os.path.join(LOCALDATA, "term", "dnc-mcp.json")  # 작업대 터미널 claude 의 --mcp-config
+
+
+def mcp_setup():
+    try:
+        os.makedirs(LOCALDATA, exist_ok=True)
+        with open(MCP_TOKEN_FILE, "w", encoding="utf-8") as f:
+            f.write(MCP_TOKEN)
+        dncmcp.config_file(MCP_CONFIG, PORT, MCP_TOKEN_FILE)
+    except OSError as e:
+        log("[D&C 도구] 준비 못 함: %s" % e)
+
+
+def mcp_call(tool, a):
+    """D&C 도구(MCP) 한 번 → 글. 읽기만."""
+    a = a if isinstance(a, dict) else {}
+    if not ide_on():
+        raise ValueError("D&C 작업대가 꺼져 있습니다 — 메신저 설정에서 켜야 이 도구들이 보입니다")
+    if tool == "terminals":
+        rows = TERMS.list()
+        if not rows:
+            return "열린 터미널이 없습니다"
+        return "\n".join("%s  %s  %s  %s%s" % (t["id"], "살아 있음" if t["alive"] else "끝남(%s)" % t.get("code"), t["title"], t["cwd"],
+                                               "  claude=" + str((t.get("claude") or {}).get("state")) if t.get("claude") else "") for t in rows)
+    if tool == "terminal_output":
+        t = TERMS.get(a.get("id"))
+        if not t:
+            raise ValueError("그 터미널이 없습니다 — terminals 로 id 를 보세요")
+        return dncmcp.last_lines(t._tail(400000), a.get("lines") or 120, str(a.get("grep") or ""))
+    if tool == "logs":
+        if not a.get("path"):
+            v = ide_logs_view()["list"]
+            if not v:
+                return "넣어 둔 로그가 없습니다(작업대 「로그 보기」에서 넣음). 작업 폴더 안 파일은 path 로 바로 볼 수 있습니다"
+            return "\n".join(x["path"] + ("  (폴더) " + ", ".join(f.get("name", "") if isinstance(f, dict) else str(f) for f in x["files"][:10]) if x["dir"] else "")
+                             for x in v)
+        r = ide.log_read(ide_log_ok(a["path"]), -1, maxb=1 << 20)
+        return dncmcp.last_lines(r["text"], a.get("lines") or 150, str(a.get("grep") or ""))
+    if tool == "http_traffic":
+        if a.get("seq"):
+            x = ICPT.get(a["seq"])
+            hd = lambda hs: "\n".join("%s: %s" % (k, v) for k, v in hs or [])  # noqa: E731
+            return ("%s %s\n상태: %s %s · %sms\n\n[요청 헤더]\n%s\n\n[요청 본문]\n%s\n\n[응답 헤더]\n%s\n\n[응답 본문]\n%s" % (
+                x.get("method"), x.get("url"), x.get("state"), x.get("status"), x.get("ms"), hd(x.get("req_headers")), (x.get("req_body") or "")[:20000],
+                hd(x.get("resp_headers")), (x.get("resp_body") or "")[:40000]))
+        rows = ICPT.log_after(0)["log"]
+        if a.get("grep"):
+            rx = re.compile(str(a["grep"]), re.I)
+            rows = [x for x in rows if rx.search("%s %s %s" % (x["method"], x["url"], x["status"]))]
+        rows = rows[-max(1, min(int(a.get("limit") or 30), 300)):]
+        if not rows:
+            return "가로챈 요청이 없습니다" + ("" if ICPT.srv else " — 작업대 「HTTP 가로채기」가 꺼져 있습니다")
+        return "\n".join("#%s %s %s → %s %s%s" % (x["seq"], x["method"], x["url"], x["state"], x["status"] or "", " · %sms" % x["ms"] if x["ms"] else "") for x in rows)
+    if tool == "mock_requests":
+        items = MOCK.log_after(0)["items"]
+        if a.get("seq"):
+            x = next((y for y in items if y["seq"] == int(a["seq"])), None)
+            if not x:
+                raise ValueError("그 기록이 없습니다")
+            return json.dumps({k: v for k, v in x.items() if k != "raw_b64"}, ensure_ascii=False, indent=1)[:60000]
+        rows = items[-max(1, min(int(a.get("limit") or 20), 300)):]
+        if not rows:
+            return "받은 요청이 없습니다"
+        return "\n".join("#%s %s %s%s → %s (%s)" % (x["seq"], x.get("method"), x.get("path"), "?" + x["query"] if x.get("query") else "", x.get("status"), x.get("kind"))
+                         for x in rows)
+    if tool in ("sqlite_schema", "sqlite_query"):
+        full = os.path.realpath(str(a.get("path") or ""))
+        r = ide_root_of(os.path.dirname(full))
+        if not r or r.get("kind") == "remote":
+            raise ValueError("작업대 작업 폴더 안의 SQLite 파일만 볼 수 있습니다")
+        rel = os.path.relpath(full, r["path"]).replace("\\", "/")
+        if tool == "sqlite_schema":
+            v = ide.db_schema("sqlite", r["path"], rel)
+            out = ["%s %s(%s)" % ("뷰" if t["type"] == "view" else "표", t["name"], ", ".join(c["name"] + " " + (c["type"] or "") + (" PK" if c["pk"] else "") for c in t["cols"]))
+                   for t in v["tables"]]
+            out += ["%s.%s → %s.%s%s" % (x["from"], ",".join(x["cols"]), x["to"], ",".join(x["to_cols"]), "  (이름으로 추정)" if x.get("guess") else "") for x in v["rels"]]
+            return "\n".join(out) or "표가 없습니다"
+        try:
+            v = ide.db_query("sqlite", a.get("sql"), r["path"], rel, write=False)
+        except ValueError as e:
+            raise ValueError(str(e).split(" — 읽기 전용입니다")[0] + (" — D&C 도구는 읽기만 합니다" if "readonly" in str(e).lower() else ""))
+        rows = v["rows"][:200]
+        return "\t".join(v["cols"]) + "\n" + "\n".join("\t".join("" if c is None else str(c) for c in row) for row in rows) + (
+            "\n… (더 있음)" if v["more"] or len(v["rows"]) > 200 else "") if v["cols"] else "결과 없음"
+    raise ValueError("모르는 도구")
+
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -3556,6 +3649,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
         return self._send(404, {"error": "not found"})
 
     def do_POST(self):
+        if self.path == "/api/mcp" and self._host_ok() and secrets.compare_digest(self.headers.get("X-MCP-Token") or "", MCP_TOKEN):   # 12-15 ④-1 D&C 도구 — 읽기만
+            try:
+                n = int(self.headers.get("Content-Length") or 0)
+                d = json.loads(self.rfile.read(min(n, 1 << 16)) or b"{}") if n else {}
+                return self._send(200, {"text": mcp_call(str(d.get("tool") or ""), d.get("args"))})
+            except (ValueError, re.error, KeyError, TypeError) as e:
+                return self._send(400, {"error": str(e)})
         if not self._host_ok() or self.headers.get("X-Token") != TOKEN:
             return self._send(403, {"error": "forbidden"})
         try:
@@ -3883,6 +3983,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 try:
                     if data.get("act") not in ("overview", "mcp_test", "agent_get"):
                         log("[작업대] Claude Code 설정 %s %s %s" % (data.get("act"), data.get("scope"), data.get("name") or data.get("event") or data.get("file") or ""))
+                    if data.get("act") == "dnc_register":                           # 12-15 ④-1 D&C 도구를 모든 claude 세션에(사용자 범위)
+                        cmd = dncmcp.command(PORT, MCP_TOKEN_FILE)
+                        return self._send(200, ccconfig.mcp_add(ide_root(data.get("root")), "user", dncmcp.NAME, "stdio", cmd[0], cmd[1:]))
+                    if data.get("act") == "dnc_unregister":
+                        return self._send(200, ccconfig.mcp_remove(ide_root(data.get("root")), "user", dncmcp.NAME))
                     return self._send(200, ccconfig.act(ide_root(data.get("root")), data))
                 except (ValueError, OSError) as e:
                     return self._send(400, {"error": str(e)})
@@ -4087,6 +4192,7 @@ def main():
     threading.Thread(target=AWAKE.loop, daemon=True, name="awake").start()
     threading.Thread(target=ACT.loop, daemon=True, name="activity").start()
     threading.Thread(target=SESS.loop, daemon=True, name="sessfind").start()
+    mcp_setup()                                                                # 12-15 ④-1 D&C 도구 토큰·설정 파일
     PORTS.start()                                                              # 12-15 작업이 연 포트   # 12-15 세션 본문 색인(1분마다 늘어난 부분만)   # 12-15 창·앱 사용 시간(설정에서 켰을 때만 기록)
     threading.Thread(target=pr_loop, daemon=True, name="pr").start()        # PR 지켜보기 — 걸어 둔 대화가 없으면 할 일 없음   # 일하는 동안 절전 막기(스레드 하나에서만 켜고 끈다)
     RUNNER.start()                                   # 꺼져 있으면 아무것도 하지 않는다(설정만 가끔 본다)
