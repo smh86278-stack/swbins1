@@ -64,6 +64,7 @@ import wtscript                                           # 12-15 따로 돌리�
 import sessfind                                           # 12-15 Claude Code 세션 본문 찾기
 import httpcoll                                           # 12-15 .http 환경 파일 · OAuth2 토큰
 import composerchk                                        # 12-15 composer audit · outdated
+import stancheck                                          # 12-15 4차 ③ PHPStan · Psalm 문제 목록
 import portwatch                                          # 12-15 작업이 연 포트
 import ccconfig                                           # 12-15 Claude Code 설정(훅·MCP·에이전트)
 import cachegrind                                         # 12-15 Xdebug 프로파일 보기
@@ -1773,6 +1774,7 @@ def ide_log_ok(path):
 MOCK = mock.Mock(os.path.join(LOCALDATA, "ide-mock.json"), os.path.join(LOCALDATA, "ide-mock-log.jsonl"))
 ICPT = intercept.Intercept(os.path.join(LOCALDATA, "ide-intercept.json"), block=(PORT,))   # 12-15 ⑨ 메신저를 다시 켜면 꺼진 채로
 SHAPES = apishape.Shapes(os.path.join(LOCALDATA, "api-shapes.json"))   # 12-15 ④-2 .http·가로채기를 지난 JSON 응답의 모양
+STAN = stancheck.Stan()                                    # 12-15 4차 ③ 작업 폴더마다 마지막 정적 분석 결과
 ICPT.on_done = lambda m, u, st, body, ct: SHAPES.observe(m, u, st, body.decode("utf-8", "replace") if isinstance(body, bytes) else body, ct, "가로채기")
 WEBPREV = webprev.Preview(block=(PORT,))                  # 12-15 ⑥ 메신저 포트는 미리 보기로 못 열게  # 2차 ③ Mock API — 메신저를 다시 켜면 꺼진 채로(기록은 남음, 12-15)
 
@@ -3234,6 +3236,24 @@ def mcp_call(tool, a):
             out += ["  %s %s %s" % ({"removed": "빠짐", "type": "타입", "added": "새 필드"}[c["kind"]], c["path"],
                                     "%s → %s" % (c["was"], c["now"]) if c["kind"] == "type" else c["was"] or c["now"]) for c in e["changes"][:30]]
         return "\n".join(out)
+    if tool == "static_analysis":                               # 12-15 4차 ③ 작업대가 마지막으로 돌린 PHPStan·Psalm 결과
+        rows = [x for x in ide_roots() if x.get("kind") != "remote"]
+        if a.get("root"):
+            want = os.path.realpath(str(a["root"])).lower()
+            rows = [x for x in rows if os.path.realpath(x["path"]).lower() == want]
+        out = []
+        for x in rows:
+            v = STAN.view(x["path"])
+            if not v["seq"] and not v["running"]:
+                continue
+            ps = v["problems"]
+            if a.get("file"):
+                ps = [p for p in ps if str(a["file"]).replace("\\", "/").lstrip("/") in p["file"]]
+            out.append("%s — %s%s 문제 %d개%s" % (x["path"], v["tool"], " (돌고 있음)" if v["running"] else "", v["total"],
+                                                 " · baseline 있음(옛 오류 빠짐)" if v["baseline"] else ""))
+            out += ["  " + g for g in v["general"][:10]]
+            out += ["  %s:%d  %s%s" % (p["file"], p["line"], p["msg"], "  [%s]" % p["id"] if p["id"] else "") for p in ps[:int(a.get("limit") or 200)]]
+        return "\n".join(out) or "아직 돌린 정적 분석이 없습니다 — 작업대 명령 찾기 「PHPStan」으로 돌립니다"
     if tool in ("sqlite_schema", "sqlite_query"):
         full = os.path.realpath(str(a.get("path") or ""))
         r = ide_root_of(os.path.dirname(full))
@@ -4032,10 +4052,21 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     return self._send(200, ccconfig.act(ide_root(data.get("root")), data))
                 except (ValueError, OSError) as e:
                     return self._send(400, {"error": str(e)})
-            if u.path in ("/api/ide/httpenv", "/api/ide/oauth", "/api/ide/composer"):   # 12-15 .http 환경 {root, path} · OAuth2 {root, path, env, id, act} · composer 점검 {root}
+            if u.path in ("/api/ide/httpenv", "/api/ide/oauth", "/api/ide/composer", "/api/ide/stan"):   # 12-15 .http 환경 {root, path} · OAuth2 {root, path, env, id, act} · composer 점검 {root}
                 if not ide_on():
                     return self._send(403, {"error": "작업대가 꺼져 있습니다 — 메신저 설정에서 켜 주세요"})
                 try:
+                    if u.path == "/api/ide/stan":                                     # 12-15 4차 ③ {root, act: status·run·baseline, tool, paths, level}
+                        rp = ide_root(data.get("root"))
+                        act = data.get("act") or "status"
+                        if act == "status":
+                            return self._send(200, STAN.view(rp))
+                        if act not in ("run", "baseline"):
+                            return self._send(400, {"error": "모르는 act"})
+                        log("[작업대] 정적 분석 %s %s %s" % (act, data.get("tool") or "", rp))
+                        lv = data.get("level")
+                        return self._send(200, STAN.start(rp, str(data.get("tool") or ""), data.get("paths") or [],
+                                                          int(lv) if str(lv or "").isdigit() else None, act == "baseline"))
                     if u.path == "/api/ide/composer":
                         log("[작업대] composer 점검 %s" % data.get("root"))
                         return self._send(200, composerchk.check(ide_root(data.get("root"))))
