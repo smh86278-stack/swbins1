@@ -426,6 +426,8 @@ header .ib,header a.ib,.tbar .ib,#hunkBar .ib{white-space:nowrap;flex:none}
 .ccBox .sev{display:inline-block;padding:0 5px;border-radius:3px;font-size:11px;color:#fff;background:#8a8a8a} .ccBox .sev.critical,.ccBox .sev.high{background:#b3412f} .ccBox .sev.medium{background:#c58a2c}
 .dnc-rv{background:color-mix(in srgb,#e0a92e 10%,transparent)} .dnc-rv.sent{background:none} .dnc-rv-g{border-left:3px solid #e0a92e;margin-left:3px}
 .dnc-rv-z{margin-left:6px;padding:2px 10px;border-left:3px solid #e0a92e;background:color-mix(in srgb,#e0a92e 13%,var(--solid,#fff));color:var(--text);font:12px 'Malgun Gothic',sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;z-index:5;pointer-events:auto} .dnc-rv-z.sent{opacity:.55} #rvBtn.on{color:#b07a12;font-weight:600}
+.ccBox .ccnav{display:flex;gap:4px;margin:6px 0;border-bottom:1px solid var(--line);padding-bottom:6px} .ccBox .ccnav .on{font-weight:700;border-bottom:2px solid var(--spine)}
+.ccBox td.cmd,.ccBox div.cmd{font-family:Consolas,monospace;font-size:11.5px;word-break:break-all;white-space:pre-wrap} .ccBox .good{color:#3a7d44} .ccBox details{margin:4px 0}
 .ccBox .ok{color:var(--muted)} .ccBox .err{color:#b3412f;white-space:pre-wrap} .ccBox a{color:inherit}
 #askBox[hidden]{display:none} #askBox .ab{background:var(--solid);color:var(--text);border:1px solid var(--line);box-shadow:0 8px 30px rgba(0,0,0,.25);width:min(620px,92vw);padding:12px 14px;display:grid;gap:8px}
 #askMsg{font-size:12.5px;white-space:pre-wrap;max-height:40vh;overflow:auto} #askIn{font:13px var(--mono);padding:6px 8px;border:1px solid var(--line);background:var(--solid);color:var(--text);outline:none;resize:vertical;min-height:30px}
@@ -538,6 +540,7 @@ header .ib,header a.ib,.tbar .ib,#hunkBar .ib{white-space:nowrap;flex:none}
     <tr><td><kbd>Shift</kbd>+<kbd>F10</kbd> · <kbd>Ctrl</kbd>+<kbd>F5</kbd></td><td>실행 — 마지막 실행 구성(위 「▶」 단추). <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>F10</kbd> 고르기·만들기(package.json·composer 추천), <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F10</kbd> 지금 파일(테스트 파일이면 테스트). 터미널의 <b>파일:줄</b>을 누르면 그 줄로</td></tr>
     <tr><td>테스트 탭</td><td>unittest · pytest · phpunit 결과를 나무로 — 실패한 것 먼저, 두 번 누르면 그 줄, 「실패만 다시」</td></tr>
     <tr><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>R</kbd></td><td>.http 파일 요청 보내기(요청 위 「▶ 보내기」, <code>@이름 = 값</code> → <code>{{이름}}</code>, <code>###</code> 로 나눔) · 응답은 「⇠ 응답」 탭</td></tr>
+    <tr><td>Claude Code 설정</td><td>명령 찾기 「Claude Code 설정」 — 훅(사용자·프로젝트·이 PC 만, 추가·지우기, 고치기 전 *.dnc-bak), MCP 서버(<code>claude mcp</code> 로 추가·지우기·연결 시험, env·헤더 값은 안 보임), 에이전트(.claude/agents 만들기·고치기), 권한 목록 보기</td></tr>
     <tr><td>리뷰 댓글</td><td>바뀐 파일 차이(오른쪽)나 파일에서 줄을 고르고 우클릭 「리뷰 댓글 달기」(Ctrl+Alt+C) — 줄 아래에 💬 칸으로 보이고, 줄이 밀려도 같은 코드 줄을 따라갑니다. 여러 파일에 모아 두었다가 덩어리 막대 「💬 리뷰」(명령 찾기 「리뷰 댓글」)에서 한 번에 claude 터미널 입력 칸으로(보내기는 직접 Enter) 또는 글로 복사. 보낸 것은 흐리게, 고쳐졌으면 「해결」</td></tr>
     <tr><td>Composer 점검</td><td>명령 찾기 「Composer — 보안 점검·오래된 패키지」 — <code>composer audit</code>(알려진 취약점·버려진 패키지, composer.lock 기준)과 <code>composer outdated --direct</code>(composer.json 에 직접 적은 것). 같은 큰 판은 「올리기」(update), 큰 판이 바뀌면 「큰 판으로」(require ^새판, 확인 뒤) — 터미널에서 돌림. composer 는 PATH 또는 작업 폴더의 composer.phar</td></tr>
     <tr><td>요청 ↔ 코드</td><td>명령 찾기 「cURL 붙여 넣기 → .http 요청」(크롬 개발자 도구 「Copy as cURL」 bash·cmd 둘 다) · 요청 위 「⧉ 코드로」 → PHP cURL · Guzzle · curl 명령 복사(환경 값·토큰을 넣은 채로) · 「JSON → PHP 클래스」 — 고른 글·지금 탭(응답 탭·.json)·마지막 .http 응답에서 DTO 와 fromArray() 를 만듦(PHP 8.1 readonly 또는 7.4, 이름공간)</td></tr>
@@ -2633,6 +2636,110 @@ async function httpCodeCopy(m, line) {
   catch (e) { toast(e.message); }
 }
 let lastCode = '';
+/* 12-15 Claude Code 설정 — 훅 · MCP 서버(추가·지우기·연결 시험) · 에이전트 · 권한을 한 창에. 쓰기는 서버가 백업 남기고, MCP 는 claude mcp 명령으로 */
+const CC_SCOPE = { user: '사용자(모든 폴더)', project: '프로젝트(.claude, git 에 담김)', local: '이 PC 만(settings.local)' };
+function ccPanel() {
+  const R = root; if (!R) { toast('왼쪽에서 작업 폴더를 먼저 고르세요'); return; }
+  const box = el('div', 'ccBox'), cb = el('div', 'cb'), hd = el('div', 'hd'), x = el('button', 'ib', '닫기'), again = el('button', 'ib', '↻ 다시'), nav = el('div', 'ccnav'), body = el('div');
+  hd.append(el('b', '', 'Claude Code 설정 — ' + R.name), again, x); cb.append(hd, nav, body); box.append(cb); document.body.append(box);
+  const close = () => { box.remove(); document.removeEventListener('keydown', esc, true); };
+  const esc = e => { if (e.key === 'Escape' && !document.querySelector('#askBox:not([hidden])')) { e.stopPropagation(); close(); } };
+  x.onclick = close; box.onmousedown = e => { if (e.target === box) close(); }; document.addEventListener('keydown', esc, true);
+  let o = null, tab = store.get('cc.tab', 'hooks');
+  const call = (act, extra) => post('/api/ide/cc', Object.assign({ root: R.key, act }, extra || {}));
+  const load = async () => { body.replaceChildren(el('div', 'ok', '읽는 중…')); try { o = await call('overview'); draw(); } catch (e) { body.replaceChildren(el('div', 'err', e.message)); } };
+  const btn = (label, fn, cls) => { const b = el('button', 'ib' + (cls ? ' ' + cls : ''), label); b.onclick = async () => { b.disabled = true; try { await fn(); } catch (e) { toast(e.message); } b.disabled = false; }; return b; };
+  const draw = () => {
+    nav.replaceChildren();
+    const hooksN = o.settings.reduce((a, s) => a + s.hooks.length, 0);
+    for (const [k, label] of [['hooks', '훅 ' + hooksN], ['mcp', 'MCP 서버 ' + o.mcp.length], ['agents', '에이전트 ' + o.agents.length], ['perm', '권한·기타']]) {
+      const b = el('button', 'ib' + (tab === k ? ' on' : ''), label); b.onclick = () => { tab = k; store.set('cc.tab', k); draw(); }; nav.append(b);
+    }
+    body.replaceChildren();
+    if (tab === 'hooks') {
+      for (const st of o.settings) {
+        body.append(el('h3', '', CC_SCOPE[st.scope] + (st.disableAllHooks ? ' — ⚠ disableAllHooks 켜짐' : '')));
+        body.append(el('div', 'ok', st.path + (st.exists ? '' : ' (아직 없음)')));
+        if (!st.hooks.length) { body.append(el('div', 'ok', '훅 없음')); continue; }
+        const tb = el('table');
+        for (const h of st.hooks) {
+          const tr = el('tr'), t3 = el('td', 'n');
+          t3.append(btn('지우기', async () => {
+            if (!confirm(h.event + (h.matcher ? ' [' + h.matcher + ']' : '') + ' 훅을 지울까요?\n\n' + h.command + '\n\n(' + st.path + ' — 지우기 전 내용은 .dnc-bak 로 남깁니다)')) return;
+            await call('hook_remove', { scope: st.scope, event: h.event, i: h.i, j: h.j, command: h.command }); toast('지웠습니다 — 새로 여는 claude 부터 적용'); load();
+          }));
+          tr.append(el('td', 'n', h.event + (h.matcher ? ' · ' + h.matcher : '')), el('td', 'cmd', h.command + (h.timeout ? '  (' + h.timeout + '초)' : '')), t3); tb.append(tr);
+        }
+        body.append(tb);
+      }
+      const add = btn('＋ 훅 추가', async () => {
+        const sc = await askText('어디에? 1 사용자(모든 폴더) · 2 프로젝트(.claude/settings.json, 팀과 같이) · 3 이 PC 만(settings.local.json)', '3'); if (sc == null) return;
+        const scope = { 1: 'user', 2: 'project', 3: 'local' }[sc.trim()] || 'local';
+        const ev = await askText('언제? ' + o.events.join(' · '), 'PostToolUse'); if (!ev) return;
+        const mt = /ToolUse/.test(ev) ? await askText('어느 도구에? (matcher — 예: Bash · Edit|Write · 비우면 모두)', '') : '';
+        if (mt == null) return;
+        const cmd = await askText('돌릴 명령 — 입력은 stdin 의 JSON, 종료 코드 2 면 막음(PreToolUse)', '', { multi: true }); if (!cmd || !cmd.trim()) return;
+        await call('hook_add', { scope, event: ev.trim(), matcher: mt.trim(), command: cmd.trim(), timeout: 60 }); toast('넣었습니다 — 새로 여는 claude 부터 적용'); load();
+      }, 'ok');
+      body.append(el('div', 'ok', '훅은 claude 를 새로 열 때 읽습니다. 고치기 전 내용은 같은 폴더 *.dnc-bak 에 남습니다.'), add);
+    } else if (tab === 'mcp') {
+      if (!o.claude) body.append(el('div', 'err', 'claude 명령이 없어 추가·지우기·연결 시험을 할 수 없습니다(보기만)'));
+      const tb = el('table');
+      for (const m of o.mcp) {
+        const tr = el('tr'), st = el('td', 'n', ''), acts = el('td', 'n');
+        const what = m.type === 'stdio' ? (m.command + ' ' + m.args.join(' ')) : m.url;
+        acts.append(btn('연결 시험', async () => { st.textContent = '시험 중…'; const r = await call('mcp_test', { name: m.name }); st.textContent = r.ok ? '✔ 연결됨' : '✗ ' + r.status; st.title = r.out; st.className = 'n ' + (r.ok ? 'good' : 'err'); }),
+          btn('지우기', async () => { if (!confirm(m.name + ' (' + CC_SCOPE[m.scope] + ') MCP 서버를 지울까요?\n\nclaude mcp remove ' + m.name + ' -s ' + m.scope)) return; await call('mcp_remove', { scope: m.scope, name: m.name }); toast('지웠습니다'); load(); }));
+        const info = el('td', 'cmd', what + (m.env.length ? '  · env: ' + m.env.join(', ') : '') + (m.headers.length ? '  · 헤더: ' + m.headers.join(', ') : ''));
+        tr.append(el('td', 'n', m.name), el('td', 'n', m.type + ' · ' + m.scope), info, st, acts); tb.append(tr);
+      }
+      body.append(o.mcp.length ? tb : el('div', 'ok', 'MCP 서버 없음'));
+      body.append(el('div', 'ok', 'env·헤더는 이름만 보입니다(값은 이 창에 오지 않음). 플러그인·claude.ai 커넥터가 넣은 서버는 여기 없습니다.'));
+      body.append(btn('＋ MCP 서버 추가', async () => {
+        const sc = await askText('어디에? 1 이 폴더만(local) · 2 프로젝트(.mcp.json, 팀과 같이) · 3 사용자(모든 폴더)', '1'); if (sc == null) return;
+        const scope = { 1: 'local', 2: 'project', 3: 'user' }[sc.trim()] || 'local';
+        const name = await askText('서버 이름(영문·숫자·_.-)', ''); if (!name) return;
+        const tgt = await askText('명령과 인자(stdio — 예: npx -y @modelcontextprotocol/server-filesystem C:/data) 또는 주소(http/sse — https://…)', '', { multi: true }); if (!tgt || !tgt.trim()) return;
+        const isUrl = /^https?:\/\//.test(tgt.trim()), tr2 = isUrl ? ((await askText('방식 — http 또는 sse', 'http')) || 'http').trim() : 'stdio';
+        const envS = await askText(isUrl ? '헤더(한 줄에 이름: 값, 없으면 비움)' : '환경 변수(한 줄에 이름=값, 없으면 비움)', '', { multi: true, pw: true }); if (envS == null) return;
+        const kv = {}; for (const ln of envS.split('\n')) { const m2 = isUrl ? /^\s*([^:]+?)\s*:\s*(.*)$/.exec(ln) : /^\s*([^=]+?)\s*=\s*(.*)$/.exec(ln); if (m2) kv[m2[1]] = m2[2]; }
+        const parts = tgt.trim().match(/"[^"]*"|\S+/g).map(a => a.replace(/^"(.*)"$/, '$1'));
+        await call('mcp_add', isUrl ? { scope, name: name.trim(), transport: tr2, target: tgt.trim(), headers: kv } : { scope, name: name.trim(), transport: 'stdio', target: parts[0], args: parts.slice(1), env: kv });
+        toast('넣었습니다 — 「연결 시험」으로 확인'); load();
+      }, 'ok'));
+    } else if (tab === 'agents') {
+      const tb = el('table');
+      for (const a of o.agents) {
+        const acts = el('td', 'n'), tr = el('tr');
+        acts.append(btn('고치기', async () => {
+          const r = await call('agent_get', { scope: a.scope, file: a.file });
+          const v = await askText(a.path, r.text, { multi: true }); if (v == null || v === r.text) return;
+          await call('agent_save', { scope: a.scope, file: a.file, text: v }); toast('저장했습니다'); load();
+        }));
+        tr.append(el('td', 'n', a.name), el('td', 'n', a.scope === 'user' ? '사용자' : '프로젝트'), el('td', '', a.description + (a.tools ? '  · 도구: ' + a.tools : '') + (a.model ? '  · 모델: ' + a.model : '')), acts); tb.append(tr);
+      }
+      body.append(o.agents.length ? tb : el('div', 'ok', '에이전트 없음 — ' + o.home + '\\agents 나 작업 폴더 .claude\\agents 의 .md'));
+      body.append(btn('＋ 에이전트 만들기', async () => {
+        const sc = await askText('어디에? 1 프로젝트(.claude/agents, 팀과 같이) · 2 사용자(모든 폴더)', '1'); if (sc == null) return;
+        const name = await askText('이름(영문 소문자·숫자·- , 예: php-reviewer)', ''); if (!name) return;
+        const desc = await askText('언제 쓰는지(description — Claude 가 이걸 보고 맡깁니다)', ''); if (desc == null) return;
+        const tools = await askText('쓸 도구(비우면 모두 — 예: Read, Grep, Glob)', ''); if (tools == null) return;
+        await call('agent_new', { scope: sc.trim() === '2' ? 'user' : 'project', name: name.trim(), description: desc, tools: tools.trim() }); toast('만들었습니다 — 「고치기」로 할 일을 적으세요'); load();
+      }, 'ok'));
+      if (o.commands.length) { body.append(el('h3', '', '/명령 ' + o.commands.length + '개')); for (const c of o.commands) body.append(el('div', '', '/' + c.name + ' — ' + (c.description || c.path))); }
+    } else {
+      for (const st of o.settings) {
+        if (!st.exists) continue;
+        body.append(el('h3', '', CC_SCOPE[st.scope]), el('div', 'ok', st.path));
+        const kv = [['모델', st.model], ['기본 권한 모드', st.defaultMode], ['환경 변수(이름만)', st.env.join(', ')]].filter(r => r[1]);
+        for (const [k, v] of kv) body.append(el('div', '', k + ': ' + v));
+        for (const [k, list] of [['허용(allow)', st.allow], ['묻기(ask)', st.ask], ['막기(deny)', st.deny]]) if (list.length) { const d = el('details'); d.append(el('summary', '', k + ' ' + list.length + '개'), el('div', 'cmd', list.join('\n'))); body.append(d); }
+      }
+      body.append(el('div', 'ok', '권한은 보기만 — 고치려면 위 파일을 작업대에서 여세요.'));
+    }
+  };
+  again.onclick = load; load();
+}
 /* 12-15 Composer 점검 — 보안 권고(audit) · 오래된 패키지(outdated, 직접 쓰는 것만) → 「올리기」는 터미널(실행 구성)에서 */
 async function composerCheck() {
   const R = root; if (!R) { toast('왼쪽에서 작업 폴더를 먼저 고르세요'); return; }
@@ -4308,7 +4415,7 @@ function cmdItems() {
     T('이 줄을 고친 커밋 보기', '', lineCommit), T('브랜치 바꾸기', 'Ctrl+Shift+`', () => quickOpen('branch')),
     T('stash — 넣어 두기·꺼내기', '', () => quickOpen('stash')), T('로컬 기록(저장 때 남은 판)', '', () => quickOpen('hist')),
     T('실행 — 마지막 구성', 'Shift+F10', runLast), T('실행 구성 고르기·만들기', 'Alt+Shift+F10', () => quickOpen('run')), T('지금 파일 실행·테스트', 'Ctrl+Shift+F10', runHere),
-    T('설정(편집기·EditorConfig)', 'Ctrl+Alt+S · Ctrl+,', openSettings), T('DB — MySQL 연결', '', () => quickOpen('mysql')), T('로그 보기', '로그 파일 따라가기·거르기·합치기', () => { tlAddTo = null; quickOpen('logs'); }), T('리뷰 댓글 — 모아 보기·claude 로 보내기', '줄 우클릭 「리뷰 댓글 달기」 Ctrl+Alt+C', rvPanel), T('Composer — 보안 점검·오래된 패키지', 'composer audit · outdated → 올리기', composerCheck), T('JSON → PHP 클래스', '고른 글·이 탭·마지막 .http 응답 → DTO(fromArray)', jsonToClass), T('cURL 붙여 넣기 → .http 요청', '크롬 「Copy as cURL」(bash·cmd)도', curlPaste), T('.http 요청 → 코드로 복사', 'PHP cURL · Guzzle · curl', () => httpCodeCopy()), T('Mock API', '가짜 API 서버 — 규칙·지연·오류·요청 기록·웹훅', () => openMock()), T('Mock — 마지막 .http 응답으로 규칙 만들기', '', mkFromHttp), T('DB — SQLite 파일 열기', '트리에서 .db·.sqlite', () => quickOpen('file')),
+    T('설정(편집기·EditorConfig)', 'Ctrl+Alt+S · Ctrl+,', openSettings), T('DB — MySQL 연결', '', () => quickOpen('mysql')), T('로그 보기', '로그 파일 따라가기·거르기·합치기', () => { tlAddTo = null; quickOpen('logs'); }), T('Claude Code 설정 — 훅·MCP·에이전트·권한', '연결 시험 · 추가 · 지우기', ccPanel), T('리뷰 댓글 — 모아 보기·claude 로 보내기', '줄 우클릭 「리뷰 댓글 달기」 Ctrl+Alt+C', rvPanel), T('Composer — 보안 점검·오래된 패키지', 'composer audit · outdated → 올리기', composerCheck), T('JSON → PHP 클래스', '고른 글·이 탭·마지막 .http 응답 → DTO(fromArray)', jsonToClass), T('cURL 붙여 넣기 → .http 요청', '크롬 「Copy as cURL」(bash·cmd)도', curlPaste), T('.http 요청 → 코드로 복사', 'PHP cURL · Guzzle · curl', () => httpCodeCopy()), T('Mock API', '가짜 API 서버 — 규칙·지연·오류·요청 기록·웹훅', () => openMock()), T('Mock — 마지막 .http 응답으로 규칙 만들기', '', mkFromHttp), T('DB — SQLite 파일 열기', '트리에서 .db·.sqlite', () => quickOpen('file')),
     T('디버그 시작', 'Shift+F9', () => dbgStart()), T('PHP 웹 요청 받기 ' + (phpWeb.on ? '끄기' : '켜기'), '', () => { pane('dbg'); phpWebToggle(); }), T('PHP 내장 웹 서버로 띄우기(디버그)', '', () => { pane('dbg'); phpServe(); }), T('PHP 웹 디버그 — php.ini 줄', '', phpIni), T('디버그 칸', 'Alt+5', () => pane('dbg')), T('중단점 모두 보기', '', () => pane('dbg')),
     T('AI — 고른 부분 claude 에 묻기', 'Ctrl+Alt+Q', () => editor && aiAsk(editor)), T('AI — 고른 부분 고쳐 줘', 'Ctrl+Alt+I', () => editor && aiFix(editor)), T('AI 칸', '', () => { drawer('side'); pane('ai'); }),
     T('리팩터링 — 메서드 뽑기', 'Ctrl+Alt+M', () => editor && refactorDo(editor, 'method')), T('리팩터링 — 변수 뽑기', 'Ctrl+Alt+V', () => editor && refactorDo(editor, 'var')), T('리팩터링 — 변수 인라인', 'Ctrl+Alt+N', () => editor && refactorDo(editor, 'inline')), T('리팩터링 — 인자 바꾸기', 'Ctrl+F6', () => editor && sigDo(editor)), T('리팩터링 — 다른 파일로 옮기기', 'F6', () => editor && moveDo(editor)), T('AI 이어 쓰기', 'Alt+\\', () => editor && aiInline(editor)),

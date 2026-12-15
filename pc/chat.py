@@ -65,6 +65,7 @@ import sessfind                                           # 12-15 Claude Code �
 import httpcoll                                           # 12-15 .http 환경 파일 · OAuth2 토큰
 import composerchk                                        # 12-15 composer audit · outdated
 import portwatch                                          # 12-15 작업이 연 포트
+import ccconfig                                           # 12-15 Claude Code 설정(훅·MCP·에이전트)
 from html import escape as html_escape
 import ide                                                # 작업대(IDE, 12-01) — 작업 폴더 파일 트리·읽기
 import dbgp                                               # Ⓘ6 PHP 디버거(Xdebug DBGp ↔ 화면 DAP)
@@ -3795,6 +3796,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 try:
                     return self._send(200, ide_logs_edit(data))
                 except ValueError as e:
+                    return self._send(400, {"error": str(e)})
+            if u.path == "/api/ide/cc":                                             # 12-15 Claude Code 설정 {root, act, …}
+                if not ide_on():
+                    return self._send(403, {"error": "작업대가 꺼져 있습니다 — 메신저 설정에서 켜 주세요"})
+                try:
+                    if data.get("act") not in ("overview", "mcp_test", "agent_get"):
+                        log("[작업대] Claude Code 설정 %s %s %s" % (data.get("act"), data.get("scope"), data.get("name") or data.get("event") or data.get("file") or ""))
+                    return self._send(200, ccconfig.act(ide_root(data.get("root")), data))
+                except (ValueError, OSError) as e:
                     return self._send(400, {"error": str(e)})
             if u.path in ("/api/ide/httpenv", "/api/ide/oauth", "/api/ide/composer"):   # 12-15 .http 환경 {root, path} · OAuth2 {root, path, env, id, act} · composer 점검 {root}
                 if not ide_on():
