@@ -65,6 +65,7 @@ import sessfind                                           # 12-15 Claude Code �
 import httpcoll                                           # 12-15 .http 환경 파일 · OAuth2 토큰
 import composerchk                                        # 12-15 composer audit · outdated
 import stancheck                                          # 12-15 4차 ③ PHPStan · Psalm 문제 목록
+import ide4                                               # 12-15 4차 ④~⑮ 작업대 기능 모음(/api/ide/x/<이름>)
 import portwatch                                          # 12-15 작업이 연 포트
 import ccconfig                                           # 12-15 Claude Code 설정(훅·MCP·에이전트)
 import cachegrind                                         # 12-15 Xdebug 프로파일 보기
@@ -1723,6 +1724,17 @@ def ide_root(key):
     return r["path"]
 
 
+_IDE4 = None
+
+
+def ide4_get():
+    """4차 기능 모음 — 처음 부를 때 하나 만든다."""
+    global _IDE4
+    if _IDE4 is None:
+        _IDE4 = ide4.Ide4(LOCALDATA, ide_root, ide_roots, TERMS, log)
+    return _IDE4
+
+
 IDE_LOGS = os.path.join(LOCALDATA, "ide-logs.json")          # 2차 ② 로그 보기 — 사용자가 넣은 로그 파일·폴더
 
 
@@ -3317,6 +3329,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if u.path == "/httpcode.js":                                                 # 🧰 작업대 요청 ↔ 코드(12-15)
             with open(os.path.join(RES, "httpcode.js"), "rb") as f:
                 return self._send(200, f.read(), "text/javascript; charset=utf-8")
+        if u.path == "/ide4.js":                                                     # 🧰 작업대 4차 기능 화면(12-15)
+            with open(os.path.join(RES, "ide4.js"), "rb") as f:
+                return self._send(200, f.read(), "text/javascript; charset=utf-8")
         if u.path == "/board.js":                                                    # 🖍 노트 화이트보드(12-15)
             with open(os.path.join(RES, "board.js"), "rb") as f:
                 return self._send(200, f.read(), "text/javascript; charset=utf-8")
@@ -3951,6 +3966,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
                                                            data.get("scheme") or "hex", data.get("algo") or "sha256"))
                     return self._send(400, {"error": "모르는 act"})
                 except ValueError as e:
+                    return self._send(400, {"error": str(e)})
+            if u.path.startswith("/api/ide/x/"):                                     # 12-15 4차 ④~⑮ {root, …} — ide4.Ide4.do_<이름>
+                if not ide_on():
+                    return self._send(403, {"error": "작업대가 꺼져 있습니다 — 메신저 설정에서 켜 주세요"})
+                try:
+                    return self._send(200, ide4_get().handle(u.path[len("/api/ide/x/"):], data))
+                except (ValueError, OSError) as e:
                     return self._send(400, {"error": str(e)})
             if u.path == "/api/ide/shapes":                                         # 12-15 ④-2 {act: fields(key)·reset(key?)·specdiff(root, a, b)}
                 if not ide_on():
