@@ -19,6 +19,7 @@ apply();setInterval(apply,60000);if(mq&&mq.addEventListener)mq.addEventListener(
 <link rel="stylesheet" href="/vendor/xterm/xterm.css">
 <script src="/vendor/xterm/xterm.js"></script>
 <script src="/vendor/xterm/addon-fit.js"></script>
+<script src="/httpcode.js"></script>
 <style>
 /* 작업대 — 메신저와 같은 「책등」 색(ui.html 의 :root 값을 옮김). 오른쪽 세로 책등에 「작업대」 */
 @font-face{font-family:"Sunflower";src:url(/sunflower-medium-ks.woff2) format("woff2");font-display:swap}
@@ -2477,10 +2478,42 @@ async function httpRunAll(m) {                              // ▶▶ 모두 보
   toast(pass === rows.length ? '모두 통과 (' + pass + ')' : (rows.length - pass) + '개 실패 — 묶음 결과 탭');
 }
 let httpLensEv = null;
+/* 12-15 요청 ↔ 코드 — httpcode.js(window.HttpCode) */
+async function curlPaste() {
+  const txt = await askText('크롬 개발자 도구 「Copy as cURL」(bash·cmd) 이나 문서의 curl 명령을 붙여 넣으세요', '', { multi: true });
+  if (!txt || !txt.trim()) return;
+  let r; try { r = HttpCode.fromCurl(txt); } catch (e) { toast(e.message); return; }
+  const http = HttpCode.toHttp(r, (r.url.replace(/^https?:\/\/[^/]+/, '').split('?')[0] || '/') + ' (cURL)');
+  const m = editor && editor.getModel();
+  if (m && isHttp(m)) {
+    const ln = editor.getPosition().lineNumber, pre = ln > 1 && m.getLineContent(ln - 1).trim() ? '\n' : '';
+    editor.executeEdits('curl', [{ range: new monaco.Range(ln, 1, ln, 1), text: pre + http + '\n' }]);
+    editor.focus();
+  } else { try { await navigator.clipboard.writeText(http); } catch (e) {} }
+  toast((m && isHttp(m) ? '.http 요청으로 넣었어요' : '.http 파일이 아니라 복사해 두었어요 — .http 파일에 붙여 넣으세요') + (r.notes.length ? ' · ' + r.notes.join(' · ') : ''));
+}
+async function httpCodeCopy(m, line) {
+  m = m || (editor && editor.getModel());
+  if (!m || !isHttp(m)) { toast('.http 파일의 요청 위에서 쓸 수 있습니다'); return; }
+  const { vars, blocks } = httpBlocks(m), ln = line || editor.getPosition().lineNumber;
+  const b = blocks.find(x => ln >= x.start && ln <= x.end) || blocks.find(x => ln >= x.head && ln <= x.end);
+  if (!b) { toast('요청 줄(GET https://…) 위에서 쓰세요'); return; }
+  const pick = await askText('어떤 코드로? 1 PHP cURL · 2 Guzzle · 3 curl 명령', store.get('httpCodeKind', '1'));
+  if (pick == null) return;
+  const k = String(pick).trim()[0]; if (!'123'.includes(k)) { toast('1·2·3 중에서'); return; }
+  store.set('httpCodeKind', k);
+  let rq; try { rq = await httpPrepare(m, b, vars); } catch (e) { toast(e.message); return; }
+  const out = (k === '1' ? HttpCode.toPhpCurl : k === '2' ? HttpCode.toGuzzle : HttpCode.toCurl)(rq);
+  lastCode = out;
+  try { await navigator.clipboard.writeText(out); toast((k === '1' ? 'PHP cURL' : k === '2' ? 'Guzzle' : 'curl') + ' 코드를 복사했어요' + (/\{\{/.test(out) ? ' — 못 바꾼 {{변수}} 가 남아 있어요' : '')); }
+  catch (e) { toast(e.message); }
+}
+let lastCode = '';
 let lastHttp = null;                                                          // 2차 ③ 마지막 .http 요청·응답 — 「Mock 규칙으로」
 function httpSetup() {
   if (!monaco.editor.registerCommand) return;
   monaco.editor.registerCommand('dnc.http', (_a, uri, line) => { const m = monaco.editor.getModel(monaco.Uri.parse(uri)); if (m) httpSend(m, line); });
+  monaco.editor.registerCommand('dnc.httpCode', (_a, uri, line) => { const m = monaco.editor.getModel(monaco.Uri.parse(uri)); if (m) httpCodeCopy(m, line); });
   monaco.editor.registerCommand('dnc.httpAll', (_a, uri) => { const m = monaco.editor.getModel(monaco.Uri.parse(uri)); if (m) httpRunAll(m); });
   monaco.editor.registerCommand('dnc.httpEnv', (_a, uri) => { const m = monaco.editor.getModel(monaco.Uri.parse(uri)); if (m) httpPickEnv(m); });
   httpLensEv = new monaco.Emitter();
@@ -2489,7 +2522,8 @@ function httpSetup() {
     const bl = httpBlocks(m).blocks, f = fileOfModel(m), env = httpEnvOf(m), r1 = new monaco.Range(1, 1, 1, 1);
     const top = bl.length ? [{ range: r1, command: { id: 'dnc.httpAll', title: '▶▶ 모두 보내기(' + bl.length + ')', arguments: [m.uri.toString()] } },
       { range: r1, command: { id: 'dnc.httpEnv', title: '환경: ' + (env || '없음') + ' ▾', arguments: [m.uri.toString()] } }] : [];
-    return { lenses: top.concat(bl.map(b => ({ range: new monaco.Range(b.start, 1, b.start, 1), command: { id: 'dnc.http', title: '▶ 보내기 (Ctrl+Alt+R)' + (b.name ? ' · ' + b.name : ''), arguments: [m.uri.toString(), b.start] } }))), dispose() {} };
+    return { lenses: top.concat(bl.flatMap(b => [{ range: new monaco.Range(b.start, 1, b.start, 1), command: { id: 'dnc.http', title: '▶ 보내기 (Ctrl+Alt+R)' + (b.name ? ' · ' + b.name : ''), arguments: [m.uri.toString(), b.start] } },
+      { range: new monaco.Range(b.start, 1, b.start, 1), command: { id: 'dnc.httpCode', title: '⧉ 코드로', arguments: [m.uri.toString(), b.start] } }])), dispose() {} };
   }, resolveCodeLens: (_m, l) => l });
 }
 /* 마크다운 미리 보기 — marked(MIT) 로 그려 sandbox iframe(스크립트 X)에. 그 파일을 고치면 따라 바뀐다 */
@@ -4070,7 +4104,7 @@ function cmdItems() {
     T('이 줄을 고친 커밋 보기', '', lineCommit), T('브랜치 바꾸기', 'Ctrl+Shift+`', () => quickOpen('branch')),
     T('stash — 넣어 두기·꺼내기', '', () => quickOpen('stash')), T('로컬 기록(저장 때 남은 판)', '', () => quickOpen('hist')),
     T('실행 — 마지막 구성', 'Shift+F10', runLast), T('실행 구성 고르기·만들기', 'Alt+Shift+F10', () => quickOpen('run')), T('지금 파일 실행·테스트', 'Ctrl+Shift+F10', runHere),
-    T('설정(편집기·EditorConfig)', 'Ctrl+Alt+S · Ctrl+,', openSettings), T('DB — MySQL 연결', '', () => quickOpen('mysql')), T('로그 보기', '로그 파일 따라가기·거르기·합치기', () => { tlAddTo = null; quickOpen('logs'); }), T('Mock API', '가짜 API 서버 — 규칙·지연·오류·요청 기록·웹훅', () => openMock()), T('Mock — 마지막 .http 응답으로 규칙 만들기', '', mkFromHttp), T('DB — SQLite 파일 열기', '트리에서 .db·.sqlite', () => quickOpen('file')),
+    T('설정(편집기·EditorConfig)', 'Ctrl+Alt+S · Ctrl+,', openSettings), T('DB — MySQL 연결', '', () => quickOpen('mysql')), T('로그 보기', '로그 파일 따라가기·거르기·합치기', () => { tlAddTo = null; quickOpen('logs'); }), T('cURL 붙여 넣기 → .http 요청', '크롬 「Copy as cURL」(bash·cmd)도', curlPaste), T('.http 요청 → 코드로 복사', 'PHP cURL · Guzzle · curl', () => httpCodeCopy()), T('Mock API', '가짜 API 서버 — 규칙·지연·오류·요청 기록·웹훅', () => openMock()), T('Mock — 마지막 .http 응답으로 규칙 만들기', '', mkFromHttp), T('DB — SQLite 파일 열기', '트리에서 .db·.sqlite', () => quickOpen('file')),
     T('디버그 시작', 'Shift+F9', () => dbgStart()), T('PHP 웹 요청 받기 ' + (phpWeb.on ? '끄기' : '켜기'), '', () => { pane('dbg'); phpWebToggle(); }), T('PHP 내장 웹 서버로 띄우기(디버그)', '', () => { pane('dbg'); phpServe(); }), T('PHP 웹 디버그 — php.ini 줄', '', phpIni), T('디버그 칸', 'Alt+5', () => pane('dbg')), T('중단점 모두 보기', '', () => pane('dbg')),
     T('AI — 고른 부분 claude 에 묻기', 'Ctrl+Alt+Q', () => editor && aiAsk(editor)), T('AI — 고른 부분 고쳐 줘', 'Ctrl+Alt+I', () => editor && aiFix(editor)), T('AI 칸', '', () => { drawer('side'); pane('ai'); }),
     T('리팩터링 — 메서드 뽑기', 'Ctrl+Alt+M', () => editor && refactorDo(editor, 'method')), T('리팩터링 — 변수 뽑기', 'Ctrl+Alt+V', () => editor && refactorDo(editor, 'var')), T('리팩터링 — 변수 인라인', 'Ctrl+Alt+N', () => editor && refactorDo(editor, 'inline')), T('리팩터링 — 인자 바꾸기', 'Ctrl+F6', () => editor && sigDo(editor)), T('리팩터링 — 다른 파일로 옮기기', 'F6', () => editor && moveDo(editor)), T('AI 이어 쓰기', 'Alt+\\', () => editor && aiInline(editor)),
