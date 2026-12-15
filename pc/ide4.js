@@ -236,3 +236,44 @@ async function hkDraw(t) {
   }
 }
 X4('이벤트 훅 — 저장·커밋·claude 끝에 명령 돌리기', 'php -l · 포매터 · 테스트', openHooks);
+
+/* ⑩ 세션 지도 — 어느 세션이 어느 파일을 고쳤나 · 같이 고친 파일 · 작업 공간끼리 부딪침 미리 보기 (서버 sessmap.py) */
+async function openSessMap() { const R = localRoot(); if (R) await openPanel('sm', '⧉ 세션 지도', '세션 지도 — ' + R.name, smDraw, { R }); }
+async function smDraw(t) {
+  const hr = el('select'), stat = el('span', 'k', '읽는 중…');
+  for (const [v, n] of [[6, '6시간'], [24, '하루'], [72, '사흘'], [168, '한 주']]) { const o = el('option', '', n); o.value = v; hr.append(o); }
+  hr.value = t.hours || 24; hr.onchange = () => { t.hours = +hr.value; panelShow(t); };
+  t.bar.append(el('b', '', '세션 지도'), hr, pBtn('↻', '다시 읽기', () => panelShow(t)), pBtn('⑂ 작업 공간 합쳐 보기', '실제로 합치지 않고 부딪칠 파일만 봅니다(커밋 안 한 것까지)', clash), stat);
+  const cl = el('div'); t.body.append(cl);
+  async function clash() {
+    cl.replaceChildren(el('div', 'tl-more', '합쳐 보는 중…'));
+    let v; try { v = await x4('sm.clash', { root: t.R.key }); } catch (e) { cl.replaceChildren(el('div', 'pn-t err', e.message)); return; }
+    cl.replaceChildren(el('div', 'pn-h', '작업 공간 ' + v.n + '개 합쳐 보기' + (v.cut ? ' (앞 10개만)' : '')));
+    if (v.n < 2) cl.append(el('div', 'tl-more', '작업 공간이 하나뿐입니다 — 왼쪽 「＋ 새 작업」으로 나눠 돌릴 때 씁니다'));
+    else if (!v.pairs.length) cl.append(el('div', 'tl-more', '부딪치는 파일이 없습니다'));
+    for (const p of v.pairs) {
+      const r = el('div', 'pn-r'), m = el('div', 'm'); m.append(el('b', '', p.a + '  ↔  ' + p.b));
+      for (const f of p.files) m.append(el('div', '', f));
+      for (const f of p.new) m.append(el('div', '', f + '  (양쪽에서 새로 만든 같은 이름)'));
+      if (p.error) m.append(el('div', 'k', p.error));
+      r.append(el('span', 'tag bad', p.error ? '모름' : '부딪침'), m); cl.append(r);
+    }
+  }
+  let v; try { v = await x4('sm.view', { root: t.R.key, hours: t.hours || 24 }); } catch (e) { stat.textContent = e.message; return; }
+  stat.textContent = '세션 ' + v.sessions.length + '개 · 같이 고친 파일 ' + v.shared.length + '개';
+  const open = (tree, path) => { const tr = v.trees[tree], R = roots.find(r => r.path.toLowerCase().replace(/\\/g, '/') === tr.path.toLowerCase().replace(/\\/g, '/')) || (tr.path.length <= t.R.path.length ? null : t.R); if (R) openFile(path, false, 0, R); else toast('작업 폴더 목록에 없는 곳입니다 — ' + tr.path); };
+  const tn = i => v.trees.length > 1 ? ' · ' + (v.trees[i].branch || v.trees[i].name) : '';
+  if (v.shared.length) t.body.append(el('div', 'pn-h', '둘 이상이 고친 파일'));
+  for (const f of v.shared) {
+    const r = el('div', 'pn-r'), m = el('div', 'm'); m.append(el('b', '', f.path));
+    for (const w of f.who) m.append(el('div', 'k', v.sessions[w.s].title.slice(0, 70) + tn(w.tree) + ' · ' + w.n + '번 · ' + ago(w.t)));
+    r.append(el('span', 'tag ' + (f.same_tree ? 'bad' : 'warn'), f.same_tree ? '같은 폴더' : '다른 작업 공간'), m); r.title = '누르면 파일 열기'; r.onclick = () => open(f.who[0].tree, f.path); t.body.append(r);
+  }
+  if (!v.sessions.length) t.body.append(el('div', 'tl-more', '이 기간에 이 저장소 파일을 고친 claude 세션이 없습니다(Bash 로 바꾼 것은 안 보입니다)'));
+  for (const s of v.sessions) {
+    const h = el('div', 'pn-h'); h.append(el('span', 'g', s.title), s.live ? el('span', 'tag good', '지금 도는 중') : '', el('span', 'k', '파일 ' + s.files.length + '개 · ' + ago(s.last))); t.body.append(h);
+    for (const f of s.files.slice(0, 60)) { const r = el('div', 'pn-r'); r.append(el('span', 'm', f.path), el('span', 'k', f.n + '번' + tn(f.tree) + ' · ' + ago(f.t))); r.title = '누르면 파일 열기'; r.onclick = () => open(f.tree, f.path); t.body.append(r); }
+    if (s.files.length > 60) t.body.append(el('div', 'tl-more', '… ' + (s.files.length - 60) + '개 더'));
+  }
+}
+X4('세션 지도 — 누가 어느 파일을 고쳤나 · 부딪침 미리 보기', 'claude 세션·작업 공간', openSessMap);

@@ -10,6 +10,7 @@ import ide
 import idehooks
 import lochist
 import selfrev
+import sessmap
 
 
 class Ide4:
@@ -18,6 +19,7 @@ class Ide4:
         self.ai = ai                                           # ai(글, 폴더, 종류, 도구, 차례 수, 모델) → ide.AiRun
         self.runs = {}                                         # AI 실행 id → 그때의 자료(⑥ 변경분 줄 등)
         self.hooks = idehooks.Hooks(os.path.join(localdata, "ide-hooks.json"), blocked, log)
+        self.smap = sessmap.SessionMap()
         self.lh = lochist.LocalHistory(os.path.join(localdata, "lochist"))
 
     def handle(self, name, d):
@@ -94,3 +96,10 @@ class Ide4:
         if path:
             ide.resolve(r, path)
         return {"ids": self.hooks.fire(r, str(d.get("event") or ""), path)}
+
+    # ------------------------------------------------------ ⑩ 세션 지도
+    def do_sm_view(self, d):
+        return self.smap.view(self.root(d), max(1, min(int(d.get("hours") or 24), 24 * 30)))
+
+    def do_sm_clash(self, d):
+        return sessmap.clashes(self.root(d))
