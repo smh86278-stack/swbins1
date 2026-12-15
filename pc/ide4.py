@@ -5,6 +5,7 @@ chat.py 는 Ide4(...) 를 하나 만들고 handle(이름, 값) 만 부른다(작
 import os
 import time
 
+import agenttask
 import covread
 import ide
 import idehooks
@@ -21,6 +22,7 @@ class Ide4:
         self.runs = {}                                         # AI 실행 id → 그때의 자료(⑥ 변경분 줄 등)
         self.hooks = idehooks.Hooks(os.path.join(localdata, "ide-hooks.json"), blocked, log)
         self.smap = sessmap.SessionMap()
+        self.agents = agenttask.Agents(os.path.join(localdata, "agents"), ai, log)
         self.lh = lochist.LocalHistory(os.path.join(localdata, "lochist"))
 
     def handle(self, name, d):
@@ -108,3 +110,38 @@ class Ide4:
     # ------------------------------------------------------ ⑪ 구독 한도 미터
     def do_um_view(self, d):
         return usagemeter.view()
+
+    # ------------------------------------------------------ ⑦ 예약 에이전트 · 검토함
+    def do_ag_view(self, d):
+        v = self.agents.view()
+        if d.get("short"):
+            return {"new": v["new"], "now": (v["now"] or {}).get("name", "")}
+        return v
+
+    def do_ag_put(self, d):
+        t = d.get("task")
+        if not isinstance(t, dict):
+            raise ValueError("task 가 없습니다")
+        self.agents.put(self.root(d), t, str(t.get("id") or ""))
+        return self.agents.view()
+
+    def do_ag_act(self, d):
+        act, tid = d.get("act"), str(d.get("id") or "")
+        if act == "drop":
+            self.agents.drop(tid)
+        elif act in ("on", "off"):
+            self.agents.toggle(tid, act == "on")
+        elif act == "run":
+            self.agents.run_now(tid)
+            self.agents.tick()
+        elif act == "stop":
+            self.agents.stop()
+        elif act in ("done", "new"):
+            self.agents.mark(tid, act)
+        elif act == "discard":
+            self.agents.discard(tid)
+        elif act == "diff":
+            return self.agents.diff(tid)
+        else:
+            raise ValueError("모르는 act")
+        return self.agents.view()

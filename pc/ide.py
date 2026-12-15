@@ -1517,7 +1517,7 @@ class AiRun:
         self.argv, self.prompt, self.cwd, self.kind, self.cleanup = argv, prompt, cwd, kind, list(cleanup)
         self.id = "%x%s" % (int(time.time() * 1000), os.urandom(2).hex())
         self.state, self.text, self.final, self.err, self.tools, self.t0, self.cost = "running", "", None, "", [], time.time(), None
-        self.p = None
+        self.p, self.limit = None, 600
         with AiRun.LOCK:
             for k in [k for k, v in AiRun.RUNS.items() if v.state != "running" and time.time() - v.t0 > 3600]:
                 AiRun.RUNS.pop(k, None)
@@ -1578,8 +1578,8 @@ class AiRun:
 
     def _watch(self):
         while self.p and self.p.poll() is None:
-            if time.time() - self.t0 > 600:
-                self.err = "10분이 넘어 멈췄습니다"
+            if time.time() - self.t0 > self.limit:
+                self.err = "%d분이 넘어 멈췄습니다" % (self.limit // 60)
                 self.p.kill()
                 return
             time.sleep(1)

@@ -312,3 +312,80 @@ async function umDraw(t) {
   }
 }
 X4('Claude 구독 한도 — 5시간·한 주 얼마나 썼나', '풀리는 시각 · 이 속도면 언제 다 차나', openUsage);
+
+/* ⑦ 예약 에이전트 + 검토함 (서버 agenttask.py) */
+STATUS_EXTRA.push(async sp => {
+  let v; try { v = await x4('ag.view', { short: true }); } catch (e) { return; }
+  if (!v.new && !v.now) return;
+  const s = sp((v.now ? '에이전트 도는 중' : '') + (v.now && v.new ? ' · ' : '') + (v.new ? '검토함 ' + v.new : ''), v.new ? 'wait' : 'on', (v.now ? '「' + v.now + '」 하는 중\n' : '') + '누르면 예약 에이전트·검토함');
+  s.style.cursor = 'pointer'; s.onclick = openAgents;
+});
+const openAgents = () => openPanel('ag', '⏰ 에이전트', '예약 에이전트 · 검토함', agDraw);
+const AG_DOW = ['월', '화', '수', '목', '금', '토', '일'];
+const agWhen = t => ({ day: '매일 ', weekday: '평일 ', week: '매주 ' + AG_DOW[t.dow] + '요일 ', hours: t.at + ' 부터 ' })[t.every] + (t.every === 'hours' ? t.hours + '시간마다' : t.at);
+const AG_EG = [
+  ['아침 TODO 모음', '이 저장소에서 최근 일주일 안에 새로 생긴 TODO·FIXME 를 찾아 파일:줄과 함께 중요한 순서로 알려 줘.', 'read'],
+  ['로그 오류 훑기', '이 폴더의 로그 파일(*.log, logs 폴더)에서 어제부터 새로 나온 오류를 종류별로 묶고, 원인으로 보이는 코드 자리를 찾아 줘.', 'read'],
+  ['주석·문서 맞추기', 'README 와 실제 코드(설정 이름·명령·파일 자리)가 어긋난 곳을 찾아 README 를 고쳐 줘. 확실한 것만.', 'edit'],
+];
+async function agDraw(t) {
+  const call = async (name, b) => { try { const v = await x4(name, b); if (cur === t) agBody(t, v); return v; } catch (e) { toast(e.message); } };
+  t.call = call;
+  t.bar.append(el('b', '', '예약 에이전트'), pBtn('＋ 새로', '', () => { if (!localRoot()) return; t.form = { every: 'weekday', at: '09:00', mode: 'read', hours: 6, dow: 0, on: true, R: root }; agBody(t, t.v); }), pBtn('모두 확인함', '검토함의 새 결과를 모두 확인한 것으로', () => call('ag.act', { act: 'done', id: '*' })), el('span', 'k', '메신저가 켜져 있을 때 돕니다 · Claude 사용량을 씁니다'));
+  panelTick(t, 4000, async () => { if (t.form) return; let v; try { v = await x4('ag.view'); } catch (e) { return; } const sig = JSON.stringify([v.tasks, v.runs.map(r => r.id + r.state), v.now, v.queue, v.hold]); if (sig !== t.sig && cur === t && !t.form) agBody(t, v); });
+  await call('ag.view', {});
+}
+function agBody(t, v) {
+  if (!v) return; t.v = v; t.sig = JSON.stringify([v.tasks, v.runs.map(r => r.id + r.state), v.now, v.queue, v.hold]);
+  const B = t.body, top = B.scrollTop; B.replaceChildren();
+  if (t.form) B.append(agForm(t));
+  if (v.now) { const r = el('div', 'pn-r'); r.append(el('span', 'tag good', '도는 중'), el('span', 'm', v.now.name + (v.now.tools.length ? ' — ' + v.now.tools[v.now.tools.length - 1] : '')), el('span', 'k', Math.round(Date.now() / 1000 - v.now.t) + '초'), pBtn('멈추기', '', () => t.call('ag.act', { act: 'stop' }))); B.append(r); }
+  if (v.queue.length && !v.now && v.hold) B.append(el('div', 'tl-more', '구독 5시간 한도를 ' + v.hold + '% 써서 예약 ' + v.queue.length + '개를 미뤘습니다 — 풀리면 돕니다'));
+  B.append(el('div', 'pn-h', '정해 둔 일 ' + v.tasks.length + '개'));
+  if (!v.tasks.length) B.append(el('div', 'tl-more', '아직 없습니다 — 「＋ 새로」로 매일 아침 시킬 일을 넣어 보세요'));
+  for (const k of v.tasks) {
+    const r = el('div', 'pn-r'), ck = el('input'), m = el('div', 'm'); ck.type = 'checkbox'; ck.checked = k.on; ck.title = '켜기·끄기'; ck.onchange = () => t.call('ag.act', { act: ck.checked ? 'on' : 'off', id: k.id });
+    m.append(el('b', '', k.name), el('div', 'k', agWhen(k) + ' · ' + k.root.split(/[\\/]/).pop() + (k.on ? ' · 다음 ' + ymd(k.next).slice(5) : ' · 꺼짐') + (k.model ? ' · ' + k.model : '')));
+    const R = roots.find(x => x.path === k.root);
+    r.append(ck, el('span', 'tag ' + (k.mode === 'edit' ? 'warn' : ''), k.mode === 'edit' ? '고치기' : '보고만'), m, pBtn('▶ 지금', '', () => t.call('ag.act', { act: 'run', id: k.id })), pBtn('고침', '내용 바꾸기', () => { if (!R) { toast('작업 폴더 목록에 없는 폴더입니다'); return; } t.form = Object.assign({}, k, { R }); agBody(t, t.v); }), pBtn('지우기', '', () => { if (confirm('「' + k.name + '」 을(를) 지울까요? 검토함의 결과는 남습니다.')) t.call('ag.act', { act: 'drop', id: k.id }); }));
+    B.append(r);
+  }
+  const box = v.runs.filter(r => r.state !== 'quiet'), quiet = v.runs.length - box.length;
+  B.append(el('div', 'pn-h', '검토함' + (v.new ? ' — 새 결과 ' + v.new + '개' : '')));
+  if (!box.length) B.append(el('div', 'tl-more', '결과가 없습니다'));
+  for (const x of box) {
+    const r = el('div', 'pn-r'), m = el('div', 'm'), tx = el('div', 'pn-t', x.text), open = x.state === 'new' || (t.openRun === x.id);
+    tx.hidden = !open; m.append(el('b', '', x.name), el('div', 'k', ymd(x.t) + ' · ' + x.root.split(/[\\/]/).pop() + ' · ' + Math.round((x.ms || 0) / 1000) + '초' + (x.dropped ? ' · 고친 것 버림' : x.branch ? ' · ' + x.branch : '')));
+    if (x.stat) m.append(Object.assign(el('div', 'pn-t', x.stat.trim()), { style: 'font-family:var(--mono);font-size:12px' })); m.append(tx);
+    const R = roots.find(q => q.path === x.root), ac = el('div');
+    if (x.branch) ac.append(pBtn('diff 보기', '', async () => { try { const d = await x4('ag.act', { act: 'diff', id: x.id }); await loadMonaco(); openPanel('agd', '≠ ' + x.name, x.branch, agDiff, { diff: d.diff }); } catch (e) { toast(e.message); } }),
+      pBtn('합치기…', '터미널에서 git merge', () => { if (!R) { toast('작업 폴더 목록에 없는 폴더입니다'); return; } if (confirm('지금 브랜치에 합칩니다:\n\ngit merge --no-ff ' + x.branch)) runCfg({ name: '합치기', cmd: 'git merge --no-ff "' + x.branch + '"' }, R); }),
+      pBtn('버리기', '고친 브랜치를 지웁니다', () => { if (confirm('고친 브랜치 ' + x.branch + ' 를 지울까요? 되돌릴 수 없습니다.')) t.call('ag.act', { act: 'discard', id: x.id }); }));
+    if (x.ok) ac.append(pBtn('claude 로', '이 결과를 claude 터미널 입력 칸에', () => toClaude('예약 에이전트 「' + x.name + '」 결과입니다. 이어서 봐 주세요:\n' + x.text.slice(0, 6000))));
+    ac.append(x.state === 'new' ? pBtn('확인함', '', () => t.call('ag.act', { act: 'done', id: x.id })) : pBtn(open ? '접기' : '펴기', '', () => { t.openRun = open ? '' : x.id; agBody(t, t.v); }));
+    r.append(el('span', 'tag ' + (!x.ok ? 'bad' : x.state === 'new' ? 'good' : ''), !x.ok ? '안 됨' : x.state === 'new' ? '새 결과' : '확인함'), m, ac); B.append(r);
+  }
+  if (quiet) B.append(el('div', 'tl-more', '할 말이 없어 안 쌓은 것 ' + quiet + '번'));
+  B.scrollTop = top; if (!t.form) loadStatus();
+}
+function agDiff(t) {
+  t.bar.append(el('b', '', t.label)); const p = el('div', 'pn-t'); p.style.fontFamily = 'var(--mono)';
+  for (const l of t.diff.split('\n')) p.append(el('div', /^\+(?!\+\+ )/.test(l) ? 'ag-p' : /^-(?!-- )/.test(l) ? 'ag-m' : /^(diff|@@)/.test(l) ? 'k' : '', l || ' '));
+  t.body.append(p);
+}
+function agForm(t) {
+  const f = t.form, d = el('div', 'ag-f'), nm = el('input'), pr = el('textarea'), ev = el('select'), tm = el('input'), dw = el('select'), hr = el('input'), md = el('select'), ml = el('select');
+  const opt = (s, xs, v) => { for (const [k, n] of xs) { const o = el('option', '', n); o.value = k; s.append(o); } s.value = v; };
+  nm.placeholder = '이름'; nm.value = f.name || ''; pr.placeholder = '시킬 일 — 무엇을 보고 무엇을 알려 줄지'; pr.value = f.prompt || ''; pr.rows = 5;
+  opt(ev, [['weekday', '평일'], ['day', '매일'], ['week', '매주'], ['hours', '몇 시간마다']], f.every); tm.type = 'time'; tm.value = f.at; opt(dw, AG_DOW.map((x, i) => [i, x + '요일']), f.dow);
+  hr.type = 'number'; hr.min = 1; hr.max = 24; hr.value = f.hours; hr.title = '시간마다'; opt(md, [['read', '보고만(읽기)'], ['edit', '고치기(따로 브랜치로)']], f.mode); opt(ml, [['', '기본 모델'], ['haiku', 'haiku(가볍게)']], f.model || '');
+  const vis = () => { dw.hidden = ev.value !== 'week'; hr.hidden = ev.value !== 'hours'; }; ev.onchange = vis; vis();
+  const r1 = el('div'), r2 = el('div'), eg = el('div', 'k'); r1.append(nm, ev, dw, tm, hr, md, ml, el('span', 'k', ' ' + f.R.name));
+  r2.append(pBtn(f.id ? '저장' : '넣기', '', async () => {
+    let v; try { v = await x4('ag.put', { root: f.R.key, task: { id: f.id, name: nm.value, prompt: pr.value, every: ev.value, at: tm.value, dow: +dw.value, hours: +hr.value, mode: md.value, model: ml.value, on: f.on } }); } catch (e) { toast(e.message); return; }
+    t.form = null; agBody(t, v);
+  }), pBtn('그만', '', () => { t.form = null; agBody(t, t.v); }));
+  eg.append('보기: ', ...AG_EG.map(([n, p, m]) => pBtn(n, p, () => { nm.value = n; pr.value = p; md.value = m; })));
+  d.append(r1, pr, eg, r2); return d;
+}
+X4('예약 에이전트 — 정해 둔 때에 claude 에게 시키기 · 검토함', '매일·평일·매주 · 보고만/고치기(따로 브랜치)', openAgents);

@@ -2272,7 +2272,7 @@ def side_ask(data):
     return {"ok": True, "id": item["id"]}
 
 
-def ide_ai_run(prompt, rp, kind, tools=("Read", "Glob", "Grep"), turns=40, model=""):
+def ide_ai_run(prompt, rp, kind, tools=("Read", "Glob", "Grep"), turns=40, model="", edit=False):
     """4차 기능이 쓰는 claude -p 한 번 — 읽기 도구만, 도구 안전장치(guard) 그대로. → AiRun (진행은 /api/ide/ai?id=)"""
     claude = RUNNER.claude_cmd()
     if not claude:
@@ -2282,7 +2282,12 @@ def ide_ai_run(prompt, rp, kind, tools=("Read", "Glob", "Grep"), turns=40, model
     guard = chat_runner.guard_settings(tools, base, sys.modules[__name__]) if tools else ""
     args = list(claude) + (["--settings", guard] if guard else []) + (["--model", model] if model else []) + [
         "-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--permission-mode", "dontAsk", "--max-turns", str(turns)]
-    args += (["--allowedTools"] + tools) if tools else ["--tools", ""]
+    if edit:                                                 # ⑦ 고치기 — 따로 만든 작업 공간 안에서만. 명령·웹·MCP 없음, 폴더 밖 쓰기는 거절됨
+        args[args.index("dontAsk")] = "acceptEdits"
+        args[args.index("--max-turns") + 1] = "100"
+        args += ["--restricted", "--strict-mcp-config", "--permission-prompts", "none", "--tools", ",".join(tools + ["Edit", "Write"])]
+    else:
+        args += (["--allowedTools"] + tools) if tools else ["--tools", ""]
     log("[작업대] AI %s" % kind)
     return ide.AiRun(args, prompt, rp, kind, [base + ".guard.json"])
 
@@ -4306,6 +4311,7 @@ def main():
     threading.Thread(target=AWAKE.loop, daemon=True, name="awake").start()
     threading.Thread(target=ACT.loop, daemon=True, name="activity").start()
     threading.Thread(target=SESS.loop, daemon=True, name="sessfind").start()
+    threading.Thread(target=lambda: ide4_get().agents.loop(ide_on), daemon=True, name="agents").start()   # 4차 ⑦ 예약 에이전트 — 정해 둔 것이 없으면 할 일 없음
     mcp_setup()                                                                # 12-15 ④-1 D&C 도구 토큰·설정 파일
     PORTS.start()                                                              # 12-15 작업이 연 포트   # 12-15 세션 본문 색인(1분마다 늘어난 부분만)   # 12-15 창·앱 사용 시간(설정에서 켰을 때만 기록)
     threading.Thread(target=pr_loop, daemon=True, name="pr").start()        # PR 지켜보기 — 걸어 둔 대화가 없으면 할 일 없음   # 일하는 동안 절전 막기(스레드 하나에서만 켜고 끈다)
