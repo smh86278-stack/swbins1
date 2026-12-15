@@ -948,7 +948,7 @@ async function phpRenameVar(R, f, pos, old) {                               // �
 /* 줄 위 표시 — ↑ 부모 · ↓ 구현 n */
 let phLensOn = store.get('phLens', 1), phLensEv = null;
 function phSetup() {                                                       // loadMonaco 가 편집기를 만든 뒤 부른다
-  phFixSetup(); phLensEv = new monaco.Emitter();
+  phFixSetup(); sqSetup(); phLensEv = new monaco.Emitter();
   monaco.editor.registerCommand('dnc.ph.down', (_a, R, sym) => x4('ph.impl', { root: R.key, sym }).then(v => phGo(R, v.list, '구현·재정의 ' + v.list.length)).catch(e => toast(e.message)));
   monaco.editor.registerCommand('dnc.ph.up', (_a, R, sym) => x4('ph.impl', { root: R.key, sym }).then(v => phGo(R, v.up, '부모 쪽 정의 ' + v.up.length)).catch(e => toast(e.message)));
   monaco.languages.registerCodeLensProvider('php', { onDidChange: phLensEv.event, async provideCodeLenses(model) {
@@ -1013,4 +1013,116 @@ const PH_CMDS = [['impl', '구현·재정의로 가기', phpImpl, () => [monaco.
   ['uses', 'use 정리(안 쓰는 것 빼고 정렬)', phGen('uses'), () => [monaco.KeyMod.CtrlCmd | monaco.KeyMod.Alt | monaco.KeyCode.KeyO], 'Ctrl+Alt+O']];
 PH_CMDS.forEach(([, l, fn, , key]) => EXTRA_CMDS.push({ label: 'PHP — ' + l, sub: '커서 자리 기준', key: key || undefined, run: () => fn(editor) }));
 X4('PHP — 줄 위 표시(↑ 부모 · ↓ 구현) 켜기·끄기', '지금 보는 PHP 파일에', () => { phLensOn = phLensOn ? 0 : 1; store.set('phLens', phLensOn); if (phLensEv) phLensEv.fire(); toast('줄 위 표시를 ' + (phLensOn ? '켰습니다' : '껐습니다')); });
-const phActions = ed => PH_CMDS.forEach(([id, label, fn, keys], i) => ed.addAction({ id: 'dnc-ph-' + id, label, keybindings: keys(), precondition: "editorLangId == 'php'", contextMenuGroupId: i < 4 ? 'navigation' : '1_modification', contextMenuOrder: 1.5 + i / 10, run: e => fn(e) }));
+const phActions = ed => (sqType(ed), PH_CMDS).forEach(([id, label, fn, keys], i) => ed.addAction({ id: 'dnc-ph-' + id, label, keybindings: keys(), precondition: "editorLangId == 'php'", contextMenuGroupId: i < 4 ? 'navigation' : '1_modification', contextMenuOrder: 1.5 + i / 10, run: e => fn(e) }));
+
+/* ===== PHP 문자열 안의 SQL (12-15) — 색칠 · 표·칸 자동 완성 · 없는 이름 알림 (서버 phpsql.py). DB 는 폴더마다 고르고 구조만 읽는다(SQL 은 돌리지 않음) ===== */
+const sqUse = {};                                                          // 폴더 → {id, name, sel} — MySQL 암호는 여기에도 남기지 않는다
+let sqOn = store.get('sqOn', 1);
+const sqName = s => s.kind === 'mysql' ? (s.conn.db || s.conn.host) : s.path.split('/').pop();
+const sqPhp = () => Object.values(files).filter(f => f.model && f.r.lang === 'php');
+async function sqConnect(rp, sel, quiet) {                                 // sel {kind:'sqlite', root, rootPath, path} · {kind:'mysql', conn}
+  try {
+    const R = roots.find(x => x.path === sel.rootPath), v = await x4('sq.use', sel.kind === 'mysql' ? { kind: 'mysql', conn: sel.conn } : { kind: 'sqlite', root: R ? R.key : sel.root, path: sel.path });
+    const keep = sel.kind === 'mysql' ? { kind: 'mysql', conn: Object.assign({}, sel.conn, { password: undefined }) } : sel;
+    sqUse[rp] = { id: v.id, name: sqName(sel), sel: keep }; store.set('sqDb:' + rp, keep);
+    if (!quiet) toast('SQL 이 「' + sqName(sel) + '」 의 표 ' + v.tables + '개와 맞춰 봅니다');
+    for (const f of sqPhp()) if (f.rootPath === rp) sqScan(f);
+    return true;
+  } catch (e) { if (!quiet) toast(e.message); return false; }
+}
+async function sqPick() {
+  const h = cur && files[cur.id], rp = h ? h.rootPath : root && root.path; if (!rp) { toast('왼쪽에서 작업 폴더를 먼저 고르세요'); return; }
+  const now = sqUse[rp], its = [];
+  for (const t of tabs.filter(x => x.kind === 'db')) its.push({ label: t.tab, sub: (t.dbk === 'mysql' ? 'MySQL' : 'SQLite') + ' — 열려 있는 DB 탭', sel: t.dbk === 'mysql' ? { kind: 'mysql', conn: t.conn } : { kind: 'sqlite', root: t.root, rootPath: t.rootPath, path: t.path } });
+  if (now) its.unshift({ label: '↻ 구조 다시 읽기 — ' + now.name, sub: '표를 바꿨을 때', again: true });
+  for (const c of store.get('dbConns', [])) if (!its.some(i => i.sel && i.sel.conn && i.sel.conn.host === c.host && i.sel.conn.db === c.db && i.sel.conn.user === c.user)) its.push({ label: c.db || c.host, sub: 'MySQL ' + c.user + '@' + c.host + ' — 암호를 묻습니다', sel: { kind: 'mysql', conn: c }, pw: true });
+  if (now) its.push({ label: '맞춰 보지 않기', sub: '색칠만', off: true });
+  if (!its.length) { toast('열려 있는 DB 가 없습니다 — 트리에서 .sqlite 파일을 열거나 「MySQL 연결」 을 먼저 하세요'); return; }
+  const p = await phPick('PHP 안의 SQL 이 볼 DB', its); if (!p) return;
+  if (p.off) { delete sqUse[rp]; store.set('sqDb:' + rp, null); for (const f of sqPhp()) if (f.rootPath === rp) sqScan(f); return; }
+  let sel = p.again ? now.sel : p.sel;
+  if (sel.kind === 'mysql' && !sel.conn.password) {
+    const t = tabs.find(x => x.kind === 'db' && x.conn && x.conn.host === sel.conn.host && x.conn.user === sel.conn.user && x.conn.db === sel.conn.db && (x.conn.port || 3306) === (sel.conn.port || 3306));
+    const pw = t ? t.conn.password : await askText('「' + sel.conn.user + '@' + sel.conn.host + '」 암호 — 구조를 읽을 때만 쓰고 저장하지 않습니다', '', { pw: true }); if (pw == null) return;
+    sel = { kind: 'mysql', conn: Object.assign({}, sel.conn, { password: pw }) };
+  }
+  sqConnect(rp, sel);
+}
+async function sqScan(f) {
+  if (!f.model || f.model.isDisposed()) return;
+  const clear = () => { f.sqDeco = f.model.deltaDecorations(f.sqDeco || [], []); monaco.editor.setModelMarkers(f.model, 'sql', []); f.sqN = 0; };
+  if (!sqOn) { clear(); return; }
+  const ver = f.model.getVersionId(), text = f.model.getValue(), u = sqUse[f.rootPath];
+  if (!/\b(select|insert|update|delete|replace|with|create|alter|truncate|drop)\b/i.test(text)) { clear(); return; }
+  let v; try { v = await x4('sq.scan', { text, db: u && u.id }); } catch (_) { return; }
+  if (f.model.isDisposed() || f.model.getVersionId() !== ver) return;      // 그사이 더 쳤으면 다음 번에
+  if (v.gone && sqUse[f.rootPath] === u) {                                  // 메신저가 다시 떠서 구조를 잃었다 — SQLite 는 다시 읽고, MySQL 은 암호가 없어 멈춘다
+    delete sqUse[f.rootPath]; if (u.sel.kind === 'sqlite') sqConnect(f.rootPath, u.sel, true);
+  }
+  const rg = (a, b) => monaco.Range.fromPositions(f.model.getPositionAt(a), f.model.getPositionAt(b));
+  f.sqDeco = f.model.deltaDecorations(f.sqDeco || [], v.segs.map(s => ({ range: rg(s[0], s[1]), options: { description: 'sq-seg', className: 'sq-seg', stickiness: 0 } }))
+    .concat(v.toks.map(t => ({ range: rg(t[0], t[1]), options: { description: 'sq', inlineClassName: 'sq-' + t[2], stickiness: 1 } }))));
+  monaco.editor.setModelMarkers(f.model, 'sql', v.probs.map(p => Object.assign({ severity: monaco.MarkerSeverity.Warning, message: p[2], source: 'SQL' }, p[3] ? { code: '→ ' + p[3] } : {}, rg(p[0], p[1]))));
+  f.sqN = v.n;
+}
+const sqIn = (m, pos) => m.getDecorationsInRange(new monaco.Range(pos.lineNumber, pos.column, pos.lineNumber, pos.column)).some(d => d.options.className === 'sq-seg');
+ON_LOAD.push(f => {
+  if (f.r.lang !== 'php' || !f.model) return;
+  const sel = store.get('sqDb:' + f.rootPath, null);
+  if (sel && !sqUse[f.rootPath]) {
+    if (sel.kind === 'sqlite') { sqUse[f.rootPath] = { id: '', name: sqName(sel), sel }; sqConnect(f.rootPath, sel, true).then(ok => { if (!ok) delete sqUse[f.rootPath]; }); }
+  }
+  f.model.onDidChangeContent(() => { clearTimeout(f.sqT); f.sqT = setTimeout(() => sqScan(f), 500); });
+  sqScan(f);
+});
+function sqSetup() {
+  const K = monaco.languages.CompletionItemKind, KM = { t: K.Struct, c: K.Field, a: K.Variable, k: K.Keyword, f: K.Function, j: K.Reference };
+  monaco.languages.registerCompletionItemProvider('php', { triggerCharacters: ['.', '`'], async provideCompletionItems(model, pos) {
+    const f = fileOfModel(model), none = { suggestions: [] }; if (!f || !sqOn) return none;
+    const before = model.getLineContent(pos.lineNumber).slice(0, pos.column - 1);
+    if (!sqIn(model, pos) && !/['"]/.test(before)) return none;            // 문자열이 없는 자리에서는 묻지 않는다
+    const u = sqUse[f.rootPath]; let v; try { v = await x4('sq.complete', { text: model.getValue(), off: model.getOffsetAt(pos), db: u && u.id }); } catch (_) { return none; }
+    if (!v.list.length) return none;
+    const range = monaco.Range.fromPositions(model.getPositionAt(v.from), pos), tick = model.getValueInRange(range)[0] === '`';
+    return { suggestions: v.list.map((o, i) => ({ label: { label: o.l, description: o.d }, kind: KM[o.k], range, filterText: tick ? '`' + o.l : o.l, insertText: tick && 'tc'.includes(o.k) ? '`' + o.l + '`' : o.i || o.l, sortText: String(i).padStart(5, '0'),
+      insertTextRules: o.k === 'f' ? monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet : 0 })) };
+  } });
+  monaco.languages.registerHoverProvider('php', { async provideHover(model, pos) {
+    const f = fileOfModel(model), u = f && sqUse[f.rootPath]; if (!u || !sqOn || !sqIn(model, pos)) return null;
+    let v; try { v = await x4('sq.hover', { text: model.getValue(), off: model.getOffsetAt(pos), db: u.id }); } catch (_) { return null; }
+    return v.md ? { contents: [{ value: v.md }, { value: 'DB — ' + u.name }], range: monaco.Range.fromPositions(model.getPositionAt(v.from), model.getPositionAt(v.to)) } : null;
+  } });
+  monaco.editor.registerCommand('dnc.sq.pick', () => sqPick());
+  monaco.editor.registerCommand('dnc.sq.open', (_a, id, off) => { const f = files[id]; if (f) sqOpen(f, off); });
+  monaco.languages.registerCodeActionProvider('php', { provideCodeActions(model, range, ctx) {
+    const f = fileOfModel(model), acts = []; if (!f || !sqOn) return { actions: [], dispose() {} };
+    for (const m of ctx.markers) if (m.source === 'SQL' && m.code) { const to = String(m.code).slice(2), tick = model.getValueInRange(m)[0] === '`';
+      acts.push({ title: '「' + to + '」 로 고치기', kind: 'quickfix', isPreferred: true, diagnostics: [m], edit: { edits: [{ resource: model.uri, textEdit: { range: new monaco.Range(m.startLineNumber, m.startColumn, m.endLineNumber, m.endColumn), text: tick ? '`' + to + '`' : to }, versionId: model.getVersionId() }] } }); }
+    const pos = { lineNumber: range.startLineNumber, column: range.startColumn };
+    if (ctx.trigger !== 2 && sqIn(model, pos)) acts.push({ title: '이 SQL 을 DB 탭에서 열기(돌리지는 않음)', kind: 'refactor', command: { id: 'dnc.sq.open', title: '', arguments: [fid(f.rootPath, f.path), model.getOffsetAt(pos)] } },
+      { title: 'SQL 이 볼 DB 고르기' + (sqUse[f.rootPath] ? ' — 지금 ' + sqUse[f.rootPath].name : ''), kind: 'refactor', command: { id: 'dnc.sq.pick', title: '' } });
+    return { actions: acts, dispose() {} };
+  } }, { providedCodeActionKinds: ['quickfix', 'refactor'] });
+}
+async function sqOpen(f, off) {
+  const u = sqUse[f.rootPath]; if (!u) { toast('SQL 이 볼 DB 를 먼저 고르세요'); return sqPick(); }
+  const { sql } = await x4('sq.at', { text: f.model.getValue(), off }).catch(e => ({ sql: (toast(e.message), '') })); if (!sql) return;
+  const s = u.sel, R = roots.find(x => x.path === (s.rootPath || f.rootPath));
+  let t = s.kind === 'mysql' ? tabs.find(x => x.kind === 'db' && x.conn && x.conn.host === s.conn.host && x.conn.user === s.conn.user && x.conn.db === s.conn.db) : null;
+  if (s.kind === 'mysql' && !t) { toast('MySQL 탭을 먼저 열어 주세요 — 암호는 저장하지 않습니다'); return mysqlOpen(s.conn); }
+  if (t) await show(t); else { await openDb(R, s.path); t = cur; }
+  if (!t || t.kind !== 'db') return;
+  if ((t.sql || '').trim() && t.sql.trim() !== sql) t.sql = sql + '\n\n-- 앞에 있던 것\n' + t.sql.split('\n').map(l => '-- ' + l).join('\n'); else t.sql = sql;
+  dbShow(t); $('#dbSql').focus(); $('#dbSql').setSelectionRange(0, sql.length); toast('변수 자리를 값으로 바꾸고 Ctrl+Enter — 고른 부분만 돌립니다');
+}
+function sqType(ed) {                                                      // 문자열 안에서는 자동 완성이 저절로 안 뜬다 — SQL 안에서만 띄운다
+  ed.onDidType(ch => {
+    const m = ed.getModel(), pos = ed.getPosition(); if (!sqOn || !m || m.getLanguageId() !== 'php' || !pos || !/[\w ]/.test(ch) || !sqIn(m, pos)) return;
+    const b = m.getLineContent(pos.lineNumber).slice(0, pos.column - 1);
+    if (ch === ' ' || /(^|[^\w$>])\w$/.test(b)) ed.trigger('sql', 'hideSuggestWidget', {});      // 앞 단어의 목록이 떠 있으면 새로 띄우기를 무시한다
+    if (ch === ' ' ? /\b(from|join|into|update|on)\s$/i.test(b) : /(^|[^\w$>])\w$/.test(b)) ed.trigger('sql', 'editor.action.triggerSuggest', {});
+  });
+}
+X4('PHP — SQL 이 볼 DB 고르기', '문자열 안의 SQL 을 이 DB 의 표·칸과 맞춰 봅니다(SQL 은 돌리지 않음)', () => sqPick());
+X4('PHP — 문자열 안 SQL 색칠·맞춰 보기 켜기·끄기', '지금 보는 PHP 파일에', () => { sqOn = sqOn ? 0 : 1; store.set('sqOn', sqOn); sqPhp().forEach(sqScan); toast('문자열 안 SQL 보기를 ' + (sqOn ? '켰습니다' : '껐습니다')); });
+STATUS_EXTRA.push(sp => { const f = cur && files[cur.id]; if (!f || !f.sqN) return; const u = sqUse[f.rootPath], s = sp(u ? 'SQL ↔ ' + u.name : 'SQL — DB 고르기', '', '이 파일의 SQL ' + f.sqN + '개 · 누르면 맞춰 볼 DB 를 고릅니다'); s.style.cursor = 'pointer'; s.onclick = sqPick; });

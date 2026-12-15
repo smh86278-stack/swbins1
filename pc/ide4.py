@@ -3,6 +3,7 @@
 chat.py 는 Ide4(...) 를 하나 만들고 handle(이름, 값) 만 부른다(작업대 켜짐·토큰 검사는 chat.py 가 먼저 한다).
 """
 import os
+import secrets
 import time
 
 import agenttask
@@ -14,6 +15,7 @@ import idehooks
 import lochist
 import phpfix
 import phpindex
+import phpsql
 import plantask
 import rectorprev
 import remote
@@ -36,6 +38,7 @@ class Ide4:
         self.smap = sessmap.SessionMap()
         self.php = phpindex.Php(os.path.join(localdata, "phpindex"), log)
         self.pfix = phpfix.Fix(self.php)
+        self.sqs = {}                                          # SQL 이 볼 DB 구조 id → {tables, rels} (암호는 남기지 않는다)
         self.agents = agenttask.Agents(os.path.join(localdata, "agents"), ai, log)
         self.plans = plantask.Plans(os.path.join(localdata, "plans"), ai, log, self.agents.limits)
         self.lh = lochist.LocalHistory(os.path.join(localdata, "lochist"))
@@ -304,6 +307,36 @@ class Ide4:
 
     def do_ph_hints(self, d):
         return self.pfix.hints(self.root(d), d)
+
+    # ------------------------------------------------------ PHP 문자열 안의 SQL (phpsql.py) — 구조만 읽고 SQL 은 돌리지 않는다
+    def do_sq_use(self, d):
+        kind = "mysql" if d.get("kind") == "mysql" else "sqlite"
+        rp, conn = (self.root(d), None) if kind == "sqlite" else ("", d.get("conn"))
+        v, i = ide.db_schema(kind, rp, d.get("path"), conn), secrets.token_hex(8)
+        self.sqs[i] = v
+        for k in list(self.sqs)[:-12]:
+            del self.sqs[k]
+        return {"id": i, "tables": len(v["tables"])}
+
+    def _sq(self, d):
+        """→ (글, 구조, 잃어버렸나)"""
+        i, text = str(d.get("db") or ""), str(d.get("text") or "")
+        return "" if len(text) > 3_000_000 else text, self.sqs.get(i) or {}, bool(i) and i not in self.sqs
+
+    def do_sq_scan(self, d):
+        text, v, gone = self._sq(d)
+        return dict(phpsql.scan(text, v.get("tables")), gone=gone)
+
+    def do_sq_complete(self, d):
+        text, v, _g = self._sq(d)
+        return phpsql.complete(text, int(d.get("off") or 0), v.get("tables"), v.get("rels"))
+
+    def do_sq_hover(self, d):
+        text, v, _g = self._sq(d)
+        return phpsql.hover(text, int(d.get("off") or 0), v.get("tables"))
+
+    def do_sq_at(self, d):
+        return {"sql": phpsql.at(self._sq(d)[0], int(d.get("off") or 0))}
 
     def do_ph_callers(self, d):
         return self.php.callers(self.root(d), d)
