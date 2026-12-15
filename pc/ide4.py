@@ -11,6 +11,7 @@ import cronmon
 import ide
 import idehooks
 import lochist
+import rectorprev
 import remote
 import selfrev
 import sessmap
@@ -26,6 +27,7 @@ class Ide4:
         self.runs = {}                                         # AI 실행 id → 그때의 자료(⑥ 변경분 줄 등)
         self.spruns = {}                                       # ⑨ 초안 실행 id → (폴더, 이름, 단계, 그때 지문 둘)
         self.hooks = idehooks.Hooks(os.path.join(localdata, "ide-hooks.json"), blocked, log)
+        self.rector = rectorprev.Rector(log)
         self.smap = sessmap.SessionMap()
         self.agents = agenttask.Agents(os.path.join(localdata, "agents"), ai, log)
         self.lh = lochist.LocalHistory(os.path.join(localdata, "lochist"))
@@ -202,3 +204,17 @@ class Ide4:
         rp, conn = (self.root(d), None) if kind == "sqlite" else ("", d.get("conn"))
         names = [t["name"] for t in ide.db_tables(kind, rp, d.get("path"), conn) if t["type"] != "view"]
         return {"list": cronmon.queue(lambda q: ide.db_query(kind, q, rp, d.get("path"), conn)["rows"], names)}
+
+    # ------------------------------------------------------ ⑭ Rector 미리 보기 (이름 바꾸기 미리 보기는 화면에서만)
+    def do_rc_view(self, d):
+        return self.rector.view(self.root(d))
+
+    def do_rc_run(self, d):
+        r, ps = self.root(d), d.get("paths") or []
+        if d.get("apply"):
+            self.lh.touch(r)
+            self.lh.scan(r)                                    # 바뀌기 전 내용을 로컬 이력에
+        return self.rector.start(r, ps if isinstance(ps, list) else [], bool(d.get("apply")))
+
+    def do_rc_conf(self, d):
+        return {"path": rectorprev.make_conf(self.root(d))}

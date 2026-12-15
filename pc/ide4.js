@@ -500,3 +500,104 @@ async function crDraw(t) {
   await load();
 }
 X4('cron · 큐 모니터 — 마지막 실행 · 빠진 실행 · 밀린 큐', 'crontab 파일 또는 원격(SSH) 서버 · 읽기만', openCron);
+
+/* ⑭ 리팩터링 미리 보기 — 이름 바꾸기(언어 서버 + 글자만 같은 곳) · Rector diff (서버 rectorprev.py) */
+async function renamePreview(ed) {
+  ed = ed || editor; const m = ed && ed.getModel(), f = m && fileOfModel(m), pos = ed && ed.getPosition(), w = f && m.getWordAtPosition(pos);
+  if (!w) { toast('바꿀 이름 위에 커서를 두고 부르세요'); return; }
+  const R = roots.find(x => x.path === f.rootPath); if (!R) return;
+  const old = w.word.replace(/^\$/, ''), nn = await askText('「' + old + '」 의 새 이름 — 바뀔 곳을 먼저 보여 줍니다', old);
+  if (!nn || nn === old) return;
+  if (!/^[\p{L}_][\p{L}\p{N}_]*$/u.test(nn)) { toast('이름으로 쓸 수 없는 글자가 있습니다'); return; }
+  toast('바뀔 곳을 찾는 중…');
+  const hits = [], seen = new Set(); let note = '';
+  const add = (g, rg, text, lsp) => {
+    const k = g.path + ':' + rg.startLineNumber + ':' + rg.startColumn; if (seen.has(k)) return; seen.add(k);
+    hits.push({ f: g, rg, text, was: g.model.getValueInRange(rg), lsp, on: lsp, line: g.model.getLineContent(rg.startLineNumber) });
+  };
+  const g0 = await lspReady(m);
+  if (g0 && g0.lsp.caps.renameProvider) {
+    try {
+      const r = await lspReq(g0.lsp, 'textDocument/rename', { textDocument: { uri: g0.lspUri }, position: lspPos(pos), newName: nn }, 30000), we = await lspWsEdit(g0, r);
+      if (we.rejectReason) note = we.rejectReason;
+      for (const e of we.edits) { const g = fileOfModel(monaco.editor.getModel(e.resource)); if (g) add(g, e.textEdit.range, e.textEdit.text, true); }
+    } catch (e) { note = e.message; }
+  } else note = '이 파일은 언어 서버의 이름 바꾸기가 없어 글자만 같은 곳을 보여 줍니다';
+  let more = false;
+  try {
+    const v = R.kind === 'remote' ? { items: [{ path: f.path }] } : await get('/api/ide/find', { root: R.key, q: old, mode: 'text', case: 1, word: 1, re: '' }); more = v.more || v.cut;
+    for (const p of new Set([f.path].concat(v.items.map(i => i.path)))) {
+      const g = await loadFile(R, p, true); if (!g || !g.model) continue;
+      if (!tabs.some(x => x.id === fid(R.path, p)) && !isDirty(g)) await refreshQuiet(g);
+      for (const x of g.model.getValue().matchAll(findRx(old, { word: true, case: true }))) { const a = g.model.getPositionAt(x.index), b = g.model.getPositionAt(x.index + x[0].length), rg = new monaco.Range(a.lineNumber, a.column, b.lineNumber, b.column);
+        if (!hits.some(h => h.lsp && h.f === g && monaco.Range.areIntersecting(h.rg, rg))) add(g, rg, nn, false); }
+    }
+  } catch (e) { note = (note ? note + ' · ' : '') + e.message; }
+  if (!hits.length) { toast(note || '바뀔 곳이 없습니다'); return; }
+  await openPanel('rn', '⇄ 이름 바꾸기', old + ' → ' + nn, rnDraw, { R, old, nn, hits, note, more });
+}
+function rnDraw(t) {
+  const n = () => t.hits.filter(h => h.on).length, go = pBtn('', '고른 곳만 바꾸고 저장합니다(원본은 백업, 열린 탭에서 Ctrl+Z)', () => rnApply(t)), lab = () => { go.textContent = '고른 ' + n() + '곳 바꾸기'; go.disabled = !n(); }; lab();
+  t.bar.append(el('b', '', t.old + ' → ' + t.nn), go, el('span', 'k', '언어 서버 ' + t.hits.filter(h => h.lsp).length + ' · 글자만 ' + t.hits.filter(h => !h.lsp).length));
+  if (t.note) t.body.append(el('div', 'tl-more', t.note)); if (t.more) t.body.append(el('div', 'tl-more', '⚠ 글자만 같은 곳은 찾기 한도(200줄·6초)까지만 나왔습니다'));
+  for (const [lsp, title] of [[true, '언어 서버가 찾은 곳'], [false, '글자만 같은 곳 — 다른 것일 수 있으니 보고 체크']]) {
+    const hs = t.hits.filter(h => h.lsp === lsp); if (!hs.length) continue;
+    t.body.append(el('div', 'pn-h', title + ' ' + hs.length));
+    for (const f of new Set(hs.map(h => h.f))) {
+      const mine = hs.filter(h => h.f === f), r = el('div', 'pn-r'), all = el('input'), boxes = []; all.type = 'checkbox'; all.checked = mine.every(h => h.on);
+      all.onchange = () => { mine.forEach(h => { h.on = all.checked; }); boxes.forEach(b => { b.checked = all.checked; }); lab(); };
+      r.append(all, el('span', 'm', f.path), el('span', 'k', mine.length + '곳')); r.style.cursor = 'default'; t.body.append(r);
+      for (const h of mine) {
+        const x = el('div', 'pn-r'), c = el('input'), s = h.rg.startColumn - 1, e = h.rg.endColumn - 1, m = el('span', 'm'), from = Math.max(0, s - 60); c.type = 'checkbox'; c.checked = h.on; boxes.push(c); x.style.paddingLeft = '34px';
+        c.onclick = ev => ev.stopPropagation(); c.onchange = () => { h.on = c.checked; all.checked = mine.every(q => q.on); lab(); };
+        m.style.fontFamily = 'var(--mono)'; m.append((from ? '…' : '') + h.line.slice(from, s).trimStart(), el('span', 'ag-m', h.was), el('span', 'ag-p', h.text), h.line.slice(e, e + 120));
+        x.append(c, el('span', 'n', h.rg.startLineNumber), m); x.title = '누르면 그 줄로'; x.onclick = () => openFile(f.path, false, h.rg.startLineNumber, t.R); t.body.append(x);
+      }
+    }
+  }
+}
+async function rnApply(t) {
+  const hs = t.hits.filter(h => h.on), by = new Map(); for (const h of hs) { if (!by.has(h.f)) by.set(h.f, []); by.get(h.f).push(h); }
+  for (const [f, xs] of by) if (f.model.isDisposed() || xs.some(h => f.model.getValueInRange(h.rg) !== h.was)) { toast('그사이 바뀐 파일이 있습니다 — 다시 불러 주세요: ' + f.path); return; }
+  const dirty = [...by.keys()].filter(isDirty).length;
+  if (!confirm(by.size + '개 파일 ' + hs.length + '곳을 「' + t.nn + '」 (으)로 바꾸고 저장할까요?' + (dirty ? '\n저장 안 한 고침이 있는 ' + dirty + '개 파일은 바꾸기만 합니다.' : ''))) return;
+  let saved = 0;
+  for (const [f, xs] of by) {
+    const was = isDirty(f); f.model.pushStackElement(); f.model.pushEditOperations([], xs.map(h => ({ range: h.rg, text: h.text })), () => null); f.model.pushStackElement();
+    if (!was) { await save(f, false, true); if (!isDirty(f)) saved++; }
+  }
+  tabs = tabs.filter(x => x !== t); if (cur === t) { cur = null; const g = [...by.keys()][0]; await openFile(g.path, false, by.get(g)[0].rg.startLineNumber, t.R); }
+  dirCache = {}; drawTree(); drawTabs(); if (sidePane === 'chg') loadChanges();
+  toast(hs.length + '곳을 바꿨습니다 — ' + saved + '개 파일 저장' + (by.size - saved ? ' · ' + (by.size - saved) + '개는 저장 안 함' : ''));
+}
+EXTRA_CMDS.push({ label: '이름 바꾸기 미리 보기 — 바뀔 곳을 보고 고르기', sub: '커서 밑 이름 · 문자열·주석의 같은 글자도', key: 'Ctrl+Shift+F6', run: () => renamePreview(editor) });
+
+async function openRector() {
+  const R = localRoot(); if (!R) return;
+  await openPanel('rc' + R.key, '⟲ Rector', 'Rector 미리 보기 — ' + R.name, rcDraw, { R, off: {} });
+}
+function rcDraw(t) {
+  const v = t.v, set = x => { t.v = x; if (cur === t) panelShow(t); }, call = async (name, b) => { try { set(await x4(name, Object.assign({ root: t.R.key }, b))); } catch (e) { toast(e.message); } };
+  if (!v) { call('rc.view'); return; }
+  const on = v.files.filter(f => !t.off[f.path]);
+  t.bar.append(el('b', '', 'Rector'));
+  if (v.found && v.conf) t.bar.append(pBtn(v.running ? '도는 중…' : '▶ 미리 보기', '파일은 안 바뀝니다(--dry-run)', () => { if (!v.running) { t.off = {}; call('rc.run', {}); } }));
+  if (v.files.length && !v.running) t.bar.append(pBtn('고른 ' + on.length + '개 파일에 적용', '고른 파일만 rector 로 진짜 고칩니다 — 그 전 내용은 로컬 이력에', async () => {
+    const d = on.filter(f => { const g = files[fid(t.R.path, f.path)]; return g && isDirty(g); }); if (d.length) { toast('저장 안 한 고침이 있습니다 — 먼저 저장하세요: ' + d[0].path); return; }
+    if (on.length > 50) { toast('한 번에 50개 파일까지 — 나눠서 적용하세요'); return; }
+    if (!on.length || !confirm('파일 ' + on.length + '개를 rector 로 고칠까요?\n\n' + on.slice(0, 12).map(f => '  ' + f.path).join('\n') + (on.length > 12 ? '\n  …' : ''))) return;
+    t.touch = on.map(f => f.path); await call('rc.run', { apply: true, paths: t.touch });
+  }));
+  t.bar.append(v.conf ? pBtn(v.conf, '규칙 파일 열기', () => openFile(v.conf, false, 0, t.R)) : pBtn('설정 견본', 'rector.php 를 만듭니다', async () => { try { const r = await x4('rc.conf', { root: t.R.key }); dirCache = {}; drawTree(); await call('rc.view'); openFile(r.path, false, 0, t.R); } catch (e) { toast(e.message); } }), el('span', 'k', v.running ? (v.running === 'apply' ? '고치는 중… ' : '보는 중… ') + Math.round(Date.now() / 1000 - v.t) + '초' : v.applied ? '파일 ' + v.applied + '개를 고쳤습니다' : v.found));
+  if (v.running) setTimeout(async () => { if (!tabs.includes(t)) return; let q; try { q = await x4('rc.view', { root: t.R.key }); } catch (e) { return; } if (!q.running && t.touch) { for (const p of t.touch) { const g = files[fid(t.R.path, p)]; if (g) await refreshQuiet(g); } t.touch = null; dirCache = {}; drawTree(); } set(q); }, 1500);
+  if (!v.found) t.body.append(el('div', 'tl-more', v.why)); else if (!v.conf) t.body.append(el('div', 'tl-more', 'rector.php 가 없습니다 — 「설정 견본」으로 만들고 무엇을 고칠지 정하세요'));
+  if (v.err) t.body.append(el('div', 'pn-t err', v.err)); for (const e of v.errors) t.body.append(el('div', 'pn-t err', e));
+  if (v.done && !v.files.length && !v.err && !v.running) t.body.append(el('div', 'tl-more', v.applied ? '남은 파일이 없습니다' : '고칠 것이 없습니다'));
+  for (const f of v.files) {
+    const r = el('div', 'pn-r'), c = el('input'), d = el('div', 'pn-t'); c.type = 'checkbox'; c.checked = !t.off[f.path]; c.onclick = e => e.stopPropagation(); c.onchange = () => { t.off[f.path] = !c.checked; panelShow(t); };
+    r.append(c, el('span', 'm', f.path), el('span', 'k', f.rules.join(' · ')), pBtn('열기', '', e => { e.stopPropagation(); openFile(f.path, false, 0, t.R); })); d.style.fontFamily = 'var(--mono)'; d.hidden = (t.fold || {})[f.path];
+    for (const l of f.diff.split('\n')) if (!/^(---|\+\+\+) /.test(l)) d.append(el('div', l[0] === '+' ? 'ag-p' : l[0] === '-' ? 'ag-m' : l.startsWith('@@') ? 'k' : '', l || ' '));
+    r.onclick = () => { (t.fold = t.fold || {})[f.path] = d.hidden = !d.hidden; }; t.body.append(r, d);
+  }
+}
+X4('Rector 미리 보기 — diff 를 보고 고른 파일만', 'rector process --dry-run · rector.php', openRector);
