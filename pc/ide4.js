@@ -902,15 +902,16 @@ async function phpRename(ed, R, f, pos, word) {
   const lib = v.fam.filter(p => p.lib), kind = v.sym.kind;
   if (lib.length) { alert('「' + old + '」 은 ' + (lib[0].path === '<php>' ? 'PHP 내장' : 'vendor 패키지') + ' 의 ' + phLabel(lib[0]) + ' 와 이어져 있어 이름을 바꾸면 깨집니다. 바꾸지 않았습니다.'); return true; }
   if (kind === 'm' && /^__/.test(old)) { toast('매직 메서드는 이름을 바꾸지 않습니다'); return true; }
-  const fam = new Set(v.fam.map(p => p.path + ':' + p.line)), hits = []; let asked = 0, dropped = 0;
+  const fam = new Set(v.fam.map(p => p.path + ':' + p.line)), hits = []; let asked = 0, away = 0, dropped = 0;
   const own = v.list.filter(o => !o.lib), txt = own.filter(o => o.st === 'text'), many = txt.length > 500, ls = many ? own.filter(o => o.st !== 'text') : own, vend = v.list.length - own.length, fs = [...new Set(ls.map(o => o.path))];
   for (const p of fs.slice(0, 400)) {
     const g = await loadFile(R, p, true); if (!g || !g.model) continue;
     if (!tabs.some(x => x.id === fid(R.path, p)) && !isDirty(g)) await refreshQuiet(g);
     for (const o of ls.filter(o => o.path === p)) {
       let st = o.st;
-      if (st === 'ask' && asked++ < 500) { const d = await phDef(g, o.line, o.col); if (d) st = d.some(q => fam.has(q.path + ':' + q.line)) ? 'sure' : 'no'; }
+      if (st === 'ask' && (o.far ? away++ < 300 : asked++ < 500)) { const d = await phDef(g, o.line, o.col); if (d) st = d.some(q => fam.has(q.path + ':' + q.line)) ? 'sure' : 'no'; }
       if (st === 'no') { dropped++; continue; }
+      if (st === 'ask' && o.far) st = 'far';
       const rg = new monaco.Range(o.line, o.col, o.line, o.col + o.len), was = g.model.getValueInRange(rg); if (was.toLowerCase() !== old.toLowerCase()) continue;
       hits.push({ f: g, rg, text: nn, was, lsp: st, on: st === 'sure', line: g.model.getLineContent(o.line) });
     }
@@ -927,7 +928,7 @@ async function phpRename(ed, R, f, pos, word) {
   if (same.list.length) note.unshift('⚠ 「' + nn + '」 이 이미 있습니다 — ' + same.list.map(phLabel).join(', '));
   const me = kind === 'c' && v.fam[0] && v.fam[0].path.split('/').pop().toLowerCase() === (old + '.php').toLowerCase() ? v.fam[0].path : '';
   if (me) note.push('파일 이름도 ' + nn + '.php 로 바꿉니다');
-  await openPanel('rn', '⇄ 이름 바꾸기', old + ' → ' + nn, rnDraw, { R, old, nn, hits, note: note.join(' · '), more: v.more, groups: [['sure', '타입까지 맞는 곳'], ['ask', '이름만 같은 곳 — 변수 타입을 몰라 확인이 필요합니다'], ['text', '글자만 같은 곳 — 문자열·주석, 보고 체크']], after: me ? async (_by, saved) => {
+  await openPanel('rn', '⇄ 이름 바꾸기', old + ' → ' + nn, rnDraw, { R, old, nn, hits, note: note.join(' · '), more: v.more, groups: [['sure', '타입까지 맞는 곳'], ['ask', '이름만 같은 곳 — 변수 타입을 몰라 확인이 필요합니다'], ['far', '적힌 타입은 다른 클래스인 곳 — 대개 그대로 둡니다'], ['text', '글자만 같은 곳 — 문자열·주석, 보고 체크']], after: me ? async (_by, saved) => {
     if (!saved) { toast('저장 안 된 파일이 있어 파일 이름은 그대로 두었습니다'); return; }
     try { const r = await x4('ph.mvfile', { root: R.key, path: me, name: nn }), id = fid(R.path, me), had = tabs.some(x => x.id === id); tabs = tabs.filter(x => x.id !== id); dropFile(id); if (had) await openFile(r.path, true, 0, R); } catch (e) { toast(e.message); }
   } : null });

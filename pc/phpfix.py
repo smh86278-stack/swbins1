@@ -346,7 +346,7 @@ class Fix:
             miss = missing(o, c)
             if miss and (on_head or not s.strip()):
                 out.append({"title": "빠진 메서드 %d개 구현 — %s" % (len(miss), ", ".join(m["n"] for _u, m in miss[:4]) + (" …" if len(miss) > 4 else "")), "act": "implement", "fix": 1})
-            if occ and occ[0] in ("m", "sm", "p", "sp") and occ[4] == "C:" + c["n"] and not any(m["n"].lower() == word.lower() for m in c["m"]) and o.known(c):
+            if occ and occ[0] in ("m", "sm", "p", "sp") and occ[4] == ["C", c["n"]] and not any(m["n"].lower() == word.lower() for m in c["m"]) and o.known(c):
                 if occ[0] in ("m", "sm") and not any(x.own(k, "m", word) for k in o.ups(c)):
                     out.append({"title": "메서드 %s() 만들기" % word, "act": "method", "fix": 1})
                 if occ[0] in ("p", "sp") and not any(p["n"] == word for p in c["p"]) and not any(x.own(k, "p", word) for k in o.ups(c)):
