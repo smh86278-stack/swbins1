@@ -397,6 +397,24 @@ class PhpTypeTest(unittest.TestCase):
         at = [i for i, l in enumerate(ELO.split("\n"), 1) if "User::where(" in l or "posts()->where(" in l]
         self.assertEqual([ln.get(i) for i in at], ["sure"] * len(at))
 
+    def test_eloquent_alias(self):
+        """관계·scope·접근자의 이름을 바꾸면 다르게 적힌 자리도."""
+        ls = ELO.split("\n")
+
+        def see(name, cls="User"):
+            v = self.php.uses(self.root, {"sym": {"cls": "App\\Models\\" + cls, "kind": "m", "name": name}})
+            return {(ls[o["line"] - 1].split("//")[0].strip(), o["got"]): (o["st"], o["far"]) for o in v["list"] if o["via"] and o["path"] == "elo.php"}
+        self.assertEqual(see("posts"), {(t, "posts"): ("sure", 0) for t in ("$u->posts->zz();", "$u->posts->first()->zz();", "foreach ($u->posts as $p) { $p->zz(); }", "foreach ($u->posts as $p) { $p->user->zz(); }")})
+        self.assertEqual(see("scopeActive"), {(t, "active"): ("sure", 0) for t in ("User::where('x')->active()->first()->zz();", "User::active()->orderBy('a')->zz();")})
+        self.assertEqual(see("scopeHot", "Post"), {(t, "hot"): ("sure", 0) for t in ("$u->posts()->hot()->first()->zz();", "foreach (Post::hot()->get() as $q) { $q->zz(); }")})
+        self.assertEqual(see("getLastPostAttribute"), {("$u->last_post->zz();", "last_post"): ("sure", 0)})
+        self.assertEqual(see("plain"), {})                                    # 관계가 아닌 메서드는 속성으로 안 불린다
+
+        def sym(line, word):
+            i = next(i for i, l in enumerate(ls, 1) if line in l)
+            return (self.php.sym(self.root, {"path": "elo.php", "line": i, "col": ls[i - 1].index(word) + 1, "word": word})["sym"] or {}).get("name")
+        self.assertEqual([sym("where('x')->active()", "active"), sym("$u->posts->zz()", "posts"), sym("$u->last_post", "last_post"), sym("$u->none", "none")], ["scopeActive", "posts", "getLastPostAttribute", None])
+
     def test_parse(self):
         p = phptype.parse
         c = lambda n, *a: ("c", n, a)

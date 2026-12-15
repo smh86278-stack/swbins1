@@ -204,6 +204,44 @@ class Types:
             return uniq(out)
         return self.decl(atom, "R", "get%sAttribute" % name.replace("_", ""), (), d + 1) if self.find(k, "m", "get%sAttribute" % name.replace("_", "")) else ()
 
+    def elo_alias(self, k, name):
+        """모델 메서드가 다른 모양으로 불리는 이름 — {글자: 어떻게}. rel: ->posts · scope: ->active() · attr: ->last_post."""
+        if not self.is_model(k):
+            return {}
+        m = re.fullmatch(r"scope([A-Za-z_]\w*)", name, re.I)
+        if m:
+            return {m.group(1)[0].lower() + m.group(1)[1:]: "scope"}
+        m = re.fullmatch(r"[gs]et(\w+)Attribute", name, re.I)
+        if m:
+            c = m.group(1)[0].lower() + m.group(1)[1:]
+            return {c: "attr", re.sub(r"(.)(?=[A-Z])", r"\1_", c).lower(): "attr"}
+        rel = any(a[1] == RELATION or RELATION in self.ups(a[1]) for a in classes(self.decl(("c", k, ()), "R", name)))
+        return {name: "rel"} if rel else {}
+
+    def elo_models(self, recv, how):
+        """그 자리의 받는 쪽이 어느 모델인가 → (모델들, 다 알아냈나)."""
+        out, sure = [], True
+        for a in classes(self.ev(recv)) if recv else ():
+            if self.is_model(a[1]):
+                out.append(a[1])
+                continue
+            bs = [b for b in [a] + list(self.mixins(a[1], a[2])) if b[1] == BUILDER] if how == "scope" else []
+            ms = [m[1] for b in bs for m in classes(b[2][0] if b[2] else ())]
+            out += [m for m in ms if m != MODEL]
+            if a[1] == MODEL or bs and not ms or MODEL in ms or not bs and (not self.known(a[1]) or self.magic(a[1], "m" if how == "scope" else "p")):
+                sure = False
+        return out, sure
+
+    def elo_name(self, recv, kind, word):
+        """->active() · $user->posts · ->last_post 에서 → 모델의 (클래스, 메서드)."""
+        how = "scope" if kind == "m" else "rel"
+        for k in self.elo_models(recv, how)[0] if kind in "mp" else ():
+            for n in (("scope" + word,) if kind == "m" else (word, "get%sAttribute" % word.replace("_", ""), "set%sAttribute" % word.replace("_", ""))):
+                r = self.find(k, "m", n)
+                if r and any(w.lower() == word.lower() for w in self.elo_alias(k, r[1]["n"])):
+                    return r
+        return None
+
     # ------------------------------------------------------ 대입
     def sub(self, t, env, me=(), own=()):
         out = ()

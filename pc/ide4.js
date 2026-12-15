@@ -887,14 +887,21 @@ function phCallsDraw(t) {
   };
   kids(t.sym, t.body, 0, [t.sym.cls + '::' + t.sym.name], t.first);
 }
+/* Laravel — 새 메서드 이름을 부르는 모양으로: scopeLive → live · getFullNameAttribute → full_name(원래 낙타 모양이면 fullName). 모양이 안 맞으면 '' */
+function phElo(via, nn, was) {
+  if (via === 'rel') return nn;
+  const m = via === 'scope' ? /^scope([A-Za-z_]\w*)$/i.exec(nn) : /^[gs]et(\w+)Attribute$/i.exec(nn); if (!m) return '';
+  const c = m[1][0].toLowerCase() + m[1].slice(1); return via === 'scope' || /[A-Z]/.test(was) ? c : c.replace(/(.)(?=[A-Z])/g, '$1_').toLowerCase();
+}
 /* 이름 바꾸기 — true 면 여기서 처리함(취소 포함), false 면 예전 방식(글자 찾기)으로 */
 async function phpRename(ed, R, f, pos, word) {
-  const old = word.replace(/^\$/, ''), dirty = Object.values(files).filter(x => x.rootPath === R.path && x.r.lang === 'php' && isDirty(x));
+  let old = word.replace(/^\$/, ''); const dirty = Object.values(files).filter(x => x.rootPath === R.path && x.r.lang === 'php' && isDirty(x));
   if (dirty.length) { toast('저장 안 한 PHP 파일이 ' + dirty.length + '개 있습니다 — 모두 저장(Ctrl+K S)한 뒤 다시 불러 주세요'); return true; }
   const h = phHere(ed); if (!h) return true;
   let s; try { s = await phSym(h); } catch (e) { toast(e.message); return false; }
   if (!s && h.k === 'v') return phpRenameVar(R, f, pos, old);
   if (!s) return false;
+  const el0 = s.sym && s.sym.kind === 'm' && s.sym.name.toLowerCase() !== old.toLowerCase() ? s.sym.name : ''; if (el0) old = el0;   // Laravel — ->active() 에서 불러도 scopeActive 를 바꾼다
   const nn = await askText('「' + old + '」 의 새 이름 — 바뀔 곳을 먼저 보여 줍니다', old); if (!nn || nn === old) return true;
   if (!/^[A-Za-z_\x80-\uffff][\w\x80-\uffff]*$/.test(nn)) { toast('이름으로 쓸 수 없는 글자가 있습니다'); return true; }
   toast('바뀔 곳을 찾는 중…');
@@ -902,7 +909,7 @@ async function phpRename(ed, R, f, pos, word) {
   const lib = v.fam.filter(p => p.lib), kind = v.sym.kind;
   if (lib.length) { alert('「' + old + '」 은 ' + (lib[0].path === '<php>' ? 'PHP 내장' : 'vendor 패키지') + ' 의 ' + phLabel(lib[0]) + ' 와 이어져 있어 이름을 바꾸면 깨집니다. 바꾸지 않았습니다.'); return true; }
   if (kind === 'm' && /^__/.test(old)) { toast('매직 메서드는 이름을 바꾸지 않습니다'); return true; }
-  const fam = new Set(v.fam.map(p => p.path + ':' + p.line)), hits = []; let asked = 0, away = 0, dropped = 0;
+  const fam = new Set(v.fam.map(p => p.path + ':' + p.line)), hits = []; let asked = 0, away = 0, dropped = 0, elo = 0, odd = 0;
   const own = v.list.filter(o => !o.lib), txt = own.filter(o => o.st === 'text'), many = txt.length > 500, ls = many ? own.filter(o => o.st !== 'text') : own, vend = v.list.length - own.length, fs = [...new Set(ls.map(o => o.path))];
   for (const p of fs.slice(0, 400)) {
     const g = await loadFile(R, p, true); if (!g || !g.model) continue;
@@ -912,13 +919,16 @@ async function phpRename(ed, R, f, pos, word) {
       if (st === 'ask' && (o.far ? away++ < 300 : asked++ < 500)) { const d = await phDef(g, o.line, o.col); if (d) st = d.some(q => fam.has(q.path + ':' + q.line)) ? 'sure' : 'no'; }
       if (st === 'no') { dropped++; continue; }
       if (st === 'ask' && o.far) st = 'far';
-      const rg = new monaco.Range(o.line, o.col, o.line, o.col + o.len), was = g.model.getValueInRange(rg); if (was.toLowerCase() !== old.toLowerCase()) continue;
-      hits.push({ f: g, rg, text: nn, was, lsp: st, on: st === 'sure', line: g.model.getLineContent(o.line) });
+      const rg = new monaco.Range(o.line, o.col, o.line, o.col + o.len), was = g.model.getValueInRange(rg); if (was.toLowerCase() !== (o.via ? o.got : old).toLowerCase()) continue;
+      const text = o.via ? phElo(o.via, nn, was) : nn; if (o.via) { elo++; if (!text) { odd++; st = 'ask'; } }
+      hits.push({ f: g, rg, text: text || was, was, lsp: st, on: st === 'sure', line: g.model.getLineContent(o.line) });
     }
   }
   if (!hits.length) { toast('바뀔 곳이 없습니다'); return true; }
   const note = [];
   if (v.fam.length > 1) note.push('같이 바뀌는 정의 ' + v.fam.length + '곳(인터페이스·부모·재정의)');
+  if (elo) note.push('Laravel 이 다른 모양으로 부르는 곳 ' + elo + '곳도 봅니다(관계 속성·scope·접근자) — with(\'…\') 같은 문자열은 「글자만」 에서');
+  if (odd) note.unshift('⚠ 「' + nn + '」 은 ' + (/^scope/i.test(old) ? 'scope…' : 'get…Attribute') + ' 모양이 아니라서 부르는 ' + odd + '곳을 어떻게 바꿀지 알 수 없습니다 — 그대로 둡니다');
   if (dropped) note.push('이름은 같지만 다른 클래스의 것 ' + dropped + '곳은 뺐습니다');
   if (vend) note.push('vendor 안의 ' + vend + '곳은 바꾸지 않습니다');
   if (asked > 500) note.push('⚠ 흔한 이름이라 타입 확인은 500곳까지만 했습니다 — 나머지 ' + (asked - 500) + '곳은 「이름만 같은 곳」 에');

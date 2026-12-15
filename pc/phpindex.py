@@ -983,6 +983,9 @@ class Php:
                     if r:
                         s = {"cls": x.key(r[0]), "kind": kind, "name": r[1]["n"]}
                         break
+                r = None if s else x.elo_name(recv, kind, word)  # Laravel — ->active() 는 scopeActive
+                if r:
+                    s = {"cls": x.key(r[0]), "kind": "m", "name": r[1]["n"]}
             if s:
                 return {"sym": s, "at": self._where(x, s)}
             return {"sym": None, "k": k}
@@ -1182,21 +1185,31 @@ class Php:
             return memo["far", k]
         target, out = low(s["cls"]) if kind == "c" else low(name), []
         want = {"m": {"m", "sm", "dm", "cb", "s", "d"}, "p": {"p", "sp", "dp", "v", "s", "d", "na"}, "q": {"sc", "dk", "s", "d"}, "c": {"c", "u", "dc", "s", "d", "f"}, "f": {"f", "df", "u", "s", "d"}}[kind]
-        for f, os_ in x.occ([base], None, texts).items():
+        alt = x.elo_alias(low(s["cls"]), name) if kind == "m" else {}   # Laravel — 같은 것을 다른 모양으로 부르는 이름
+        how = {a.lower(): h for a, h in alt.items()}
+        for f, os_ in x.occ(list(dict.fromkeys([base] + list(alt))), None, texts).items():
             try:
                 ls, enc = (texts[f].encode("utf-8").split(b"\n"), "utf-8") if f in texts else x.lines(f)
             except OSError:
                 continue
             for o in os_:
                 k, ln, col, n, recv, c, fn = o[:7]
-                if k not in want:
+                if k not in want and not (alt and k == "p"):
                     continue
-                st, away = "", 0
+                st, away, via = "", 0, ""
                 line = (ls[ln - 1] if ln <= len(ls) else b"").decode(enc, "replace").rstrip("\r")
                 got = line.encode("utf-16-le")[(col - 1) * 2:(col - 1 + n) * 2].decode("utf-16-le", "replace")
                 if kind in "pq" and got != base:                # 속성·상수는 대소문자를 가린다
                     continue
-                if k in ("dm", "dp", "dk"):
+                if alt and (k == "p" or got.lower() != base.lower()):
+                    via = how.get(got.lower(), "")
+                    if not via or k not in (("m", "sm") if via == "scope" else ("p",)):
+                        continue
+                    ks, all_ = x.elo_models(recv, via)
+                    rs = [mine(t) and not x.find(t, "m" if via == "scope" else "p", got) for t in ks]
+                    st = "sure" if any(rs) else "ask"
+                    away = int(st == "ask" and all_ and bool(x.type_of(recv)))
+                elif k in ("dm", "dp", "dk"):
                     st = "sure" if (f, ln) in decl else ""
                 elif k == "df":
                     st = "sure" if (f, ln) in decl else ""
@@ -1232,6 +1245,6 @@ class Php:
                     if k == "cb" and st == "ask":
                         st = "text"
                 if st:
-                    out.append({"path": f, "line": ln, "col": col, "len": n, "k": k, "st": st, "in": ("%s::%s" % (c, fn) if c and fn else c or fn), "fn": fn, "c": c, "text": line[:400], "lib": vendor(f), "decl": k[0] == "d" and len(k) > 1, "got": got, "far": away})
+                    out.append({"path": f, "line": ln, "col": col, "len": n, "k": k, "st": st, "in": ("%s::%s" % (c, fn) if c and fn else c or fn), "fn": fn, "c": c, "text": line[:400], "lib": vendor(f), "decl": k[0] == "d" and len(k) > 1, "got": got, "far": away, "via": via})
         return {"sym": s, "base": base, "fam": [x.place(c, m) for c, m in fam] if kind != "f" else [{"path": m["file"], "line": m["l"], "name": m["n"], "cls": "", "lib": m["file"] == BUILTIN or vendor(m["file"])} for m in fs],
                 "list": out[:20000], "more": len(out) > 20000}
