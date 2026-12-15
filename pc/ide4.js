@@ -277,3 +277,38 @@ async function smDraw(t) {
   }
 }
 X4('세션 지도 — 누가 어느 파일을 고쳤나 · 부딪침 미리 보기', 'claude 세션·작업 공간', openSessMap);
+
+/* ⑪ Claude 구독 한도 미터 — 아래 상태 줄 + 탭 (서버 usagemeter.py) */
+const umLeft = t => { const m = Math.max(0, Math.round((t * 1000 - Date.now()) / 60000)); return m >= 1440 ? Math.floor(m / 1440) + '일 ' + Math.floor(m % 1440 / 60) + '시간' : m >= 60 ? Math.floor(m / 60) + '시간 ' + m % 60 + '분' : m + '분'; };
+STATUS_EXTRA.push(async sp => {
+  let v; try { v = await x4('um.view'); } catch (e) { return; }
+  if (!v.wins.length) return;
+  const hot = v.wins.some(w => w.pct >= 85 || w.full);
+  const s = sp((hot ? '⚠ ' : '') + v.wins.map(w => w.name + ' ' + Math.round(w.pct) + '%').join(' · '), hot ? 'hi' : '',
+    'Claude 구독 한도\n' + v.wins.map(w => w.name + ' ' + w.pct + '% — ' + (w.over ? '새로 시작됨' : umLeft(w.reset) + ' 뒤 풀림') + (w.full ? ' · 이 속도면 ' + umLeft(w.full) + ' 뒤 다 참' : '')).join('\n') + '\n누르면 자세히');
+  s.style.cursor = 'pointer'; s.onclick = openUsage;
+});
+const openUsage = () => openPanel('um', '◔ 한도', 'Claude 구독 한도', umDraw);
+async function umDraw(t) {
+  panelTick(t, 30000, () => panelShow(t));
+  t.bar.append(el('b', '', 'Claude 구독 한도'), pBtn('↻', '다시 읽기', () => panelShow(t)), el('span', 'k', 'Claude Code 가 알려 준 마지막 값 — 작업대에서 claude 를 쓰면 바뀝니다'));
+  let v; try { v = await x4('um.view'); } catch (e) { t.body.append(el('div', 'pn-t err', e.message)); return; }
+  if (!v.wins.length) { t.body.append(el('div', 'tl-more', '아직 받은 값이 없습니다 — 작업대 터미널에서 claude 에게 한 번 말을 걸면 나옵니다(구독 로그인일 때만)')); return; }
+  for (const w of v.wins) {
+    t.body.append(el('div', 'pn-h', w.name + ' 한도'));
+    const b = el('div', 'um-bar'), i = el('i', w.pct >= 85 || w.full ? 'hi' : ''), n = el('u'); i.style.width = Math.min(100, w.pct) + '%'; n.style.left = w.time + '%'; n.title = '지난 시간 ' + w.time + '%'; b.append(i, n);
+    t.body.append(b, el('div', 'pn-t', w.pct + '% 씀 · ' + (w.over ? '창이 새로 시작됐습니다(다음 응답에서 새 값)' : ymd(w.reset).slice(5) + ' 에 풀림(' + umLeft(w.reset) + ' 뒤) · 시간은 ' + w.time + '% 지남') + (w.rate ? ' · 요즘 시간당 ' + w.rate + '%' : '') +
+      (w.full ? '\n⚠ 이 속도면 풀리기 전인 ' + ymd(w.full).slice(5) + ' 쯤 다 찹니다' : '') + '\n' + ago(w.at) + ' 받은 값'));
+  }
+  const h = v.hist.filter(x => x[1] === 'five_hour').slice(-400);
+  if (h.length > 2) {
+    const NS = 'http://www.w3.org/2000/svg', W = 900, H = 120, t1 = Date.now() / 1000, t0 = t1 - 7 * 86400, sv = document.createElementNS(NS, 'svg');
+    sv.setAttribute('viewBox', '0 0 ' + W + ' ' + (H + 18)); sv.setAttribute('class', 'um-svg');
+    const mk = (n, a, txt) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); if (txt) e.textContent = txt; sv.append(e); return e; };
+    for (const y of [0, 50, 100]) { mk('line', { x1: 0, x2: W, y1: H - y / 100 * H, y2: H - y / 100 * H, class: 'g' }); if (y) mk('text', { x: 2, y: H - y / 100 * H + 11 }, y + '%'); }
+    for (let d = Math.ceil(t0 / 86400) * 86400 - 9 * 3600; d < t1; d += 86400) if (d > t0) mk('text', { x: (d - t0) / (t1 - t0) * W, y: H + 14 }, ymd(d).slice(5, 10));
+    for (const x of h) mk('line', { x1: (x[0] - t0) / (t1 - t0) * W, x2: (x[0] - t0) / (t1 - t0) * W, y1: H, y2: H - Math.min(100, x[2]) / 100 * H, class: x[2] >= 85 ? 'b hi' : 'b' }).append(Object.assign(document.createElementNS(NS, 'title'), { textContent: ymd(x[0]) + ' — ' + x[2] + '%' }));
+    t.body.append(el('div', 'pn-h', '지난 7일 — 5시간 한도를 쓴 정도'), sv);
+  }
+}
+X4('Claude 구독 한도 — 5시간·한 주 얼마나 썼나', '풀리는 시각 · 이 속도면 언제 다 차나', openUsage);

@@ -250,6 +250,7 @@ main{grid-row:2;display:grid;grid-template-rows:32px minmax(0,1fr) auto;min-widt
 #mockView[hidden]{display:none}
 #shView{position:absolute;inset:0;display:grid;grid-template-rows:auto minmax(0,1fr);background:var(--solid)} #shView[hidden]{display:none} #shStat{color:var(--muted);font-size:12px}
 #pnView{position:absolute;inset:0;display:grid;grid-template-rows:auto minmax(0,1fr);background:var(--solid)} #pnView[hidden]{display:none} #pnView .lbar{flex-wrap:wrap} #pnView .lbar>b{flex:none;white-space:nowrap} #pnView .lbar .k{color:var(--muted);font-size:12px}
+.um-bar{position:relative;height:12px;margin:6px 12px;border:1px solid var(--line);max-width:640px} .um-bar i{display:block;height:100%;background:#5a9a5a} .um-bar i.hi{background:#c4503c} .um-bar u{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--text)} .um-svg{display:block;width:min(900px,96%);margin:6px 12px} .um-svg text{font-size:10px;fill:var(--muted)} .um-svg .g{stroke:var(--line)} .um-svg .b{stroke:#5a9a5a;stroke-width:3} .um-svg .b.hi{stroke:#c4503c}
 .cov-g{width:4px!important;margin-left:3px} .cov-hit{background:#5a9a5a} .cov-miss{background:#c4503c} .cov-bar{width:90px;height:7px;border:1px solid var(--line);align-self:center;flex:none} .cov-bar i{display:block;height:100%;background:#5a9a5a}
 .pn-body{overflow:auto;padding:4px 0 20px} .pn-h{padding:8px 12px 2px;font:600 12.5px var(--mono);border-top:1px solid var(--line);display:flex;gap:8px;align-items:center} .pn-h .g{flex:1} .pn-r{display:flex;gap:10px;align-items:baseline;padding:3px 12px 3px 20px;font-size:12.5px} .pn-r[title]{cursor:pointer} .pn-r:hover{background:var(--hover,rgba(0,0,0,.05))} .pn-r .m{flex:1;min-width:0;overflow-wrap:anywhere} .pn-r .n{font:12px var(--mono);color:var(--muted);white-space:nowrap} .pn-r .k,.pn-h .k{color:var(--muted);font-weight:normal;font-size:11.5px}
 .tag{font-size:11px;padding:0 5px;border:1px solid var(--line);white-space:nowrap} .tag.del,.tag.bad{color:#b3412f;border-color:#b3412f} .tag.new,.tag.good{color:var(--gadd);border-color:var(--gadd)} .tag.warn{color:#a86f13;border-color:#c58a2c} .pn-t{padding:8px 12px;font-size:12.5px;white-space:pre-wrap;overflow-wrap:anywhere} .pn-t.err{color:#b3412f}
@@ -572,6 +573,7 @@ header .ib,header a.ib,.tbar .ib,#hunkBar .ib{white-space:nowrap;flex:none}
     <tr><td>AI 셀프 리뷰</td><td>명령 찾기 「AI 셀프 리뷰」 — 합치기 전에 바뀐 줄만 claude(읽기 도구만, 파일은 안 고침)가 검토해 줄마다 문제·까닭·고치는 법을 냅니다. 범위는 커밋 안 한 것 / 이 브랜치 전체. 「댓글로」 를 누르면 💬 리뷰 댓글이 되어 그 줄에 보이고 한 번에 claude 터미널로 보낼 수 있음. 우리 규칙은 <code>.claude/review.md</code>(「규칙 파일」 단추가 견본을 만듦). 비밀 파일·잠금 파일·vendor 는 보내지 않습니다. Claude 사용량을 씁니다</td></tr>
     <tr><td>이벤트 훅</td><td>명령 찾기 「이벤트 훅」 — 파일 저장(파일 모양으로 거르기) · 커밋한 뒤 · claude 일 끝에 정해 둔 명령을 뒤에서 돌림. 예: 저장 → <code>php -l {file}</code>, claude 일 끝 → <code>vendor/bin/phpunit</code>. 실패하면 알림, 파일이 바뀌면(포매터) 다시 읽음. 작업대 창이 열려 있을 때만. 설정은 이 PC 에만(저장소에 안 넣음 — 남의 저장소가 명령을 못 돌리게), 지우기·push 명령은 막음</td></tr>
     <tr><td>세션 지도</td><td>명령 찾기 「세션 지도」 — 최근 claude 세션마다 이 저장소(작업 공간 포함)에서 고친 파일, 둘 이상이 같이 고친 파일 ⚠, 「합쳐 보기」로 작업 공간(worktree)끼리 합치면 부딪칠 파일을 미리(git merge-tree — 실제로 합치지 않고 커밋 안 한 것까지 봄). 세션 기록의 Edit·Write 만 셉니다(Bash 로 바꾼 것은 안 보임)</td></tr>
+    <tr><td>Claude 한도</td><td>아래 상태 줄의 「5시간 37% · 한 주 42%」 — 구독 한도를 얼마나 썼는지, Claude Code 가 알려 주는 값 그대로(작업대 터미널 claude 의 상태 줄과 AI 기능 응답에서 읽음, 따로 묻지 않아 사용량을 더 쓰지 않음). 풀리기 전에 다 찰 속도면 ⚠. 누르면 ◔ 탭 — 풀리는 시각·시간당 속도·지난 7일. 내 상태 줄 설정은 그대로 나옵니다</td></tr>
     <tr><td>커버리지</td><td>명령 찾기 「커버리지」 — 폴더 안의 clover·cobertura·lcov 보고서를 읽어 줄 옆에 초록(테스트가 지나감)·빨강(안 지나감). 이번에 고친 줄 중 안 지나간 것이 있는 파일이 맨 위. 보고서는 「▶ phpunit · jest · pytest」로 터미널에서 만들거나 CI 것을 두면 됩니다(도커 경로도 맞춤)</td></tr>
     <tr><td>PHPStan · Psalm</td><td>명령 찾기 「PHPStan · Psalm — 정적 분석」 — 작업 폴더의 vendor/bin(또는 PATH·*.phar)의 phpstan·psalm 을 뒤에서 돌려 문제 목록 탭(파일별, 누르면 그 줄로)과 편집기 밑줄로. 설정 파일(phpstan.neon·psalm.xml)이 있으면 그대로, 없으면 레벨·src 로. 「저장하면 그 파일만」 다시 · 「지금 오류를 baseline 으로」(phpstan-baseline.neon·psalm-baseline.xml — 다음부터 새 오류만) · 「claude 로 고치기」(파일별·보이는 것). claude 는 <code>mcp__dnc__static_analysis</code> 로 봅니다. 도구가 없으면 <code>composer require --dev phpstan/phpstan</code></td></tr>
     <tr><td>API 모양</td><td>.http 보내기·HTTP 가로채기를 지난 JSON 응답(2xx)의 필드·타입을 주소별로(숫자·uuid 자리는 {id}) 쌓아 두고, 늘 오던 필드가 빠지거나 타입이 바뀌면 ⚠(.http 응답 위·가로채기 목록에 바로), 새 필드는 ⓘ. 값은 남기지 않습니다. 명령 찾기 「API 모양」 — 주소별 기록·지금까지 본 모양·「기준 다시」·「claude 터미널로」 · OpenAPI 두 판 비교(없어진 API·새 필수 값·응답 필드 빠짐·타입 바뀜). claude 는 <code>mcp__dnc__api_changes</code> 로 봅니다</td></tr>
@@ -4913,7 +4915,7 @@ function chatShow(t) {
 async function loadStatus() {
   let v; try { v = await get('/api/ide/status'); } catch (e) { return; }
   const box = $('#fStat'), bits = [];
-  const sp = (txt, cls, tip) => { const s = el('span', cls || '', txt); if (tip) s.title = tip; bits.push(s); };
+  const sp = (txt, cls, tip) => { const s = el('span', cls || '', txt); if (tip) s.title = tip; bits.push(s); return s; };
   if (v.running.length) sp('일하는 중 ' + v.running.map(t => 'T' + t.no).join('·'), 'on', v.running.map(t => 'T' + t.no + ' ' + t.title).join('\n'));
   if (v.waiting) sp('기다림 ' + v.waiting, '', '보냈거나 차례를 기다리는 대화');
   if (v.held) sp('맡아 둔 말 ' + v.held, '', '앞 일이 끝나면 보낼 이어 말하기');
@@ -4924,6 +4926,7 @@ async function loadStatus() {
   const tw = terms.filter(t => t.alive && t.claude && t.claude.state === 'waiting');
   if (tw.length) sp('claude 답 기다림 ' + tw.length, 'wait', tw.map(t => t.title + ' — ' + t.cwd).join('\n'));
   const n = terms.filter(t => t.alive).length; if (n) sp('터미널 ' + n);
+  for (const fn of STATUS_EXTRA) await fn(sp);                              // ⑪ 구독 한도(ide4.js)
   if (!bits.length) sp('쉬는 중', '', '일하는 대화·맡아 둔 말·터미널이 없습니다');
   box.replaceChildren(...bits);
 }
@@ -5053,7 +5056,7 @@ function fileItem(x) {
   return { label: x.path.split('/').pop(), sub: x.path, note: other ? x.rootPath.split(/[\\/]/).pop() : '', tip: x.rootPath + ' · ' + x.path, run: () => r ? openFile(x.path, false, x.line, r) : toast('그 작업 폴더가 지금 목록에 없습니다') };
 }
 const ON_EVENT = [], fireEvent = (ev, rootKey, path, f) => ON_EVENT.forEach(fn => fn(ev, rootKey, path, f));   // ⑧ 작업대 이벤트(저장·커밋·claude 끝)
-const ON_LOAD = [], EXTRA_CMDS = [];                                                       // 12-15 4차 — ide4.js 가 X4() 로 넣는다
+const STATUS_EXTRA = [], ON_LOAD = [], EXTRA_CMDS = [];                                                       // 12-15 4차 — ide4.js 가 X4() 로 넣는다
 function cmdItems() {
   const has = () => cur && cur.kind === 'file', T = (label, key, run, sub) => ({ label, key: key || '', sub: sub ? ' ' + sub : '', run });
   const out = [

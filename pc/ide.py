@@ -10,6 +10,8 @@ import re
 import subprocess
 import time
 
+import usagemeter
+
 IS_WIN = os.name == "nt"
 _NOWIN = 0x08000000 if IS_WIN else 0
 LIST_MAX = 3000                          # 한 폴더에 보여 줄 항목 수
@@ -1565,6 +1567,8 @@ class AiRun:
                     inp = c.get("input") or {}
                     what = inp.get("file_path") or inp.get("pattern") or inp.get("path") or ""
                     self.tools = (self.tools + ["%s %s" % (c.get("name"), str(what)[-80:])])[-6:]
+        elif t == "rate_limit_event":                          # ⑪ 구독 한도
+            usagemeter.put(usagemeter.from_event(ev.get("rate_limit_info")))
         elif t == "result":
             if ev.get("is_error"):
                 self.err = str(ev.get("result") or ev.get("subtype") or "오류")[:800]

@@ -65,6 +65,7 @@ import sessfind                                           # 12-15 Claude Code �
 import httpcoll                                           # 12-15 .http 환경 파일 · OAuth2 토큰
 import composerchk                                        # 12-15 composer audit · outdated
 import stancheck                                          # 12-15 4차 ③ PHPStan · Psalm 문제 목록
+import usagemeter                                         # 12-15 4차 ⑪ Claude 구독 한도 미터
 import ide4                                               # 12-15 4차 ④~⑮ 작업대 기능 모음(/api/ide/x/<이름>)
 import portwatch                                          # 12-15 작업이 연 포트
 import ccconfig                                           # 12-15 Claude Code 설정(훅·MCP·에이전트)
@@ -1793,6 +1794,7 @@ WEBPREV = webprev.Preview(block=(PORT,))                  # 12-15 ⑥ 메신저 
 
 dbgp.DIR = os.path.join(LOCALDATA, "xdebug")                 # Ⓘ6 받은 Xdebug DLL 자리
 TERMS = term.Manager()                                      # 작업대 터미널(2단계) — 창을 닫아도 30분 살려 둔다
+term.LIMITS = usagemeter.PATH = os.path.join(LOCALDATA, "claude-limits.json")   # ⑪ 구독 한도(5시간·한 주)
 term.STATE_DIR = os.path.join(LOCALDATA, "term")            # ⓑ claude 훅 상태·settings 파일
 
 

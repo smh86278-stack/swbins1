@@ -84,6 +84,7 @@ def _env():
 # 훅은 Claude Code 의 --settings 로 더한다(사용자 설정·다른 훅은 그대로). 부르는 이벤트는 몇 번 안 되는 것만 —
 # 일 시작(UserPromptSubmit) · 허락·입력 기다림(Notification) · 끝(Stop) · 세션 시작(SessionStart). 도구마다 부르는 PreToolUse 는 안 씀(느려짐).
 HOOK_EVENTS = {"SessionStart": "idle", "UserPromptSubmit": "working", "Notification": "waiting", "Stop": "done"}
+LIMITS = ""                                                  # ⑪ 구독 한도를 남길 파일 — chat.py 가 정한다(상태 줄을 감싸 읽는다, usagemeter.py)
 STATE_DIR = ""                                               # chat.py 가 정한다(LOCALDATA/term)
 PLAN_WAIT = 1800                                             # ③ 계획 검토를 기다리는 최대 초 — 넘으면 터미널에서 평소대로 묻는다
 
@@ -181,7 +182,7 @@ def hook_settings(tid):
     hooks["PermissionRequest"] = [{"matcher": "ExitPlanMode", "hooks": [{"type": "command", "command": hook_command(st, "plan"), "timeout": PLAN_WAIT + 60}]}]
     sp = os.path.join(STATE_DIR, "%s-settings.json" % tid)
     with open(sp, "w", encoding="utf-8") as f:
-        json.dump({"hooks": hooks, "permissions": {"allow": ["mcp__dnc"]}}, f, ensure_ascii=False)   # 12-15 ④-1 D&C 도구는 읽기만이라 묻지 않게
+        json.dump({"hooks": hooks, "permissions": {"allow": ["mcp__dnc"]}, "statusLine": {"type": "command", "command": hook_command(LIMITS, "status")}}, f, ensure_ascii=False)   # 12-15 ④-1 D&C 도구는 읽기만이라 묻지 않게
     return sp, st
 
 
@@ -189,6 +190,14 @@ def hook_main(args):
     """claude 훅이 부른다: <상태 파일> <상태> — 표준 입력(훅 JSON)에서 세션 id·알림 글을 읽어 상태 파일에 쓴다. 늘 0 으로 끝(claude 를 막지 않게)."""
     try:
         path, state = args[0], args[1]
+        if state == "status":                                # ⑪ 상태 줄 — 한도만 남기고 사용자의 원래 상태 줄을 그대로 낸다
+            import usagemeter
+            raw, b = b"", b"1"
+            while b:
+                b = os.read(0, 1 << 16)
+                raw += b
+            os.write(1, usagemeter.status_main(path, raw))
+            return 0
         try:                                                 # 창 모드 exe 는 sys.stdin 이 None — 그때는 fd 0 을 바로 읽는다
             raw = sys.stdin.read() if sys.stdin else os.read(0, 1 << 20).decode("utf-8", "replace")
             data = json.loads(raw or "{}")

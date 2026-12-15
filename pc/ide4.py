@@ -11,6 +11,7 @@ import idehooks
 import lochist
 import selfrev
 import sessmap
+import usagemeter
 
 
 class Ide4:
@@ -103,3 +104,7 @@ class Ide4:
 
     def do_sm_clash(self, d):
         return sessmap.clashes(self.root(d))
+
+    # ------------------------------------------------------ ⑪ 구독 한도 미터
+    def do_um_view(self, d):
+        return usagemeter.view()
