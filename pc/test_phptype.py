@@ -250,6 +250,83 @@ function legacy($q)
 }
 """
 
+ELO = r"""<?php
+namespace Illuminate\Support {
+    /** @template TKey of array-key
+     *  @template TValue */
+    class Collection implements \IteratorAggregate { /** @return TValue|null */ public function first() {} /** @return \ArrayIterator<TKey, TValue> */ public function getIterator(): \Traversable {} }
+}
+namespace Illuminate\Database\Query { class Builder { /** @return $this */ public function orderBy($c) {} public function zzq() {} } }
+namespace Illuminate\Database\Eloquent {
+    abstract class Model {
+        public function __call($m, $p) {}
+        public static function __callStatic($m, $p) {}
+        public function save() {}
+        /** @template T of Model
+         *  @param class-string<T> $r
+         *  @return Relations\HasMany<T, $this> */
+        public function hasMany($r) {}
+        /** @template T of Model
+         *  @param class-string<T> $r
+         *  @return Relations\BelongsTo<T, $this> */
+        public function belongsTo($r) {}
+    }
+    /** @template TModel of Model
+     *  @mixin \Illuminate\Database\Query\Builder */
+    class Builder {
+        public function __call($m, $p) {}
+        /** @return $this */ public function where($a) {}
+        /** @return TModel|null */ public function first() {}
+        /** @return \Illuminate\Support\Collection<int, TModel> */ public function get() {}
+    }
+}
+namespace Illuminate\Database\Eloquent\Relations {
+    use Illuminate\Database\Eloquent\{Model, Builder};
+    /** @template TRel of Model
+     *  @template TDecl of Model
+     *  @template TResult
+     *  @mixin Builder<TRel> */
+    abstract class Relation { public function __call($m, $p) {} }
+    /** @template TRel of Model
+     *  @template TDecl of Model
+     *  @extends Relation<TRel, TDecl, \Illuminate\Support\Collection<int, TRel>> */
+    class HasMany extends Relation {}
+    /** @template TRel of Model
+     *  @template TDecl of Model
+     *  @extends Relation<TRel, TDecl, TRel|null> */
+    class BelongsTo extends Relation {}
+}
+namespace App\Models {
+    use Illuminate\Database\Eloquent\Model;
+    class User extends Model {
+        public function posts() { return $this->hasMany(Post::class); }
+        public function scopeActive($q) { return $q->where('a'); }
+        public function getLastPostAttribute(): Post {}
+        public function plain() { return 1; }
+    }
+    class Post extends Model {
+        public function user() { return $this->belongsTo(User::class); }
+        public function scopeHot($q) { $q->where('hot'); }
+    }
+    function e(User $u) {
+        User::where('x')->first()->zz();              // User
+        User::where('x')->active()->first()->zz();    // User
+        User::active()->orderBy('a')->zz();           // Builder
+        User::where('x')->nothing()->zz();            // ?
+        $u->posts->zz();                              // Collection
+        $u->posts->first()->zz();                     // Post
+        foreach ($u->posts as $p) { $p->zz(); }       // Post
+        foreach ($u->posts as $p) { $p->user->zz(); } // User
+        $u->posts()->hot()->first()->zz();            // Post
+        $u->posts()->where('a')->first()->user->zz(); // User
+        $u->last_post->zz();                          // Post
+        $u->plain->zz();                              // ?
+        $u->none->zz();                               // ?
+        foreach (Post::hot()->get() as $q) { $q->zz(); }   // Post
+    }
+}
+"""
+
 DROP = r"""<?php
 namespace M;
 use L\{A, A2, Other, Face, Proxy};
@@ -276,7 +353,7 @@ class PhpTypeTest(unittest.TestCase):
         cls.d = tempfile.mkdtemp(prefix="phpty")
         cls.root = os.path.join(cls.d, "p")
         os.makedirs(cls.root)
-        cls.src = {"lib.php": LIB, "use.php": USE, "drop.php": DROP}
+        cls.src = {"lib.php": LIB, "use.php": USE, "drop.php": DROP, "elo.php": ELO}
         for f, s in cls.src.items():
             with open(os.path.join(cls.root, f), "w", encoding="utf-8", newline="\n") as h:
                 h.write(s)
@@ -289,7 +366,7 @@ class PhpTypeTest(unittest.TestCase):
 
     def test_probes(self):
         n, bad = 0, []
-        for f in ("lib.php", "use.php"):
+        for f in ("lib.php", "use.php", "elo.php"):
             got = {}
             for o in self.x.occ(["zz"], [f])[f]:
                 if o[0] == "m":
@@ -301,7 +378,7 @@ class PhpTypeTest(unittest.TestCase):
                     if got.get(i) != m.group(1).lower():
                         bad.append((i, l.strip(), got.get(i)))
         self.assertEqual(bad, [])
-        self.assertGreater(n, 80)
+        self.assertGreater(n, 94)
 
     def test_never_dropped_silently(self):
         """이름 바꾸기에서 조용히 빠지면 안 되는 자리 — 변수·매직은 「아니다」 라고 하지 않는다."""
@@ -312,6 +389,13 @@ class PhpTypeTest(unittest.TestCase):
                                ln["while ($q) { $y->put(); $y = new A; }"]: ("ask", 1),      # 돌고 나면 A — 보여 주되 다른 클래스로 보인다고
                                ln["$o->put();"]: ("ask", 1), ln["$m->put();"]: ("ask", 0),
                                ln["Face::put();"]: ("sure", 0), ln["(new Proxy)->put();"]: ("sure", 0)})   # (new Other)->put() 만 뺀다
+
+    def test_eloquent_rename(self):
+        """User::where() 처럼 모델이 넘겨주는 부름 — Builder 의 메서드를 바꾸면 확정으로 잡힌다."""
+        v = self.php.uses(self.root, {"sym": {"cls": "Illuminate\\Database\\Eloquent\\Builder", "kind": "m", "name": "where"}})
+        ln = {o["line"]: o["st"] for o in v["list"] if o["path"] == "elo.php" and not o["decl"]}
+        at = [i for i, l in enumerate(ELO.split("\n"), 1) if "User::where(" in l or "posts()->where(" in l]
+        self.assertEqual([ln.get(i) for i in at], ["sure"] * len(at))
 
     def test_parse(self):
         p = phptype.parse

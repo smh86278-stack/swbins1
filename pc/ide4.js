@@ -948,7 +948,7 @@ async function phpRenameVar(R, f, pos, old) {                               // �
 /* 줄 위 표시 — ↑ 부모 · ↓ 구현 n */
 let phLensOn = store.get('phLens', 1), phLensEv = null;
 function phSetup() {                                                       // loadMonaco 가 편집기를 만든 뒤 부른다
-  phFixSetup(); sqSetup(); phLensEv = new monaco.Emitter();
+  phFixSetup(); sqSetup(); fwSetup(); phLensEv = new monaco.Emitter();
   monaco.editor.registerCommand('dnc.ph.down', (_a, R, sym) => x4('ph.impl', { root: R.key, sym }).then(v => phGo(R, v.list, '구현·재정의 ' + v.list.length)).catch(e => toast(e.message)));
   monaco.editor.registerCommand('dnc.ph.up', (_a, R, sym) => x4('ph.impl', { root: R.key, sym }).then(v => phGo(R, v.up, '부모 쪽 정의 ' + v.up.length)).catch(e => toast(e.message)));
   monaco.languages.registerCodeLensProvider('php', { onDidChange: phLensEv.event, async provideCodeLenses(model) {
@@ -1013,7 +1013,7 @@ const PH_CMDS = [['impl', '구현·재정의로 가기', phpImpl, () => [monaco.
   ['uses', 'use 정리(안 쓰는 것 빼고 정렬)', phGen('uses'), () => [monaco.KeyMod.CtrlCmd | monaco.KeyMod.Alt | monaco.KeyCode.KeyO], 'Ctrl+Alt+O']];
 PH_CMDS.forEach(([, l, fn, , key]) => EXTRA_CMDS.push({ label: 'PHP — ' + l, sub: '커서 자리 기준', key: key || undefined, run: () => fn(editor) }));
 X4('PHP — 줄 위 표시(↑ 부모 · ↓ 구현) 켜기·끄기', '지금 보는 PHP 파일에', () => { phLensOn = phLensOn ? 0 : 1; store.set('phLens', phLensOn); if (phLensEv) phLensEv.fire(); toast('줄 위 표시를 ' + (phLensOn ? '켰습니다' : '껐습니다')); });
-const phActions = ed => (sqType(ed), PH_CMDS).forEach(([id, label, fn, keys], i) => ed.addAction({ id: 'dnc-ph-' + id, label, keybindings: keys(), precondition: "editorLangId == 'php'", contextMenuGroupId: i < 4 ? 'navigation' : '1_modification', contextMenuOrder: 1.5 + i / 10, run: e => fn(e) }));
+const phActions = ed => (sqType(ed), fwType(ed), PH_CMDS).forEach(([id, label, fn, keys], i) => ed.addAction({ id: 'dnc-ph-' + id, label, keybindings: keys(), precondition: "editorLangId == 'php'", contextMenuGroupId: i < 4 ? 'navigation' : '1_modification', contextMenuOrder: 1.5 + i / 10, run: e => fn(e) }));
 
 /* ===== PHP 문자열 안의 SQL (12-15) — 색칠 · 표·칸 자동 완성 · 없는 이름 알림 (서버 phpsql.py). DB 는 폴더마다 고르고 구조만 읽는다(SQL 은 돌리지 않음) ===== */
 const sqUse = {};                                                          // 폴더 → {id, name, sel} — MySQL 암호는 여기에도 남기지 않는다
@@ -1126,3 +1126,43 @@ function sqType(ed) {                                                      // �
 X4('PHP — SQL 이 볼 DB 고르기', '문자열 안의 SQL 을 이 DB 의 표·칸과 맞춰 봅니다(SQL 은 돌리지 않음)', () => sqPick());
 X4('PHP — 문자열 안 SQL 색칠·맞춰 보기 켜기·끄기', '지금 보는 PHP 파일에', () => { sqOn = sqOn ? 0 : 1; store.set('sqOn', sqOn); sqPhp().forEach(sqScan); toast('문자열 안 SQL 보기를 ' + (sqOn ? '켰습니다' : '껐습니다')); });
 STATUS_EXTRA.push(sp => { const f = cur && files[cur.id]; if (!f || !f.sqN) return; const u = sqUse[f.rootPath], s = sp(u ? 'SQL ↔ ' + u.name : 'SQL — DB 고르기', '', '이 파일의 SQL ' + f.sqN + '개 · 누르면 맞춰 볼 DB 를 고릅니다'); s.style.cursor = 'pointer'; s.onclick = sqPick; });
+
+/* ===== Laravel · Symfony 의 문자열 이름 (12-15) — 라우트·설정·뷰·번역·환경 변수·파라미터: Ctrl+클릭으로 가기 · 자동 완성 · 없는 이름 (서버 phpfw.py, 글로만 읽음) ===== */
+const FW_LANG = ['php', 'twig', 'html', 'plaintext'], FW_PATH = /\.(php|twig)$/i;
+const FW_CALL = /(?:\b(?:config|route|to_route|view|trans|trans_choice|env|__|path|url|include|get|has|set|make|exists|routeIs|generateUrl|redirectToRoute|generate|render\w*|getParameter|signedRoute|Template)\s*\(\s*(?:\w+:\s*)?|@\w+\(\s*|\{%-?\s*\w+\s+)['"][^'"]*$/;
+const fwRoot = f => { const R = f && FW_PATH.test(f.path) && roots.find(x => x.path === f.rootPath); return R && R.kind !== 'remote' && f.fwKind !== '' ? R : null; };   // fwKind '' = 둘 다 아닌 폴더
+async function fwScan(f) {
+  const R = fwRoot(f); if (!R || !f.model || f.model.isDisposed()) return null;
+  const ver = f.model.getVersionId(); let v; try { v = await x4('fw.scan', { root: R.key, path: f.path, text: f.model.getValue() }); } catch (_) { return null; }
+  if (f.model.isDisposed() || f.model.getVersionId() !== ver) return null;
+  f.fwKind = v.kind; const rg = (a, b) => monaco.Range.fromPositions(f.model.getPositionAt(a), f.model.getPositionAt(b));
+  v.links = v.links.map(l => ({ range: rg(l[0], l[1]), path: l[2], line: l[3], tip: l[4] }));
+  monaco.editor.setModelMarkers(f.model, 'fw', v.probs.map(p => Object.assign({ severity: monaco.MarkerSeverity.Warning, message: p[2], source: v.kind === 'laravel' ? 'Laravel' : 'Symfony' }, p[3] ? { code: '→ ' + p[3] } : {}, rg(p[0], p[1]))));
+  return v;
+}
+ON_LOAD.push(f => { if (!f.model || !fwRoot(f)) return; f.model.onDidChangeContent(() => { clearTimeout(f.fwT); f.fwT = setTimeout(() => fwScan(f), 700); }); fwScan(f); });
+ON_EVENT.push(ev => { if (ev === 'save') for (const f of Object.values(files)) if (f.fwKind) fwScan(f); });   // 라우트·설정을 고쳐 저장하면 열어 둔 파일의 밑줄도 다시
+function fwSetup() {
+  const at = async (model, pos) => { const f = fileOfModel(model); if (!fwRoot(f) || !/['"]/.test(model.getLineContent(pos.lineNumber))) return null; const v = await fwScan(f), l = v && v.links.find(x => x.range.containsPosition(pos)); return l ? { f, l } : null; };
+  monaco.languages.registerDefinitionProvider(FW_LANG, { async provideDefinition(model, pos) {
+    const h = await at(model, pos); if (!h) return null;
+    const t = await loadFile(roots.find(x => x.path === h.f.rootPath), h.l.path, true); if (!t || !t.model) return null;
+    const range = new monaco.Range(h.l.line, 1, h.l.line, 1); return [{ originSelectionRange: h.l.range, uri: t.model.uri, range, targetSelectionRange: range }];
+  } });
+  monaco.languages.registerHoverProvider(FW_LANG, { async provideHover(model, pos) { const h = await at(model, pos); return h ? { contents: [{ value: h.l.tip.replace(/[\\`*_{}[\]<>]/g, '\\$&') }], range: h.l.range } : null; } });
+  monaco.languages.registerCompletionItemProvider(FW_LANG, { triggerCharacters: ["'", '"', '.', '/'], async provideCompletionItems(model, pos) {
+    const f = fileOfModel(model), R = fwRoot(f), none = { suggestions: [] }; if (!R || !FW_CALL.test(model.getLineContent(pos.lineNumber).slice(0, pos.column - 1))) return none;
+    let v; try { v = await x4('fw.complete', { root: R.key, path: f.path, text: model.getValue(), off: model.getOffsetAt(pos) }); } catch (_) { return none; }
+    if (!v.list.length) return none;
+    const a = model.getPositionAt(v.from), e = model.getPositionAt(v.to), range = new monaco.Range(a.lineNumber, a.column, pos.lineNumber, e.lineNumber === pos.lineNumber ? Math.max(e.column, pos.column) : pos.column);
+    return { suggestions: v.list.map(o => ({ label: { label: o.l, description: o.d }, kind: monaco.languages.CompletionItemKind.Reference, insertText: o.l, filterText: o.l, range, sortText: '0' + o.l })) };
+  } });
+  monaco.languages.registerCodeActionProvider(FW_LANG, { provideCodeActions(model, range, ctx) {
+    return { dispose() {}, actions: ctx.markers.filter(m => (m.source === 'Laravel' || m.source === 'Symfony') && m.code).map(m => ({ title: '「' + String(m.code).slice(2) + '」 로 고치기', kind: 'quickfix', isPreferred: true, diagnostics: [m],
+      edit: { edits: [{ resource: model.uri, textEdit: { range: new monaco.Range(m.startLineNumber, m.startColumn, m.endLineNumber, m.endColumn), text: String(m.code).slice(2) }, versionId: model.getVersionId() }] } })) };
+  } }, { providedCodeActionKinds: ['quickfix'] });
+}
+function fwType(ed) {
+  ed.onDidType(ch => { const m = ed.getModel(), f = m && fileOfModel(m), pos = ed.getPosition(); if (!pos || !/\w/.test(ch) || !fwRoot(f) || !f.fwKind) return;
+    const b = m.getLineContent(pos.lineNumber).slice(0, pos.column - 1); if (FW_CALL.test(b) && /['"]\w$/.test(b)) { ed.trigger('fw', 'hideSuggestWidget', {}); ed.trigger('fw', 'editor.action.triggerSuggest', {}); } });
+}

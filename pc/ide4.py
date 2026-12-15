@@ -14,6 +14,7 @@ import ide
 import idehooks
 import lochist
 import phpfix
+import phpfw
 import phpindex
 import phpsql
 import plantask
@@ -38,6 +39,7 @@ class Ide4:
         self.smap = sessmap.SessionMap()
         self.php = phpindex.Php(os.path.join(localdata, "phpindex"), log)
         self.pfix = phpfix.Fix(self.php)
+        self.fw = phpfw.Fw()
         self.sqs = {}                                          # SQL 이 볼 DB 구조 id → {tables, rels} (암호는 남기지 않는다)
         self.agents = agenttask.Agents(os.path.join(localdata, "agents"), ai, log)
         self.plans = plantask.Plans(os.path.join(localdata, "plans"), ai, log, self.agents.limits)
@@ -337,6 +339,13 @@ class Ide4:
 
     def do_sq_at(self, d):
         return {"sql": phpsql.at(self._sq(d)[0], int(d.get("off") or 0))}
+
+    # ------------------------------------------------------ Laravel·Symfony 의 문자열 이름 (phpfw.py)
+    def do_fw_scan(self, d):
+        return self.fw.scan(self.root(d), str(d.get("path") or ""), str(d.get("text") or ""))
+
+    def do_fw_complete(self, d):
+        return self.fw.complete(self.root(d), str(d.get("path") or ""), str(d.get("text") or ""), int(d.get("off") or 0))
 
     def do_ph_callers(self, d):
         return self.php.callers(self.root(d), d)

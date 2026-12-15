@@ -146,6 +146,11 @@ def rich(t):
     return any(a[0] in "hfk" or a[0] == "a" and a[1] or a[0] == "c" and a[2] for a in t)
 
 
+MODEL = "illuminate\\database\\eloquent\\model"
+BUILDER = "illuminate\\database\\eloquent\\builder"
+RELATION = "illuminate\\database\\eloquent\\relations\\relation"
+
+
 class Types:
     """Index 에 섞여 들어가는 타입 풀기 — cls·own·ups·fns 를 쓴다. self.memo 는 색인이 바뀔 때마다 비운다."""
 
@@ -170,7 +175,34 @@ class Types:
         out = [a[1] for a in self.mixins(k, ())]
         if self.find(k, "m", "__callStatic"):
             out += [s.lower() for c in self.cls.get(k, [])[:1] for s in c.get("se") or [] if s.lower() in self.cls]
+        if self.is_model(k):                                         # User::where() → Builder → Query\\Builder
+            out += [BUILDER] + [a[1] for a in self.mixins(BUILDER, ())]
         return [y for y in dict.fromkeys(out) if y != k]
+
+    # ------------------------------------------------------ Laravel Eloquent — 이름 규칙으로만 이어지는 것
+    def is_model(self, k):
+        return BUILDER in self.cls and k != MODEL and MODEL in self.ups(k)
+
+    def eloquent(self, atom, kind, name, args, d):
+        """모델의 scope·관계 속성·접근자, 모델이 모르는 부름은 Builder<모델> 로."""
+        _c, k, ar = atom
+        if k == BUILDER:                                             # ->active() → 모델의 scopeActive
+            ms = classes(ar[0]) if ar and kind == "R" else ()
+            return (atom,) if any(self.find(m[1], "m", "scope" + name) for m in ms) else ()
+        if not self.is_model(k):
+            return ()
+        if kind == "R":
+            b = ("c", BUILDER, ((atom,),))
+            if self.find(k, "m", "scope" + name):
+                return (b,)
+            return self.decl(b, "R", name, args, d + 1)
+        if self.find(k, "m", name):                                  # $user->posts — 관계가 내는 것(TResult)
+            out = ()
+            for a in classes(self.decl(atom, "R", name, (), d + 1)):
+                env = next((e for n, e in self.supers(a[1], a[2]) if n == RELATION), {})
+                out += next((t for x, t in env.items() if x.rsplit("\\", 1)[-1] == "tresult"), ())
+            return uniq(out)
+        return self.decl(atom, "R", "get%sAttribute" % name.replace("_", ""), (), d + 1) if self.find(k, "m", "get%sAttribute" % name.replace("_", "")) else ()
 
     # ------------------------------------------------------ 대입
     def sub(self, t, env, me=(), own=()):
@@ -273,6 +305,7 @@ class Types:
                     t = self.decl(a, kind, name, args, d + 1)
                     if t:
                         return me if t == (a,) else t                # 섞인 것이 자기를 돌려주면 부른 쪽이 이어 받는다
+            return self.eloquent(atom, kind, name, args, d)
         return ()
 
     def ret(self, m, env, me, own, args, d):
