@@ -389,3 +389,61 @@ function agForm(t) {
   d.append(r1, pr, eg, r2); return d;
 }
 X4('예약 에이전트 — 정해 둔 때에 claude 에게 시키기 · 검토함', '매일·평일·매주 · 보고만/고치기(따로 브랜치)', openAgents);
+
+/* ⑨ 스펙 3단 문서 — 요구 → 설계 → 할 일 (서버 specdoc.py) */
+async function openSpec() {
+  const R = localRoot(); if (!R) return;
+  await openPanel('sp' + R.key, '▤ 스펙', '스펙 문서 — ' + R.name, spDraw, { R });
+}
+async function spLoad(t) { try { t.list = (await x4('sp.view', { root: t.R.key })).list; } catch (e) { toast(e.message); return; } if (cur === t) panelShow(t); }
+function spDraw(t) {
+  const list = t.list || []; if (!t.list) { spLoad(t); return; }
+  const s = list.find(x => x.name === t.pick) || list[0];
+  t.bar.append(el('b', '', '스펙'));
+  if (list.length) { const sel = el('select'); for (const x of list) { const o = el('option', '', x.title); o.value = x.name; sel.append(o); } sel.value = s.name; sel.onchange = () => { t.pick = sel.value; panelShow(t); }; t.bar.append(sel); }
+  const fast = el('select'); for (const [v, n] of [['', '기본 모델'], ['1', 'haiku(가볍게)']]) { const o = el('option', '', n); o.value = v; fast.append(o); } fast.value = t.fast || ''; fast.onchange = () => { t.fast = fast.value; };
+  t.bar.append(pBtn('＋ 새 스펙', '', () => { t.form = !t.form; panelShow(t); }), fast, pBtn('↻', '다시 읽기', () => spLoad(t)), el('span', 'k', t.stat || ''));
+  if (t.form) {
+    const f = el('div', 'ag-f'), nm = el('input'), id = el('textarea'), r = el('div'); nm.placeholder = '이름 — 예: 주문 검색'; id.placeholder = '바라는 것 — 무엇이 어떻게 되면 좋은지 편하게'; id.rows = 5;
+    r.append(pBtn('만들기', '만들고 요구 초안을 씁니다', async () => { let v; try { v = await x4('sp.new', { root: t.R.key, title: nm.value, idea: id.value }); } catch (e) { toast(e.message); return; } t.form = false; t.pick = v.name; await spLoad(t); spMake(t, v.name, 'requirements', ''); }), pBtn('그만', '', () => { t.form = false; panelShow(t); }));
+    f.append(nm, id, r); t.body.append(f);
+  }
+  if (!s) { if (!t.form) t.body.append(el('div', 'tl-more', '아직 없습니다 — 「＋ 새 스펙」에 바라는 것을 적으면 요구 → 설계 → 할 일 순서로 문서를 만듭니다')); return; }
+  t.body.append(el('div', 'tl-more', s.idea.slice(0, 400)));
+  for (const g of s.stages) {
+    const h = el('div', 'pn-r'), m = el('div', 'm'), run = t.run && t.run.name === s.name && t.run.stage === g.id;
+    const [tag, cls] = run ? ['쓰는 중', 'warn'] : !g.has ? ['없음', ''] : g.ok ? ['확인함', 'good'] : g.changed ? ['확인 뒤 고침', 'warn'] : ['초안', 'warn'];
+    m.append(el('b', '', g.name), el('div', 'k', g.has ? g.path : g.can ? '아직 안 썼습니다' : '앞 단계를 확인하면 쓸 수 있습니다')); if (g.stale) m.append(el('div', 'k', '⚠ 이 문서를 쓴 뒤 앞 문서가 바뀌었습니다'));
+    h.append(el('span', 'tag ' + cls, tag), m);
+    if (run) h.append(pBtn('멈추기', '', () => post('/api/ide/ai', { id: t.run.id, stop: true }).catch(() => {})));
+    else if (!t.run && g.can) h.append(pBtn(g.has ? '다시 쓰기…' : '초안 쓰기', g.has ? '고쳐 달라는 말을 적으면 claude 가 고쳐 씁니다' : 'claude 가 코드를 읽고 씁니다(파일은 안 고침)', async () => {
+      let note = ''; if (g.has) { note = await askText('「' + g.name + '」 을(를) 어떻게 고칠까요?', '', { multi: true }); if (note == null) return; }
+      spMake(t, s.name, g.id, note);
+    }));
+    if (g.has) h.append(pBtn('열기', '', () => openFile(g.path, false, 0, t.R)), pBtn(g.ok ? '확인 풀기' : '확인', g.ok ? '' : '지금 내용으로 확정하고 다음 단계로', async () => { try { t.list = (await x4('sp.ok', { root: t.R.key, name: s.name, stage: g.id, on: !g.ok })).list; } catch (e) { toast(e.message); return; } panelShow(t); }));
+    t.body.append(h);
+    if (g.has && !g.ok && g.id !== 'tasks') t.body.append(el('div', 'pn-t', g.text));
+  }
+  const tk = s.tasks; if (!tk.length) return;
+  const ok = s.stages[2].ok;
+  t.body.append(el('div', 'pn-h', '할 일 ' + tk.filter(x => x.done).length + '/' + tk.length + (ok ? '' : ' — 확인하면 시작할 수 있습니다')));
+  for (const k of tk) {
+    const r = el('div', 'pn-r'), c = el('input'), m = el('div', 'm'); c.type = 'checkbox'; c.checked = k.done; c.disabled = !k.box; if (k.done) r.style.opacity = .55;
+    c.onchange = async () => { try { t.list = (await x4('sp.tick', { root: t.R.key, name: s.name, n: k.n, done: c.checked })).list; } catch (e) { toast(e.message); } panelShow(t); };
+    m.append(el('b', '', k.n + '. ' + k.title)); if (k.detail && !k.done) m.append(Object.assign(el('div', 'k', k.detail.replace(/^ {2}/gm, '')), { style: 'white-space:pre-wrap' }));
+    r.append(c, m); if (ok && !k.done) r.append(pBtn('claude 로', '이 일만 claude 터미널 입력 칸에', async () => { try { toClaude((await x4('sp.task', { root: t.R.key, name: s.name, n: k.n })).text); } catch (e) { toast(e.message); } }));
+    t.body.append(r);
+  }
+}
+async function spMake(t, name, stage, note) {
+  let v; try { v = await x4('sp.make', { root: t.R.key, name, stage, note, fast: !!t.fast }); } catch (e) { toast(e.message); return; }
+  t.run = { id: v.id, name, stage }; t.stat = '쓰는 중…'; if (cur === t) panelShow(t);
+  for (;;) {
+    await new Promise(r => setTimeout(r, 1000));
+    let q; try { q = await x4('sp.result', { id: v.id }); } catch (e) { t.run = null; t.stat = e.message.slice(0, 200); toast(e.message); break; }
+    if (q.state === 'done') { t.run = null; t.stat = ''; dirCache = {}; drawTree(); break; }
+    t.stat = '쓰는 중… ' + q.sec + '초' + (q.tools.length ? ' · ' + q.tools[q.tools.length - 1] : ''); if (cur === t) t.bar.lastChild.textContent = t.stat;
+  }
+  await spLoad(t);
+}
+X4('스펙 문서 — 요구 → 설계 → 할 일', '단계마다 claude 초안 · 고치고 확인 · .claude/specs/', openSpec);

@@ -12,6 +12,7 @@ import idehooks
 import lochist
 import selfrev
 import sessmap
+import specdoc
 import usagemeter
 
 
@@ -20,6 +21,7 @@ class Ide4:
         self.localdata, self.ide_root, self.ide_roots, self.terms, self.log = localdata, ide_root, ide_roots, terms, log
         self.ai = ai                                           # ai(글, 폴더, 종류, 도구, 차례 수, 모델) → ide.AiRun
         self.runs = {}                                         # AI 실행 id → 그때의 자료(⑥ 변경분 줄 등)
+        self.spruns = {}                                       # ⑨ 초안 실행 id → (폴더, 이름, 단계, 그때 지문 둘)
         self.hooks = idehooks.Hooks(os.path.join(localdata, "ide-hooks.json"), blocked, log)
         self.smap = sessmap.SessionMap()
         self.agents = agenttask.Agents(os.path.join(localdata, "agents"), ai, log)
@@ -145,3 +147,41 @@ class Ide4:
         else:
             raise ValueError("모르는 act")
         return self.agents.view()
+
+    # ------------------------------------------------------ ⑨ 스펙 3단 문서
+    def do_sp_view(self, d):
+        return {"list": specdoc.view(self.root(d))}
+
+    def do_sp_new(self, d):
+        return {"name": specdoc.new(self.root(d), d.get("title"), d.get("idea"))}
+
+    def do_sp_make(self, d):
+        r, n, st = self.root(d), str(d.get("name") or ""), str(d.get("stage") or "")
+        txt, was, before = specdoc.prompt(r, n, st, d.get("note"))
+        ar = self.ai(txt, r, "spec", model="haiku" if d.get("fast") else "")
+        self.spruns = {k: v for k, v in self.spruns.items() if k in ide.AiRun.RUNS}
+        self.spruns[ar.id] = (r, n, st, was, before)
+        return {"id": ar.id}
+
+    def do_sp_result(self, d):
+        ar = ide.AiRun.RUNS.get(str(d.get("id") or ""))
+        if ar and ar.state == "running":
+            return {"state": "running", "sec": int(time.time() - ar.t0), "tools": ar.tools}
+        info = self.spruns.pop(ar.id, None) if ar else None
+        if not info:
+            raise ValueError("그 실행이 없습니다(메신저가 다시 떴을 수 있음)")
+        if ar.err:
+            raise ValueError(ar.err)
+        specdoc.put(info[0], info[1], info[2], ar.final, info[3], info[4])
+        return {"state": "done"}
+
+    def do_sp_ok(self, d):
+        specdoc.approve(self.root(d), str(d.get("name") or ""), str(d.get("stage") or ""), d.get("on") is not False)
+        return self.do_sp_view(d)
+
+    def do_sp_tick(self, d):
+        specdoc.tick(self.root(d), str(d.get("name") or ""), int(d.get("n") or 0), bool(d.get("done")))
+        return self.do_sp_view(d)
+
+    def do_sp_task(self, d):
+        return {"text": specdoc.task_prompt(self.root(d), str(d.get("name") or ""), int(d.get("n") or 0))}
