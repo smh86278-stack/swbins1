@@ -64,6 +64,7 @@
     treadmill: [['cheer', 'done'], 'squat', '🏃', 4, '', '달리기'], shelf: [['thinking', 'ok'], 'peek', '📖', 2.4, 'read', '책 고르는 중'],
   };
   const USE_NAME = { fridge: '냉장고', vending: '자판기', cooler: '정수기', counter: '싱크대', arcade: '오락기', printer: '프린터', treadmill: '러닝머신', shelf: '책장' };
+  const TALL = new Set(['bob', 'bun', 'glasses', 'hoodie']);   // 12-16 새로 그린 6등신 사람 — 머리가 작아 더 크게(.tall) 보이고, 뛸 때도 새 걷기 그림. 동물은 아직 옛 그림
   const CH_SIZE = { penguin: 0.8, otter: 0.84, shiba: 0.84, koala: 0.88 };   // 12-08 그림은 모두 칸에 꽉 차 동물이 사람보다 컸다 — RPG 지도에선 사람 키에 맞춰 줄인다
   const rnd = (a, b) => a + Math.random() * (b - a), pick = a => a[Math.floor(Math.random() * a.length)];
   const today = ts => ts && new Date(ts * 1000).toDateString() === new Date().toDateString();
@@ -283,7 +284,7 @@
       const fl = floors[p.floor], have = BODY[p.c.id], ok = k => have.includes(k) ? k : '';
       if (!have || !fl || !fl.nav.art) return '';
       if (mv) {                                                          // 12-10 방향마다 두 장(왼발·오른발) 번갈아 — 그림 있을 때만(사용자 「앞뒷 옆모습 걷는 모션」)
-        const side = p.hurry && ok('run') ? '' : 'walkside', diag = { dd: 'walkfdiag', ud: 'walkbdiag' }[p.dir];   // 12-11 대각선(비스듬한 앞·뒤) — 그림 없으면 옆모습
+        const side = p.hurry && ok('run') && !TALL.has(p.c.id) ? '' : 'walkside', diag = { dd: 'walkfdiag', ud: 'walkbdiag' }[p.dir];   // 12-11 대각선(비스듬한 앞·뒤) — 그림 없으면 옆모습
         let w = p.dir === 'down' ? 'walkfront' : p.dir === 'up' ? 'walkback' : diag && ok(diag + '1') && ok(diag + '2') ? diag : side;
         if (w && ok(w + '1') && ok(w + '2')) return w + (1 + Math.floor(nowT * (p.hurry ? 6 : 3.5) + p.i * 0.5) % 2);
       }
@@ -302,6 +303,7 @@
       }
       if (cls === 'play' && p.room === 'gym') return (v < 0.5 ? ok('run') : ok('workout')) || ok('workout') || ok('stand');
       const a = cls === 'play' ? { gym: 'workout', karaoke: 'sing' }[p.room] || 'dance' : cls === 'wiggle' && p.room === 'karaoke' ? 'sing' : BODY_ACT[cls];
+      if (TALL.has(p.c.id) && (a === 'drink' || a === 'read')) return ok('stand');   // 12-16 새 마시기·읽기는 앉은 그림 — 서 있을 땐 서기
       return (a && ok(a)) || ok('stand');
     }
     const READY = new Map();                              // 전신 그림 미리 받기 — 받고 풀어 둔 것만 화면에 넣는다
@@ -624,7 +626,7 @@
           }
         } else if (mv) p.act = null;
         const bp = bodyPose(p, mv, cls); p.bp = bp;
-        p.el.classList.toggle('body', !!bp);
+        p.el.classList.toggle('body', !!bp); p.el.classList.toggle('tall', !!bp && TALL.has(p.c.id));
         if (bp === 'type') p.el.classList.remove('flip');                 // 모니터는 늘 오른쪽 위(밑그림 방은 책상 방향이 같다)
         if (bp) setBody(p, bp, face, fx === '?' || p.event); else { p.bubOn = false; setFace(p, face); }
         p.el.dataset.s = cls; p.el.dataset.p = mv ? '' : p.pose || ''; p.fx.textContent = fx;
