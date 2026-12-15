@@ -570,6 +570,7 @@ header .ib,header a.ib,.tbar .ib,#hunkBar .ib{white-space:nowrap;flex:none}
     <tr><td>D&amp;C 도구(MCP)</td><td>작업대 터미널에서 연 claude 는 D&amp;C 도구 <code>mcp__dnc__*</code> 를 바로 씁니다(읽기만이라 허락을 묻지 않음): 터미널 목록·출력 · 넣어 둔 로그 끝부분 · HTTP 가로채기 기록 · Mock/웹훅 받은 요청 · 작업 폴더 안 SQLite 표 구조·읽기 SQL. 「개발 서버 오류 봐 줘」처럼 말하면 출력을 복사해 주지 않아도 됩니다. 작업대 밖 claude 에도 쓰려면 명령 찾기 「D&amp;C 도구를 모든 Claude Code 세션에 등록」. 메신저가 꺼져 있으면 「꺼져 있다」고만 답합니다</td></tr>
     <tr><td>로컬 이력</td><td>작업대에서 연 폴더를 10초쯤마다 훑어, 작업대·claude·다른 편집기 무엇이 바꾸거나 지웠든 <b>그 전 내용</b>을 남깁니다(14일·300MB, 이 PC 에만. 비밀 파일·1MB 넘는 파일·vendor 는 뺌). 명령 찾기 「로컬 이력」 — 날짜별 목록, 누르면 그 전 ↔ 뒤, 지운 파일은 「되살리기」. 파일 하나는 「로컬 기록」에도 같이 나옵니다</td></tr>
     <tr><td>AI 셀프 리뷰</td><td>명령 찾기 「AI 셀프 리뷰」 — 합치기 전에 바뀐 줄만 claude(읽기 도구만, 파일은 안 고침)가 검토해 줄마다 문제·까닭·고치는 법을 냅니다. 범위는 커밋 안 한 것 / 이 브랜치 전체. 「댓글로」 를 누르면 💬 리뷰 댓글이 되어 그 줄에 보이고 한 번에 claude 터미널로 보낼 수 있음. 우리 규칙은 <code>.claude/review.md</code>(「규칙 파일」 단추가 견본을 만듦). 비밀 파일·잠금 파일·vendor 는 보내지 않습니다. Claude 사용량을 씁니다</td></tr>
+    <tr><td>이벤트 훅</td><td>명령 찾기 「이벤트 훅」 — 파일 저장(파일 모양으로 거르기) · 커밋한 뒤 · claude 일 끝에 정해 둔 명령을 뒤에서 돌림. 예: 저장 → <code>php -l {file}</code>, claude 일 끝 → <code>vendor/bin/phpunit</code>. 실패하면 알림, 파일이 바뀌면(포매터) 다시 읽음. 작업대 창이 열려 있을 때만. 설정은 이 PC 에만(저장소에 안 넣음 — 남의 저장소가 명령을 못 돌리게), 지우기·push 명령은 막음</td></tr>
     <tr><td>커버리지</td><td>명령 찾기 「커버리지」 — 폴더 안의 clover·cobertura·lcov 보고서를 읽어 줄 옆에 초록(테스트가 지나감)·빨강(안 지나감). 이번에 고친 줄 중 안 지나간 것이 있는 파일이 맨 위. 보고서는 「▶ phpunit · jest · pytest」로 터미널에서 만들거나 CI 것을 두면 됩니다(도커 경로도 맞춤)</td></tr>
     <tr><td>PHPStan · Psalm</td><td>명령 찾기 「PHPStan · Psalm — 정적 분석」 — 작업 폴더의 vendor/bin(또는 PATH·*.phar)의 phpstan·psalm 을 뒤에서 돌려 문제 목록 탭(파일별, 누르면 그 줄로)과 편집기 밑줄로. 설정 파일(phpstan.neon·psalm.xml)이 있으면 그대로, 없으면 레벨·src 로. 「저장하면 그 파일만」 다시 · 「지금 오류를 baseline 으로」(phpstan-baseline.neon·psalm-baseline.xml — 다음부터 새 오류만) · 「claude 로 고치기」(파일별·보이는 것). claude 는 <code>mcp__dnc__static_analysis</code> 로 봅니다. 도구가 없으면 <code>composer require --dev phpstan/phpstan</code></td></tr>
     <tr><td>API 모양</td><td>.http 보내기·HTTP 가로채기를 지난 JSON 응답(2xx)의 필드·타입을 주소별로(숫자·uuid 자리는 {id}) 쌓아 두고, 늘 오던 필드가 빠지거나 타입이 바뀌면 ⚠(.http 응답 위·가로채기 목록에 바로), 새 필드는 ⓘ. 값은 남기지 않습니다. 명령 찾기 「API 모양」 — 주소별 기록·지금까지 본 모양·「기준 다시」·「claude 터미널로」 · OpenAPI 두 판 비교(없어진 API·새 필수 값·응답 필드 빠짐·타입 바뀜). claude 는 <code>mcp__dnc__api_changes</code> 로 봅니다</td></tr>
@@ -1389,7 +1390,7 @@ async function save(f, force, quiet) {                     // quiet: 여러 파�
   try {
     const r = await post('/api/ide/write', { root: f.root, path: f.path, text: f.model.getValue(monaco.editor.EndOfLinePreference.LF), mtime_ns: f.r.mtime_ns,
       encoding: f.r.encoding, bom: f.r.bom, eol: f.r.eol, force: !!force });
-    Object.assign(f.r, { mtime_ns: r.mtime_ns, mtime: r.mtime, size: r.size }); f.saved = ver; lspSaved(f); conflictSaved(f); setTimeout(wbAfterSave, 400); stAfterSave(f);
+    Object.assign(f.r, { mtime_ns: r.mtime_ns, mtime: r.mtime, size: r.size }); f.saved = ver; lspSaved(f); conflictSaved(f); setTimeout(wbAfterSave, 400); stAfterSave(f); fireEvent('save', f.root, f.path, f);
     if (quiet) return;
     toast(r.same ? '내용이 같아 그대로 두었습니다' : '저장했습니다 — ' + f.path.split('/').pop());
     dirCache = {}; drawTree(); if (sidePane === 'chg') loadChanges();
@@ -4620,6 +4621,7 @@ async function pollTerms() {
     if (was !== now || (t.claude && info.claude && t.claude.at !== info.claude.at)) {
       changed = true;
       if (was && now !== was && (now === 'waiting' || (now === 'done' && was === 'working'))) clNotify(Object.assign(t, { claude: info.claude }), now);
+      if (now === 'done' && was === 'working') { const R = roots.find(r => r.key === t.root || r.path === (info.cwd || t.cwd)); if (R) fireEvent('claude_done', R.key, ''); }
     }
     t.claude = info.claude;
     if (info.claude && info.claude.plan && planOpen !== info.claude.plan.id) { clNotify(t, 'waiting'); planReview(t); }   // ③ 계획이 오면 바로 연다
@@ -4810,7 +4812,7 @@ async function doCommit() {
     msg = await askText('AI 가 제안한 커밋 메시지 — 고쳐서 확인하면 커밋합니다(git add -A):', v.text, { multi: true });
   }
   if (!msg || !msg.trim()) return;
-  try { const r = await task({ act: 'commit', root: root.key, message: msg }); toast('커밋했습니다 — ' + r.commit); } catch (e) { alert(e.message); }
+  try { const r = await task({ act: 'commit', root: root.key, message: msg }); toast('커밋했습니다 — ' + r.commit); fireEvent('commit', root.key, ''); } catch (e) { alert(e.message); }
   dirCache = {}; drawTree(); if (sidePane === 'chg') loadChanges(); loadInfo();
 }
 async function doPush() {
@@ -5049,6 +5051,7 @@ function fileItem(x) {
   const r = roots.find(y => y.path === x.rootPath), other = !root || x.rootPath !== root.path;
   return { label: x.path.split('/').pop(), sub: x.path, note: other ? x.rootPath.split(/[\\/]/).pop() : '', tip: x.rootPath + ' · ' + x.path, run: () => r ? openFile(x.path, false, x.line, r) : toast('그 작업 폴더가 지금 목록에 없습니다') };
 }
+const ON_EVENT = [], fireEvent = (ev, rootKey, path, f) => ON_EVENT.forEach(fn => fn(ev, rootKey, path, f));   // ⑧ 작업대 이벤트(저장·커밋·claude 끝)
 const ON_LOAD = [], EXTRA_CMDS = [];                                                       // 12-15 4차 — ide4.js 가 X4() 로 넣는다
 function cmdItems() {
   const has = () => cur && cur.kind === 'file', T = (label, key, run, sub) => ({ label, key: key || '', sub: sub ? ' ' + sub : '', run });

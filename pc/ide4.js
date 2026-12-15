@@ -183,3 +183,56 @@ async function srNote(t, x) {
   rvSave(list, t.R); x.gone = '💬 댓글로';
 }
 X4('AI 셀프 리뷰 — 합치기 전 바뀐 줄 검토', 'claude 가 읽기만 · 줄 댓글로 · 우리 규칙 파일', openSelfReview);
+
+/* ⑧ 이벤트 훅 — 저장 · 커밋 · claude 일 끝 → 명령 (서버 idehooks.py, 설정은 이 PC 에만) */
+const HK_HAS = {};                                           // 폴더마다 켜 둔 이벤트 — 훅이 없으면 저장할 때 묻지도 않는다
+async function hkLoad(key) { const v = await x4('hk.view', { root: key }); HK_HAS[key] = new Set(v.hooks.filter(h => h.on).map(h => h.event)); return v; }
+ON_EVENT.push(async (ev, key, path, f) => {
+  const R = roots.find(r => r.key === key); if (!R || R.kind === 'remote') return;
+  try {
+    if (!HK_HAS[key]) await hkLoad(key);
+    if (!HK_HAS[key].has(ev)) return;
+    const ids = (await x4('hk.fire', { root: key, event: ev, path })).ids; if (!ids.length) return;
+    for (let i = 0; i < 240; i++) {
+      await new Promise(r => setTimeout(r, i < 10 ? 400 : 1000));
+      const rs = (await x4('hk.view', { root: key })).runs.filter(r => ids.includes(r.seq));
+      if (rs.some(r => r.state === 'running')) continue;
+      const bad = rs.filter(r => r.state === 'fail');
+      if (bad.length) toast('훅 실패 — ' + bad[0].cmd + '\n' + bad[0].out.trim().split('\n').slice(-3).join('\n'));
+      if (f && f.model && !f.model.isDisposed() && !isDirty(f)) await refreshQuiet(f);
+      const t = tabs.find(x => x.id === 'pn::hk'); if (t && cur === t) panelShow(t);
+      return;
+    }
+  } catch (e) { /* 훅 때문에 저장이 막히면 안 된다 */ }
+});
+async function openHooks() { const R = localRoot(); if (R) await openPanel('hk', '↯ 이벤트 훅', '이벤트 훅 — ' + R.name + ' (설정은 이 PC 에만)', hkDraw, { R }); }
+async function hkDraw(t) {
+  t.bar.append(el('b', '', '이벤트 훅'), pBtn('↻', '다시 읽기', () => panelShow(t)), el('span', 'k', t.R.name + ' — 작업대 창이 열려 있을 때만 돕니다'));
+  let v; try { v = await hkLoad(t.R.key); } catch (e) { t.body.append(el('div', 'pn-t err', e.message)); return; }
+  const put = async hs => { try { await x4('hk.save', { root: t.R.key, hooks: hs }); } catch (e) { toast(e.message); return; } panelShow(t); };
+  t.body.append(el('div', 'pn-h', '정해 둔 것 ' + v.hooks.length + '개'));
+  for (const h of v.hooks) {
+    const r = el('div', 'pn-r'), ck = el('input'); ck.type = 'checkbox'; ck.checked = h.on; ck.title = '켜기·끄기'; ck.onchange = () => { h.on = ck.checked; put(v.hooks); };
+    r.append(ck, el('span', 'tag', v.events[h.event] + (h.glob ? ' ' + h.glob : '')), el('span', 'm', h.cmd), pBtn('지우기', '', () => put(v.hooks.filter(x => x !== h))));
+    t.body.append(r);
+  }
+  const r = el('div', 'pn-r'), ev = el('select'), gl = el('input'), cm = el('input');
+  for (const k in v.events) { const o = el('option', '', v.events[k]); o.value = k; ev.append(o); }
+  gl.placeholder = '*.php (비우면 모두)'; gl.title = '파일 저장일 때만 — 쉼표로 여럿'; cm.placeholder = '명령 — 예: php -l {file}'; cm.style.flex = 1; gl.style.width = '12em';
+  ev.onchange = () => { gl.hidden = ev.value !== 'save'; };
+  const add = () => put(v.hooks.concat({ event: ev.value, glob: gl.value, cmd: cm.value })); cm.onkeydown = e => { if (e.key === 'Enter') add(); };
+  r.append(ev, gl, cm, pBtn('＋ 넣기', '', add)); t.body.append(r);
+  const eg = el('div', 'pn-r'); eg.append(el('span', 'k', '보기:'));
+  for (const [e, g, c] of [['save', '*.php', 'php -l {file}'], ['save', '*.php', 'php vendor/bin/pint {file}'], ['claude_done', '', 'php vendor/bin/phpunit'], ['commit', '', 'php vendor/bin/phpstan analyse']])
+    eg.append(pBtn(c, v.events[e], () => { ev.value = e; gl.hidden = e !== 'save'; gl.value = g; cm.value = c; cm.focus(); }));
+  t.body.append(eg, el('div', 'pn-h', '최근에 돈 것'));
+  if (!v.runs.length) t.body.append(el('div', 'tl-more', '아직 없습니다'));
+  for (const x of v.runs) {
+    const d = el('div', 'pn-r'), m = el('div', 'm'), pre = el('div', 'pn-t', x.out.trim() || '(출력 없음)'); pre.style.fontFamily = 'var(--mono)'; pre.hidden = x.state !== 'fail';
+    m.append(el('div', '', x.cmd + (x.path ? '  —  ' + x.path : '')), pre);
+    d.append(el('span', 'n', ymd(x.t).slice(11)), el('span', 'tag ' + ({ ok: 'good', fail: 'bad' }[x.state] || ''), { ok: '됨', fail: '실패 ' + x.code, running: '도는 중' }[x.state]), m, el('span', 'k', (x.ms / 1000).toFixed(1) + '초'));
+    d.title = '누르면 출력 펴기·접기'; d.onclick = () => { pre.hidden = !pre.hidden; };
+    t.body.append(d);
+  }
+}
+X4('이벤트 훅 — 저장·커밋·claude 끝에 명령 돌리기', 'php -l · 포매터 · 테스트', openHooks);

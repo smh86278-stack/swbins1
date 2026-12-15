@@ -7,15 +7,17 @@ import time
 
 import covread
 import ide
+import idehooks
 import lochist
 import selfrev
 
 
 class Ide4:
-    def __init__(self, localdata, ide_root, ide_roots, terms, log, ai):
+    def __init__(self, localdata, ide_root, ide_roots, terms, log, ai, blocked):
         self.localdata, self.ide_root, self.ide_roots, self.terms, self.log = localdata, ide_root, ide_roots, terms, log
         self.ai = ai                                           # ai(글, 폴더, 종류, 도구, 차례 수, 모델) → ide.AiRun
         self.runs = {}                                         # AI 실행 id → 그때의 자료(⑥ 변경분 줄 등)
+        self.hooks = idehooks.Hooks(os.path.join(localdata, "ide-hooks.json"), blocked, log)
         self.lh = lochist.LocalHistory(os.path.join(localdata, "lochist"))
 
     def handle(self, name, d):
@@ -75,3 +77,20 @@ class Ide4:
 
     def do_sr_rules(self, d):
         return {"path": selfrev.make_rules(self.root(d))}
+
+    # ------------------------------------------------------ ⑧ 이벤트 훅
+    def do_hk_view(self, d):
+        return self.hooks.view(self.root(d))
+
+    def do_hk_save(self, d):
+        hs = d.get("hooks")
+        if not isinstance(hs, list) or not all(isinstance(h, dict) for h in hs):
+            raise ValueError("hooks 가 목록이 아닙니다")
+        self.hooks.save(self.root(d), hs)
+        return self.hooks.view(self.root(d))
+
+    def do_hk_fire(self, d):
+        r, path = self.root(d), str(d.get("path") or "").replace("\\", "/")
+        if path:
+            ide.resolve(r, path)
+        return {"ids": self.hooks.fire(r, str(d.get("event") or ""), path)}

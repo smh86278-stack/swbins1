@@ -1731,7 +1731,7 @@ def ide4_get():
     """4차 기능 모음 — 처음 부를 때 하나 만든다."""
     global _IDE4
     if _IDE4 is None:
-        _IDE4 = ide4.Ide4(LOCALDATA, ide_root, ide_roots, TERMS, log, ide_ai_run)
+        _IDE4 = ide4.Ide4(LOCALDATA, ide_root, ide_roots, TERMS, log, ide_ai_run, chat_runner.setup_blocked)
     return _IDE4
 
 
