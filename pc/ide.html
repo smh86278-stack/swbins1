@@ -424,6 +424,8 @@ header .ib,header a.ib,.tbar .ib,#hunkBar .ib{white-space:nowrap;flex:none}
 .ccBox h3{margin:10px 0 4px;font-size:13px} .ccBox .hd{display:flex;align-items:center;gap:8px} .ccBox .hd b{flex:1;font-size:14px}
 .ccBox table{width:100%;border-collapse:collapse} .ccBox td{padding:4px 6px;border-bottom:1px solid var(--line);vertical-align:top} .ccBox td.n{white-space:nowrap;font-family:var(--mono,Consolas,monospace)}
 .ccBox .sev{display:inline-block;padding:0 5px;border-radius:3px;font-size:11px;color:#fff;background:#8a8a8a} .ccBox .sev.critical,.ccBox .sev.high{background:#b3412f} .ccBox .sev.medium{background:#c58a2c}
+.dnc-rv{background:color-mix(in srgb,#e0a92e 10%,transparent)} .dnc-rv.sent{background:none} .dnc-rv-g{border-left:3px solid #e0a92e;margin-left:3px}
+.dnc-rv-z{margin-left:6px;padding:2px 10px;border-left:3px solid #e0a92e;background:color-mix(in srgb,#e0a92e 13%,var(--solid,#fff));color:var(--text);font:12px 'Malgun Gothic',sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;z-index:5;pointer-events:auto} .dnc-rv-z.sent{opacity:.55} #rvBtn.on{color:#b07a12;font-weight:600}
 .ccBox .ok{color:var(--muted)} .ccBox .err{color:#b3412f;white-space:pre-wrap} .ccBox a{color:inherit}
 #askBox[hidden]{display:none} #askBox .ab{background:var(--solid);color:var(--text);border:1px solid var(--line);box-shadow:0 8px 30px rgba(0,0,0,.25);width:min(620px,92vw);padding:12px 14px;display:grid;gap:8px}
 #askMsg{font-size:12.5px;white-space:pre-wrap;max-height:40vh;overflow:auto} #askIn{font:13px var(--mono);padding:6px 8px;border:1px solid var(--line);background:var(--solid);color:var(--text);outline:none;resize:vertical;min-height:30px}
@@ -449,7 +451,7 @@ header .ib,header a.ib,.tbar .ib,#hunkBar .ib{white-space:nowrap;flex:none}
   <div id="ed"><div id="editor"></div><div id="diffEd" class="bar" hidden></div>
     <div id="hunkBar" hidden aria-label="바뀐 덩어리"><b id="hkPos">—</b><button class="ib" id="hkPrev" title="앞 덩어리 (Alt+↑)">↑</button><button class="ib" id="hkNext" title="다음 덩어리 (Alt+↓)">↓</button>
       <button class="ib ok" id="hkOk" title="이 덩어리 받기 — git 에 올려 두고(stage) 왼쪽으로 넘깁니다. 파일은 그대로 (Alt+Y)">✓ 받기</button><button class="ib no" id="hkNo" title="이 덩어리 버리기 — 왼쪽 내용으로 되돌리고 저장합니다. Ctrl+Z 로 되살림 (Alt+N)">✕ 버리기</button>
-      <span class="grow"></span><button class="ib ok" id="hkOkAll" title="남은 덩어리를 모두 받기">모두 받기</button><button class="ib no" id="hkNoAll" title="남은 덩어리를 모두 버리고 저장">모두 버리기</button><button class="ib" id="hkReset" title="받은 덩어리를 모두 git 에서 내립니다 — 파일 내용은 그대로">받은 것 되돌리기</button></div><div id="revBar" hidden><span id="revLbl"></span><button class="ib" id="revRestore" title="오른쪽 지금 파일을 이 판(왼쪽) 내용으로 바꿉니다 — 저장은 직접(Ctrl+S), Ctrl+Z 로 되돌림">이 판으로 되돌리기</button><button class="ib" id="revLog" title="이 커밋을 로그에서 보기">로그에서 보기</button></div>
+      <button class="ib" id="rvBtn" title="리뷰 댓글 — 줄에 우클릭 「리뷰 댓글 달기」(Ctrl+Alt+C)로 모아 두고 여기서 한 번에 claude 로">💬 리뷰</button><span class="grow"></span><button class="ib ok" id="hkOkAll" title="남은 덩어리를 모두 받기">모두 받기</button><button class="ib no" id="hkNoAll" title="남은 덩어리를 모두 버리고 저장">모두 버리기</button><button class="ib" id="hkReset" title="받은 덩어리를 모두 git 에서 내립니다 — 파일 내용은 그대로">받은 것 되돌리기</button></div><div id="revBar" hidden><span id="revLbl"></span><button class="ib" id="revRestore" title="오른쪽 지금 파일을 이 판(왼쪽) 내용으로 바꿉니다 — 저장은 직접(Ctrl+S), Ctrl+Z 로 되돌림">이 판으로 되돌리기</button><button class="ib" id="revLog" title="이 커밋을 로그에서 보기">로그에서 보기</button></div>
     <div id="logView" hidden><div class="lbar"><b id="logTitle">로그</b><label id="logAllL"><input type="checkbox" id="logAll"> 모든 브랜치</label><input id="logQ" type="search" placeholder="메시지·이름·번호로 거르기" autocomplete="off"><button class="ib" id="logReload" title="다시 읽기">다시 읽기</button></div>
       <div class="lbody"><div id="logList"></div><div id="logDetail"></div></div></div><div id="dbView" hidden><div class="lbar"><b>DB</b><span id="dbSrc"></span><label class="dbw" title="끄면 읽기 전용(SQLite mode=ro · MySQL READ ONLY 트랜잭션)"><input type="checkbox" id="dbWrite"> 쓰기 허용</label><button class="ib" id="dbReload" title="표 목록 다시">↻</button><button class="ib" id="dbRun" title="실행 — Ctrl+Enter (고른 부분만)">▶ 실행</button><button class="ib" id="dbCsv" title="결과를 CSV 로 복사">CSV 복사</button><span id="dbStat"></span></div>
       <div class="dbody"><div id="dbTables"></div><div class="dmain"><textarea id="dbSql" spellcheck="false" placeholder="SELECT … — Ctrl+Enter 실행 (고른 부분만 돌림)"></textarea><div id="dbEdit" hidden><b>✎</b><span class="g" id="dbEdInfo"></span><button class="ib" id="dbAddRow" title="빈 줄 더하기 — 비워 둔 칸은 기본값">＋ 줄</button><button class="ib" id="dbDelRow" title="# 칸을 눌러 고른 줄 지우기 (Delete)">− 고른 줄</button><button class="ib" id="dbUndo" title="아직 안 적용한 바꾸기 모두 버리기">되돌리기</button><button class="ib" id="dbApply" title="바꾼 것을 한 트랜잭션으로 — 문장을 먼저 보여 줌">적용</button></div><div id="dbGrid"></div></div></div></div>
@@ -536,6 +538,7 @@ header .ib,header a.ib,.tbar .ib,#hunkBar .ib{white-space:nowrap;flex:none}
     <tr><td><kbd>Shift</kbd>+<kbd>F10</kbd> · <kbd>Ctrl</kbd>+<kbd>F5</kbd></td><td>실행 — 마지막 실행 구성(위 「▶」 단추). <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>F10</kbd> 고르기·만들기(package.json·composer 추천), <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F10</kbd> 지금 파일(테스트 파일이면 테스트). 터미널의 <b>파일:줄</b>을 누르면 그 줄로</td></tr>
     <tr><td>테스트 탭</td><td>unittest · pytest · phpunit 결과를 나무로 — 실패한 것 먼저, 두 번 누르면 그 줄, 「실패만 다시」</td></tr>
     <tr><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>R</kbd></td><td>.http 파일 요청 보내기(요청 위 「▶ 보내기」, <code>@이름 = 값</code> → <code>{{이름}}</code>, <code>###</code> 로 나눔) · 응답은 「⇠ 응답」 탭</td></tr>
+    <tr><td>리뷰 댓글</td><td>바뀐 파일 차이(오른쪽)나 파일에서 줄을 고르고 우클릭 「리뷰 댓글 달기」(Ctrl+Alt+C) — 줄 아래에 💬 칸으로 보이고, 줄이 밀려도 같은 코드 줄을 따라갑니다. 여러 파일에 모아 두었다가 덩어리 막대 「💬 리뷰」(명령 찾기 「리뷰 댓글」)에서 한 번에 claude 터미널 입력 칸으로(보내기는 직접 Enter) 또는 글로 복사. 보낸 것은 흐리게, 고쳐졌으면 「해결」</td></tr>
     <tr><td>Composer 점검</td><td>명령 찾기 「Composer — 보안 점검·오래된 패키지」 — <code>composer audit</code>(알려진 취약점·버려진 패키지, composer.lock 기준)과 <code>composer outdated --direct</code>(composer.json 에 직접 적은 것). 같은 큰 판은 「올리기」(update), 큰 판이 바뀌면 「큰 판으로」(require ^새판, 확인 뒤) — 터미널에서 돌림. composer 는 PATH 또는 작업 폴더의 composer.phar</td></tr>
     <tr><td>요청 ↔ 코드</td><td>명령 찾기 「cURL 붙여 넣기 → .http 요청」(크롬 개발자 도구 「Copy as cURL」 bash·cmd 둘 다) · 요청 위 「⧉ 코드로」 → PHP cURL · Guzzle · curl 명령 복사(환경 값·토큰을 넣은 채로) · 「JSON → PHP 클래스」 — 고른 글·지금 탭(응답 탭·.json)·마지막 .http 응답에서 DTO 와 fromArray() 를 만듦(PHP 8.1 readonly 또는 7.4, 이름공간)</td></tr>
     <tr><td>.http 환경·OAuth·묶음</td><td>PhpStorm 과 같은 <code>http-client.env.json</code>·<code>http-client.private.env.json</code>(비밀 값, .gitignore 에) — 파일 맨 위 「환경: … ▾」로 고르면 <code>{{host}}</code> 등에. 환경의 <code>Security.Auth.&lt;id&gt;</code>(OAuth2 — Client Credentials·Password·Authorization Code·Refresh Token)를 <code>{{$auth.token("id")}}</code> 로 쓰면 토큰을 받아 이 PC 에만 두고 만료 전에 갱신. <code>{{$uuid}} {{$timestamp}} {{$isoTimestamp}} {{$randomInt}}</code>. 요청 위 주석 <code># @name 이름</code> · <code># @set 변수 = $.data[0].id</code>(또는 <code>header 이름</code>·<code>status</code>) — 다음 요청의 <code>{{변수}}</code> 로 · <code># @assert status == 200</code> · <code>$.items.length &gt; 0</code> · <code>body contains 성공</code> · <code>ms &lt; 500</code> · <code>$.x exists</code>. 맨 위 「▶▶ 모두 보내기」 — 차례로 보내고 「묶음 결과」 탭에 통과·실패 표</td></tr>
@@ -715,6 +718,7 @@ function loadMonaco() {
         diffEd = monaco.editor.createDiffEditor($('#diffEd'), Object.assign({ originalEditable: false, renderSideBySide: true, ignoreTrimWhitespace: false, renderMarginRevertIcon: false }, common));
         for (const ed of [editor, diffEd.getModifiedEditor()]) addActions(ed);
         hunkSetup();
+        rvSetup();
         lspSetup();
         conflictSetup();
         httpSetup();
@@ -927,6 +931,7 @@ async function hunkReset() {
   t.orig.setValue(base.text || ''); t.base.staged = !!base.staged; hkIdx = 0;
   toast('받은 것을 되돌렸습니다'); info(); hunkDraw(); if (sidePane === 'chg') loadChanges();
 }
+$('#rvBtn').onclick = () => rvPanel();
 $('#hkPrev').onclick = () => hunkGo(-1); $('#hkNext').onclick = () => hunkGo(1);
 $('#hkOk').onclick = () => hunkOk(false); $('#hkNo').onclick = () => hunkNo(false);
 $('#hkOkAll').onclick = () => hunkOk(true); $('#hkNoAll').onclick = () => hunkNo(true);
@@ -1293,6 +1298,7 @@ async function show(t) {
     diffEd.getModifiedEditor().updateOptions({ readOnly: !f });
     diffEd.layout(); hkIdx = 0; hunkDraw();
   }
+  rvDrawAll();
   info();
 }
 const TAB_MARK = { log: '⎇ ', rdiff: '◷ ', tests: '▶ ', view: '⇠ ', prev: '◫ ', db: '⛁ ', set: '⚙ ', tail: '☰ ', mock: '⇄ ' };
@@ -1395,8 +1401,118 @@ async function restoreTabs() {
   const t = c && tabs.find(x => x.rootPath === c.rootPath && x.path === c.path) || tabs[tabs.length - 1];
   if (t) show(t); else drawTabs();
 }
+/* 12-15 리뷰 댓글 — diff·파일에서 여러 줄에 댓글을 모아 두었다가(작업 폴더마다 이 PC 에) 한 번에 claude 터미널 입력 칸으로.
+   줄 끝에 💬 로 보이고, 줄이 밀려도 그 줄 코드로 가까운 곳(±80줄)을 다시 찾는다. 보낸 것은 흐리게, 「해결」로 접는다 */
+const rvKey = R => 'review.' + (R || root || {}).key;
+const rvAll = R => store.get(rvKey(R), []);
+function rvSave(list, R) { store.set(rvKey(R), list.slice(-300)); rvDrawAll(); }
+const rvDecos = new Map();
+function rvSetup() {
+  for (const ed of [editor, diffEd.getModifiedEditor()]) {
+    rvDecos.set(ed, ed.createDecorationsCollection([]));
+    let tm = 0; const soon = () => { clearTimeout(tm); tm = setTimeout(() => rvDraw(ed), 300); };
+    ed.onDidChangeModel(soon); ed.onDidChangeModelContent(soon);
+    ed.addAction({ id: 'dnc-review-add', label: '리뷰 댓글 달기(모아서 보내기)', contextMenuGroupId: 'navigation', contextMenuOrder: 0.5,
+      keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyMod.Alt | monaco.KeyCode.KeyC], run: e => rvAdd(e) });
+  }
+}
+function rvFind(m, n) {                                     // 댓글이 가리킬 지금 줄 — 같은 코드가 있는 가장 가까운 줄(없으면 원래 번호, moved)
+  const want = n.code, max = m.getLineCount(), at = Math.min(Math.max(1, n.line), max);
+  if (!want || m.getLineContent(at).trim() === want) return { line: at, moved: false };
+  for (let d = 1; d <= 80; d++) for (const l of [at - d, at + d]) if (l >= 1 && l <= max && m.getLineContent(l).trim() === want) return { line: l, moved: false };
+  return { line: at, moved: true };
+}
+function rvDraw(ed) {
+  const c = rvDecos.get(ed), m = ed && ed.getModel(), t = cur; if (!c) return;
+  if (!m || !t || !(t.kind === 'file' || t.kind === 'diff') || m !== (files[t.id] || {}).model) { c.set([]); rvZones(ed, []); return; }
+  const R = roots.find(x => x.key === t.root);
+  const items = rvAll(R).filter(n => n.path === t.path && !n.done).map(n => Object.assign({}, n, { pos: rvFind(m, n) }));
+  c.set(items.map(n => ({ range: new monaco.Range(n.pos.line, 1, n.pos.line, 1), options: { isWholeLine: true, className: n.sent ? 'dnc-rv sent' : 'dnc-rv',
+    linesDecorationsClassName: 'dnc-rv-g', hoverMessage: { value: '**리뷰 댓글**' + (n.sent ? ' (보냄)' : '') + '\n\n' + n.text } } })));
+  rvZones(ed, items);
+}
+function rvZones(ed, items) {                            // 줄 아래 댓글 칸 — 누르면 고치기
+  ed.changeViewZones(acc => {
+    for (const id of ed._rvZones || []) acc.removeZone(id);
+    ed._rvZones = items.map(n => {
+      const d = el('div', 'dnc-rv-z' + (n.sent ? ' sent' : ''), '💬 ' + (n.sent ? '(보냄) ' : '') + (n.pos.moved ? '(줄이 바뀌어 원래 번호에 둠) ' : '') + n.text.replace(/\s+/g, ' ').slice(0, 200));
+      d.title = '눌러서 고치기 · 지우기는 「💬 리뷰」'; d.onmousedown = e => { e.preventDefault(); e.stopPropagation(); ed.setPosition({ lineNumber: n.pos.line, column: 1 }); rvAdd(ed); };
+      return acc.addZone({ afterLineNumber: n.pos.line, heightInLines: 1.4, domNode: d, suppressMouseDown: false });
+    });
+  });
+}
+function rvDrawAll() {
+  if (editor) rvDraw(editor); if (diffEd) rvDraw(diffEd.getModifiedEditor());
+  const b = $('#rvBtn'), n = root ? rvAll().filter(x => !x.sent && !x.done).length : 0;
+  if (b) { b.textContent = '💬 리뷰' + (n ? ' ' + n : ''); b.classList.toggle('on', !!n); }
+}
+async function rvAdd(ed) {
+  const t = cur, m = ed.getModel(), sel = ed.getSelection();
+  if (!t || !(t.kind === 'file' || t.kind === 'diff') || !m || m !== (files[t.id] || {}).model) { toast('작업 폴더의 파일·바뀐 파일 차이(오른쪽)에서 달 수 있습니다'); return; }
+  const a = sel.startLineNumber, b = sel.endColumn === 1 && sel.endLineNumber > a ? sel.endLineNumber - 1 : sel.endLineNumber;
+  const R = roots.find(x => x.key === t.root), list = rvAll(R);
+  const old = list.find(n => n.path === t.path && !n.sent && !n.done && rvFind(m, n).line === a);
+  const text = await askText(t.path + ':' + a + (b > a ? '-' + b : '') + ' — 무엇을 고칠까요? (모아 두었다가 「💬 리뷰」에서 한 번에 보냅니다' + (old ? ', 비우면 이 댓글을 지움' : '') + ')', old ? old.text : '', { multi: true });
+  if (text == null) return;
+  if (old) { if (text.trim()) old.text = text.trim(); else list.splice(list.indexOf(old), 1); }
+  else if (text.trim()) list.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), path: t.path, line: a, end: b,
+    code: m.getLineContent(a).trim().slice(0, 200), snip: m.getValueInRange({ startLineNumber: a, startColumn: 1, endLineNumber: b, endColumn: m.getLineMaxColumn(b) }).slice(0, 1500),
+    text: text.trim(), at: Date.now() });
+  rvSave(list, R);
+}
+function rvText(list) {
+  return '아래 리뷰 댓글대로 고쳐 주세요(파일을 열어 지금 내용을 확인한 뒤, 줄 번호는 달 때 기준):\n\n' + list.map((n, i) => (i + 1) + '. @' + n.path + ' ' + n.line + (n.end > n.line ? '-' + n.end : '') + '번째 줄 — ' + n.text +
+    (n.snip ? '\n```\n' + n.snip.split('\n').slice(0, 12).join('\n') + '\n```' : '')).join('\n\n') + '\n';
+}
+function rvPanel() {
+  if (!root) { toast('왼쪽에서 작업 폴더를 먼저 고르세요'); return; }
+  const R = root, box = el('div', 'ccBox'), cb = el('div', 'cb'), hd = el('div', 'hd'), x = el('button', 'ib', '닫기'), body = el('div'), ft = el('div', 'hd');
+  cb.append(hd, body, ft); box.append(cb); document.body.append(box);
+  const close = () => { box.remove(); document.removeEventListener('keydown', esc, true); };
+  const esc = e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+  x.onclick = close; box.onmousedown = e => { if (e.target === box) close(); }; document.addEventListener('keydown', esc, true);
+  let showDone = false;
+  const draw = () => {
+    const list = rvAll(R), fresh = list.filter(n => !n.sent && !n.done), wait = list.filter(n => n.sent && !n.done), done = list.filter(n => n.done);
+    hd.replaceChildren(el('b', '', '리뷰 댓글 — ' + R.name), x);
+    body.replaceChildren();
+    if (!list.length) body.append(el('div', 'ok', '아직 없어요 — diff 오른쪽이나 파일에서 줄을 고르고 우클릭 「리뷰 댓글 달기」(Ctrl+Alt+C). 여러 파일에 달아 두었다가 여기서 한 번에 보냅니다'));
+    const sec = (title, items, kind) => {
+      if (!items.length) return;
+      body.append(el('h3', '', title + ' ' + items.length + '개'));
+      const tb = el('table');
+      for (const n of items) {
+        const tr = el('tr'), t1 = el('td', 'n'), go = el('a', '', n.path + ':' + n.line), t2 = el('td', '', n.text), t3 = el('td', 'n');
+        go.href = '#'; go.onclick = e => { e.preventDefault(); close(); openFile(n.path, false, n.line, R); };
+        t1.append(go);
+        const btn = (label, fn) => { const b = el('button', 'ib', label); b.onclick = () => { fn(); rvSave(list, R); draw(); }; t3.append(b); };
+        if (kind === 'wait') btn('해결', () => { n.done = Date.now(); });
+        if (kind === 'done') btn('다시 열기', () => { delete n.done; delete n.sent; });
+        if (kind === 'fresh') btn('고치기', async () => { const v = await askText(n.path + ':' + n.line, n.text, { multi: true }); if (v && v.trim()) { n.text = v.trim(); rvSave(list, R); draw(); } });
+        btn('지우기', () => list.splice(list.indexOf(n), 1));
+        tr.append(t1, t2, t3); tb.append(tr);
+      }
+      body.append(tb);
+    };
+    sec('새 댓글', fresh, 'fresh'); sec('보내고 해결 기다리는 것', wait, 'wait');
+    if (done.length) { const tg = el('button', 'ib', showDone ? '해결한 것 숨기기' : '해결한 것 ' + done.length + '개 보기'); tg.onclick = () => { showDone = !showDone; draw(); }; body.append(tg); if (showDone) sec('해결', done, 'done'); }
+    const send = el('button', 'ib ok', 'claude 터미널로 보내기'), copy = el('button', 'ib', '글로 복사');
+    send.disabled = copy.disabled = !fresh.length;
+    send.title = '새 댓글을 한 글로 묶어 claude 입력 칸에 붙여 넣습니다(보내기는 직접 Enter)';
+    send.onclick = () => {
+      const t = claudeTerm(); if (!t) { toast('claude 터미널이 없습니다 — 아래 「claude 열기」를 먼저 누르세요'); return; }
+      tsend(t, 'i\x1b[200~' + rvText(fresh) + '\x1b[201~');
+      const now = Date.now(); fresh.forEach(n => n.sent = now); rvSave(list, R);
+      close(); fold(false); showT(t); toast('claude 입력 칸에 붙여 넣었습니다 — 확인하고 Enter · 고쳐지면 「💬 리뷰」에서 「해결」');
+    };
+    copy.onclick = () => { lastCode = rvText(fresh); navigator.clipboard.writeText(lastCode).then(() => toast('복사했습니다 — 메신저 대화 등에 붙여 넣으세요'), () => toast('복사하지 못했습니다')); };
+    ft.replaceChildren(el('span', 'grow'), copy, send); ft.style.marginTop = '10px';
+  };
+  draw();
+}
+const claudeTerm = () => (curT && curT.alive && /claude|이어 하기/.test(curT.title)) ? curT : terms.find(x => x.alive && /claude|이어 하기/.test(x.title));
 async function toClaude(ed) {                                    // 고른 줄 + 코멘트를 claude 터미널 입력 칸에 붙여 넣는다(보내기는 사람이 Enter)
-  const t = (curT && curT.alive && /claude|이어 하기/.test(curT.title)) ? curT : terms.find(x => x.alive && /claude|이어 하기/.test(x.title));
+  const t = claudeTerm();
   if (!t) { toast('claude 터미널이 없습니다 — 아래 「claude 열기」를 먼저 누르세요'); return; }
   const sel = ed.getSelection(), m = ed.getModel(); if (!sel || !m || !cur) return;
   const a = sel.startLineNumber, b = sel.endColumn === 1 && sel.endLineNumber > a ? sel.endLineNumber - 1 : sel.endLineNumber;
@@ -4192,7 +4308,7 @@ function cmdItems() {
     T('이 줄을 고친 커밋 보기', '', lineCommit), T('브랜치 바꾸기', 'Ctrl+Shift+`', () => quickOpen('branch')),
     T('stash — 넣어 두기·꺼내기', '', () => quickOpen('stash')), T('로컬 기록(저장 때 남은 판)', '', () => quickOpen('hist')),
     T('실행 — 마지막 구성', 'Shift+F10', runLast), T('실행 구성 고르기·만들기', 'Alt+Shift+F10', () => quickOpen('run')), T('지금 파일 실행·테스트', 'Ctrl+Shift+F10', runHere),
-    T('설정(편집기·EditorConfig)', 'Ctrl+Alt+S · Ctrl+,', openSettings), T('DB — MySQL 연결', '', () => quickOpen('mysql')), T('로그 보기', '로그 파일 따라가기·거르기·합치기', () => { tlAddTo = null; quickOpen('logs'); }), T('Composer — 보안 점검·오래된 패키지', 'composer audit · outdated → 올리기', composerCheck), T('JSON → PHP 클래스', '고른 글·이 탭·마지막 .http 응답 → DTO(fromArray)', jsonToClass), T('cURL 붙여 넣기 → .http 요청', '크롬 「Copy as cURL」(bash·cmd)도', curlPaste), T('.http 요청 → 코드로 복사', 'PHP cURL · Guzzle · curl', () => httpCodeCopy()), T('Mock API', '가짜 API 서버 — 규칙·지연·오류·요청 기록·웹훅', () => openMock()), T('Mock — 마지막 .http 응답으로 규칙 만들기', '', mkFromHttp), T('DB — SQLite 파일 열기', '트리에서 .db·.sqlite', () => quickOpen('file')),
+    T('설정(편집기·EditorConfig)', 'Ctrl+Alt+S · Ctrl+,', openSettings), T('DB — MySQL 연결', '', () => quickOpen('mysql')), T('로그 보기', '로그 파일 따라가기·거르기·합치기', () => { tlAddTo = null; quickOpen('logs'); }), T('리뷰 댓글 — 모아 보기·claude 로 보내기', '줄 우클릭 「리뷰 댓글 달기」 Ctrl+Alt+C', rvPanel), T('Composer — 보안 점검·오래된 패키지', 'composer audit · outdated → 올리기', composerCheck), T('JSON → PHP 클래스', '고른 글·이 탭·마지막 .http 응답 → DTO(fromArray)', jsonToClass), T('cURL 붙여 넣기 → .http 요청', '크롬 「Copy as cURL」(bash·cmd)도', curlPaste), T('.http 요청 → 코드로 복사', 'PHP cURL · Guzzle · curl', () => httpCodeCopy()), T('Mock API', '가짜 API 서버 — 규칙·지연·오류·요청 기록·웹훅', () => openMock()), T('Mock — 마지막 .http 응답으로 규칙 만들기', '', mkFromHttp), T('DB — SQLite 파일 열기', '트리에서 .db·.sqlite', () => quickOpen('file')),
     T('디버그 시작', 'Shift+F9', () => dbgStart()), T('PHP 웹 요청 받기 ' + (phpWeb.on ? '끄기' : '켜기'), '', () => { pane('dbg'); phpWebToggle(); }), T('PHP 내장 웹 서버로 띄우기(디버그)', '', () => { pane('dbg'); phpServe(); }), T('PHP 웹 디버그 — php.ini 줄', '', phpIni), T('디버그 칸', 'Alt+5', () => pane('dbg')), T('중단점 모두 보기', '', () => pane('dbg')),
     T('AI — 고른 부분 claude 에 묻기', 'Ctrl+Alt+Q', () => editor && aiAsk(editor)), T('AI — 고른 부분 고쳐 줘', 'Ctrl+Alt+I', () => editor && aiFix(editor)), T('AI 칸', '', () => { drawer('side'); pane('ai'); }),
     T('리팩터링 — 메서드 뽑기', 'Ctrl+Alt+M', () => editor && refactorDo(editor, 'method')), T('리팩터링 — 변수 뽑기', 'Ctrl+Alt+V', () => editor && refactorDo(editor, 'var')), T('리팩터링 — 변수 인라인', 'Ctrl+Alt+N', () => editor && refactorDo(editor, 'inline')), T('리팩터링 — 인자 바꾸기', 'Ctrl+F6', () => editor && sigDo(editor)), T('리팩터링 — 다른 파일로 옮기기', 'F6', () => editor && moveDo(editor)), T('AI 이어 쓰기', 'Alt+\\', () => editor && aiInline(editor)),
