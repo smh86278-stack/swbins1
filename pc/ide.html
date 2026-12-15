@@ -428,6 +428,8 @@ header .ib,header a.ib,.tbar .ib,#hunkBar .ib{white-space:nowrap;flex:none}
 .dnc-rv-z{margin-left:6px;padding:2px 10px;border-left:3px solid #e0a92e;background:color-mix(in srgb,#e0a92e 13%,var(--solid,#fff));color:var(--text);font:12px 'Malgun Gothic',sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;z-index:5;pointer-events:auto} .dnc-rv-z.sent{opacity:.55} #rvBtn.on{color:#b07a12;font-weight:600}
 .ccBox .ccnav{display:flex;gap:4px;margin:6px 0;border-bottom:1px solid var(--line);padding-bottom:6px} .ccBox .ccnav .on{font-weight:700;border-bottom:2px solid var(--spine)}
 .ccBox td.cmd,.ccBox div.cmd{font-family:Consolas,monospace;font-size:11.5px;word-break:break-all;white-space:pre-wrap} .ccBox .good{color:#3a7d44} .ccBox details{margin:4px 0}
+.profbox{width:min(1100px,96vw)!important} .profbox .hd input:not([type=checkbox]){width:14em} .profbox th{text-align:left;cursor:pointer;font-weight:600;padding:3px 6px;border-bottom:2px solid var(--line)} .profbox th.on{color:var(--spine)}
+.profbox tr.sel{background:color-mix(in srgb,var(--spine) 12%,transparent)} .profbox tr{cursor:pointer} .pbar{height:3px;background:#c58a2c;margin-top:2px} .profdet{margin-top:8px;border-top:1px solid var(--line);padding-top:4px} .profdet a{margin-right:10px;color:inherit}
 .planbox{width:min(980px,96vw)!important} .planlines{font:12.5px/1.55 Consolas,'Malgun Gothic',monospace;border:1px solid var(--line);max-height:58vh;overflow:auto}
 .planlines .pl{display:flex;gap:8px;cursor:pointer;padding:0 6px} .planlines .pl:hover{background:color-mix(in srgb,var(--spine) 10%,transparent)} .planlines .pl.has{background:color-mix(in srgb,#e0a92e 14%,transparent)}
 .planlines .pl.h .tx{font-weight:700} .planlines .n{flex:none;width:3em;text-align:right;color:var(--muted);user-select:none} .planlines .tx{white-space:pre-wrap;word-break:break-word}
@@ -544,6 +546,7 @@ header .ib,header a.ib,.tbar .ib,#hunkBar .ib{white-space:nowrap;flex:none}
     <tr><td><kbd>Shift</kbd>+<kbd>F10</kbd> · <kbd>Ctrl</kbd>+<kbd>F5</kbd></td><td>실행 — 마지막 실행 구성(위 「▶」 단추). <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>F10</kbd> 고르기·만들기(package.json·composer 추천), <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F10</kbd> 지금 파일(테스트 파일이면 테스트). 터미널의 <b>파일:줄</b>을 누르면 그 줄로</td></tr>
     <tr><td>테스트 탭</td><td>unittest · pytest · phpunit 결과를 나무로 — 실패한 것 먼저, 두 번 누르면 그 줄, 「실패만 다시」</td></tr>
     <tr><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>R</kbd></td><td>.http 파일 요청 보내기(요청 위 「▶ 보내기」, <code>@이름 = 값</code> → <code>{{이름}}</code>, <code>###</code> 로 나눔) · 응답은 「⇠ 응답」 탭</td></tr>
+    <tr><td>PHP 프로파일</td><td>PHP 파일을 열고 명령 찾기 「PHP 프로파일 — 지금 파일 재기」(Xdebug profile 모드로 터미널에서, 결과는 작업대 데이터 profiles 폴더) → 「PHP 프로파일 보기」(그 폴더와 작업 폴더 맨 위의 cachegrind.out.*, .gz 도). 함수마다 호출 수·자기 시간·포함 시간·메모리, 머리를 눌러 정렬·찾기·내장 함수 빼기, 줄을 누르면 부른 쪽·불린 쪽과 「코드 열기」</td></tr>
     <tr><td>계획 검토</td><td>작업대 터미널의 claude 가 계획 모드(Shift+Tab 두 번)에서 계획을 내면 창이 바로 열립니다 — 줄을 눌러 메모, 「승인」(진행) · 「고쳐서 다시」(메모를 Claude 에게, 고친 계획이 다시 옴) · 「터미널에서 정하기」. 30분 안에 답이 없으면 터미널의 평소 질문으로. 명령 찾기 「계획 검토 열기」</td></tr>
     <tr><td>웹훅 받기</td><td>Mock API 탭이 웹훅 수신기 — 받은 요청은 메신저를 다시 켜도 남고(최근 300), 요청을 눌러 「다시 보내기」(메서드·헤더·본문 그대로 내 앱 주소로) · 「서명 확인」(비밀 키로 HMAC — hex·GitHub sha256=·base64(Shopify·카페24 류)·Stripe t=,v1=). 127.0.0.1 에만 열리니 바깥 서비스의 웹훅은 그쪽 「테스트 보내기」 대신 .http 로 흉내 내세요</td></tr>
     <tr><td>Claude Code 설정</td><td>명령 찾기 「Claude Code 설정」 — 훅(사용자·프로젝트·이 PC 만, 추가·지우기, 고치기 전 *.dnc-bak), MCP 서버(<code>claude mcp</code> 로 추가·지우기·연결 시험, env·헤더 값은 안 보임), 에이전트(.claude/agents 만들기·고치기), 권한 목록 보기</td></tr>
@@ -2642,6 +2645,72 @@ async function httpCodeCopy(m, line) {
   catch (e) { toast(e.message); }
 }
 let lastCode = '';
+/* 12-15 ⑬ Xdebug 프로파일 — 지금 PHP 파일을 profile 모드로 재고(터미널), cachegrind 파일을 표로: 자기·포함 시간·메모리·호출 수·부른 쪽·불린 쪽 */
+async function profRun() {
+  const t = cur; if (!t || t.kind !== 'file' || !/\.php$/i.test(t.path)) { toast('재어 볼 PHP 파일을 열고 해 주세요'); return; }
+  const args = await askText(t.path + ' 을(를) Xdebug 프로파일로 돌립니다 — 인자(없으면 비움)', ''); if (args == null) return;
+  const R = roots.find(x => x.key === t.root) || root;
+  try { const r = await post('/api/ide/prof', { root: R.key, act: 'cmd', path: t.path, args }); runCfg({ name: '⏱ ' + t.path.split('/').pop(), cmd: r.cmd }, R); toast('끝나면 명령 찾기 「PHP 프로파일 보기」 — 맨 위가 방금 것'); } catch (e) { toast(e.message); }
+}
+async function profList() {
+  const R = root; if (!R) { toast('왼쪽에서 작업 폴더를 먼저 고르세요'); return; }
+  let v; try { v = await post('/api/ide/prof', { root: R.key, act: 'list' }); } catch (e) { toast(e.message); return; }
+  if (!v.files.length) { toast('프로파일 파일이 없습니다 — PHP 파일을 열고 「PHP 프로파일 — 지금 파일 재기」, 또는 cachegrind.out.* 를 작업 폴더에 두세요'); return; }
+  const box = el('div', 'ccBox'), cb = el('div', 'cb'), hd = el('div', 'hd'), x = el('button', 'ib', '닫기');
+  hd.append(el('b', '', 'PHP 프로파일 고르기'), x); cb.append(hd); box.append(cb); document.body.append(box);
+  const close = () => box.remove(); x.onclick = close; box.onmousedown = e => { if (e.target === box) close(); };
+  const tb = el('table');
+  for (const f of v.files) {
+    const tr = el('tr'), a = el('a', '', f.name); a.href = '#';
+    a.onclick = e => { e.preventDefault(); close(); profView(R, f.path); };
+    const t1 = el('td', 'n'); t1.append(a);
+    tr.append(t1, el('td', 'n', new Date(f.mtime * 1000).toLocaleString()), el('td', 'n', (f.size / 1024).toFixed(0) + 'KB'), el('td', 'ok', f.dir)); tb.append(tr);
+  }
+  cb.append(tb);
+}
+async function profView(R, path) {
+  let p; toast('읽는 중…'); try { p = await post('/api/ide/prof', { root: R.key, act: 'open', path }); } catch (e) { toast(e.message); return; }
+  const box = el('div', 'ccBox'), cb = el('div', 'cb profbox'), hd = el('div', 'hd'), x = el('button', 'ib', '닫기'), q = el('input'), hideInt = el('label'), body = el('div'), det = el('div', 'profdet');
+  const ck = el('input'); ck.type = 'checkbox'; hideInt.append(ck, ' PHP 내장 함수 빼기'); q.placeholder = '함수·파일 찾기';
+  const ti = 0, mi = p.events.indexOf('메모리'), tot = p.total[ti] || 1;
+  const ms = v => (v * p.scale[ti]).toFixed(v * p.scale[ti] < 10 ? 2 : 0) + 'ms', kb = v => mi < 0 ? '' : (v * p.scale[mi]).toFixed(0) + 'KB';
+  hd.append(el('b', '', '프로파일 — ' + (p.cmd || path).split(/[\\/]/).pop() + ' · 전체 ' + ms(tot) + ' · 함수 ' + p.count + '개'), q, hideInt, x);
+  cb.append(hd, el('div', 'ok', p.creator + ' · ' + path), body, det); box.append(cb); document.body.append(box);
+  const close = () => { box.remove(); document.removeEventListener('keydown', esc, true); };
+  const esc = e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+  x.onclick = close; document.addEventListener('keydown', esc, true);
+  let sortK = 'incl', pick = -1;
+  const rel = (f) => f.file && !f.file.startsWith('php:internal') ? f.file : '';
+  const open = (f) => { const fp = rel(f); if (!fp) return; const rr = String(R.path).replace(/\\/g, '/').toLowerCase(), ff = fp.replace(/\\/g, '/');
+    if (!ff.toLowerCase().startsWith(rr + '/')) { toast('작업 폴더 밖 파일입니다: ' + fp); return; } close(); openFile(ff.slice(rr.length + 1), false, f.line || 1, R); };
+  const draw = () => {
+    const needle = q.value.trim().toLowerCase();
+    let fs = p.funcs.map((f, i) => Object.assign({ i }, f)).filter(f => (!ck.checked || !f.internal) && (!needle || (f.name + ' ' + f.file).toLowerCase().includes(needle)));
+    const key = { incl: f => -f.incl[ti], self: f => -f.self[ti], calls: f => -f.calls, mem: f => mi < 0 ? 0 : -f.incl[mi], name: f => f.name }[sortK];
+    fs.sort((a, b) => { const x2 = key(a), y2 = key(b); return x2 < y2 ? -1 : x2 > y2 ? 1 : 0; });
+    const tb = el('table'), hr = el('tr');
+    for (const [k, label] of [['name', '함수'], ['calls', '호출'], ['self', '자기 시간'], ['incl', '포함 시간'], ['mem', '메모리(포함)']]) { const th = el('th', sortK === k ? 'on' : '', label); th.onclick = () => { sortK = k; draw(); }; hr.append(th); }
+    tb.append(hr);
+    for (const f of fs.slice(0, 300)) {
+      const tr = el('tr', pick === f.i ? 'sel' : ''), bar = el('div', 'pbar'); bar.style.width = Math.max(1, Math.round(100 * f.incl[ti] / tot)) + '%';
+      const n = el('td', 'n'); n.append(el('div', '', f.name), el('div', 'ok', (rel(f) ? rel(f).split(/[\\/]/).pop() + ':' + f.line : '내장')));
+      const inc = el('td', 'n'); inc.append(ms(f.incl[ti]) + ' · ' + (100 * f.incl[ti] / tot).toFixed(1) + '%', bar);
+      tr.append(n, el('td', 'n', String(f.calls)), el('td', 'n', ms(f.self[ti]) + ' · ' + (100 * f.self[ti] / tot).toFixed(1) + '%'), inc, el('td', 'n', mi < 0 ? '' : kb(f.incl[mi])));
+      tr.onclick = () => { pick = f.i; draw(); detail(f); }; tb.append(tr);
+    }
+    body.replaceChildren(tb);
+  };
+  const detail = (f) => {
+    det.replaceChildren(el('h3', '', f.name + ' — 호출 ' + f.calls + '번 · 자기 ' + ms(f.self[ti]) + ' · 포함 ' + ms(f.incl[ti])));
+    if (rel(f)) { const o = el('button', 'ib', '코드 열기 ' + rel(f).split(/[\\/]/).pop() + ':' + f.line); o.onclick = () => open(f); det.append(o); }
+    for (const [title, list] of [['부른 쪽', f.callers], ['불린 쪽(포함 시간 큰 순)', f.callees]]) {
+      if (!list.length) continue;
+      det.append(el('div', 'ok', title));
+      for (const c of list) { const a = el('a', '', c.name + ' · ' + c.calls + '번 · ' + ms(c.cost[ti])); a.href = '#'; a.onclick = e => { e.preventDefault(); if (c.i >= 0) { pick = c.i; draw(); detail(p.funcs[c.i] && Object.assign({ i: c.i }, p.funcs[c.i])); } }; det.append(a, ' '); }
+    }
+  };
+  q.oninput = draw; ck.onchange = draw; draw();
+}
 /* 12-15 ③ 계획 검토 — 터미널 claude 가 계획 모드를 끝내려 할 때(ExitPlanMode 훅) 계획을 여기서 보고 줄마다 메모 → 승인 · 고쳐서 다시 · 터미널에서 */
 let planOpen = '';
 async function planReview(t) {
@@ -4484,7 +4553,7 @@ function cmdItems() {
     T('이 줄을 고친 커밋 보기', '', lineCommit), T('브랜치 바꾸기', 'Ctrl+Shift+`', () => quickOpen('branch')),
     T('stash — 넣어 두기·꺼내기', '', () => quickOpen('stash')), T('로컬 기록(저장 때 남은 판)', '', () => quickOpen('hist')),
     T('실행 — 마지막 구성', 'Shift+F10', runLast), T('실행 구성 고르기·만들기', 'Alt+Shift+F10', () => quickOpen('run')), T('지금 파일 실행·테스트', 'Ctrl+Shift+F10', runHere),
-    T('설정(편집기·EditorConfig)', 'Ctrl+Alt+S · Ctrl+,', openSettings), T('DB — MySQL 연결', '', () => quickOpen('mysql')), T('로그 보기', '로그 파일 따라가기·거르기·합치기', () => { tlAddTo = null; quickOpen('logs'); }), T('계획 검토 열기', '터미널 claude 가 낸 계획 — 줄마다 메모 · 승인 · 고쳐서 다시', () => planReview()), T('Claude Code 설정 — 훅·MCP·에이전트·권한', '연결 시험 · 추가 · 지우기', ccPanel), T('리뷰 댓글 — 모아 보기·claude 로 보내기', '줄 우클릭 「리뷰 댓글 달기」 Ctrl+Alt+C', rvPanel), T('Composer — 보안 점검·오래된 패키지', 'composer audit · outdated → 올리기', composerCheck), T('JSON → PHP 클래스', '고른 글·이 탭·마지막 .http 응답 → DTO(fromArray)', jsonToClass), T('cURL 붙여 넣기 → .http 요청', '크롬 「Copy as cURL」(bash·cmd)도', curlPaste), T('.http 요청 → 코드로 복사', 'PHP cURL · Guzzle · curl', () => httpCodeCopy()), T('Mock API', '가짜 API 서버 — 규칙·지연·오류·요청 기록·웹훅', () => openMock()), T('Mock — 마지막 .http 응답으로 규칙 만들기', '', mkFromHttp), T('DB — SQLite 파일 열기', '트리에서 .db·.sqlite', () => quickOpen('file')),
+    T('설정(편집기·EditorConfig)', 'Ctrl+Alt+S · Ctrl+,', openSettings), T('DB — MySQL 연결', '', () => quickOpen('mysql')), T('로그 보기', '로그 파일 따라가기·거르기·합치기', () => { tlAddTo = null; quickOpen('logs'); }), T('PHP 프로파일 — 지금 파일 재기', 'Xdebug profile 모드로 터미널에서', profRun), T('PHP 프로파일 보기', 'cachegrind.out.* — 자기·포함 시간·호출', profList), T('계획 검토 열기', '터미널 claude 가 낸 계획 — 줄마다 메모 · 승인 · 고쳐서 다시', () => planReview()), T('Claude Code 설정 — 훅·MCP·에이전트·권한', '연결 시험 · 추가 · 지우기', ccPanel), T('리뷰 댓글 — 모아 보기·claude 로 보내기', '줄 우클릭 「리뷰 댓글 달기」 Ctrl+Alt+C', rvPanel), T('Composer — 보안 점검·오래된 패키지', 'composer audit · outdated → 올리기', composerCheck), T('JSON → PHP 클래스', '고른 글·이 탭·마지막 .http 응답 → DTO(fromArray)', jsonToClass), T('cURL 붙여 넣기 → .http 요청', '크롬 「Copy as cURL」(bash·cmd)도', curlPaste), T('.http 요청 → 코드로 복사', 'PHP cURL · Guzzle · curl', () => httpCodeCopy()), T('Mock API', '가짜 API 서버 — 규칙·지연·오류·요청 기록·웹훅', () => openMock()), T('Mock — 마지막 .http 응답으로 규칙 만들기', '', mkFromHttp), T('DB — SQLite 파일 열기', '트리에서 .db·.sqlite', () => quickOpen('file')),
     T('디버그 시작', 'Shift+F9', () => dbgStart()), T('PHP 웹 요청 받기 ' + (phpWeb.on ? '끄기' : '켜기'), '', () => { pane('dbg'); phpWebToggle(); }), T('PHP 내장 웹 서버로 띄우기(디버그)', '', () => { pane('dbg'); phpServe(); }), T('PHP 웹 디버그 — php.ini 줄', '', phpIni), T('디버그 칸', 'Alt+5', () => pane('dbg')), T('중단점 모두 보기', '', () => pane('dbg')),
     T('AI — 고른 부분 claude 에 묻기', 'Ctrl+Alt+Q', () => editor && aiAsk(editor)), T('AI — 고른 부분 고쳐 줘', 'Ctrl+Alt+I', () => editor && aiFix(editor)), T('AI 칸', '', () => { drawer('side'); pane('ai'); }),
     T('리팩터링 — 메서드 뽑기', 'Ctrl+Alt+M', () => editor && refactorDo(editor, 'method')), T('리팩터링 — 변수 뽑기', 'Ctrl+Alt+V', () => editor && refactorDo(editor, 'var')), T('리팩터링 — 변수 인라인', 'Ctrl+Alt+N', () => editor && refactorDo(editor, 'inline')), T('리팩터링 — 인자 바꾸기', 'Ctrl+F6', () => editor && sigDo(editor)), T('리팩터링 — 다른 파일로 옮기기', 'F6', () => editor && moveDo(editor)), T('AI 이어 쓰기', 'Alt+\\', () => editor && aiInline(editor)),

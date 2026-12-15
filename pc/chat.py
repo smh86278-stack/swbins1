@@ -66,6 +66,7 @@ import httpcoll                                           # 12-15 .http 환경 �
 import composerchk                                        # 12-15 composer audit · outdated
 import portwatch                                          # 12-15 작업이 연 포트
 import ccconfig                                           # 12-15 Claude Code 설정(훅·MCP·에이전트)
+import cachegrind                                         # 12-15 Xdebug 프로파일 보기
 from html import escape as html_escape
 import ide                                                # 작업대(IDE, 12-01) — 작업 폴더 파일 트리·읽기
 import dbgp                                               # Ⓘ6 PHP 디버거(Xdebug DBGp ↔ 화면 DAP)
@@ -3810,6 +3811,29 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 try:
                     return self._send(200, ide_logs_edit(data))
                 except ValueError as e:
+                    return self._send(400, {"error": str(e)})
+            if u.path == "/api/ide/prof":                                           # 12-15 Xdebug 프로파일 {root, act: list|open|cmd, path, args}
+                if not ide_on():
+                    return self._send(403, {"error": "작업대가 꺼져 있습니다 — 메신저 설정에서 켜 주세요"})
+                try:
+                    rp = ide_root(data.get("root"))
+                    pdir = os.path.join(LOCALDATA, "profiles")
+                    act = data.get("act") or "list"
+                    if act == "cmd":
+                        f = ide.resolve(rp, data.get("path") or "")
+                        if not os.path.isfile(f) or not f.lower().endswith(".php"):
+                            raise ValueError("PHP 파일을 열고 해 주세요")
+                        log("[작업대] PHP 프로파일 %s" % f)
+                        return self._send(200, {"cmd": cachegrind.profile_cmd(dbgp.php_info(), pdir, f.replace("\\", "/"), data.get("args") or ""), "dir": pdir})
+                    found = cachegrind.find([pdir, rp])
+                    if act == "open":
+                        want = os.path.normcase(os.path.abspath(str(data.get("path") or "")))
+                        hit = next((x for x in found if os.path.normcase(os.path.abspath(x["path"])) == want), None)
+                        if not hit:
+                            raise ValueError("목록에 없는 파일입니다")
+                        return self._send(200, cachegrind.summary(hit["path"]))
+                    return self._send(200, {"files": found, "dir": pdir})
+                except (ValueError, OSError) as e:
                     return self._send(400, {"error": str(e)})
             if u.path == "/api/ide/cc":                                             # 12-15 Claude Code 설정 {root, act, …}
                 if not ide_on():
