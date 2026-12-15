@@ -81,6 +81,7 @@ import mock                                               # 2차 ③ 작업대 M
 import todos                                              # 12-11 칸반 「할 일」 — 내 할 일 · Jira 가져오기 · 시간 기록
 import activity                                           # 12-15 창·앱 사용 시간(켜야 기록, 이 PC 에만)
 import intercept                                          # 12-15 ⑨ 작업대 HTTP 가로채기 프록시 — 127.0.0.1, 기록은 메모리에만
+import apishape                                           # 12-15 ④-2 외부 API 응답 모양 변화 감지 — 필드·타입만 남김
 import dncmcp                                             # 12-15 ④-1 D&C 를 Claude Code 도구로(MCP) — 읽기만
 import webprev                                            # 12-15 ⑥ 작업대 미리 보기 브라우저 칸 — localhost 개발 서버를 탭 안에서
 
@@ -1771,6 +1772,8 @@ def ide_log_ok(path):
 
 MOCK = mock.Mock(os.path.join(LOCALDATA, "ide-mock.json"), os.path.join(LOCALDATA, "ide-mock-log.jsonl"))
 ICPT = intercept.Intercept(os.path.join(LOCALDATA, "ide-intercept.json"), block=(PORT,))   # 12-15 ⑨ 메신저를 다시 켜면 꺼진 채로
+SHAPES = apishape.Shapes(os.path.join(LOCALDATA, "api-shapes.json"))   # 12-15 ④-2 .http·가로채기를 지난 JSON 응답의 모양
+ICPT.on_done = lambda m, u, st, body, ct: SHAPES.observe(m, u, st, body.decode("utf-8", "replace") if isinstance(body, bytes) else body, ct, "가로채기")
 WEBPREV = webprev.Preview(block=(PORT,))                  # 12-15 ⑥ 메신저 포트는 미리 보기로 못 열게  # 2차 ③ Mock API — 메신저를 다시 켜면 꺼진 채로(기록은 남음, 12-15)
 
 
@@ -3217,6 +3220,20 @@ def mcp_call(tool, a):
             return "받은 요청이 없습니다"
         return "\n".join("#%s %s %s%s → %s (%s)" % (x["seq"], x.get("method"), x.get("path"), "?" + x["query"] if x.get("query") else "", x.get("status"), x.get("kind"))
                          for x in rows)
+    if tool == "api_changes":                                   # 12-15 ④-2 외부 API 응답 모양이 바뀐 기록
+        v = SHAPES.view()
+        evs = v["events"][-max(1, min(int(a.get("limit") or 20), 200)):]
+        if a.get("grep"):
+            rx = re.compile(str(a["grep"]), re.I)
+            evs = [e for e in evs if rx.search(e["ep"])]
+        if not evs:
+            return "바뀐 기록이 없습니다(지켜보는 주소 %d개 — .http 보내기·HTTP 가로채기를 지난 JSON 응답)" % len(v["eps"])
+        out = []
+        for e in evs:
+            out.append("%s %s%s (%s)" % (time.strftime("%m-%d %H:%M", time.localtime(e["t"])), e["ep"], "  ⚠ 깨질 수 있음" if e["breaking"] else "", e["src"]))
+            out += ["  %s %s %s" % ({"removed": "빠짐", "type": "타입", "added": "새 필드"}[c["kind"]], c["path"],
+                                    "%s → %s" % (c["was"], c["now"]) if c["kind"] == "type" else c["was"] or c["now"]) for c in e["changes"][:30]]
+        return "\n".join(out)
     if tool in ("sqlite_schema", "sqlite_query"):
         full = os.path.realpath(str(a.get("path") or ""))
         r = ide_root_of(os.path.dirname(full))
@@ -3465,6 +3482,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     return self._send(200, tr.info()) if tr else self._send(404, {"error": "그 테스트 실행이 없습니다(메신저가 다시 떴을 수 있음)"})
                 if u.path == "/api/ide/mock":                                        # 2차 ③ Mock API 설정·켜짐
                     return self._send(200, MOCK.info())
+                if u.path == "/api/ide/shapes":                                      # 12-15 ④-2 API 모양 — 주소 목록·변화 {after}
+                    return self._send(200, SHAPES.view(int(arg("after")) if arg("after").isdigit() else 0))
                 if u.path == "/api/ide/icpt":                                        # 12-15 ⑨ 가로채기 설정·기록 {after}
                     return self._send(200, ICPT.log_after(int(arg("after")) if arg("after").isdigit() else 0))
                 if u.path == "/api/ide/mocklog":                                     # 2차 ③ 받은 요청 {after}
@@ -3913,6 +3932,28 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     return self._send(400, {"error": "모르는 act"})
                 except ValueError as e:
                     return self._send(400, {"error": str(e)})
+            if u.path == "/api/ide/shapes":                                         # 12-15 ④-2 {act: fields(key)·reset(key?)·specdiff(root, a, b)}
+                if not ide_on():
+                    return self._send(403, {"error": "작업대가 꺼져 있습니다 — 메신저 설정에서 켜 주세요"})
+                try:
+                    act = data.get("act")
+                    if act == "fields":
+                        return self._send(200, SHAPES.fields(str(data.get("key") or "")))
+                    if act == "reset":
+                        return self._send(200, SHAPES.reset(str(data.get("key") or "") or None))
+                    if act == "specdiff":
+                        rp = ide_root(data.get("root"))
+                        txt = []
+                        for k in ("a", "b"):
+                            full = ide.resolve(rp, data.get(k))
+                            if not os.path.isfile(full) or os.path.getsize(full) > 20 * 1024 * 1024:
+                                raise ValueError("파일이 없거나 너무 큽니다: %s" % data.get(k))
+                            with open(full, encoding="utf-8-sig", errors="replace") as f:
+                                txt.append(f.read())
+                        return self._send(200, {"items": apishape.spec_diff(txt[0], txt[1])})
+                    return self._send(400, {"error": "모르는 act"})
+                except ValueError as e:
+                    return self._send(400, {"error": str(e)})
             if u.path == "/api/ide/icpt":                                           # 12-15 ⑨ 가로채기 {act: save·start·stop·clear·get·answer·curl}
                 if not ide_on():
                     return self._send(403, {"error": "작업대가 꺼져 있습니다 — 메신저 설정에서 켜 주세요"})
@@ -4007,7 +4048,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 try:
                     if u.path == "/api/ide/http":
                         log("[작업대] http %s %s" % (data.get("method"), str(data.get("url"))[:120]))
-                        return self._send(200, ide.http_send(data.get("method"), data.get("url"), data.get("headers") or {}, data.get("body")))
+                        r = ide.http_send(data.get("method"), data.get("url"), data.get("headers") or {}, data.get("body"))
+                        if not r.get("cut"):                                        # 12-15 ④-2 응답 모양 — 지난번과 달라진 것
+                            r["shape"] = SHAPES.observe(data.get("method"), data.get("url"), r.get("status"), r.get("body"), r.get("type") or "", ".http")
+                        return self._send(200, r)
                     if data.get("stop"):
                         tr = ide.TestRun.RUNS.get(data.get("id"))
                         if tr:

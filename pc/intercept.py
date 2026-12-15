@@ -68,6 +68,7 @@ class Intercept:
         self.log = []
         self.seq = 0
         self.waits = {}                                   # seq → [Event, 답]
+        self.on_done = None                               # 12-15 ④-2 응답 모양 지켜보기 — fn(method, url, status, body_bytes, content_type)
         self.lock = threading.Lock()
 
     # ---- 설정·켜고 끄기 ----
@@ -169,7 +170,7 @@ class Intercept:
 
     @staticmethod
     def _light(x):
-        return {k: x.get(k) for k in ("seq", "t", "method", "url", "status", "ms", "state", "kind", "size", "edited", "err")}
+        return {k: x.get(k) for k in ("seq", "t", "method", "url", "status", "ms", "state", "kind", "size", "edited", "err", "shape")}
 
     def log_after(self, after=0):
         with self.lock:
@@ -265,6 +266,11 @@ class Intercept:
             return self._reply(h, 502, [("Content-Type", "text/plain; charset=utf-8")], ("넘겨줄 서버에 닿지 못했습니다 — %s" % e).encode("utf-8"))
         ob, ob64 = _text(out)
         rec.update(state="done", status=status, resp_headers=[(k, v) for k, v in rh], resp_body=ob, resp_b64=ob64, size=len(out), ms=int((time.time() - t0) * 1000))
+        if self.on_done:
+            try:
+                rec["shape"] = self.on_done(method, url, status, out, next((v for k, v in rh if k.lower() == "content-type"), "")) or []
+            except Exception:                             # noqa: BLE001 — 지켜보기가 실패해도 넘겨주기는 그대로
+                pass
         if kind == "reverse":
             tgt = self.conf["target"]
             rh = [(k, v.replace(tgt, "http://127.0.0.1:%d" % self.conf["port"]) if k.lower() == "location" else v) for k, v in rh]
