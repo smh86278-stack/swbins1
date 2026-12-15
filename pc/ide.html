@@ -3731,7 +3731,7 @@ function openChat(th) {
   }
   show(t);
 }
-window.dncIde = { resume: key => openT({ cmd: 'resume', thread: key }) };   // 대화 탭(iframe) 이 부른다 — 같은 주소에서만 닿는다
+window.dncIde = { resume: key => openT({ cmd: 'resume', thread: key }), resumeSession: sid => openT({ cmd: 'resume', session: sid }) };   // 대화 탭(iframe) 이 부른다 — 같은 주소에서만 닿는다
 setInterval(() => { if (document.visibilityState === 'visible' && $('#off').hidden) loadChats(); }, 6000);
 function chatShow(t) {
   const f = $('#chatFrame'), w = f.contentWindow;
@@ -4004,10 +4004,10 @@ loadRoots().then(async () => {
   await restoreTerms();
   if ($('#off').hidden) { loadStatus(); loadChats(); }
   fold(store.get('tfold', true) && !terms.length);
-  const resume = new URLSearchParams(location.search).get('resume');    // 메신저 「터미널로 이어 하기」 → /ide?resume=대화key
-  if (resume) {
+  const qp = new URLSearchParams(location.search), resume = qp.get('resume'), sess = qp.get('session');   // 메신저 「터미널로 이어 하기」 → /ide?resume=대화key · 세션 찾기 → ?session=세션
+  if (resume || sess) {
     history.replaceState(null, '', '/ide');
-    await openT({ cmd: 'resume', thread: resume });
+    await openT(sess ? { cmd: 'resume', session: sess } : { cmd: 'resume', thread: resume });
   }
 });
 </script>

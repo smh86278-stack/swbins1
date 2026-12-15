@@ -61,6 +61,7 @@ import checkpoint                                         # ↶ 이 작업 전�
 import dnc_more                                           # 넷째 묶음(11-30) — 규칙 제안 · 절전 막기
 import dnc_extra                                          # 셋째 묶음 뒷부분(11-26) — diff · 따로 해 보기 · 옆 질문 · 한도 · 남은 프로세스
 import wtscript                                           # 12-15 따로 돌리기 준비·실행 스크립트·포트 묶음
+import sessfind                                           # 12-15 Claude Code 세션 본문 찾기
 import ide                                                # 작업대(IDE, 12-01) — 작업 폴더 파일 트리·읽기
 import dbgp                                               # Ⓘ6 PHP 디버거(Xdebug DBGp ↔ 화면 DAP)
 import refactor                                           # Ⓘ8 리팩터링(메서드·변수 뽑기, 인라인 — ast·php 토큰)
@@ -1743,7 +1744,17 @@ def term_action(data):
     if act != "open":
         raise ValueError("모르는 요청입니다")
     kind = data.get("cmd") or "shell"
-    if kind == "resume":
+    if kind == "resume" and data.get("session"):            # 12-15 세션 찾기 — 아무 Claude 세션이나 그 폴더에서 claude --resume
+        sid = str(data["session"])
+        inf = SESS.info(sid) if sessfind.SID_RE.fullmatch(sid) else None
+        if not inf or not os.path.isdir(inf.get("cwd") or ""):
+            raise ValueError("그 세션의 폴더를 찾지 못했습니다")
+        r = ide_root_of(inf["cwd"])
+        if not r:
+            raise ValueError("그 세션의 폴더가 작업대 작업 폴더 목록에 없습니다: %s" % inf["cwd"])
+        job = {"session_id": sid}
+        cwd, title = inf["cwd"], "이어 하기 " + sid[:8]
+    elif kind == "resume":
         t, job = term_job(data.get("thread"))
         if not job:
             raise ValueError("이어 할 Claude 세션이 없는 대화입니다(끝난 일만 이어 할 수 있어요)")
@@ -2501,6 +2512,7 @@ def _todo_running():
 
 
 wtscript.DATA = LOCALDATA
+SESS = sessfind.Index(CLAUDE_PROJECTS, os.path.join(LOCALDATA, "sessfind.json.gz"))
 ACT = activity.Activity(os.path.join(LOCALDATA, "activity"), os.path.join(LOCALDATA, "activity.json"), _todo_running)
 
 
@@ -3417,8 +3429,21 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(data)
             return
+        if u.path == "/api/sessfind":                                               # 12-15 세션 본문 찾기 ?q&re&folder&days&role
+            qs = parse_qs(u.query)
+            g = lambda k: (qs.get(k) or [""])[0]
+            try:
+                return self._send(200, dict(SESS.search(g("q"), g("re") == "1", g("folder"), int(g("days") or 0), g("role")), term=bool(ide_on() and term.HAVE)))
+            except ValueError as e:
+                return self._send(400, {"error": str(e)})
+        if u.path == "/api/sessview":                                               # 12-15 세션 하나 보기 ?id&at
+            qs = parse_qs(u.query)
+            try:
+                return self._send(200, SESS.view((qs.get("id") or [""])[0], int((qs.get("at") or ["0"])[0] or 0)))
+            except ValueError as e:
+                return self._send(400, {"error": str(e)})
         if u.path == "/api/sessions":                                               # C19 다른 Claude 세션 찾기
-            return self._send(200, {"list": dnc_more.sessions_list(CLAUDE_PROJECTS, (parse_qs(u.query).get("q") or [""])[0])})
+            return self._send(200, {"list": dnc_more.sessions_list(CLAUDE_PROJECTS, (parse_qs(u.query).get("q") or [""])[0]), "term": bool(ide_on() and term.HAVE)})
         if u.path == "/api/session-tail":                                           # C19 그 세션의 첫 지시·마지막 답
             return self._send(200, dnc_more.session_tail(CLAUDE_PROJECTS, (parse_qs(u.query).get("id") or [""])[0]))
         if u.path == "/api/worktrees":                                              # C22 남은 작업 공간
@@ -3884,7 +3909,8 @@ def main():
     threading.Thread(target=BOX.loop, daemon=True).start()
     threading.Thread(target=hold_loop, daemon=True, name="hold").start()   # 맡아 둔 이어 말하기 — 그 대화의 일이 끝나면 보낸다
     threading.Thread(target=AWAKE.loop, daemon=True, name="awake").start()
-    threading.Thread(target=ACT.loop, daemon=True, name="activity").start()   # 12-15 창·앱 사용 시간(설정에서 켰을 때만 기록)
+    threading.Thread(target=ACT.loop, daemon=True, name="activity").start()
+    threading.Thread(target=SESS.loop, daemon=True, name="sessfind").start()   # 12-15 세션 본문 색인(1분마다 늘어난 부분만)   # 12-15 창·앱 사용 시간(설정에서 켰을 때만 기록)
     threading.Thread(target=pr_loop, daemon=True, name="pr").start()        # PR 지켜보기 — 걸어 둔 대화가 없으면 할 일 없음   # 일하는 동안 절전 막기(스레드 하나에서만 켜고 끈다)
     RUNNER.start()                                   # 꺼져 있으면 아무것도 하지 않는다(설정만 가끔 본다)
     log("D&C 메신저 시작 — http://127.0.0.1:%d/" % PORT)

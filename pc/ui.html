@@ -1017,6 +1017,21 @@ button.worked:hover{color:var(--text);text-decoration:underline}
 .leftov li{padding:3px 0;border-bottom:1px dotted var(--line)}
 .leftov code{display:block;color:var(--muted);font-size:11px;word-break:break-all}
 .wtinfo{font-size:12px;color:var(--muted);margin:2px 0 6px}
+.sessbar{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:4px}
+.sessbar input[type=search]{flex:1 1 260px}.sessbar select{width:auto;flex:none}.sessbar .sessfo{width:110px}.sessbar label.chk{font-size:12px;white-space:nowrap}
+small.sessinfo{display:block;color:var(--muted);margin:0 0 6px}
+.sessrow .sesshit{font-size:12px;line-height:1.45;margin:3px 0 0;padding:3px 6px;border-left:3px solid var(--line);border-radius:3px;cursor:pointer;white-space:pre-wrap;word-break:break-word;max-height:4.4em;overflow:hidden;color:var(--ink,inherit)}
+.sessrow .sesshit:hover{background:rgba(127,127,127,.08)}
+.sessrow .sesshit.a{border-left-color:#8aa0b8}.sessrow .sesshit.t{border-left-color:#b8a07a;font-family:ui-monospace,Consolas,monospace;font-size:11.5px}
+.sessrow .sesshit i{font-style:normal;font-size:10.5px;color:var(--muted);margin-right:6px}
+.sessrow mark,.sessview mark{background:#f3dd8a;color:#222;border-radius:2px;padding:0 1px}
+.sessview{max-height:65vh;overflow:auto}
+.sessnav{display:flex;align-items:center;gap:10px;margin:0 0 6px}.sessnav small{color:var(--muted)}
+.sessview .sm{margin:0 0 8px;padding:6px 8px;border-radius:6px;border:1px solid var(--line)}
+.sessview .sm.u{background:rgba(127,127,127,.06)}.sessview .sm.hit{outline:2px solid #e0b84a}
+.sessview .sm b{font-size:11px;color:var(--muted);font-weight:600}
+.sessview .sm pre{margin:2px 0 0;white-space:pre-wrap;word-break:break-word;font:inherit;font-size:12.5px;max-height:40vh;overflow:auto}
+.sessview .sm.t pre{font-family:ui-monospace,Consolas,monospace;font-size:11.5px}
 .wthint{display:block;font-size:11.5px;color:var(--muted);margin:0 0 6px}
 .wtscript{border:1px solid var(--line);border-radius:8px;padding:6px 8px;margin:0 0 8px;font-size:12px}
 .wtscript .wsl{display:flex;gap:8px;align-items:baseline;margin:1px 0}
@@ -2470,7 +2485,7 @@ function palCmds() {
     ['모두 멈춤', '일하는 중인 대화 전부 — 나중에 모두 다시', pauseAll],
     ['멈춘 일 모두 다시', '모두 멈춤으로 멈춘 대화에 이어 하기', resumeAll, () => pausedList().length > 0],
     ['다음 할 일 제안 받기', '지금 폴더를 읽기 전용으로 둘러보기', nextAsk],
-    ['다른 Claude 세션 찾기', '터미널·IDE 세션까지 — 여기서 이어 하기', sessFind],
+    ['Claude 세션 찾기', '지난 대화 본문까지(터미널·IDE 세션 포함) — 보기·이어 하기', sessFind],
     ['작업 공간 정리', '따로 해 보기 worktree', wtClean, () => !!state.local],
     ['비우기 — 대화 전체 지우기', '메일은 그대로', () => $('#clearBtn').click()],
     ['비우기 되돌리기', '지우기 전으로', async () => { if (!confirm('지운 대화를 되돌릴까요?')) return; try { await api('/api/clear', { undo: true }); toast('되돌렸습니다'); poll(true); } catch (e) { toast(e.message); } }],
@@ -3511,37 +3526,99 @@ function drawOn(id, idx) {
   save.onclick = () => cv.toBlob(bl => { if (!bl) return toast('저장하지 못했어요'); pend[id][idx] = new File([bl], f.name.replace(/\.\w+$/, '') + '.png', { type: 'image/png' }); fileDraw(id); md.close(); toast('그린 그림으로 바꿨어요'); }, 'image/png');
 }
 
-/* C19 — 다른 Claude 세션 찾기(터미널·IDE 에서 쓴 것까지) → 첫 지시 복사 · 여기서 이어 하기 */
+/* C19 → 12-15 Claude Code 세션 찾기 — 지난 대화 본문(사람 말·Claude 말·도구 명령)까지, 낱말·정규식, 보기·이어 하기 */
+function sessWhen(sec) { const d = new Date(sec * 1000); return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()); }
+const SESS_ROLE = { u: '나', a: 'Claude', t: '도구' };
+function sessMark(text, marks) {                            // 찾은 곳만 <mark> — 글은 textContent 로만 넣는다
+  const f = document.createDocumentFragment(); let at = 0;
+  for (const [a, b] of marks || []) { if (a < at) continue; f.append(text.slice(at, a)); f.append(el('mark', '', text.slice(a, b))); at = b; }
+  f.append(text.slice(at)); return f;
+}
+async function sessContinue(s, md) {                        // 메신저에서 새 일로 — 첫 지시·마지막 답을 실어
+  let t; try { t = await api('/api/session-tail?id=' + encodeURIComponent(s.id)); } catch (e) { return toast(e.message); }
+  if (md) md.close(); showNew();
+  const key = (state.folders || []).find(k => s.folder && k.toLowerCase() === s.folder.toLowerCase());
+  if (key) { folder = key; drawFolders(); }
+  $('#newText').value = '다른 세션 이어 하기 — ' + (s.folder || '') + ' ' + sessWhen(s.mtime) + '\n' +
+    '아래는 다른 Claude 세션(' + t.cwd + (t.branch ? ', 브랜치 ' + t.branch : '') + ')의 첫 지시와 마지막 답입니다. 이어서 할 일을 아래에 적었습니다.\n\n[첫 지시]\n' + clipText(t.first, 1500) +
+    '\n\n[마지막 답 끝]\n' + clipText(t.last, 3000) + '\n\n[이어서 할 일]\n';
+  grow($('#newText')); $('#newText').focus(); $('#newText').selectionStart = $('#newText').value.length; refreshBtns();
+  if (!key && s.folder) toast('작업 폴더 「' + s.folder + '」가 메신저 폴더 목록에 없어요 — 폴더를 골라 주세요');
+}
+function sessTerm(s, md) {                                  // 🧰 작업대 터미널에서 claude --resume
+  if (md) md.close();
+  if (EMBED && window.parent !== window && window.parent.dncIde && window.parent.dncIde.resumeSession) window.parent.dncIde.resumeSession(s.id);
+  else window.open('/ide?session=' + encodeURIComponent(s.id), 'dnc-ide');
+}
+async function sessView(s, at) {
+  const md = dModal('세션 보기 — ' + (s.folder || '?') + ' · ' + sessWhen(s.mtime)), box = el('div', 'sessview'), nav = el('div', 'sessnav');
+  md.box.append(nav, box);
+  const load = async i => {
+    let r; try { r = await api('/api/sessview?id=' + encodeURIComponent(s.id) + '&at=' + i); } catch (e) { box.replaceChildren(el('small', '', e.message)); return; }
+    box.replaceChildren(); nav.replaceChildren();
+    const prev = el('button', 'ghost', '◀ 앞'), next = el('button', 'ghost', '뒤 ▶');
+    prev.disabled = r.from === 0; next.disabled = r.from + r.msgs.length >= r.total;
+    prev.onclick = () => load(Math.max(0, r.from - 9)); next.onclick = () => load(r.from + r.msgs.length + 8);
+    nav.append(prev, el('small', '', (r.from + 1) + '~' + (r.from + r.msgs.length) + ' / 말 ' + r.total + '개'), next);
+    for (const m of r.msgs) {
+      const d = el('div', 'sm ' + m.role + (m.i === r.at ? ' hit' : ''));
+      d.append(el('b', '', (SESS_ROLE[m.role] || m.role) + (m.ts ? ' · ' + sessWhen(m.ts) : '')), el('pre', '', m.text));
+      box.append(d);
+    }
+    const h = box.querySelector('.hit'); if (h) h.scrollIntoView({ block: 'center' });
+  };
+  load(at || 0);
+}
 async function sessFind() {
-  const md = dModal('다른 Claude 세션 찾기'), q = el('input'), list = el('div', 'dlist');
-  q.type = 'search'; q.placeholder = '첫 지시 · 폴더 · 브랜치로 찾기 (빈칸으로 나눠 모두 들어간 것)'; md.box.append(q, list);
-  let timer = 0;
+  const md = dModal('Claude 세션 찾기 — 지난 대화 본문까지'), bar = el('div', 'sessbar'), q = el('input'), rx = el('label', 'chk'), rxb = el('input'),
+    days = el('select'), role = el('select'), fo = el('input'), info = el('small', 'sessinfo'), list = el('div', 'dlist');
+  q.type = 'search'; q.placeholder = '낱말(빈칸으로 나누면 모두 들어간 세션) — 예: 카페24 토큰 만료';
+  rxb.type = 'checkbox'; rx.append(rxb, ' 정규식'); rx.title = '찾는 말을 정규식으로(대소문자 무시) — 예: order_?no|주문번호';
+  for (const [v, t] of [['0', '언제든'], ['7', '7일'], ['30', '30일'], ['90', '90일']]) days.append(new Option(t, v));
+  for (const [v, t] of [['', '누구 말이든'], ['u', '내 말'], ['a', 'Claude 말'], ['t', '도구(명령·파일)']]) role.append(new Option(t, v));
+  fo.placeholder = '폴더 이름 조각'; fo.className = 'sessfo';
+  bar.append(q, rx, days, role, fo); md.box.append(bar, info, list);
+  let timer = 0, seq = 0;
   const load = async () => {
-    list.replaceChildren(el('small', '', '읽는 중…'));
-    let r; try { r = await api('/api/sessions?q=' + encodeURIComponent(q.value)); } catch (e) { list.replaceChildren(el('small', '', e.message)); return; }
+    const my = ++seq;
+    if (!q.value.trim()) {                                   // 찾는 말이 없으면 예전처럼 최근 세션 목록
+      let r; try { r = await api('/api/sessions?q=' + encodeURIComponent(fo.value)); } catch (e) { list.replaceChildren(el('small', '', e.message)); return; }
+      if (my !== seq) return;
+      info.textContent = '최근 세션 — 찾는 말을 넣으면 대화 본문 전체에서 찾아요';
+      draw(r.list.map(x => Object.assign({ snips: [] }, x)), r.term); return;
+    }
+    info.textContent = '찾는 중…';
+    const u = '/api/sessfind?q=' + encodeURIComponent(q.value) + '&re=' + (rxb.checked ? 1 : 0) + '&days=' + days.value + '&role=' + role.value + '&folder=' + encodeURIComponent(fo.value);
+    let r; try { r = await api(u); } catch (e) { if (my === seq) { info.textContent = e.message; list.replaceChildren(); } return; }
+    if (my !== seq) return;
+    info.textContent = '세션 ' + r.total + '개' + (r.total > r.list.length ? ' 중 최근 ' + r.list.length + '개' : '') + ' · 색인 ' + r.sessions + '개' +
+      (!r.ready ? ' — 처음 색인을 만드는 중이라 덜 찾을 수 있어요' : r.busy ? ' · 새 기록 읽는 중' : '');
+    draw(r.list, r.term);
+  };
+  const draw = (rows, termOk) => {
     list.replaceChildren();
-    if (!r.list.length) list.append(el('small', '', '찾는 세션이 없어요'));
-    for (const s of r.list) {
-      const row = el('div', 'drow'), tx = el('div'), acts = el('div', 'acts'), cp = el('button', '', '첫 지시 복사'), go = el('button', 'ok', '여기서 이어 하기');
-      const d = new Date(s.mtime * 1000);
-      tx.append(el('b', '', s.first.split('\n')[0]), el('small', '', (s.folder || '?') + (s.branch ? ' · ⎇ ' + s.branch : '') + ' · ' + (d.getMonth() + 1) + '/' + d.getDate() + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + (s.mine ? ' · 메신저가 맡긴 일' : '')));
-      tx.title = s.cwd + '\n\n' + s.first;
-      cp.onclick = async () => { try { await navigator.clipboard.writeText(s.first); toast('복사했어요'); } catch (e) { toast(e.message); } };
-      go.onclick = async () => {
-        let t; try { t = await api('/api/session-tail?id=' + encodeURIComponent(s.id)); } catch (e) { return toast(e.message); }
-        md.close(); showNew();
-        const key = (state.folders || []).find(k => s.folder && k.toLowerCase() === s.folder.toLowerCase());
-        if (key) { folder = key; drawFolders(); }
-        $('#newText').value = '다른 세션 이어 하기 — ' + (s.folder || '') + ' ' + (d.getMonth() + 1) + '/' + d.getDate() + '\n' +
-          '아래는 다른 Claude 세션(' + t.cwd + (t.branch ? ', 브랜치 ' + t.branch : '') + ')의 첫 지시와 마지막 답입니다. 이어서 할 일을 아래에 적었습니다.\n\n[첫 지시]\n' + clipText(t.first, 1500) +
-          '\n\n[마지막 답 끝]\n' + clipText(t.last, 3000) + '\n\n[이어서 할 일]\n';
-        grow($('#newText')); $('#newText').focus(); $('#newText').selectionStart = $('#newText').value.length; refreshBtns();
-        if (!key && s.folder) toast('작업 폴더 「' + s.folder + '」가 메신저 폴더 목록에 없어요 — 폴더를 골라 주세요');
-      };
-      acts.append(cp, go); row.append(tx, acts); list.append(row);
+    if (!rows.length) list.append(el('small', '', '찾는 세션이 없어요'));
+    for (const s of rows) {
+      const row = el('div', 'drow sessrow'), tx = el('div'), acts = el('div', 'acts');
+      tx.append(el('b', '', (s.first || '(첫 말 없음)').split('\n')[0]),
+        el('small', '', (s.folder || '?') + (s.branch ? ' · ⎇ ' + s.branch : '') + ' · ' + sessWhen(s.mtime) + (s.hits ? ' · 찾은 말 ' + s.hits : '') + (s.mine ? ' · 메신저가 맡긴 일' : '')));
+      tx.title = s.cwd + '\n\n' + (s.first || '');
+      for (const sn of s.snips || []) {
+        const p = el('div', 'sesshit ' + sn.role); p.title = '이 말 앞뒤로 보기';
+        p.append(el('i', '', SESS_ROLE[sn.role] || ''), sessMark(sn.text, (sn.marks || []).map(([a, b]) => [a + sn.off, b + sn.off])));
+        p.onclick = () => sessView(s, sn.i); tx.append(p);
+      }
+      const vw = el('button', '', '보기'), go = el('button', 'ok', '여기서 이어 하기'), cp = el('button', '', '명령 복사');
+      vw.onclick = () => sessView(s, s.snips && s.snips[0] ? s.snips[0].i : 0);
+      go.title = '메신저 새 일로 — 첫 지시와 마지막 답을 실어 이어 갑니다'; go.onclick = () => sessContinue(s, md);
+      cp.title = 'cd <폴더> && claude --resume <세션> — 터미널에 붙이면 그 세션 그대로'; cp.onclick = async () => { try { await navigator.clipboard.writeText('cd "' + s.cwd + '" && claude --resume ' + s.id); toast('복사했어요'); } catch (e) { toast(e.message); } };
+      acts.append(vw, go);
+      if (termOk) { const tm = el('button', '', '터미널에서 이어 하기'); tm.title = '작업대(🧰) 터미널에서 그 폴더로 claude --resume — 같은 세션 그대로'; tm.onclick = () => sessTerm(s, md); acts.append(tm); }
+      acts.append(cp); row.append(tx, acts); list.append(row);
     }
   };
-  q.oninput = () => { clearTimeout(timer); timer = setTimeout(load, 300); };
+  const later = () => { clearTimeout(timer); timer = setTimeout(load, 300); };
+  q.oninput = fo.oninput = later; rxb.onchange = days.onchange = role.onchange = load;
   q.focus(); load();
 }
 
