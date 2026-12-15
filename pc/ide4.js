@@ -130,3 +130,56 @@ async function covDraw(t) {
   await load(cov.v && cov.v.name);
 }
 X4('커버리지 — 테스트가 지나간 줄 보기', 'clover · cobertura · lcov 보고서를 줄 옆에', openCov);
+
+/* ⑥ AI 셀프 리뷰 — 바뀐 줄만 claude 가 읽기 전용으로 검토 → 줄 댓글(💬 리뷰)로 (서버 selfrev.py) */
+const SR_SEV = { high: ['심각', 'bad'], mid: ['주의', 'warn'], low: ['가벼움', ''] };
+async function openSelfReview() {
+  const R = localRoot(); if (!R) return;
+  await openPanel('sr:' + R.key, '✓ 셀프 리뷰', 'AI 셀프 리뷰 — ' + R.name, srDraw, { R });
+}
+function srDraw(t) {
+  const sel = el('select'), fast = el('select'), stat = el('span', 'k', t.stat || '아직 안 돌림 — Claude 사용량을 씁니다');
+  for (const [v, n] of [['work', '커밋 안 한 것'], ['branch', '이 브랜치 전체']]) { const o = el('option', '', n); o.value = v; sel.append(o); }
+  for (const [v, n] of [['', '꼼꼼히(기본 모델)'], ['1', '빠르게(haiku)']]) { const o = el('option', '', n); o.value = v; fast.append(o); }
+  sel.value = t.scope || 'work'; fast.value = t.fast || ''; sel.onchange = () => { t.scope = sel.value; }; fast.onchange = () => { t.fast = fast.value; };
+  const go = pBtn(t.run ? '■ 멈추기' : '▶ 검토', '바뀐 줄만 claude 가 읽고 검토합니다(파일은 안 고침)', async () => {
+    if (t.run) { post('/api/ide/ai', { id: t.run, stop: true }).catch(() => {}); t.run = ''; t.stat = '멈췄습니다'; panelShow(t); return; }
+    let v; try { v = await x4('sr.start', { root: t.R.key, scope: sel.value, fast: !!fast.value }); } catch (e) { toast(e.message); return; }
+    t.info = v; t.list = null; t.run = v.id; t.stat = v.id ? '검토 중… 파일 ' + v.files.length + '개' : '검토할 바뀐 줄이 없습니다';
+    if (cur === t) panelShow(t);
+    if (v.id) srWait(t, v.id);
+  });
+  const list = t.list || [], open = list.filter(x => !x.gone);
+  t.bar.append(el('b', '', '셀프 리뷰'), sel, fast, go);
+  if (open.length) t.bar.append(pBtn('모두 💬 댓글로', '각 줄에 리뷰 댓글로 — 「💬 리뷰」에서 한 번에 claude 로', async () => { for (const x of open) await srNote(t, x); panelShow(t); rvPanel(); }));
+  t.bar.append(pBtn('규칙 파일', '.claude/review.md — 없으면 견본을 만듭니다', async () => { try { const r = await x4('sr.rules', { root: t.R.key }); dirCache = {}; drawTree(); openFile(r.path, false, 0, t.R); } catch (e) { toast(e.message); } }), stat);
+  const i = t.info;
+  if (i) t.body.append(el('div', 'tl-more', (i.base ? i.base + ' 에서 갈라진 뒤 · ' : '') + '파일 ' + i.files.length + '개' + (i.rules ? ' · 규칙 ' + i.rules : ' · 규칙 파일 없음') + (i.skipped.length ? ' · 안 보낸 파일 ' + i.skipped.length + '개(비밀·잠금·vendor)' : '') + (i.cut ? ' · 변경분이 커서 앞 160KB 만' : '')));
+  if (t.list && !list.length) t.body.append(el('div', 'tl-more', '찾은 문제가 없습니다'));
+  for (const x of list) {
+    const r = el('div', 'pn-r'), m = el('div', 'm'), [n, c] = SR_SEV[x.sev];
+    if (x.gone) r.style.opacity = .45;
+    m.append(el('b', '', x.title), el('div', 'k', x.path + ':' + x.line + (x.near ? ' (가까운 줄)' : '')), el('div', '', x.why)); if (x.fix) m.append(el('div', '', '→ ' + x.fix));
+    r.append(el('span', 'tag ' + c, n), m);
+    if (x.gone) r.append(el('span', 'k', x.gone)); else r.append(pBtn('댓글로', '그 줄에 💬 리뷰 댓글로', async e => { e.stopPropagation(); await srNote(t, x); panelShow(t); }), pBtn('넘기기', '이 목록에서 흐리게', e => { e.stopPropagation(); x.gone = '넘김'; panelShow(t); }));
+    r.title = '누르면 그 줄로'; r.onclick = () => openFile(x.path, false, x.line, t.R);
+    t.body.append(r);
+  }
+}
+async function srWait(t, id) {
+  while (tabs.includes(t) && t.run === id) {
+    await new Promise(r => setTimeout(r, 1500));
+    let v; try { v = await x4('sr.result', { id }); } catch (e) { v = { state: 'error', error: e.message }; }
+    if (t.run !== id) return;
+    if (v.state === 'running') { t.stat = '검토 중… ' + v.sec + '초' + (v.tools.length ? ' · ' + v.tools[v.tools.length - 1] : ''); const k = t.bar && t.bar.querySelector(':scope > .k'); if (cur === t && k) k.textContent = t.stat; continue; }
+    t.run = ''; t.list = v.list || null; t.stat = v.state === 'done' ? '찾은 것 ' + v.list.length + '개' : '안 됨 — ' + v.error;
+    if (cur === t) panelShow(t); else toast('셀프 리뷰 — ' + t.stat);
+  }
+}
+async function srNote(t, x) {
+  const f = await loadFile(t.R, x.path, true), m = f && f.model, ln = m ? Math.min(x.line, m.getLineCount()) : x.line, list = rvAll(t.R);
+  list.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), path: x.path, line: ln, end: ln, code: m ? m.getLineContent(ln).trim().slice(0, 200) : '', snip: m ? m.getLineContent(ln).slice(0, 500) : '',
+    text: x.title + (x.why ? ' — ' + x.why : '') + (x.fix ? ' / 고치는 법: ' + x.fix : ''), at: Date.now() });
+  rvSave(list, t.R); x.gone = '💬 댓글로';
+}
+X4('AI 셀프 리뷰 — 합치기 전 바뀐 줄 검토', 'claude 가 읽기만 · 줄 댓글로 · 우리 규칙 파일', openSelfReview);

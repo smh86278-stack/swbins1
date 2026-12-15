@@ -3,14 +3,19 @@
 chat.py 는 Ide4(...) 를 하나 만들고 handle(이름, 값) 만 부른다(작업대 켜짐·토큰 검사는 chat.py 가 먼저 한다).
 """
 import os
+import time
 
 import covread
+import ide
 import lochist
+import selfrev
 
 
 class Ide4:
-    def __init__(self, localdata, ide_root, ide_roots, terms, log):
+    def __init__(self, localdata, ide_root, ide_roots, terms, log, ai):
         self.localdata, self.ide_root, self.ide_roots, self.terms, self.log = localdata, ide_root, ide_roots, terms, log
+        self.ai = ai                                           # ai(글, 폴더, 종류, 도구, 차례 수, 모델) → ide.AiRun
+        self.runs = {}                                         # AI 실행 id → 그때의 자료(⑥ 변경분 줄 등)
         self.lh = lochist.LocalHistory(os.path.join(localdata, "lochist"))
 
     def handle(self, name, d):
@@ -45,3 +50,28 @@ class Ide4:
     # ------------------------------------------------------ ⑤ 커버리지
     def do_cov(self, d):
         return covread.load(self.root(d), str(d.get("name") or ""))
+
+    # ------------------------------------------------------ ⑥ AI 셀프 리뷰
+    def do_sr_start(self, d):
+        r = self.root(d)
+        c = selfrev.collect(r, "branch" if d.get("scope") == "branch" else "work")
+        info = {"base": c["base"], "files": c["files"], "skipped": c["skipped"], "cut": c["cut"], "rules": selfrev.rules(r)[0]}
+        if not c["lines"]:
+            return dict(info, id="", list=[])
+        ar = self.ai(selfrev.prompt(r, c), r, "review", model="haiku" if d.get("fast") else "")
+        self.runs = {k: v for k, v in self.runs.items() if k in ide.AiRun.RUNS}
+        self.runs[ar.id] = c["lines"]
+        return dict(info, id=ar.id)
+
+    def do_sr_result(self, d):
+        ar = ide.AiRun.RUNS.get(str(d.get("id") or ""))
+        if not ar or ar.id not in self.runs:
+            raise ValueError("그 리뷰가 없습니다(메신저가 다시 떴을 수 있음)")
+        if ar.state == "running":
+            return {"state": "running", "sec": int(time.time() - ar.t0), "tools": ar.tools}
+        if ar.err:
+            return {"state": "error", "error": ar.err}
+        return {"state": "done", "list": selfrev.parse(ar.final, self.runs[ar.id])}
+
+    def do_sr_rules(self, d):
+        return {"path": selfrev.make_rules(self.root(d))}

@@ -1731,7 +1731,7 @@ def ide4_get():
     """4차 기능 모음 — 처음 부를 때 하나 만든다."""
     global _IDE4
     if _IDE4 is None:
-        _IDE4 = ide4.Ide4(LOCALDATA, ide_root, ide_roots, TERMS, log)
+        _IDE4 = ide4.Ide4(LOCALDATA, ide_root, ide_roots, TERMS, log, ide_ai_run)
     return _IDE4
 
 
@@ -2268,6 +2268,21 @@ def side_ask(data):
     threading.Thread(target=side_run, args=(t["key"], item, claude, sid, job), daemon=True).start()
     log("옆 질문 T%s — %s" % (t.get("no"), q[:60]))
     return {"ok": True, "id": item["id"]}
+
+
+def ide_ai_run(prompt, rp, kind, tools=("Read", "Glob", "Grep"), turns=40, model=""):
+    """4차 기능이 쓰는 claude -p 한 번 — 읽기 도구만, 도구 안전장치(guard) 그대로. → AiRun (진행은 /api/ide/ai?id=)"""
+    claude = RUNNER.claude_cmd()
+    if not claude:
+        raise ValueError(chat_runner.NO_CLAUDE)
+    tools = [t for t in tools if t in ("Read", "Glob", "Grep")]
+    base = os.path.join(LOCALDATA, "ide-ai-" + secrets.token_hex(4))
+    guard = chat_runner.guard_settings(tools, base, sys.modules[__name__]) if tools else ""
+    args = list(claude) + (["--settings", guard] if guard else []) + (["--model", model] if model else []) + [
+        "-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--permission-mode", "dontAsk", "--max-turns", str(turns)]
+    args += (["--allowedTools"] + tools) if tools else ["--tools", ""]
+    log("[작업대] AI %s" % kind)
+    return ide.AiRun(args, prompt, rp, kind, [base + ".guard.json"])
 
 
 def ide_ai_start(data):
