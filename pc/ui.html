@@ -536,7 +536,7 @@ main{display:flex;flex-direction:column;min-height:0;min-width:0}
 .chip{border:1px solid var(--line);background:transparent;border-radius:0;padding:3px 10px;font-size:12px;color:var(--muted)}
 .chip:hover{border-color:var(--field);color:var(--text)}
 .chip.on{background:var(--spine);border-color:var(--spine);color:var(--onspine);font-weight:400}
-.chip.on.wr{border-color:var(--warn);color:var(--warn)}
+.chip.on.wr{border-color:var(--warn);background:var(--warn);color:var(--bg)}
 .sep{width:1px;height:16px;background:var(--line);margin:0 4px}
 .inrow{display:flex;gap:8px;align-items:flex-end}
 input[type=text],input[type=search],input[type=password],input[type=email],input[type=number],select{width:100%;background:var(--solid);border:0;border-bottom:2px solid var(--field);border-radius:0;padding:6px 2px;outline:none}
@@ -1150,6 +1150,18 @@ body.tok-tired .petstage .pet .art,body.tok-spent .petstage .pet .art{animation-
 .lookpop .lnote{font-size:12px;color:var(--muted);margin:-4px 0 10px}
 input[type=checkbox],input[type=radio]{accent-color:var(--spine)}
 :root[data-theme=dark] :is(input[type=checkbox],input[type=radio]){accent-color:var(--muted)}
+/* 12-16 처음 쓰는 화면 — 시작 창 · 「더 보기」로 접어 둔 것 */
+.composer:not(.more) .adv:not(.on):not(.set){display:none!important}
+#ideBtn{margin-left:auto;text-decoration:none;flex:none;white-space:nowrap}#ideBtn:not([hidden]) + .newbtn{margin-left:0}
+.chip.morechip{border-style:dashed}
+#startDlg .pick{display:flex;gap:8px}#startDlg .pick input{flex:1;min-width:0}
+#startDlg .cc{font-size:12px;color:var(--muted);margin:0 0 12px;line-height:1.6}#startDlg .cc.warn{color:var(--warn)}#startDlg .cc button{margin-left:6px;padding:2px 8px;font-size:12px}
+#startDlg .acts{justify-content:space-between;align-items:center}#startDlg .acts a{font-size:12px;color:var(--muted);cursor:pointer;text-decoration:underline}
+#startErr{color:var(--bad);font-size:12px;min-height:18px}
+#tryBox{margin-top:18px;max-width:560px}#tryBox p{margin:0 0 8px}#tryBox button{display:block;width:100%;text-align:left;margin:0 0 6px;white-space:normal}
+#dlg[open]{display:flex;flex-direction:column}#dlg.localmode #runBox{order:-1}
+#dlg .dlgx{order:-2;position:sticky;top:0;z-index:2;align-self:flex-end;margin:8px 10px 0 0;background:var(--bg)}#dlg .dlgx + *{margin-top:0}
+.fold{margin:0 0 12px}.fold>summary{cursor:pointer;font-size:12px;color:var(--muted);padding:4px 0;margin-bottom:6px}.fold>summary:hover{color:var(--text)}
 </style>
 </head>
 <body>
@@ -1157,6 +1169,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--spine)}
   <div class="brand">
     <div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12l16-8-6 16-3-7-7-1z"/></svg></div>
     <div style="min-width:0"><h1>D&amp;C 메신저</h1><div class="sub" id="who">메일함을 읽는 중…</div></div>
+    <a class="iconbtn" id="ideBtn" href="/ide" title="작업대 — 폴더를 열어 파일 보기·고치기, 터미널, claude" hidden>작업대</a>
     <button class="newbtn" id="newBtn" title="새 대화 (Alt+N)">새 대화</button>
     <span id="dot" title="메일함 연결"></span>
   </div>
@@ -1214,11 +1227,11 @@ input[type=checkbox],input[type=radio]{accent-color:var(--spine)}
       <button class="iconbtn narrowonly" id="newBack" title="대화 목록">←</button>
       <h2>새 대화</h2>
     </div>
-    <div class="empty"><span id="newNote" title="폰 메일·D&amp;C 메신저 폰 페이지와 같은 대화입니다">PC 게이트웨이에 메일로 맡깁니다. 답은 여기에 대화로 옵니다.</span></div>
+    <div class="empty"><span id="newNote" title="폰 메일·D&amp;C 메신저 폰 페이지와 같은 대화입니다"></span><div id="tryBox" hidden></div></div>
     <div class="composer">
       <div class="chips" id="newChips">
         <button class="chip on" data-mode="read" title="조회·분석만">읽기</button>
-        <button class="chip wr" data-mode="write" title="파일 수정·명령 실행까지 — PC 가 실행 전에 확인 메일을 한 번 보냅니다">수정 허용</button>
+        <button class="chip wr" data-mode="write" title="파일을 고치고 명령을 실행하는 일까지">수정 허용</button>
         <button class="chip" id="doneChip" title="다 됐다고 볼 조건 — 끝낼 때 하나씩 ✅/❌ 로 점검해 답합니다">완료 기준</button>
         <button class="chip" id="planChip" title="계획 먼저 — 고치기 전에 계획(단계 목록)만 받아, 단계를 고치거나 지운 뒤 승인하면 그대로 진행합니다. 폰은 「이대로 진행」 선택지로 승인">계획 먼저</button>
         <button class="chip" id="askChip" title="바로 고치지 말고 먼저 필요한 확인 질문부터 하게 합니다">먼저 질문</button>
@@ -1282,18 +1295,32 @@ input[type=checkbox],input[type=radio]{accent-color:var(--spine)}
 </main>
 <div class="spine" aria-hidden="true"><b class="vt">메신저</b><small>D&amp;C</small></div>
 
+<!-- 처음 켰을 때(12-16) — 폴더 하나만 고르면 시작. 메일은 폰·다른 PC 에서도 쓸 때만 -->
+<dialog id="startDlg">
+  <div class="dlg">
+    <h2>어느 폴더에서 일할까요?</h2>
+    <p>폴더를 하나 고르면 이 PC 의 Claude Code 에 바로 일을 맡길 수 있습니다. 대화는 이 PC 에만 남습니다.</p>
+    <div class="field"><label for="startDir">일할 폴더</label><div class="pick"><input id="startDir" type="text" placeholder="예: C:\work\my-project" autocomplete="off" spellcheck="false"><button type="button" class="ghost" id="startPick">폴더 고르기</button></div></div>
+    <div class="cc" id="startCc"></div>
+    <div id="startErr"></div>
+    <div class="acts"><a id="startMail" role="button" tabindex="0" title="내 메일함을 통해 폰·다른 PC 와 같은 대화를 봅니다">폰·다른 PC 에서도 쓰기(메일 연결)</a><button type="button" class="send" id="startGo">시작하기</button></div>
+  </div>
+</dialog>
 <dialog id="dlg">
+  <button type="button" class="iconbtn dlgx" id="dlgX" title="닫기 (Esc)">닫기 ✕</button>
   <form class="dlg" id="setForm" method="dialog">
     <h2>메일 계정</h2>
     <p id="setNote">지시를 주고받는 내 메일 계정입니다.</p>
     <div class="field"><label>메일 주소</label><input id="sUser" type="email" placeholder="me@company.com" required><div class="hint" id="sPreset"></div></div>
-    <div class="field"><label>로그인 아이디 (주소와 다를 때만)</label><input id="sLogin" type="text" placeholder="비우면 메일 주소"></div>
     <div class="field"><label>비밀번호</label><input id="sPw" type="password" autocomplete="current-password" placeholder="바꿀 때만 입력"></div>
+    <details class="fold" id="sMore"><summary>더 보기 — 서버 주소 · 보내는 방법 · 암호 단어</summary>
+    <div class="field"><label>로그인 아이디 (주소와 다를 때만)</label><input id="sLogin" type="text" placeholder="비우면 메일 주소"></div>
     <div class="two"><div class="field"><label>IMAP 서버</label><input id="sImap" type="text"></div><div class="field"><label>포트</label><input id="sImapPort" type="number"></div></div>
     <div class="two"><div class="field"><label>SMTP 서버</label><input id="sSmtp" type="text"></div><div class="field"><label>포트</label><input id="sSmtpPort" type="number"></div></div>
     <div class="two"><div class="field"><label>Jira 키 앞부분</label><input id="sJira" type="text"></div>
       <div class="field"><label>보내기</label><select id="sSend"><option value="smtp">메일 발송</option><option value="append">메일함에 넣기</option></select></div></div>
-    <div class="field"><label>암호 단어 (회사 밖 메일일 때 — 게이트웨이 keyed_senders 와 같게)</label><input id="sKey" type="password" autocomplete="off" placeholder="회사 메일이면 비워 두세요"></div>
+    <div class="field"><label>암호 단어 (정해 두면 그 단어가 붙은 지시만 실행합니다 — 일하는 PC 와 같게)</label><input id="sKey" type="password" autocomplete="off" placeholder="회사 메일이면 비워 두세요"></div>
+    </details>
     <div id="setErr"></div>
     <div class="acts"><button type="button" class="ghost" id="setCancel">닫기</button><button type="submit" class="send" id="setSave">연결 확인 후 저장</button></div>
   </form>
@@ -1310,15 +1337,22 @@ input[type=checkbox],input[type=radio]{accent-color:var(--spine)}
   <!-- 이 PC 에서 직접 실행(chat_runner.py) — 기본 꺼짐 -->
   <div class="run" id="runBox">
     <h3>이 PC 에서 직접 실행 <label class="switch" title="켜면 이 PC 의 Claude Code 가 내 메일함의 지시를 받아 실행합니다"><input type="checkbox" id="runOn"><span></span></label></h3>
-    <p>켜면 게이트웨이 PC 없이 이 메신저가 내 메일함에 온 지시(#c 읽기 · #cw 수정 허용)를 이 PC 의 Claude Code 로 실행하고 답을 같은 메일함에 넣습니다.
-      <b>내 주소에서 온 지시만</b>, 켠 뒤에 온 것만 받습니다. 위 암호 단어를 넣어 두면 그 단어가 붙은 지시만 받습니다(권장). 끄면 하던 일도 멈춥니다.</p>
+    <p id="runNote">켜면 내 메일함에 온 지시를 이 PC 의 Claude Code 가 바로 하고, 답을 같은 메일함에 넣습니다.
+      <b>내 주소에서 온 지시만</b>, 켠 뒤에 온 것만 받습니다. 암호 단어를 정해 두면 그 단어가 붙은 지시만 받습니다(권장). 끄면 하던 일도 멈춥니다.</p>
     <div id="runWhy"></div>
     <div class="field"><label>기본 작업 폴더</label><input id="runDir" type="text" placeholder="지시를 실행할 폴더"></div>
+    <details class="fold" id="runMore"><summary>더 보기 — 다른 폴더 · 시작 명령 · 전용 브라우저 · 비용 한도 · 알림 메일</summary>
     <div class="field"><label>다른 작업 폴더 (한 줄에 <code>키=폴더</code> — 지시에 @키 로 고름)</label><textarea id="runDirs" rows="2" placeholder="web=C:\work\web"></textarea></div>
     <div class="field"><label>폴더별 시작 명령 (한 줄에 <code>키=명령</code> — 기본 폴더는 <code>default=</code>, 지시 전에 그 폴더에서 · 120초까지)</label><textarea id="runSetup" rows="2" placeholder="default=git pull --ff-only"></textarea></div>
     <h4>전용 브라우저 (Playwright) <label class="switch" title="켜면 수정 허용(#cw) 지시가 웹 사이트 일을 이 PC 의 전용 브라우저로 합니다"><input type="checkbox" id="runBrowser"><span></span></label></h4>
     <p>켜면 수정 허용(#cw) 지시가 웹 사이트 일을 이 PC 의 전용 Chrome 창으로 합니다(Node.js·Chrome 필요, 윈도우는 Edge 도 됨).
-      쓸 사이트는 <b>로그인 창 열기</b>로 한 번 로그인해 두세요. 로그인·OTP 가 나오거나 결제·삭제·발송 같은 단추 앞에서는 멈추고 묻습니다.</p>
+      쓸 사이트는 <b>로그인 창 열기</b>로 한 번 로그인해 두세요. 로그인·OTP 가 나오거나 결제·삭제·발송 같은 단추 앞에서는 멈추고 묻습니다. <button type="button" class="ghost" id="runLogin">로그인 창 열기</button></p>
+    <div class="field"><label>하루 비용 한도 ($ — 비우거나 0 이면 없음. 닿으면 새 지시는 실행하지 않고 이유만 답합니다)</label><input id="runCost" type="text" inputmode="decimal" placeholder="예: 5"></div>
+    <div class="field"><label>회신 사본 받을 주소 (비우면 안 보냄 — 폰·메일 앱에서 보낸 지시가 끝나거나 확인을 기다리면 이 주소로 알림 한 통. 결과 전문은 안 보냅니다)</label><input id="runCopyTo" type="text" inputmode="email" autocomplete="off" placeholder="예: me@icloud.com"></div>
+    <label class="chk"><input type="checkbox" id="runCopyDetail"> 사본에 결과 앞 몇 줄 요약 넣기 (메일 주소·긴 숫자는 가림 — 회사 일이면 끄세요)</label>
+    <div id="runCopyWarn" style="display:none"></div>
+    </details>
+    <details class="fold" id="jiraMore"><summary>Jira 를 쓴다면</summary>
     <h4>Jira 처리 <label class="switch" title="켜면 수정 허용으로 보낸 '/jira 키'(#cw /jira 키)를 Jira 도구로 돌리고 밖으로 내보내는 명령은 막습니다"><input type="checkbox" id="runJira"><span></span></label></h4>
     <p>켜면 수정 허용으로 보낸 '/jira 키'(예: /jira PROJ-123 → #cw /jira 키)를 Jira 읽기 도구로 돌리고, curl·ssh 처럼 밖으로 내보내는 명령은 막습니다. 작업 폴더에 jira 스킬이 있으면 그 스킬을 씁니다.
       토큰을 비워 두면 이 PC 의 Claude Code 에 이미 있는 jira MCP 를 씁니다.</p>
@@ -1327,12 +1361,9 @@ input[type=checkbox],input[type=radio]{accent-color:var(--spine)}
     <div class="two half"><div class="field"><label>Jira 작업 폴더 (비우면 기본 작업 폴더)</label><input id="runJiraDir" type="text"></div>
       <div class="field"><label>Jira 스킬 이름</label><input id="runJiraSkill" type="text" placeholder="jira (예: task-input)"></div></div>
     <label class="chk"><input type="checkbox" id="runJiraNet"> curl·ssh 허용 — 스킬이 curl 로 Jira REST 를 부를 때(예: bo-workspace task-input)</label>
-    <div class="field"><label>하루 비용 한도 ($ — 비우거나 0 이면 없음. 닿으면 새 지시는 실행하지 않고 이유만 답합니다)</label><input id="runCost" type="text" inputmode="decimal" placeholder="예: 5"></div>
-    <div class="field"><label>회신 사본 받을 주소 (비우면 안 보냄 — 폰·메일 앱에서 보낸 지시가 끝나거나 확인을 기다리면 이 주소로 알림 한 통. 결과 전문은 안 보냅니다)</label><input id="runCopyTo" type="text" inputmode="email" autocomplete="off" placeholder="예: me@icloud.com"></div>
-    <label class="chk"><input type="checkbox" id="runCopyDetail"> 사본에 결과 앞 몇 줄 요약 넣기 (메일 주소·긴 숫자는 가림 — 회사 일이면 끄세요)</label>
-    <div id="runCopyWarn" style="display:none"></div>
+    </details>
     <div id="runErr"></div>
-    <div class="acts" style="display:flex;justify-content:flex-end;gap:8px"><button type="button" class="ghost" id="runLogin">로그인 창 열기</button><button type="button" class="ghost" id="runSave">저장</button></div>
+    <div class="acts" style="display:flex;justify-content:flex-end;gap:8px"><button type="button" class="ghost" id="runSave">저장</button></div>
   </div>
   <!-- Jira 새 티켓 감시(jira_watch.py) — 기본 꺼짐 -->
   <div class="run" id="jwBox">
@@ -3112,12 +3143,12 @@ function showNew() {
   officeShow(false); notesShow(false);
   sel = null; cur = null; drawList(); document.body.classList.remove('list');
   $('#boardPane').style.display = 'none'; $('#boardBtn').classList.remove('lookon');
-  $('#threadPane').style.display = 'none'; $('#newPane').style.display = 'flex'; $('#newText').focus();
+  $('#threadPane').classList.remove('grid'); $('#threadPane').style.display = 'none'; $('#newPane').style.display = 'flex'; $('#newText').focus();
 }
 $('#newBtn').onclick = showNew;
 for (const b of document.querySelectorAll('#newChips [data-mode]')) b.onclick = () => {
   newMode = b.dataset.mode; for (const x of document.querySelectorAll('#newChips [data-mode]')) x.classList.toggle('on', x === b);
-  const h = $('#newHint'); h.textContent = newMode === 'write' ? '수정 허용 — 실행 전에 확인 메일이 한 번 갑니다' : ''; h.classList.toggle('wr', newMode === 'write');
+  const h = $('#newHint'); h.textContent = newMode === 'write' ? (state.mail_via === 'local' ? '수정 허용 — 이 폴더의 파일을 고치고 명령을 실행합니다' : '수정 허용 — 실행 전에 한 번 확인합니다') : ''; h.classList.toggle('wr', newMode === 'write');
 };
 function nextWait() {                                       // 12-16 나를 기다리는 다음 대화 — 답할 차례·실행 확인 먼저, 없으면 안 읽은 오류
   const all = state.threads.filter(t => !t.archived), need = all.filter(t => ['ask', 'confirm'].includes(t.status));
@@ -3143,8 +3174,14 @@ function drawFolders() {
     if (!f) b.title = home.path ? '폴더를 고르지 않으면 여기서 돕니다 — ' + home.path : '폴더를 고르지 않으면 기본 작업 폴더에서 돕니다';
     b.onclick = () => { folder = f; drawFolders(); }; box.append(b);
   }
-  const add = el('button', 'chip', '＋'); add.title = '작업 폴더 더하기·기본 폴더 바꾸기 (설정)';
-  add.onclick = async () => { await openSetup(); ($('#gwFolderBox').hidden ? $('#runDir') : $('#gwDirs')).scrollIntoView({block: 'center'}); };
+  const add = el('button', 'chip', '＋'); add.title = '다른 폴더 더하기';
+  add.onclick = async () => {
+    if (state.source === 'own' && (state.runner || {}).active) {                        // 이 PC 가 직접 일하면 — 폴더 창에서 고르면 바로 칩이 된다
+      let p; try { p = await pickFolder((state.default_folder || {}).path); } catch (e) { return toast(e.message); }
+      if (p === '') return;
+      if (p) { try { const r = await api('/api/folder', { act: 'add', path: p }); folder = r.key || ''; await poll(true); toast(r.already ? '이미 있는 폴더입니다' : '폴더를 더했습니다 — 이번 일은 @' + r.key + ' 에서 합니다'); } catch (e) { toast(e.message); } return; }
+    }
+    await openSetup(); ($('#gwFolderBox').hidden ? $('#runDir') : $('#gwDirs')).scrollIntoView({block: 'center'}); };
   box.append(add);
 }
 /* 작업 폴더 — 게이트웨이 설정을 따르는 메신저면 그 설정(mail.local.json)의 기본 폴더·키=폴더를 여기서 고친다 */
@@ -3165,7 +3202,7 @@ $('#gwSave').onclick = async () => {
 };
 async function sendNew(body, after) {
   if (busy) return; busy = true; refreshBtns();
-  try { const r = await api('/api/send', body); after(); toast(r.scheduled ? '⏰ ' + hm(r.scheduled) + ' 에 보냅니다 — 그때까지 목록에 「예약」으로 보여요' : '보냈습니다 — 회신이 오면 목록에 번호가 붙습니다'); await poll(true); }
+  try { const r = await api('/api/send', body); after(); toast(state.mail_via === 'local' && !r.scheduled ? '보냈습니다' : r.scheduled ? '⏰ ' + hm(r.scheduled) + ' 에 보냅니다 — 그때까지 목록에 「예약」으로 보여요' : '보냈습니다 — 회신이 오면 목록에 번호가 붙습니다'); await poll(true); }
   catch (e) { toast(e.message); }
   finally { busy = false; refreshBtns(); }
 }
@@ -3757,6 +3794,23 @@ function splitFirst(text) { return text && $('#splitChip') && $('#splitChip').cl
   b.onclick = () => b.classList.toggle('on');
   $('#planChip').after(b);
 })();
+/* 12-16 덜 쓰는 단추는 「더 보기」로 — 켜 둔 것(on)·고른 것(set)은 접어도 보인다. 펼친 상태는 이 PC 가 기억 */
+(function moreChips() {
+  const comp = $('#newPane .composer'), chips = $('#newChips'), sep = chips.querySelector('.sep');
+  for (const c of [...chips.children]) if (!c.dataset.mode && c !== sep && !['folderChips', 'dirChips'].includes(c.id)) c.classList.add('adv');
+  for (const s of chips.querySelectorAll('select')) s.addEventListener('change', () => s.classList.toggle('set', !!s.value));
+  for (const s of ['#newLater', '#tplBtn', '.snipbtn[data-for=newText]']) { const b = comp.querySelector(s); (b.closest('.snipwrap') || b).classList.add('adv'); }
+  const say = $('#sayText').closest('.composer'), row = say.querySelector('.inrow'), sb = el('button', 'ghost'); sb.type = 'button';   // 이어 말하기 칸도 — 글 쓸 자리가 먼저
+  for (const s of ['#sayLater', '#tplBtn2', '.snipbtn[data-for=sayText]']) { const x = row.querySelector(s); (x.closest('.snipwrap') || x).classList.add('adv'); }
+  const sdraw = on => { say.classList.toggle('more', on); sb.textContent = on ? '접기' : '…'; sb.title = on ? '접기' : '답 모음 · 템플릿 · 예약'; sb.setAttribute('aria-label', '더 보기'); };
+  sdraw(false); sb.onclick = () => sdraw(!say.classList.contains('more')); row.insertBefore(sb, $('#saySend'));
+  const b = el('button', 'chip morechip'); b.type = 'button'; b.id = 'moreChip';
+  const draw = on => { comp.classList.toggle('more', on); b.textContent = on ? '접기' : '더 보기'; b.title = on ? '덜 쓰는 단추 접기' : '완료 기준 · 계획 먼저 · 따로 해 보기 · 모델 · 템플릿 · 예약 …'; b.setAttribute('aria-expanded', on); };
+  let on = false; try { on = localStorage.getItem('dnc-more-chips') === '1'; } catch (e) {}
+  draw(on); b.onclick = () => { on = !on; draw(on); try { localStorage.setItem('dnc-more-chips', on ? '1' : '0'); } catch (e) {} };
+  chips.insertBefore(b, sep);
+})();
+
 function splitTasks(text) {
   const m = /```split\s*\n([\s\S]*?)```/.exec(String(text || '')); if (!m) return null;
   try { const j = JSON.parse(m[1]); const a = Array.isArray(j) ? j : j.tasks; return Array.isArray(a) ? a.filter(x => x && x.title && x.prompt).slice(0, 8) : null; } catch (e) { return null; }
@@ -4250,13 +4304,14 @@ async function poll(force) {
   petWatch(s);
   osNotify(s);
   const run = s.runner || {};
-  $('#who').textContent = (s.user || '계정 없음') + (s.mail_via === 'gmail' ? ' · 회사 메일 막힘 → Gmail 로 대신' : s.mail_via === 'webmail' ? ' · 메일 서버 막힘 → 웹메일로 대신' : s.source === 'gateway' ? ' · 이 PC 게이트웨이 계정' : run.active ? ' · 이 PC 에서 실행' : '');
+  $('#who').textContent = s.mail_via === 'local' ? '이 PC 에서만' : (s.user || '시작 전') + (s.mail_via === 'gmail' ? ' · 회사 메일 막힘 → Gmail 로 대신' : s.mail_via === 'webmail' ? ' · 메일 서버 막힘 → 웹메일로 대신' : s.source === 'gateway' ? ' · 이 PC 게이트웨이 계정' : run.active ? ' · 이 PC 에서 실행' : '');
   $('#dot').className = s.error ? 'bad' : (s.polled ? 'ok' : '');
-  $('#newNote').textContent = run.active
-    ? '이 PC 의 Claude Code 가 바로 받아 실행합니다. 답은 여기에 대화로 옵니다.'
-    : 'PC 게이트웨이에 메일로 맡깁니다. 답은 여기에 대화로 옵니다.';
+  $('#newNote').textContent = run.active ? '할 일을 적어 보내면 이 PC 의 Claude Code 가 하고, 답은 여기에 대화로 옵니다.'
+    : s.source === 'own' ? '메일로 맡깁니다. 이 PC 가 직접 하게 하려면 설정에서 「이 PC 에서 직접 실행」을 켜세요.'
+    : '메일함을 지켜보는 PC(게이트웨이)에 맡깁니다. 답은 여기에 대화로 옵니다.';
+  drawTry();
   const ban = $('#banner');
-  if (s.error === 'setup') { ban.style.display = 'none'; if (!$('#dlg').open) openSetup(true); }
+  if (s.error === 'setup') { ban.style.display = 'none'; startOpen(); }
   else if (s.error) { ban.textContent = '메일함을 읽지 못했습니다 — ' + s.error; ban.style.display = 'block'; }
   else if (run.notice) { ban.textContent = run.notice; ban.style.display = 'block'; }
   else if (run.on && run.error) { ban.textContent = '이 PC 에서 직접 실행 — ' + run.error; ban.style.display = 'block'; }
@@ -4276,6 +4331,55 @@ async function poll(force) {
   }
 }
 
+/* ---------- 처음 시작(12-16) — 메일 없이 폴더 하나로. 메일은 폰·다른 PC 에서도 볼 사람만 ---------- */
+let startBusy = false;
+async function startOpen() {
+  if (MINI || OFFICE_TAB || startBusy || $('#startDlg').open || $('#dlg').open) return;
+  startBusy = true;
+  try {
+    const s = await api('/api/setup');
+    if (s.local_why) return openSetup(true);                  // 이 PC 에 게이트웨이가 있는 등 — 메일 쪽으로만 쓴다
+    if (!$('#startDir').value) $('#startDir').value = s.workdir || '';
+    $('#startDlg').showModal(); startCheck();
+  } catch (e) { toast(e.message); } finally { startBusy = false; }
+}
+async function startCheck() {
+  const c = $('#startCc'); c.className = 'cc'; c.textContent = 'Claude Code 를 확인하는 중…';
+  let r; try { r = await api('/api/claude-check'); } catch (e) { c.textContent = e.message; return; }
+  if (r.found && r.login !== false) { c.textContent = '✓ Claude Code 준비됨' + (r.login ? ' — 로그인되어 있습니다' : ''); return; }
+  c.className = 'cc warn';
+  c.textContent = r.found ? 'Claude Code 에 로그인되어 있지 않습니다 — 터미널에서 claude 를 한 번 실행해 로그인하세요. '
+    : 'Claude Code 가 없습니다 — 설치하고 터미널에서 claude 를 한 번 실행해 로그인하세요. 그 전에도 작업대(파일 보기·고치기)는 쓸 수 있습니다. ';
+  if (!r.found) { const a = el('a', '', '설치 방법'); a.href = 'https://code.claude.com/docs/ko/setup'; a.target = '_blank'; a.rel = 'noopener'; c.append(a); }
+  const b = el('button', 'ghost', '다시 확인'); b.type = 'button'; b.onclick = startCheck; c.append(b);
+}
+/* 폴더 고르기 창 — 이 PC 화면에 윈도우(맥) 폴더 창이 뜬다. 고른 경로, 취소면 '' · 창을 못 띄우는 PC 면 null(직접 적게) */
+async function pickFolder(start) { const r = await api('/api/pick-folder', { start: start || '' }); return r.manual ? null : r.path; }
+$('#startPick').onclick = async () => {
+  $('#startErr').textContent = ''; $('#startPick').disabled = true;
+  try { const p = await pickFolder($('#startDir').value); if (p) $('#startDir').value = p; else if (p === null) $('#startDir').focus(); }
+  catch (e) { $('#startErr').textContent = e.message; } finally { $('#startPick').disabled = false; }
+};
+$('#startGo').onclick = async () => {
+  $('#startErr').textContent = ''; $('#startGo').disabled = true;
+  try { await api('/api/setup-local', { workdir: $('#startDir').value }); $('#startDlg').close(); await poll(true); showNew(); toast('준비됐습니다 — 할 일을 적어 보내 보세요'); }
+  catch (e) { $('#startErr').textContent = e.message; } finally { $('#startGo').disabled = false; }
+};
+$('#startDir').onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); $('#startGo').click(); } };
+$('#startMail').onclick = () => { $('#startDlg').close(); openSetup(true); };
+$('#startMail').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('#startMail').click(); } };
+$('#dlgX').onclick = () => $('#dlg').close();
+/* 대화가 하나도 없을 때 — 눌러서 넣는 첫 지시 예 */
+function drawTry() {
+  $('#todoJira').hidden = !state.jira_on;
+  const box = $('#tryBox'), show = !(state.threads || []).length && !state.error && (state.runner || {}).active;
+  box.hidden = !show; if (!show || box.childElementCount) return;
+  box.append(el('p', '', '무엇을 시킬지 막막하면 — 눌러서 넣고 「보내기」'));
+  for (const x of ['이 폴더가 무엇을 하는 프로젝트인지, 어디부터 보면 되는지 설명해 줘', '최근에 바뀐 내용을 읽기 쉽게 정리해 줘', '고치면 좋을 곳을 중요한 것부터 다섯 개만 찾아 줘(고치지는 말고)']) {
+    const b = el('button', 'ghost', x); b.type = 'button'; b.onclick = () => { $('#newText').value = x; $('#newText').dispatchEvent(new Event('input', { bubbles: true })); $('#newText').focus(); }; box.append(b);
+  }
+}
+
 /* ---------- 계정 ---------- */
 async function openSetup(first) {
   const s = await api('/api/setup');
@@ -4284,7 +4388,7 @@ async function openSetup(first) {
   $('#sSmtp').value = s.smtp_host || ''; $('#sSmtpPort').value = s.smtp_port || 25;
   $('#sJira').value = s.jira_prefix || ''; $('#sSend').value = s.send_mode || 'smtp';
   // 암호 단어는 원문을 받지 않는다(비밀번호처럼) — 있으면 '비워 두면 그대로', 지우려면 - 하나
-  $('#sKey').value = ''; $('#sKey').placeholder = s.has_key_word ? '저장돼 있음 — 비워 두면 그대로 · 지우려면 -' : '회사 메일이면 비워 두세요';
+  $('#sKey').value = ''; $('#sKey').placeholder = s.has_key_word ? '저장돼 있음 — 비워 두면 그대로 · 지우려면 -' : '없으면 비워 두세요';
   companyPresets = Array.isArray(s.presets) ? s.presets.filter(x => Array.isArray(x) && x.length >= 5) : [];
   $('#sPreset').textContent = '';
   $('#setNote').textContent = s.source === 'gateway'
@@ -4292,8 +4396,13 @@ async function openSetup(first) {
     : (first ? '처음 여셨습니다. 지시를 주고받는 내 메일 계정을 넣어 주세요. ' : '') +
       'IMAP·SMTP 가 되는 메일이면 어디든 됩니다. 비밀번호는 이 PC 사용자만 풀 수 있게 둡니다(윈도우 DPAPI · 맥 키체인).';
   $('#sPw').placeholder = s.has_password ? '바꿀 때만 입력' : '비밀번호';
-  $('#setErr').textContent = ''; $('#dlg').showModal();
-  loadRunner(); loadJw(); await loadGwFolders();
+  $('#setErr').textContent = '';
+  if (s.local) { $('#setNote').textContent = '지금은 이 PC 에서만 씁니다. 내 메일을 연결하면 폰·다른 PC 에서도 같은 대화를 보고 일을 맡길 수 있습니다. 지금까지의 대화는 그대로 남습니다.'; $('#sPw').placeholder = '비밀번호'; }
+  $('#dlg').classList.toggle('localmode', !!s.local);
+  $('#runNote').hidden = !!s.local;
+  $('#sMore').open = !!(s.user && !s.imap_host);
+  $('#dlg').showModal();
+  loadRunner(); loadJw(); jiraFold(); await loadGwFolders();
 }
 /* 이 PC 에서 직접 실행 — 스위치는 바로 적용(켜는 순간 이후의 지시만 받는다) */
 function drawRunner(r) {
@@ -4316,7 +4425,7 @@ function drawRunner(r) {
   if (r.blocked) { msg = r.blocked; cls = 'warn'; }
   else if (!r.claude) { msg = 'Claude Code(claude)를 찾지 못했습니다 — 이 PC 에 Claude Code 를 설치하고 터미널에서 한 번 claude 로 로그인한 뒤 메신저를 다시 여세요. 그 전에는 켤 수 없습니다.'; cls = 'warn'; }
   else if (r.notice) { msg = r.notice; cls = 'warn'; }
-  else if (r.enabled) { msg = (r.busy ? '실행 중 — ' : '켜져 있음 — ') + 'Claude Code: ' + r.claude + (r.error ? ' · ' + r.error : '') + (r.has_key ? '' : ' · 암호 단어를 넣어 두기를 권합니다'); cls = r.error ? 'warn' : 'ok'; }
+  else if (r.enabled) { msg = (r.busy ? '실행 중 — ' : '켜져 있음 — ') + 'Claude Code: ' + r.claude + (r.error ? ' · ' + r.error : '') + (r.has_key || state.mail_via === 'local' ? '' : ' · 암호 단어를 넣어 두기를 권합니다'); cls = r.error ? 'warn' : 'ok'; }
   why.textContent = msg; why.className = cls;
 }
 async function loadRunner() {
@@ -4344,9 +4453,9 @@ $('#runLogin').onclick = async () => {
 };
 $('#runOn').onchange = e => {
   const on = e.target.checked;
-  if (on && !confirm('이 PC 의 Claude Code 가 내 메일함에 온 지시를 실행하게 할까요?\n\n· 내 주소에서 온 지시만, 지금 이후에 온 것만 받습니다.\n· 다른 PC(메일 게이트웨이)가 같은 메일함을 읽고 있으면 켜지 마세요 — 같은 일이 두 번 돕니다.')) { e.target.checked = false; return; }
+  if (on && state.mail_via !== 'local' && !confirm('이 PC 의 Claude Code 가 내 메일함에 온 지시를 실행하게 할까요?\n\n· 내 주소에서 온 지시만, 지금 이후에 온 것만 받습니다.\n· 다른 PC(메일 게이트웨이)가 같은 메일함을 읽고 있으면 켜지 마세요 — 같은 일이 두 번 돕니다.')) { e.target.checked = false; return; }
   if (!on && !confirm('끌까요? 하던 일·기다리던 일도 멈춥니다.')) { e.target.checked = true; return; }
-  saveRunner(on, on ? '이 PC 에서 직접 실행 — 켰습니다. 지금 이후에 온 지시만 받습니다' : '');
+  saveRunner(on, on ? '이 PC 에서 직접 실행 — 켰습니다' : '');
 };
 $('#runSave').onclick = () => saveRunner($('#runOn').checked);
 
@@ -4424,6 +4533,9 @@ $('#jwOn').onchange = e => {
   if (on && !confirm('Jira 새 티켓 감시를 켤까요?\n\n· 지금 있는 티켓은 본 것으로만 적고, 앞으로 배정되는 티켓만 봅니다.\n· 자리비움이 켜져 있을 때만 /jira 로 자동 처리합니다.\n· 옛 jira-mail 폴러(허브 svc_jira_mail)가 돌고 있으면 먼저 끄세요 — 같은 티켓이 두 번 처리됩니다.')) { e.target.checked = false; return; }
   saveJw({ enabled: on }, on ? 'Jira 새 티켓 감시 — 켰습니다' : 'Jira 새 티켓 감시 — 껐습니다');
 };
+/* Jira 칸은 쓰는 사람에게만 — 설정의 「Jira 를 쓴다면」을 펼치면 감시 칸도 나온다 */
+function jiraFold() { const d = $('#jiraMore'); d.open = !!state.jira_on; $('#jwBox').hidden = !d.open; }
+$('#jiraMore').addEventListener('toggle', () => { $('#jwBox').hidden = !$('#jiraMore').open; });
 $('#jwSave').onclick = () => saveJw();
 $('#jwCheck').onclick = () => saveJw({ check_now: true }, '지금 확인합니다 — 잠시 뒤 결과가 보입니다');
 /* 메일 주소만 넣으면 잘 알려진 메일의 서버를 채운다(직접 고쳐도 된다). 회사 밖 메일은 앱 비밀번호·IMAP 켜기가 필요할 수 있다 */
@@ -4438,6 +4550,7 @@ $('#sUser').addEventListener('change', () => {
   const dom = ($('#sUser').value.split('@')[1] || '').trim().toLowerCase();
   const p = companyPresets.concat(MAIL_PRESETS).find(x => { try { return (x[0] instanceof RegExp ? x[0] : new RegExp(x[0])).test(dom); } catch (e) { return false; } });
   $('#sPreset').textContent = p ? p[5] : (dom ? '모르는 메일입니다 — 그 메일의 IMAP·SMTP 서버 주소를 넣어 주세요.' : '');
+  if (!p && dom) $('#sMore').open = true;
   if (p) { $('#sImap').value = p[1]; $('#sImapPort').value = p[2]; $('#sSmtp').value = p[3]; $('#sSmtpPort').value = p[4]; }
 });
 $('#setBtn').onclick = () => openSetup(false);
@@ -4449,7 +4562,7 @@ $('#setForm').onsubmit = async e => {
       imap_host: $('#sImap').value, imap_port: $('#sImapPort').value, smtp_host: $('#sSmtp').value, smtp_port: $('#sSmtpPort').value,
       jira_prefix: $('#sJira').value, send_mode: $('#sSend').value, key_word: $('#sKey').value });
     $('#dlg').close(); toast('저장했습니다 — 메일함을 읽습니다'); setTimeout(() => poll(true), 2500);
-  } catch (err) { $('#setErr').textContent = err.message; }
+  } catch (err) { $('#setErr').textContent = err.message; if (!$('#sImap').value || !$('#sSmtp').value) $('#sMore').open = true; }
   finally { $('#setSave').disabled = false; }
 };
 
@@ -4752,8 +4865,8 @@ function noteOn() { try { return localStorage.getItem(NOTE_KEY) !== '0'; } catch
 function noteAsk() { if (noteOn() && window.Notification && Notification.permission === 'default') try { Notification.requestPermission(); } catch (e) {} }
 $('#osNote').checked = noteOn();
 api('/api/more').then(v => { moreV = v; $('#awakeAuto').checked = !!(v.awake && v.awake.auto); $('#awakeAuto').closest('label').hidden = !(v.awake && v.awake.supported); }).catch(() => {});
-fetch('/api/ide', { headers: { 'X-Token': apiTok } }).then(r => r.json()).then(v => { $('#ideOn').checked = !!v.on; $('#ideOpen').hidden = !v.on; }).catch(() => {});
-$('#ideOn').onchange = async e => { try { const v = await api('/api/ide', { on: e.target.checked }); $('#ideOpen').hidden = !v.on; toast(v.on ? '작업대를 켰습니다 — 「열기」 또는 D&C 창 🧰' : '작업대를 껐습니다'); } catch (err) { e.target.checked = !e.target.checked; toast(err.message); } };
+fetch('/api/ide', { headers: { 'X-Token': apiTok } }).then(r => r.json()).then(v => { $('#ideOn').checked = !!v.on; $('#ideOpen').hidden = $('#ideBtn').hidden = !v.on; }).catch(() => {});
+$('#ideOn').onchange = async e => { try { const v = await api('/api/ide', { on: e.target.checked }); $('#ideOpen').hidden = $('#ideBtn').hidden = !v.on; toast(v.on ? '작업대를 켰습니다 — 「열기」 또는 D&C 창 🧰' : '작업대를 껐습니다'); } catch (err) { e.target.checked = !e.target.checked; toast(err.message); } };
 $('#awakeAuto').onchange = async e => { try { moreV.awake = await api('/api/awake', { auto: e.target.checked }); pollTokens(); } catch (err) { toast(err.message); } };
 $('#osNote').onchange = e => { try { localStorage.setItem(NOTE_KEY, e.target.checked ? '1' : '0'); } catch (err) {} if (e.target.checked) noteAsk(); };
 document.addEventListener('pointerdown', noteAsk, {once: true});   // 권한은 한 번 누른 뒤에 묻는다(손짓 없이 물으면 조용히 막는 브라우저가 있다)

@@ -83,6 +83,7 @@ import remote                                             # Ⓘ9f 원격(SSH) �
 import term                                               # 작업대 2단계 — 터미널(PTY + WebSocket)
 import lsp                                                # 작업대 ⓓ — 언어 서버 다리(자동 완성·정의로 가기)
 import dap                                                # 작업대 Ⓘ4 — 디버거 다리(debugpy DAP)
+import localbox                                           # 12-16 메일 없이 쓰기 — 이 PC 안의 대화함 · 폴더 고르기 창
 import linkprev                                           # 링크 미리 보기(12-07 묶음 B)
 import notes                                              # 📝 노트(12-03) — 마크다운 메모 · [[링크]] · 백링크 · 오늘 노트
 import mock                                               # 2차 ③ 작업대 Mock API(12-14) — 127.0.0.1 가짜 API 서버
@@ -404,6 +405,10 @@ def dpapi_unprotect(b64):
 
 # ----------------------------------------------------------------- 설정
 
+LOCAL_DIR = os.path.join(LOCALDATA, "localbox")               # 메일 없이 쓸 때의 대화함
+LOCAL_DAYS = 365
+
+
 def load_cfg():
     """(설정, 출처). 게이트웨이 인박스를 받았으면 그 계정을, 아니면 이 PC 의 앱 설정을 쓴다."""
     cfg = dict(DEFAULTS)
@@ -430,6 +435,10 @@ def load_cfg():
             if gw.get("default_workdir"):
                 cfg["default_path"] = gw["default_workdir"]
     cfg.update({k: v for k, v in own.items() if v not in (None, "")})
+    if own.get("local") and not cfg.get("user"):                # 메일 없이 이 PC 에서만(12-16) — 메일함 자리에 이 PC 폴더(localbox)를 쓴다
+        cfg.update(user=localbox.USER, login_user="", password_enc="local", key_word="", require_word_all=False, folders=["INBOX"],
+                   send_mode="append", mail_via="local", poll_sec=5, lookback_days=LOCAL_DAYS)
+        return cfg, "own"
     # 게이트웨이 PC 면 — 앱 설정에 같은 회사 계정을 따로 넣어 둔 경우(src=own)도 — 회사 메일이 막혔을 때 Gmail 로
     fb = gw if src == "gateway" else (read_json(GATEWAY_CFG) if GATEWAY_CFG else None)
     same = fb and str(fb.get("user") or "").strip().lower() == str(cfg.get("user") or "").strip().lower()
@@ -559,6 +568,8 @@ def default_folder(cfg, active):
 
 
 def password(cfg):
+    if cfg.get("mail_via") == "local":
+        return ""
     return unprotect_secret(cfg["password_enc"]) if cfg.get("password_enc") else ""
 
 
@@ -609,6 +620,8 @@ def login_id(cfg):
 
 
 def imap_connect(cfg, pw):
+    if cfg.get("mail_via") == "local":                      # 메일 없이 — 이 PC 폴더
+        return localbox.LocalBox(LOCAL_DIR)
     if cfg.get("mail_via") == "webmail":                    # 회사 IMAP 이 막혀 웹메일 API 로(webmail_fallback)
         return _webmail_module().WebMail(cfg["webmail_portal"], login_id(cfg), pw)
     ctx = ssl.create_default_context()
@@ -623,6 +636,8 @@ def imap_connect(cfg, pw):
 
 
 def smtp_send(cfg, pw, msg):
+    if cfg.get("mail_via") == "local":
+        raise ValueError("메일 계정이 없어 보낼 수 없습니다 — 설정에서 메일을 연결하세요")
     if cfg.get("mail_via") == "webmail":                    # 회사 SMTP 도 막혔다 — 웹메일 보내기로(직접 넣은 헤더·첨부는 빠진다)
         return _webmail_module().WebSMTP(cfg["webmail_portal"], login_id(cfg), pw).send_message(msg)
     ctx = ssl.create_default_context()
@@ -1621,8 +1636,8 @@ def worktree_cleanup(data):
 
 
 def ide_on():
-    """설정 「작업대」 — 이 PC 앱 설정(config.json)의 ide_on. 기본 꺼짐(배포판도 같은 코드)."""
-    return bool((read_json(OWN_CFG) or {}).get("ide_on"))
+    """설정 「작업대」 — 이 PC 앱 설정(config.json)의 ide_on. 정한 적이 없으면 켜짐(12-16 — 꺼져 있으면 있는 줄도 모른다). 끈 사람은 그대로."""
+    return (read_json(OWN_CFG) or {}).get("ide_on") is not False
 
 
 def ide_set(on):
@@ -1647,14 +1662,61 @@ def ide_roots():
             src.append(("@" + k, p, "folder"))
     own = read_json(OWN_CFG) or {}
     if own.get("run_workdir"):
-        src.append(("기본 폴더(직접 실행)", own["run_workdir"], "folder"))
+        src.append((os.path.basename(str(own["run_workdir"]).rstrip("\\/")), own["run_workdir"], "folder"))
     for k, p in (own.get("run_dirs") or {}).items() if isinstance(own.get("run_dirs"), dict) else []:
         src.append(("@" + k, p, "folder"))
+    for p in own.get("ide_dirs") or [] if isinstance(own.get("ide_dirs"), list) else []:
+        src.append((os.path.basename(str(p).rstrip("\\/")), p, "folder"))
     for tk in ide_tasks():
         src.append((tk.get("title") or tk["wt"].get("branch"), tk["wt"].get("path"), "task"))
     for w in worktrees_list().get("list", []):
         src.append(("따로 해 보기 · %s" % (w.get("branch") or ""), w.get("path"), "worktree"))
-    return ide.roots(src) + ide_remote_roots()
+    out = ide.roots(src)
+    mine = {_same_dir(p) for p in list((own.get("run_dirs") or {}).values() if isinstance(own.get("run_dirs"), dict) else []) + list(own.get("ide_dirs") or [])}
+    for r in out:                                                # 「폴더 열기」로 넣은 것 — 목록에서 뺄 수 있다(기본 폴더는 설정에서)
+        if r["kind"] == "folder" and _same_dir(r["path"]) in mine and _same_dir(r["path"]) != _same_dir(own.get("run_workdir")):
+            r["mine"] = True
+    return out + ide_remote_roots()
+
+
+def _same_dir(p):
+    return os.path.normcase(os.path.normpath(str(p))) if p else ""
+
+
+def folder_action(data):
+    """폴더 열기 {act: add, path} · 목록에서 빼기 {act: remove, path}. 이 앱 설정(config.json)에만 적는다 — 폴더와 파일은 그대로.
+    메신저가 혼자 쓰는 PC 면 일을 맡길 때 고르는 폴더(run_dirs)에, 게이트웨이 설정을 따르는 PC 면 작업대에만(ide_dirs)."""
+    own = read_json(OWN_CFG) or {}
+    dirs = dict(own.get("run_dirs") or {}) if isinstance(own.get("run_dirs"), dict) else {}
+    extra = list(own.get("ide_dirs") or []) if isinstance(own.get("ide_dirs"), list) else []
+    path = str(data.get("path") or "").strip().strip('"')
+    if data.get("act") == "remove":
+        own["run_dirs"] = {k: v for k, v in dirs.items() if _same_dir(v) != _same_dir(path)}
+        own["ide_dirs"] = [p for p in extra if _same_dir(p) != _same_dir(path)]
+        write_json(OWN_CFG, own)
+        log("[폴더] 목록에서 뺌 %s" % path)
+        return {"ok": True}
+    if data.get("act") != "add":
+        raise ValueError("모르는 요청입니다")
+    if not path or not os.path.isdir(path):
+        raise ValueError("폴더가 없습니다: %s" % (path or "(비어 있음)"))
+    path = os.path.abspath(path)
+    have = next((r for r in ide_roots() if r["kind"] == "folder" and _same_dir(r["path"]) == _same_dir(path)), None)
+    key = next((k for k, v in dirs.items() if _same_dir(v) == _same_dir(path)), "")
+    if have:
+        return {"ok": True, "path": have["path"], "key": key, "already": True}
+    if load_cfg()[1] == "own":
+        base = re.sub(r"\W+", "_", os.path.basename(path.rstrip("\\/"))).strip("_")[:28] or "folder"
+        key, i = base, 2
+        while key.lower() in {k.lower() for k in dirs}:
+            key, i = "%s_%d" % (base, i), i + 1
+        dirs[key] = path
+        own["run_dirs"] = dirs
+    else:
+        own["ide_dirs"] = extra + [path]
+    write_json(OWN_CFG, own)
+    log("[폴더] 더함 %s%s" % (path, " (@%s)" % key if key else ""))
+    return {"ok": True, "path": path, "key": key}
 
 
 def ide_remote_roots():
@@ -2678,12 +2740,21 @@ class Box:
 
     def poll(self):
         cfg, _src = load_cfg()
+        if cfg.get("mail_via") != "local" and os.path.isdir(LOCAL_DIR):     # 메일 없이 쓰다가 메일을 연결한 PC — 그때 대화도 이어 보이게
+            if self._read(localbox.LocalBox(LOCAL_DIR), dict(cfg, folders=["INBOX"], lookback_days=LOCAL_DAYS)):
+                self.version += 1
         if not cfg.get("user") or not cfg.get("password_enc"):
             self.error = "setup"
             return
-        pw = password(cfg)
+        changed = self._read(imap_connect(cfg, password(cfg)), cfg)
+        self.error = ""
+        self.polled = time.time()
+        if changed:
+            self.version += 1
+
+    def _read(self, m, cfg):
+        """연결 m 에서 새 글을 읽어 담는다. 담은 것이 있으면 True."""
         since = (datetime.now() - timedelta(days=int(cfg.get("lookback_days", 14)))).strftime("%d-%b-%Y")
-        m = imap_connect(cfg, pw)
         changed = False
         try:
             for box in resolve_folders(m, cfg.get("folders") or ["INBOX"]):
@@ -2722,10 +2793,7 @@ class Box:
                 m.logout()
             except Exception:
                 pass
-        self.error = ""
-        self.polled = time.time()
-        if changed:
-            self.version += 1
+        return changed
 
     def loop(self):
         while True:
@@ -3395,13 +3463,15 @@ def send(data):
                     r["say_error"] = str(e)
             return r
     cfg, _ = load_cfg()
+    if not cfg.get("user"):
+        raise ValueError("메신저가 아직 시작 전입니다 — 메신저를 열어 일할 폴더를 골라 주세요")
     files = clean_files(data.get("files"))
     subject, body, reply_to, shown = compose(cfg, data, BOX.threads())
     if files:                                      # 본문에도 이름을 남겨 대화 화면·기록에 보이게 — 파일은 게이트웨이가 저장해 경로를 지시문에 붙인다
         line = "📎 " + ", ".join(n for n, _ in files)
         body = ((body or "").rstrip() + "\n\n" + line).strip()
         shown = dict(shown, text=((shown.get("text") or "").rstrip() + "\n" + line).strip())
-    msg = EmailMessage()
+    msg = EmailMessage(policy=chat_runner.MAIL_POLICY)
     msg["Subject"], msg["From"], msg["To"] = subject, cfg["user"], cfg["user"]
     msg["Date"] = email.utils.formatdate(localtime=True)
     mid = email.utils.make_msgid(domain=cfg["user"].split("@", 1)[-1] if "@" in cfg["user"] else None)
@@ -3432,8 +3502,9 @@ def send(data):
         BOX.echo.append(echo)
     BOX.version += 1
     log("보냄 %s" % subject[:80])
-    threading.Timer(3, BOX.wake.set).start()       # 게이트웨이가 받아 회신하면 곧 보이게
-    threading.Timer(4, RUNNER.wake.set).start()    # 이 PC 에서 직접 실행 중이면 곧 받아 간다
+    here = cfg.get("mail_via") == "local"          # 이 PC 안에서만 오가면 배달을 기다릴 것이 없다
+    threading.Timer(0.1 if here else 3, BOX.wake.set).start()       # 게이트웨이가 받아 회신하면 곧 보이게
+    threading.Timer(0.1 if here else 4, RUNNER.wake.set).start()    # 이 PC 에서 직접 실행 중이면 곧 받아 간다
     return {"ok": True, "subject": subject, "id": mid}
 
 
@@ -3867,6 +3938,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 "folders": list((cfg.get("run_dirs") or {}).keys()) if run["active"] else (cfg.get("workdir_keys") or []),
                 "default_folder": dict(zip(("label", "path"), default_folder(cfg, run["active"]))),
                 "jira_prefix": cfg.get("jira_prefix") or "",
+                "jira_on": bool(cfg.get("jira_prefix") or cfg.get("run_jira") or cfg.get("run_jira_url")),   # Jira 를 쓰는 사람에게만 그 칸을 보인다
                 "support_email": str(COMPANY.get("support_email") or "").strip(),    # 실패 카드의 ✉ 문의 — 없으면 기록 복사만
                 "threads": [{k: t.get(k) for k in ("key", "no", "title", "mode", "status", "ts", "last", "last_bot", "progress", "urgent", "unread", "archived",
                                                     "job", "tags", "refs", "held", "stall", "folder", "now", "can_say")} for t in BOX.threads()],
@@ -3910,6 +3982,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if u.path == "/api/progress":                                               # 일하는 중인 대화의 실시간 진행(게이트웨이 PC 만)
             job_id = (parse_qs(u.query).get("job") or [""])[0]
             return self._send(200, {"progress": job_progress(job_id), "local": bool(jobs_dir())})
+        if u.path == "/api/claude-check":                                           # 시작 화면 — 설치·로그인 확인
+            return self._send(200, RUNNER.claude_check())
         if u.path == "/api/runner":                                                 # 이 PC 에서 직접 실행 — 스위치 상태
             return self._send(200, RUNNER.info())
         if u.path == "/api/jira-watch":                                             # Jira 새 티켓 감시 — 설정·마지막 결과
@@ -3987,7 +4061,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             # 암호 단어는 비밀번호처럼 — 있는지만(토큰 없는 GET 이라 이 PC 의 아무 프로그램이나 읽을 수 있다)
             return self._send(200, {k: cfg.get(k) for k in ("user", "login_user", "imap_host", "imap_port", "smtp_host", "smtp_port",
                                                            "send_mode", "jira_prefix")}
-                              | {"source": src, "has_password": bool(cfg.get("password_enc")), "has_key_word": bool(cfg.get("key_word")),
+                              | ({"user": "", "login_user": "", "send_mode": "smtp"} if cfg.get("mail_via") == "local" else {})
+                              | {"source": src, "local": cfg.get("mail_via") == "local", "local_why": local_why(), "workdir": cfg.get("run_workdir") or "",
+                                 "has_password": bool(cfg.get("password_enc")), "has_key_word": bool(cfg.get("key_word")),
                                  "presets": COMPANY.get("presets") or []})
         return self._send(404, {"error": "not found"})
 
@@ -4501,6 +4577,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self._send(200, {"ok": True})
             if u.path == "/api/setup":
                 return self._send(200, save_setup(data))
+            if u.path == "/api/setup-local":                                        # 메일 없이 이 PC 에서만 {workdir}
+                return self._send(200, setup_local(data))
+            if u.path == "/api/pick-folder":                                        # 폴더 고르기 창 {title, start} → {path} · 못 띄우면 manual
+                p = localbox.pick_folder(str(data.get("title") or "작업 폴더 고르기")[:80], str(data.get("start") or ""))
+                return self._send(200, {"path": p or "", "manual": p is None})
+            if u.path == "/api/folder":                                             # 폴더 열기·목록에서 빼기 {act, path}
+                return self._send(200, folder_action(data))
             if u.path == "/api/runner":
                 return self._send(200, RUNNER.configure(data))
             if u.path == "/api/folders":                                            # {workdir, dirs} — 게이트웨이 설정에 저장
@@ -4517,9 +4600,38 @@ class Handler(http.server.BaseHTTPRequestHandler):
         return self._send(404, {"error": "not found"})
 
 
+def local_why():
+    """「이 PC 에서 바로 시작」 을 못 하는 이유(없으면 "")."""
+    cfg, src = load_cfg()
+    if src == "own" and cfg.get("user"):
+        return "" if cfg.get("mail_via") == "local" else "이미 메일 계정을 쓰고 있습니다"
+    return RUNNER.blocked(dict(cfg, user=localbox.USER, password_enc="local"), src)
+
+
+def setup_local(data):
+    """메일 없이 시작 — 폴더 하나만 고르면 된다. 대화는 이 PC 폴더에 쌓이고 일은 이 PC 의 Claude Code 가 한다.
+    claude 가 아직 없어도 켜 둔다(작업대는 쓸 수 있고, 설치하면 그때부터 일한다 — 그 전까지는 화면 위에 이유가 보인다)."""
+    why = local_why()
+    if why:
+        raise ValueError(why)
+    wd = str(data.get("workdir") or "").strip().strip('"')
+    if not wd or not os.path.isdir(wd):
+        raise ValueError("폴더가 없습니다: %s" % wd if wd else "일할 폴더를 골라 주세요")
+    own = read_json(OWN_CFG) or {}
+    own.update(local=True, run_workdir=os.path.abspath(wd), run_here=True, run_since=own.get("run_since") if own.get("run_here") else time.time(),
+               run_id=own.get("run_id") or secrets.token_hex(8))
+    own.pop("run_conflict", None)
+    write_json(OWN_CFG, own)
+    log("[시작] 메일 없이 이 PC 에서만 — %s" % own["run_workdir"])
+    BOX.wake.set()
+    RUNNER.wake.set()
+    return {"ok": True, "workdir": own["run_workdir"]}
+
+
 def save_setup(data):
     """다른 PC 에서 처음 열 때 넣는 메일 계정. 연결을 먼저 확인하고, 되면 비밀번호를 감춰(윈도우 DPAPI · 맥 키체인) 저장한다."""
     own = read_json(OWN_CFG) or {}
+    was_local = bool(own.get("local")) and not own.get("user")
     for k in ("user", "login_user", "imap_host", "smtp_host", "send_mode", "jira_prefix"):
         if k in data:
             own[k] = str(data[k]).strip()
@@ -4546,6 +4658,8 @@ def save_setup(data):
         own["password_enc"] = protect_secret(pw)
     elif not own.get("password_enc"):
         raise ValueError("비밀번호를 넣어 주세요")
+    if was_local and own.get("run_here"):           # 이 PC 에서만 쓰다 메일을 연결했다 — 그 메일함에 전부터 있던 지시를 새 일로 알고 돌리지 않게
+        own["run_since"] = time.time()
     write_json(OWN_CFG, own)
     BOX.seen.clear()
     BOX.wake.set()

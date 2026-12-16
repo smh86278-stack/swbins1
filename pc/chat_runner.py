@@ -24,6 +24,7 @@ import base64
 import email
 import email.errors
 import email.header
+import email.policy
 import email.utils
 import hmac
 import imaplib
@@ -545,7 +546,7 @@ def copy_warn(cfg):
 def copy_message(cfg, job, kind):
     """회신 사본 — 결과 전문은 넣지 않고 끝남·실패·질문·확인 대기만(run_copy_detail 이면 앞 몇 줄 요약을 가려서).
     사본 주소에서 답장하면 실행되지 않으니(내 주소의 지시만 받는다) 답은 메일함·폰 페이지·메신저에서 하라고 적는다."""
-    msg = EmailMessage()
+    msg = EmailMessage(policy=MAIL_POLICY)
     msg["Subject"] = reply_subject(job)
     msg["From"] = cfg["user"]
     msg["To"] = copy_to(cfg)
@@ -660,6 +661,26 @@ class ProcTree:
 
 # ----------------------------------------------------------------- 실행기
 
+class MailPolicy(email.policy.EmailPolicy):
+    """긴 한글 제목을 접을 때 빈칸 하나가 사라지는 파이썬 표준 접기 버그를 피한다(12-16 — 「한 줄로만 답해」가 「한 줄로만답해」로 갔다).
+    제목만 email.header.Header 로 접고 나머지는 그대로."""
+
+    def _subject(self, name, value):
+        if name.lower() != "subject" or str(value).isascii():
+            return None
+        return "%s: %s%s" % (name, email.header.Header(str(value), "utf-8", header_name=name).encode(linesep=self.linesep), self.linesep)
+
+    def fold(self, name, value):
+        return self._subject(name, value) or super().fold(name, value)
+
+    def fold_binary(self, name, value):
+        s = self._subject(name, value)
+        return s.encode("ascii") if s else super().fold_binary(name, value)
+
+
+MAIL_POLICY = MailPolicy()
+
+
 def _items(data):
     """imaplib FETCH 응답 → [[머리 bytes, 본문 bytes]]. 리터럴 뒤에 오는 조각(b' INTERNALDATE … )')도 머리에 붙인다."""
     out = []
@@ -736,7 +757,7 @@ class Runner:
         if gw:
             return "이 PC 에 메일 게이트웨이(%s)가 있습니다 — 게이트웨이와 겹쳐 같은 지시가 두 번 실행될 수 있어 켤 수 없습니다." % gw
         if not cfg.get("user") or not cfg.get("password_enc"):
-            return "메일 계정을 먼저 넣어 주세요."
+            return "아직 시작 전입니다 — 「이 PC 에서 바로 시작」 을 누르거나 메일 계정을 넣어 주세요."
         return ""
 
     def claude_cmd(self):
@@ -745,6 +766,9 @@ class Runner:
         if time.time() - at < 30:
             return got
         path = shutil.which("claude")
+        if not path and IS_WIN:                       # 메신저를 켠 뒤에 설치했으면 PATH 에 아직 없다 — 설치 프로그램이 두는 자리를 본다
+            path = next((c for c in (os.path.join(os.path.expanduser("~"), ".local", "bin", "claude.exe"),
+                                     os.path.join(os.environ.get("APPDATA") or "", "npm", "claude.cmd")) if os.path.isfile(c)), None)
         if not path and not IS_WIN:
             # 맥에서 Finder 로 띄운 앱은 PATH 가 짧다 — 설치 프로그램이 두는 흔한 자리를 본다
             home = os.path.expanduser("~")
@@ -756,6 +780,20 @@ class Runner:
         got = [path] if path else None
         self._claude = (time.time(), got)
         return got
+
+    def claude_check(self):
+        """시작 화면용 — {"found", "login"(True · False · None=모름)}. 방금 설치·로그인했을 수 있어 기억해 둔 것을 쓰지 않는다."""
+        self._claude = (0.0, None)
+        cmd = self.claude_cmd()
+        if not cmd:
+            return {"found": False, "login": None}
+        try:
+            r = subprocess.run(cmd + ["auth", "status"], capture_output=True, timeout=20, stdin=subprocess.DEVNULL,
+                               creationflags=subprocess.CREATE_NO_WINDOW if IS_WIN else 0)
+            v = json.loads(r.stdout.decode("utf-8", "replace"))
+            return {"found": True, "login": bool(v["loggedIn"])}
+        except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+            return {"found": True, "login": None}     # 옛 판이라 이 명령이 없을 수 있다 — 막지 않는다
 
     def on(self):
         """켜져 있고 막히지 않았는지(진행 카드·상태 표시용 — claude 유무는 보지 않는다)."""
@@ -1496,7 +1534,8 @@ class Runner:
         elif blocked:                                 # 하루 비용 한도 — 실행하지 않고 이유만 회신('멈춤' 은 막지 않는다)
             job.update(status="error", error=blocked, policy_denied=True, finished_at=now_text())
             C.log("[실행] 비용 한도로 막음 %s" % jid)
-        elif mode == "write" and not resume_id and rolled_thread is None:   # 맥락 넘긴 대화는 이미 확인한 대화
+        elif mode == "write" and not resume_id and rolled_thread is None and cfg.get("mail_via") != "local":
+            # 맥락 넘긴 대화는 이미 확인한 대화 · 메일 없이 쓰는 PC 는 이 화면에서만 맡길 수 있어 다시 묻지 않는다
             job.update(status="awaiting_confirm", confirm_sent=False)
         self.write_job(job)
         C.log("[실행] 지시 접수 %s [%s%s] %s" % (jid, mode, " · 이어서" if resume_id else "", prompt[:50].replace("\n", " ")))
@@ -1505,7 +1544,7 @@ class Runner:
     # ---------- 메일함에 써 넣기(확인 · 접수 신호 · 회신)
 
     def _new_msg(self, cfg, job, kind, ask=None):
-        msg = EmailMessage()
+        msg = EmailMessage(policy=MAIL_POLICY)
         msg["Subject"] = reply_subject(job)
         msg["From"] = msg["To"] = cfg["user"]
         msg["Date"] = email.utils.formatdate(localtime=True)

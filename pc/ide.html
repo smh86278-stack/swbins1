@@ -75,6 +75,7 @@ a.ib{text-decoration:none}
 .root .rinfo .up{color:var(--gmod)}
 .root .rinfo .run{color:var(--gadd)}
 .sec{display:flex;align-items:center;gap:6px}
+.openfirst{display:block;margin:4px 12px 8px;padding:6px 14px;border:1px solid var(--edge)}
 .sec .newtask{margin-left:auto;padding:0 4px;font-size:11px}
 .root .rdel{float:right;padding:0 4px;color:var(--muted);font-weight:400;cursor:pointer}
 .root .rdel:hover{color:var(--bad)}
@@ -535,7 +536,7 @@ header .ib,header a.ib,.tbar .ib,#hunkBar .ib{white-space:nowrap;flex:none}
       <div class="frow"><input id="dbEval" type="search" placeholder="식 — Enter 평가 · Ctrl+Enter 지켜보기에" autocomplete="off"></div><div id="dbLog"></div></div>
   </div>
 </section>
-<div id="off" hidden><div><h2>작업대가 꺼져 있습니다</h2><p>메신저 → 위 「화면」 → <b>작업대 켜기</b> 를 누르면 이 PC 의 작업 폴더를 여기서 볼 수 있습니다.</p><p>이 화면은 이 PC 에서만 열립니다(폰·메일로는 닿지 않음).</p><p><a href="/">메신저로 가기</a></p></div></div>
+<div id="off" hidden><div><h2>작업대가 꺼져 있습니다</h2><p>이 PC 의 작업 폴더를 열어 파일을 보고 고치고, 터미널과 claude 를 쓰는 화면입니다.</p><p><button class="ib" id="offOn">작업대 켜기</button></p><p>이 화면은 이 PC 에서만 열립니다(폰·메일로는 닿지 않음).</p><p><a href="/">메신저로 가기</a></p></div></div>
 <footer><span id="fStat"></span><span class="grow"></span><span id="fInfo">—</span><span id="fGit"></span><span id="fSave"></span><button class="ib" id="fLsp" hidden></button></footer>
 <div class="spine" aria-hidden="true"><span>작업대</span></div>
 <div id="qo" class="modal" hidden><div class="mbox" role="dialog" aria-label="파일 빨리 열기">
@@ -666,6 +667,7 @@ const store = { get(k, d) { try { const v = JSON.parse(localStorage.getItem('dnc
 
 /* ---------- 작업 폴더 ---------- */
 let roots = [], root = null;
+$('#offOn').onclick = async () => { try { await post('/api/ide', { on: true }); loadRoots(); } catch (e) { toast(e.message); } };
 async function loadRoots() {
   let v; try { v = await get('/api/ide'); } catch (e) { toast(e.message); return; }
   $('#off').hidden = !!v.on;
@@ -676,24 +678,39 @@ async function loadRoots() {
   roots = v.roots || [];
   lspInfo = v.lsp || {}; lspDraw();
   const box = $('#rootList'); box.replaceChildren();
-  if (!roots.length) box.append(el('div', 'sec', '작업 폴더가 없습니다 — 메신저 설정의 작업 폴더를 정해 주세요'));
   for (const [kind, title] of [['folder', '작업 폴더'], ['task', '작업'], ['worktree', '따로 해 보기(메신저)'], ['remote', '원격(SSH)']]) {
     const list = roots.filter(r => r.kind === kind);
-    if (!list.length && kind !== 'task' && kind !== 'remote') continue;
+    if (!list.length && kind === 'worktree') continue;
     const sec = el('div', 'sec', title);
+    if (kind === 'folder') { const nb = el('button', 'ib newtask', '＋ 폴더 열기'); nb.title = '이 PC 의 폴더를 골라 작업대에서 열기'; nb.onclick = openFolder; sec.append(nb); }
     if (kind === 'task') { const nb = el('button', 'ib newtask', '＋ 새 작업'); nb.title = '고른 작업 폴더에서 따로 브랜치·폴더(git worktree)를 만들고 claude 를 엽니다'; nb.onclick = newTask; sec.append(nb); }
     if (kind === 'remote') { const nb = el('button', 'ib newtask', '＋ 원격 폴더'); nb.title = '서버의 폴더를 SSH 키로 열기 — ~/.ssh/config 별칭·키를 씁니다(비밀번호는 받지 않음)'; nb.onclick = () => addRemote(); sec.append(nb); }
     box.append(sec);
+    if (!list.length && kind === 'folder') { const b = el('button', 'ib openfirst', '폴더 열기'); b.onclick = openFolder; box.append(b); continue; }
     if (!list.length) box.append(el('div', 'hint', kind === 'remote' ? '「＋ 원격 폴더」 — 서버 폴더를 SSH 키로 열어 파일·찾기·diff·저장·터미널을 씁니다' : '작업 폴더를 고르고 「＋ 새 작업」 — 따로 떨어진 폴더에서 claude 를 돌리고, 끝나면 합치거나 버립니다'));
     for (const r of list) {
       const b = el('button', 'root' + (root && root.path === r.path ? ' on' : '')); b.title = r.path; b.dataset.key = r.key;
       b.append(el('b', '', r.name), el('small', '', r.path), el('i', 'rinfo', '')); b.onclick = () => pickRoot(r); box.append(b);
+      if (r.mine) { const x = el('span', 'rdel', '×'); x.title = '목록에서 빼기(폴더와 파일은 그대로)'; x.onclick = e => { e.stopPropagation(); closeFolder(r); }; b.querySelector('b').append(x); }
       if (kind === 'remote') { const x = el('span', 'rdel', '×'); x.title = '목록에서 빼기(서버 파일은 그대로)'; x.onclick = e => { e.stopPropagation(); delRemote(r); }; b.querySelector('b').append(x); }
     }
   }
   loadInfo();
   const want = root ? roots.find(r => r.path === root.path) : roots.find(r => r.path === store.get('root', '')) || roots[0];
   if (want) pickRoot(want, true); else { root = null; $('#tree').replaceChildren(); }
+}
+// 12-16 폴더 열기 — 이 PC 의 폴더 창에서 고르면 작업 폴더 목록에 들어간다(창을 못 띄우는 PC 면 경로를 적는다)
+async function openFolder() {
+  let p; try { const r = await post('/api/pick-folder', { start: root && root.kind === 'folder' ? root.path : '' }); p = r.manual ? await askText('열 폴더의 경로', '') : r.path; } catch (e) { toast(e.message); return; }
+  if (!p || !p.trim()) return;
+  let r; try { r = await post('/api/folder', { act: 'add', path: p.trim() }); } catch (e) { toast(e.message); return; }
+  await loadRoots(); const nr = roots.find(x => x.path === r.path); if (nr) pickRoot(nr);
+}
+async function closeFolder(r) {
+  if (!confirm('「' + r.name + '」 을(를) 목록에서 뺄까요?\n' + r.path + '\n\n폴더와 파일은 그대로입니다.')) return;
+  try { await post('/api/folder', { act: 'remove', path: r.path }); } catch (e) { toast(e.message); return; }
+  if (root && root.key === r.key) root = null;
+  loadRoots();
 }
 // Ⓘ9f 원격(SSH) 폴더 — 키 로그인만. 처음 보는 서버는 지문을 보여 주고 믿을지 묻는다
 async function addRemote(spec) {
