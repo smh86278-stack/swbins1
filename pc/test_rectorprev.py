@@ -26,6 +26,20 @@ class RectorTest(unittest.TestCase):
     def test_parse(self):
         self.assertIsNone(rp.parse("boom", "."))
         self.assertEqual(rp.parse('{"totals":{"changed_files":0,"errors":0}}', "."), {"files": [], "errors": []})
+        self.assertIn("not found", rp.fatal('{"fatal_errors":["Class X not found"]}'))
+        self.assertEqual(rp.fatal("boom"), "")
+
+    def test_conf_skips_vendor(self):
+        d = tempfile.mkdtemp()
+        try:
+            os.makedirs(os.path.join(d, "vendor"))
+            rp.make_conf(d)
+            with open(os.path.join(d, "rector.php"), encoding="utf-8") as f:
+                t = f.read()
+            self.assertIn("->withPaths([__DIR__])", t)
+            self.assertIn("->withSkip([__DIR__ . '/vendor'])", t)
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
 
     def test_run(self):
         root = os.path.realpath(tempfile.mkdtemp())

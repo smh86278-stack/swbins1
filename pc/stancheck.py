@@ -5,11 +5,13 @@
 baseline: 설정이 phpstan-baseline.neon(psalm-baseline.xml)을 포함하면 도구가 알아서 옛 오류를 뺀다 →
 「지금 오류를 baseline 으로」는 --generate-baseline(--set-baseline) 명령을 돌려 준다.
 """
+import hashlib
 import json
 import os
 import re
 import shutil
 import subprocess
+import tempfile
 import threading
 import time
 
@@ -18,7 +20,102 @@ TIMEOUT = 900
 TOOLS = ("phpstan", "psalm")
 CONF = {"phpstan": ("phpstan.neon", "phpstan.neon.dist", "phpstan.dist.neon"), "psalm": ("psalm.xml", "psalm.xml.dist")}
 BASE = {"phpstan": "phpstan-baseline.neon", "psalm": "psalm-baseline.xml"}
+SKIP = ("vendor", "node_modules", ".git", "storage", "bootstrap/cache", "var/cache")   # 설정 파일이 없을 때 안 볼 폴더
 MAXP = 2000                                                     # 화면으로 보낼 문제 수
+
+
+_PHP = {}
+
+
+def php_env(php=None):
+    """PHP 도구를 돌릴 때 더할 환경 변수. 윈도 PHP 를 php.ini 없이 풀어 둔 PC 는 mbstring·openssl 이 꺼져 psalm·phpunit·composer 가 멈춘다
+    (12-16 winget PHP 로 실측) → 옆 ext 폴더에 있는 것만 켠 php.ini 를 임시 폴더에 만들어 PHPRC 로 준다. 사용자가 쓰는 php.ini 가 있으면 손대지 않는다."""
+    php = php or shutil.which("php")
+    if os.name != "nt" or not php or os.environ.get("PHPRC"):
+        return {}
+    old = (_PHP.get(php) or {}).get("PHPRC")
+    if php not in _PHP or (old and not os.path.isfile(os.path.join(old, "php.ini"))):      # 임시 폴더가 비워졌으면 다시
+        _PHP[php] = {}
+        try:
+            r = subprocess.run([php, "-r", "echo json_encode([php_ini_loaded_file(), get_loaded_extensions(), dirname(PHP_BINARY)]);"],
+                               capture_output=True, timeout=20, creationflags=NOWIN)
+            ini, on, home = json.loads(r.stdout.decode("utf-8", "replace"))
+        except (OSError, ValueError, TypeError, subprocess.SubprocessError):
+            return {}
+        ext, on = os.path.join(home, "ext"), {str(x).lower() for x in on}
+        need = [x for x in ("openssl", "mbstring", "curl", "zip", "fileinfo", "intl", "pdo_sqlite", "sqlite3") if x not in on and os.path.isfile(os.path.join(ext, "php_%s.dll" % x))]
+        if not ini and need:
+            d = os.path.join(tempfile.gettempdir(), "dnc-php-" + hashlib.sha1(home.encode("utf-8", "replace")).hexdigest()[:12])
+            os.makedirs(d, exist_ok=True)
+            with open(os.path.join(d, "php.ini"), "w", encoding="utf-8", newline="\n") as f:
+                f.write('[PHP]\nextension_dir="%s"\n' % ext + "".join("extension=%s\n" % x for x in need))
+            _PHP[php] = {"PHPRC": d}
+    return dict(_PHP[php])
+
+
+_ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+
+
+def decode(b):
+    return _ANSI.sub("", b.decode("utf-8", "replace"))
+
+
+class Korean:
+    """CP949 소스의 한글 되살리기 — phpstan·rector 는 JSON 을 낼 때 UTF-8 이 아닌 바이트를 버린다(「상품」 → 「ǰ」).
+    그 파일을 직접 읽어, 똑같이 버렸을 때 같은 글이 되는 낱말·줄을 찾아 원래 글로 바꾼다. 다 버려져 흔적이 없는 것은 못 살린다."""
+
+    def __init__(self, root):
+        self.root, self.memo = root, {}
+
+    def _of(self, rel_):
+        if rel_ not in self.memo:
+            self.memo[rel_] = None
+            try:
+                with open(os.path.join(self.root, rel_), "rb") as f:
+                    b = f.read(4000000)
+                try:
+                    b.decode("utf-8")
+                except UnicodeDecodeError:
+                    t = b.decode("cp949", "replace")
+                    lossy = lambda x: x.encode("cp949", "replace").decode("utf-8", "ignore")  # noqa: E731
+                    words = {}
+                    for w in set(re.findall(r"\w*[^\W\x00-\x7f]\w*", t)):
+                        k = lossy(w)
+                        if k and not k.isascii():
+                            words[k] = w if words.get(k, w) == w else k      # 둘이 같은 꼴로 뭉개지면 그대로 둔다
+                    lines = {}
+                    for ln in t.splitlines():
+                        if not ln.isascii():
+                            lines.setdefault(lossy(ln), ln)
+                    pat = re.compile("|".join(re.escape(k) for k in sorted(words, key=len, reverse=True))) if words else None
+                    self.memo[rel_] = (words, lines, pat)
+            except OSError:
+                pass
+        return self.memo[rel_]
+
+    def text(self, rel_, s):
+        m = self._of(rel_)
+        return m[2].sub(lambda x: m[0][x.group(0)], s) if m and m[2] else s
+
+    def diff(self, rel_, s):
+        m = self._of(rel_)
+        if not m:
+            return s
+        return "\n".join(x[:1] + (m[1].get(x[1:].rstrip("\r")) or self.text(rel_, x[1:])) if x[:1] in (" ", "+", "-") and x[:3] not in ("---", "+++") else x
+                         for x in s.split("\n"))
+
+
+def temp_conf(root):
+    """설정이 없는 폴더용 임시 설정(작업 폴더 밖) — vendor 같은 남의 코드는 빼고, 옛 프로젝트의 .inc 도 본다."""
+    q = lambda p: "'%s'" % os.path.join(root, p).replace("\\", "/").replace("%", "%%").replace("'", "''")  # noqa: E731
+    skip = [q(p) for p in SKIP if os.path.exists(os.path.join(root, p))]
+    key = hashlib.sha1(os.path.normcase(os.path.realpath(root)).encode("utf-8", "replace")).hexdigest()[:12]
+    path = os.path.join(tempfile.gettempdir(), "dnc-phpstan-%s.neon" % key)
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write("parameters:\n    fileExtensions: [php, inc]\n")
+        if skip:
+            f.write("    excludePaths:\n        analyse:\n" + "".join("            - %s\n" % s for s in skip))
+    return path
 
 
 def config_of(root, tool):
@@ -122,17 +219,15 @@ def parse_psalm(text, root):
 def command(root, tool, base, paths=(), level=None, baseline=False):
     conf = config_of(root, tool)
     if tool == "phpstan":
-        cmd = base + ["analyse", "--error-format=json", "--no-progress", "--no-interaction", "--memory-limit=1G"]
-        if not conf:
-            cmd.append("--level=%d" % max(0, min(int(level if level is not None else 0), 10)))
+        cmd = base + ["analyse", "--error-format=json", "--no-progress", "--no-interaction", "--no-ansi", "--memory-limit=1G"]
         if baseline:
-            cmd = base + ["analyse", "--no-progress", "--no-interaction", "--memory-limit=1G", "--generate-baseline=" + BASE[tool]]
-            if not conf:
-                cmd.append("--level=%d" % max(0, min(int(level if level is not None else 0), 10)))
+            cmd = base + ["analyse", "--no-progress", "--no-interaction", "--no-ansi", "--memory-limit=1G", "--generate-baseline=" + BASE[tool]]
+        if not conf:
+            cmd += ["--level=%d" % max(0, min(int(level if level is not None else 0), 10)), "--configuration=" + temp_conf(root)]
     else:
         cmd = base + (["--set-baseline=" + BASE[tool], "--no-progress"] if baseline else ["--output-format=json", "--no-progress", "--no-cache"])
     if not paths and not conf and tool == "phpstan":            # 설정이 없으면 phpstan 은 경로가 꼭 있어야
-        paths = [p for p in ("src", "app", "lib") if os.path.isdir(os.path.join(root, p))] or ["."]
+        paths = ["."]
     return cmd + ["--"] + list(paths) if paths else cmd
 
 
@@ -150,13 +245,12 @@ def safe_paths(root, paths):
 
 def _run(cmd, root):
     try:
-        r = subprocess.run(cmd, cwd=root, capture_output=True, timeout=TIMEOUT, creationflags=NOWIN)
+        r = subprocess.run(cmd, cwd=root, capture_output=True, timeout=TIMEOUT, creationflags=NOWIN, env=dict(os.environ, **php_env()))
     except subprocess.TimeoutExpired:
         return None, "%d초를 넘겨 끊었습니다" % TIMEOUT, -1
     except OSError as e:
         return None, str(e), -1
-    dec = lambda b: b.decode("utf-8", "replace")  # noqa: E731
-    return dec(r.stdout), dec(r.stderr).strip()[-1500:], r.returncode
+    return decode(r.stdout), decode(r.stderr).strip()[-20000:], r.returncode
 
 
 class Stan:
@@ -199,7 +293,8 @@ class Stan:
         so, se, code = _run(cmd, root)
         r, err, msg = None, "", ""
         if baseline:
-            if code in (0, 1) and os.path.isfile(os.path.join(root, BASE[tool])):
+            bp = os.path.join(root, BASE[tool])                 # 종료 코드는 도구마다 다르다(psalm 은 만들고도 2) → 이번에 쓴 파일인지로 본다
+            if so is not None and os.path.isfile(bp) and os.path.getmtime(bp) >= t0 - 2:
                 msg = "%s 를 만들었습니다" % BASE[tool]
                 conf = config_of(root, tool)
                 if tool == "phpstan" and conf:
@@ -212,8 +307,16 @@ class Stan:
                 err = "baseline 을 만들지 못했습니다: %s" % (se or so or "출력 없음")[-800:]
         elif so is not None:
             r = (parse_phpstan if tool == "phpstan" else parse_psalm)(so, root)
+            ko = Korean(root)
+            for p in (r or {}).get("problems") or []:
+                p["msg"] = ko.text(p["file"], p["msg"])
             if r is None:
-                err = "%s 결과를 읽지 못했습니다: %s" % (tool, (se or so or "출력 없음")[-800:])
+                err = "%s 가 돌지 못했습니다: %s" % (tool, re.sub(r"^Note: Using configuration file .*\n+", "", se or so or "출력 없음").strip()[-800:])
+                crash = re.search(r"Psalm crashed\s*\n(.*?)\n#0 ", (se or "") + (so or ""), re.S)
+                if crash:
+                    err = "psalm 이 멈췄습니다: " + crash.group(1).strip()[:500]
+                if tool == "psalm" and "Config not found" in err:
+                    err = "psalm.xml 이 없습니다 — 터미널에서 php%s vendor/bin/psalm --init 을 한 번 돌리면 만들어집니다" % (' -c "%s"' % php_env()["PHPRC"] if php_env() else "")
         else:
             err = se
         with self.lock:

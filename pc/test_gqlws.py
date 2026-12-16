@@ -124,7 +124,7 @@ class GqlWsTest(unittest.TestCase):
         self.assertEqual([m["d"] for m in v], ["out", "in", "out", "in"])
         self.assertEqual(v[1]["text"], "echo:가나다")
         self.assertEqual(v[3]["size"], 70005)
-        self.assertTrue(sv.pong)
+        self.until(lambda: sv.pong)                                    # 바쁜 PC 에서는 pong 이 조금 늦게 온다
         self.assertIn("Authorization: Bearer z", sv.req)
         self.assertNotIn("Content-Type", sv.req)
         self.assertIn("GET /x?a=1 ", sv.req)

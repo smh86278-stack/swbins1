@@ -1,4 +1,5 @@
 """작업대 정적 분석(stancheck) 시험 — 문서의 JSON 모양 · 가짜 phpstan/psalm 으로. python -m unittest test_stancheck"""
+import json
 import os
 import shutil
 import sys
@@ -82,6 +83,56 @@ class StanTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             sc.safe_paths(self.tmp, ["../x.php"])
 
+    def test_php_env(self):
+        """php.ini 없는 윈도 PHP 면 꺼진 확장을 켠 php.ini 를 임시로 — 있으면 손대지 않는다."""
+        from unittest import mock
+        home = os.path.join(self.tmp, "php")
+        os.makedirs(os.path.join(home, "ext"))
+        open(os.path.join(home, "ext", "php_mbstring.dll"), "w").close()
+
+        def run(ini):
+            sc._PHP.clear()
+            out = json.dumps([ini, ["Core", "json"], home]).encode()
+            with mock.patch.object(sc.os, "name", "nt"), mock.patch.dict(os.environ), \
+                    mock.patch.object(sc.subprocess, "run", return_value=mock.Mock(stdout=out)):
+                os.environ.pop("PHPRC", None)
+                return sc.php_env("php-x")
+        try:
+            self.assertEqual(run("C:\\php\\php.ini"), {})
+            d = run(False)["PHPRC"]
+            with open(os.path.join(d, "php.ini"), encoding="utf-8") as f:
+                t = f.read()
+            self.assertIn("extension=mbstring", t)
+            self.assertNotIn("openssl", t)                           # dll 이 없는 것은 적지 않는다
+            shutil.rmtree(d, ignore_errors=True)
+        finally:
+            sc._PHP.clear()
+
+    def test_temp_conf_skips_vendor(self):
+        """설정 없는 옛 프로젝트 — vendor 까지 보면 문제가 수천 개(12-16 진짜 phpstan 2.4 로 실측)."""
+        os.makedirs(os.path.join(self.tmp, "vendor"))
+        with open(sc.temp_conf(self.tmp), encoding="utf-8") as f:
+            t = f.read()
+        self.assertIn("/vendor'", t)
+        self.assertNotIn("node_modules", t)                          # 없는 폴더를 적으면 phpstan 이 멈춘다
+        self.assertIn("inc", t)
+
+    def test_korean_cp949(self):
+        """phpstan·rector 는 UTF-8 이 아닌 바이트를 버리고 낸다 → 원본을 읽어 되살린다."""
+        src = "<?php\r\n// 한글 주석\r\nclass 상품 {\r\n    private $안씀;\r\n}\r\n"
+        with open(os.path.join(self.tmp, "k.php"), "wb") as f:
+            f.write(src.encode("cp949"))
+        with open(os.path.join(self.tmp, "u.php"), "w", encoding="utf-8") as f:
+            f.write(src)
+        bad = lambda s: s.encode("cp949").decode("utf-8", "ignore")  # noqa: E731
+        k = sc.Korean(self.tmp)
+        self.assertEqual(k.text("k.php", "Property %s::$%s is unused." % (bad("상품"), bad("안씀"))), "Property 상품::$안씀 is unused.")
+        self.assertEqual(k.text("u.php", "Property 상품 is unused."), "Property 상품 is unused.")
+        self.assertEqual(k.text("없음.php", "그대로"), "그대로")
+        d = "--- Original\n+++ New\n@@ -1 +1 @@\n %s\n-%s\n+x" % (bad("// 한글 주석"), bad("    private $안씀;"))
+        self.assertEqual(k.diff("k.php", d), "--- Original\n+++ New\n@@ -1 +1 @@\n // 한글 주석\n-    private $안씀;\n+x")
+        self.assertEqual(sc.decode(b"\x1b[37;41mInvalid\x1b[39;49m"), "Invalid")
+
     def test_run_merge_baseline(self):
         s = sc.Stan()
         s.start(self.tmp, "phpstan", level=5)
@@ -93,7 +144,9 @@ class StanTest(unittest.TestCase):
         a = self.args()[-1]
         self.assertIn("--error-format=json", a)
         self.assertIn("--level=5", a)                                  # 설정이 없으면 레벨 + src
-        self.assertTrue(a.endswith("-- src"))
+        self.assertTrue(a.endswith("-- ."))                           # 폴더 전체 — 남의 코드는 임시 설정으로 뺀다
+        conf = [x for x in a.split() if x.startswith("--configuration=")][0].split("=", 1)[1]
+        self.assertFalse(os.path.realpath(conf).startswith(os.path.realpath(self.tmp)))      # 작업 폴더에 파일을 안 만든다
         s.start(self.tmp, "phpstan", paths=["src/A.php"])              # 저장한 파일 하나만 → 그 파일 결과만 갈아 끼움
         v = wait(s, self.tmp)
         self.assertEqual([p["msg"] for p in v["problems"]], ["fixed one left", "Trait thing"])

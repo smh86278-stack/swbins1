@@ -21,6 +21,7 @@ use Rector\\Config\\RectorConfig;
 // 무엇을 고칠지 여기서 정합니다 — https://getrector.com/documentation
 return RectorConfig::configure()
     ->withPaths([%s])
+    ->withSkip([%s])                     // 남의 코드는 건드리지 않기
     // ->withPhpSets()                  // composer.json 의 PHP 판에 맞춰 문법 올리기
     ->withPreparedSets(deadCode: true);
 """
@@ -48,8 +49,16 @@ def make_conf(root):
     if not os.path.exists(p):
         ds = [d for d in ("src", "app", "lib") if os.path.isdir(os.path.join(root, d))]
         with open(p, "w", encoding="utf-8", newline="\n") as f:
-            f.write(SAMPLE % ", ".join("__DIR__ . '/%s'" % d for d in ds) if ds else SAMPLE % "__DIR__")
+            skip = ", ".join("__DIR__ . '/%s'" % d for d in stancheck.SKIP if os.path.isdir(os.path.join(root, d)))
+            f.write(SAMPLE % (", ".join("__DIR__ . '/%s'" % d for d in ds) if ds else "__DIR__", skip))
     return "rector.php"
+
+
+def fatal(text):
+    """설정이 틀리면 {"fatal_errors": [...]} 만 나온다 → 사람이 읽을 글."""
+    d = stancheck._json_out(text)
+    e = d.get("fatal_errors") if isinstance(d, dict) else None
+    return "rector 가 돌지 못했습니다: " + " / ".join(str(x) for x in e)[:1200] if e else ""
 
 
 def parse(text, root):
@@ -93,18 +102,21 @@ class Rector:
             if s.get("running"):
                 raise ValueError("이미 돌고 있습니다")
             s.update(running="apply" if apply_ else "dry", t=time.time(), err="")
-        cmd = b + ["process"] + paths + ["--output-format=json", "--no-progress-bar", "--no-interaction"] + ([] if apply_ else ["--dry-run"])
+        cmd = b + ["process"] + paths + ["--output-format=json", "--no-progress-bar", "--no-interaction", "--no-ansi"] + ([] if apply_ else ["--dry-run"])
         threading.Thread(target=self._go, args=(root, cmd, paths, apply_), daemon=True).start()
         return self.view(root)
 
     def _go(self, root, cmd, paths, apply_):
         so, se, code = stancheck._run(cmd, root)
         r = parse(so or "", root)
+        ko = stancheck.Korean(root)
+        for f in (r or {}).get("files") or []:
+            f["diff"] = ko.diff(f["path"], f["diff"])
         with self.lock:
             s = self.st[root]
             s.update(running="", done=time.time())
             if r is None:
-                s["err"] = (se or (so or "")[-1500:] or "결과를 읽지 못했습니다(끝낸 코드 %s)" % code)
+                s["err"] = (fatal(so) or fatal(se) or se or (so or "")[-1500:] or "결과를 읽지 못했습니다(끝낸 코드 %s)" % code)
             elif apply_:
                 s.update(applied=len(r["files"]), errors=r["errors"], files=[f for f in s.get("files") or [] if f["path"] not in set(paths)])
             else:

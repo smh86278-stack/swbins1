@@ -81,6 +81,14 @@ class ComposerTest(unittest.TestCase):
             cc.find = old
             shutil.rmtree(tmp, ignore_errors=True)
 
+    def test_say(self):
+        """진짜 composer 2 의 오류 글(칸에 맞춰 잘린 줄 · 사용법) → 한 줄."""
+        raw = ("  The openssl extension is required for SSL/TLS protection but is not available. If you can not enable the openssl ex  \r\n"
+               "  tension, you can disable this error  \r\n\r\naudit [--no-dev] [-f|--format FORMAT]")
+        self.assertIn("extension=openssl", cc.say(raw))
+        self.assertEqual(cc.say("  Some pack  \n  age failed  \n\nshow [--all] [--locked]"), "Some package failed")
+        self.assertEqual(cc.say(""), "출력 없음")
+
 
 if __name__ == "__main__":
     unittest.main()

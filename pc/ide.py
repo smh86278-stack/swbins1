@@ -12,6 +12,7 @@ import re
 import subprocess
 import time
 
+import stancheck
 import usagemeter
 
 IS_WIN = os.name == "nt"
@@ -923,17 +924,18 @@ class TestRun:
         if self.kind == "unittest":
             return [_py(), "-m", "unittest"] + (["-v"] + self.targets if self.targets else ["discover", "-v"])
         if self.kind == "phpunit":
-            local = os.path.join(self.root, "vendor", "bin", "phpunit" + (".bat" if IS_WIN else ""))
-            exe = local if os.path.exists(local) else shutil.which("phpunit")
+            local, php = os.path.join(self.root, "vendor", "bin", "phpunit"), shutil.which("php")
+            # .bat 으로 돌리면 거르기의 | 를 명령 창이 파이프로 읽는다(12-16 실측) → php 로 바로
+            exe = [php, local] if php and os.path.isfile(local) else [p for p in (shutil.which("phpunit"),) if p]
             if not exe:
                 raise ValueError("phpunit 을 찾지 못했습니다(vendor/bin/phpunit 또는 PATH)")
             filt = ["--filter", "|".join(re.escape(t) for t in self.targets)] if self.targets else []
-            return [exe, "--log-junit", self.xml] + filt
+            return exe + ["--log-junit", self.xml] + filt
         raise ValueError("모르는 테스트 도구입니다")
 
     def _go(self):
         try:
-            env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUTF8="1")
+            env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUTF8="1", **(stancheck.php_env() if self.kind == "phpunit" else {}))
             self.p = subprocess.Popen(self.argv(), cwd=self.root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env, creationflags=_NOWIN)
             buf = []
             for raw in iter(self.p.stdout.readline, b""):
