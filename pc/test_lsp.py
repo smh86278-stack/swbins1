@@ -56,6 +56,7 @@ class LspTest(unittest.TestCase):
         self.assertEqual((st["none"]["ok"], st["none"]["install"]), (False, "dnc-no-such-tool-zz i"))
         self.assertIn("python", st)
         self.assertIn("php", st)
+        self.assertIn("ts", st)
 
     def test_install_cmd(self):
         with self.assertRaises(ValueError):

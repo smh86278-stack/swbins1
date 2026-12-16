@@ -496,7 +496,7 @@ header .ib,header a.ib,.tbar .ib,#hunkBar .ib{white-space:nowrap;flex:none}
     <div id="logView" hidden><div class="lbar"><b id="logTitle">로그</b><label id="logAllL"><input type="checkbox" id="logAll"> 모든 브랜치</label><input id="logQ" type="search" placeholder="메시지·이름·번호로 거르기" autocomplete="off"><button class="ib" id="logReload" title="다시 읽기">다시 읽기</button></div>
       <div class="lbody"><div id="logList"></div><div id="logDetail"></div></div></div><div id="dbView" hidden><div class="lbar"><b>DB</b><span id="dbSrc"></span><label class="dbw" title="끄면 읽기 전용(SQLite mode=ro · MySQL READ ONLY 트랜잭션)"><input type="checkbox" id="dbWrite"> 쓰기 허용</label><button class="ib" id="dbReload" title="표 목록 다시">↻</button><button class="ib" id="dbRun" title="실행 — Ctrl+Enter (고른 부분만)">▶ 실행</button><button class="ib" id="dbCsv" title="결과를 CSV 로 복사">CSV 복사</button><button class="ib" id="dbEr" title="ER 다이어그램 — 표·관계(FK·이름으로 추정)">ER</button><span id="dbStat"></span></div>
       <div class="dbody"><div id="dbTables"></div><div class="dmain"><textarea id="dbSql" spellcheck="false" placeholder="SELECT … — Ctrl+Enter 실행 (고른 부분만 돌림)"></textarea><div id="dbEdit" hidden><b>✎</b><span class="g" id="dbEdInfo"></span><button class="ib" id="dbAddRow" title="빈 줄 더하기 — 비워 둔 칸은 기본값">＋ 줄</button><button class="ib" id="dbDelRow" title="# 칸을 눌러 고른 줄 지우기 (Delete)">− 고른 줄</button><button class="ib" id="dbUndo" title="아직 안 적용한 바꾸기 모두 버리기">되돌리기</button><button class="ib" id="dbApply" title="바꾼 것을 한 트랜잭션으로 — 문장을 먼저 보여 줌">적용</button></div><div id="dbGrid"></div></div></div></div>
-    <div id="tailView" hidden><div class="lbar"><b>로그</b><span id="tlSrc"></span><button class="ib" id="tlAdd" title="파일 더 붙이기 — 여러 파일을 시각 순서로 합쳐 봅니다">＋ 파일</button><span id="tlLv"></span><input id="tlQ" type="search" placeholder="거르기 — 낱말 · -빼기 · /정규식/i" autocomplete="off"><button class="ib" id="tlFollow" title="새 줄을 따라 맨 아래로 — 위로 올리면 멈춥니다">⏵ 따라가는 중</button><button class="ib" id="tlMore" title="파일 앞쪽 256KB 더 읽기">↑ 앞쪽</button><button class="ib" id="tlClear" title="화면만 비우기 — 파일은 그대로, 이제부터 붙는 줄만">비우기</button><span id="tlStat"></span></div><div id="tlBody"></div></div><div id="pnView" hidden></div><div id="stView" hidden><div class="lbar"><b>정적 분석</b><select id="stTool" title="도구 — 설정 파일(phpstan.neon·psalm.xml)이 있는 쪽이 먼저"><option value="phpstan">PHPStan</option><option value="psalm">Psalm</option></select><input id="stLv" type="number" min="0" max="10" title="PHPStan 레벨(0~10) — 설정 파일이 없을 때만. 옛 코드는 0 부터"><button class="ib" id="stRun" title="작업 폴더 전체 다시 — 설정 파일의 paths, 없으면 src·app·lib">▶ 돌리기</button><label title="PHP 파일을 저장하면 그 파일만 다시 돌려 결과를 갈아 끼웁니다"><input type="checkbox" id="stAuto"> 저장하면 그 파일만</label><input id="stQ" type="search" placeholder="거르기 — 파일·메시지·식별자(정규식)" autocomplete="off"><button class="ib" id="stAll" title="보이는 문제(60개까지)를 claude 터미널 입력 칸에">claude 로 고치기</button><button class="ib" id="stCopy">복사</button><button class="ib" id="stBase" title="지금 오류를 baseline 파일에 적어 두고 다음부터 새 오류만">지금 오류를 baseline 으로</button><span id="stStat"></span></div><div id="stList"></div></div><div id="shView" hidden><div class="lbar"><b>API 모양</b><button class="ib" id="shSpec" title="OpenAPI(JSON·YAML) 옛 판·새 판 비교">OpenAPI 두 판 비교</button><button class="ib" id="shResetAll" title="지켜본 모양을 모두 잊고 다음 응답부터 새 기준">모두 잊기</button><span id="shStat"></span></div><div class="ic-body"><div id="shList"></div><div id="shDet"></div></div></div><div id="icView" hidden><div class="lbar"><b>가로채기</b><button class="ib" id="icRun" title="이 PC(127.0.0.1)에서만 받습니다">▶ 켜기</button><input id="icPort" type="number" min="1024" max="65535" title="포트"><input id="icTarget" type="text" placeholder="넘겨줄 서버 — 예: https://api.mall.example (앱의 API 주소를 아래 주소로 바꾸면 여기로 넘김)" autocomplete="off"><label title="요청을 붙잡아 두고 고쳐 보내기·버리기 — 5분 지나면 그대로"><input type="checkbox" id="icBrk"> 멈춤</label><input id="icRx" type="text" placeholder="멈출 조건(정규식, 비우면 모두) — 예: POST .*/orders" autocomplete="off"><label title="자체 서명 인증서의 개발 서버도 넘김"><input type="checkbox" id="icInsec"> 인증서 무시</label><button class="ib" id="icClear">기록 비우기</button><button class="ib" id="icHelp">쓰는 법</button><span id="icStat"></span></div><div class="ic-body"><div id="icLog"></div><div id="icDet"></div></div></div><div id="webView" hidden><div class="lbar"><button class="ib" id="wbBack" title="뒤로">◀</button><button class="ib" id="wbFwd" title="앞으로">▶</button><button class="ib" id="wbReload" title="다시 읽기(Ctrl+R 은 작업대가 다시 읽힙니다)">⟳</button><input id="wbUrl" spellcheck="false" title="이 PC 의 개발 서버 주소 — http://127.0.0.1:포트/…"><select id="wbW" title="칸 너비 — 폰·태블릿 화면 흉내"><option value="">전체</option><option>1280</option><option>1024</option><option>768</option><option>390</option></select><label title="파일을 저장하면 다시 읽기"><input type="checkbox" id="wbAuto"> 저장하면 새로</label><button class="ib" id="wbPick" title="페이지에서 요소를 눌러 고르면 선택자·HTML·스타일을 claude 로">🎯 고르기</button><button class="ib" id="wbOut" title="기본 브라우저로 열기">↗</button></div><div id="wbWrap"></div></div><div id="mockView" hidden><div class="lbar"><b>Mock API</b><button class="ib" id="mkRun" title="이 PC(127.0.0.1)에서만 받습니다">▶ 켜기</button><input id="mkPort" type="number" min="1024" max="65535" title="포트"><a id="mkUrl" href="#" title="눌러서 주소 복사"></a><input id="mkProxy" type="text" placeholder="맞는 규칙이 없으면 넘겨줄 진짜 서버 — 예: https://api.example.com (비우면 404)" autocomplete="off"><label title="브라우저에서 부를 수 있게 Access-Control-Allow-* 를 붙이고 OPTIONS 를 통과"><input type="checkbox" id="mkCors"> CORS</label><button class="ib" id="mkAdd" title="새 규칙">＋ 규칙</button><button class="ib" id="mkClear" title="받은 요청 기록·맞은 횟수 비우기">기록 비우기</button><span id="mkStat"></span></div><div class="mk-body"><div id="mkRules"></div><div id="mkEdit"></div><div id="mkLogBox"><div id="mkLog"></div><div id="mkDet"></div></div></div></div><div id="setView" hidden><div id="setBody"></div></div><div id="testView" hidden><div class="lbar"><b>테스트</b><select id="testKind" title="테스트 도구"><option>unittest</option><option>pytest</option><option>phpunit</option></select>
+    <div id="tailView" hidden><div class="lbar"><b>로그</b><span id="tlSrc"></span><button class="ib" id="tlAdd" title="파일 더 붙이기 — 여러 파일을 시각 순서로 합쳐 봅니다">＋ 파일</button><span id="tlLv"></span><input id="tlQ" type="search" placeholder="거르기 — 낱말 · -빼기 · /정규식/i" autocomplete="off"><button class="ib" id="tlFollow" title="새 줄을 따라 맨 아래로 — 위로 올리면 멈춥니다">⏵ 따라가는 중</button><button class="ib" id="tlMore" title="파일 앞쪽 256KB 더 읽기">↑ 앞쪽</button><button class="ib" id="tlClear" title="화면만 비우기 — 파일은 그대로, 이제부터 붙는 줄만">비우기</button><span id="tlStat"></span></div><div id="tlBody"></div></div><div id="pnView" hidden></div><div id="stView" hidden><div class="lbar"><b>정적 분석</b><select id="stTool" title="도구 — 설정 파일(phpstan.neon·psalm.xml)이 있는 쪽이 먼저"><option value="phpstan">PHPStan</option><option value="psalm">Psalm</option></select><input id="stLv" type="number" min="0" max="10" title="PHPStan 레벨(0~10) — 설정 파일이 없을 때만. 옛 코드는 0 부터"><button class="ib" id="stRun" title="작업 폴더 전체 다시 — 설정 파일의 paths, 없으면 src·app·lib">▶ 돌리기</button><label title="PHP 파일을 저장하면 그 파일만 다시 돌려 결과를 갈아 끼웁니다"><input type="checkbox" id="stAuto"> 저장하면 그 파일만</label><input id="stQ" type="search" placeholder="거르기 — 파일·메시지·식별자(정규식)" autocomplete="off"><button class="ib" id="stAll" title="보이는 문제(60개까지)를 claude 터미널 입력 칸에">claude 로 고치기</button><button class="ib" id="stCopy">복사</button><button class="ib" id="stBase" title="지금 오류를 baseline 파일에 적어 두고 다음부터 새 오류만">지금 오류를 baseline 으로</button><span id="stStat"></span></div><div id="stList"></div></div><div id="shView" hidden><div class="lbar"><b>API 모양</b><button class="ib" id="shSpec" title="OpenAPI(JSON·YAML) 옛 판·새 판 비교">OpenAPI 두 판 비교</button><button class="ib" id="shResetAll" title="지켜본 모양을 모두 잊고 다음 응답부터 새 기준">모두 잊기</button><span id="shStat"></span></div><div class="ic-body"><div id="shList"></div><div id="shDet"></div></div></div><div id="icView" hidden><div class="lbar"><b>가로채기</b><button class="ib" id="icRun" title="이 PC(127.0.0.1)에서만 받습니다">▶ 켜기</button><input id="icPort" type="number" min="1024" max="65535" title="포트"><input id="icTarget" type="text" placeholder="넘겨줄 서버 — 예: https://api.mall.example (앱의 API 주소를 아래 주소로 바꾸면 여기로 넘김)" autocomplete="off"><label title="요청을 붙잡아 두고 고쳐 보내기·버리기 — 5분 지나면 그대로"><input type="checkbox" id="icBrk"> 멈춤</label><input id="icRx" type="text" placeholder="멈출 조건(정규식, 비우면 모두) — 예: POST .*/orders" autocomplete="off"><label title="자체 서명 인증서의 개발 서버도 넘김"><input type="checkbox" id="icInsec"> 인증서 무시</label><button class="ib" id="icClear">기록 비우기</button><button class="ib" id="icHelp">쓰는 법</button><span id="icStat"></span></div><div class="ic-body"><div id="icLog"></div><div id="icDet"></div></div></div><div id="webView" hidden><div class="lbar"><button class="ib" id="wbBack" title="뒤로">◀</button><button class="ib" id="wbFwd" title="앞으로">▶</button><button class="ib" id="wbReload" title="다시 읽기(Ctrl+R 은 작업대가 다시 읽힙니다)">⟳</button><input id="wbUrl" spellcheck="false" title="이 PC 의 개발 서버 주소 — http://127.0.0.1:포트/…"><select id="wbW" title="칸 너비 — 폰·태블릿 화면 흉내"><option value="">전체</option><option>1280</option><option>1024</option><option>768</option><option>390</option></select><label title="파일을 저장하면 다시 읽기"><input type="checkbox" id="wbAuto"> 저장하면 새로</label><button class="ib" id="wbPick" title="페이지에서 요소를 눌러 고르면 선택자·HTML·스타일을 claude 로">🎯 고르기</button><button class="ib" id="wbOut" title="기본 브라우저로 열기">↗</button></div><div id="wbWrap"></div></div><div id="mockView" hidden><div class="lbar"><b>Mock API</b><button class="ib" id="mkRun" title="이 PC(127.0.0.1)에서만 받습니다">▶ 켜기</button><input id="mkPort" type="number" min="1024" max="65535" title="포트"><a id="mkUrl" href="#" title="눌러서 주소 복사"></a><input id="mkProxy" type="text" placeholder="맞는 규칙이 없으면 넘겨줄 진짜 서버 — 예: https://api.example.com (비우면 404)" autocomplete="off"><label title="브라우저에서 부를 수 있게 Access-Control-Allow-* 를 붙이고 OPTIONS 를 통과"><input type="checkbox" id="mkCors"> CORS</label><button class="ib" id="mkAdd" title="새 규칙">＋ 규칙</button><button class="ib" id="mkClear" title="받은 요청 기록·맞은 횟수 비우기">기록 비우기</button><span id="mkStat"></span></div><div class="mk-body"><div id="mkRules"></div><div id="mkEdit"></div><div id="mkLogBox"><div id="mkLog"></div><div id="mkDet"></div></div></div></div><div id="setView" hidden><div id="setBody"></div></div><div id="testView" hidden><div class="lbar"><b>테스트</b><select id="testKind" title="테스트 도구"><option>unittest</option><option>pytest</option><option>phpunit</option><option>vitest</option><option>jest</option></select>
         <input type="text" id="testTarget" placeholder="대상 — 비우면 모두 (파일·모듈·이름)" autocomplete="off"><button class="ib" id="testRun" title="돌리기 (Ctrl+Shift+F10 은 지금 파일)">▶ 돌리기</button><button class="ib" id="testFailed" title="실패한 것만 다시">실패만 다시</button><button class="ib" id="testStop" title="멈추기">■ 멈추기</button><span id="testState"></span></div>
       <div class="lbody"><div id="testList"></div><div id="testDetail"></div></div></div>
     <iframe id="prevFrame" title="미리 보기" sandbox="" hidden></iframe><iframe id="chatFrame" title="대화" hidden></iframe>
@@ -593,6 +593,7 @@ header .ib,header a.ib,.tbar .ib,#hunkBar .ib{white-space:nowrap;flex:none}
     <tr><td>의존성 그래프</td><td>명령 찾기 「의존성 그래프」 — PHP·JS/TS·파이썬 파일이 서로 무엇을 쓰는지 폴더끼리 그림으로(선·칸을 누르면 그 자리 목록), <b>순환</b>(가장 짧은 고리와 그 줄), <b>계층 규칙</b>(<code>.claude/layers.json</code> — 견본은 지금 모습 그대로, 허용을 줄이면 어긴 줄이 나옴), <b>영향</b> — 지금 파일·커밋 안 한 파일을 바꾸면 어디까지 번지는지와 돌려 볼 테스트. 글만 읽으므로 동적 호출(<code>new $x</code>·<code>include $f</code>)은 안 나옵니다</td></tr>
     <tr><td>리팩터링 미리 보기</td><td><b>이름 바꾸기</b> — 이름 위에서 오른쪽 단추 「이름 바꾸기 미리 보기」(<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F6</kbd>): 바뀔 곳을 파일별로 보고 골라서. 언어 서버가 찾은 곳은 체크되어 있고, 글자만 같은 곳(문자열·주석·동적 호출)은 「글자만」으로 따로 — 보고 체크. <b>Rector</b> — 명령 찾기 「Rector 미리 보기」: 작업 폴더의 rector(vendor/bin)와 <code>rector.php</code> 로 먼저 diff 만 보고 고른 파일만 적용(그 전 내용은 로컬 이력에). 없으면 <code>composer require --dev rector/rector</code></td></tr>
     <tr><td>PHP 깊이</td><td>작업 폴더의 PHP 를 이 PC 의 php 로 글만 읽어 색인합니다(코드를 돌리지 않음). <b>구현·재정의로 가기</b> <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> · <b>부모 쪽 정의</b> <kbd>Ctrl</kbd>+<kbd>U</kbd> · <b>클래스 계층</b>(명령 찾기) · <b>호출 계층</b> <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>H</kbd>. 줄 위의 「↑ 부모 · ↓ 구현 3」 을 눌러도 갑니다. <b>이름 바꾸기</b>(<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F6</kbd>)는 인터페이스·부모·재정의를 같이 바꾸고, 이름만 같은 다른 클래스의 것은 빼며, 변수 타입을 모르는 자리는 「이름만 같은 곳」 으로 따로 보여 줍니다. 클래스면 파일 이름도. vendor 와 이어진 이름은 바꾸지 않습니다. <b><kbd>Alt</kbd>+<kbd>Enter</kbd></b> — 모르는 클래스에 <code>use</code> 넣기 · 빠진 메서드 구현 · 없는 메서드·속성 만들기 · 생성자 · getter/setter · PHPDoc · use 정리(<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>O</kbd>) · 부모 메서드 다시 적기(<kbd>Ctrl</kbd>+<kbd>O</kbd>). 부르는 자리 앞의 흐린 글은 인자 이름(명령 찾기에서 끄기). <b>PHP 안의 SQL</b> — 문자열·heredoc 속 SQL 을 색칠하고, 아래 상태 줄 「SQL — DB 고르기」 로 DB 를 고르면 표·칸 자동 완성과 없는 이름 밑줄이 붙습니다. <kbd>Alt</kbd>+<kbd>Enter</kbd> 로 고치거나 DB 탭에서 열기. 구조만 읽고 SQL 은 돌리지 않습니다. <b>Laravel·Symfony</b> — <code>route('…')</code>·<code>config('…')</code>·<code>view('…')</code>·번역·템플릿·파라미터 이름은 <kbd>Ctrl</kbd>+클릭으로 정의로 가고, 자동 완성과 없는 이름 밑줄이 붙습니다(Blade·Twig 파일도). Livewire 의 <code>wire:click</code>·<code>wire:model</code> 이 가리키는 메서드·속성과, <code>Route::resource</code> 인데 컨트롤러에 없는 메서드도 봅니다</td></tr>
+    <tr><td>JavaScript · TypeScript</td><td>언어 서버(vtsls)를 깔면 — 상태 줄의 「프로젝트 전체 보기 켜기」 — import 한 다른 파일까지 봅니다: 정의(<kbd>F12</kbd>) · 구현(<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd>) · 타입(<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd>) · 호출 계층(<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>H</kbd>) · import 자동으로 넣기와 정리(<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>O</kbd>) · 이름 바꾸기. <b>코드 정리</b>(<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>L</kbd>) — 프로젝트의 Biome · Prettier 규칙대로(CSS · HTML · JSON · Markdown 도). <b>ESLint</b> — 설정과 설치가 있으면 상태 줄에 「ESLint 켜기」. 켜면 밑줄을 긋고 <kbd>Alt</kbd>+<kbd>Enter</kbd> 로 고칩니다. 설정 파일이 코드라서 폴더마다 한 번 묻습니다. <b>시험</b> — Vitest · Jest 를 테스트 탭에서 돌리고, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd> 로 시험과 소스를 오가거나 새로 만듭니다</td></tr>
     <tr><td>PHP 정리 · 옮기기 · 테스트</td><td><b>코드 정리</b>(<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>L</kbd>) — 프로젝트에 깔린 Pint · PHP-CS-Fixer · phpcbf 를 그 프로젝트 규칙대로 씁니다. <b>안 쓰는 PHP 코드 찾기</b>(명령 찾기) — 아무 데서도 안 부르는 함수·메서드·클래스·private 속성을 모아 보고 골라서 지웁니다. 이름을 이어 붙여 부르거나 이 폴더 밖에서 부르는 것은 틀릴 수 있으니 「확실」 만 미리 체크되어 있습니다. <b>클래스를 다른 네임스페이스로 옮기기</b>(오른쪽 단추) — 파일도 composer.json 의 psr-4 자리로 옮기고 use·온전한 이름·주석·설정 파일까지, 바꾸기 전에 보여 줍니다. <b>테스트로 가기 · 만들기</b> <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd> — 시험과 클래스를 오가고, 없으면 공개 메서드마다 빈 시험을 만듭니다. <b>옛 방식 PHP</b> — <code>include</code> 의 파일 길, WordPress 훅·템플릿, CodeIgniter·CakePHP·Yii 의 뷰·모델 이름도 <kbd>Ctrl</kbd>+클릭으로 갑니다. 대소문자만 다른 파일은 리눅스 서버에서 멈추므로 밑줄로 알립니다</td></tr>
     <tr><td>프로세스</td><td>명령 찾기 「프로세스」 — 개발 서버·큐 워커·<code>npm run dev</code> 처럼 계속 도는 명령을 켜고 끄고 출력·포트·오류 줄을 봅니다. 폴더에서 찾은 명령은 추천으로만 보이고 눌러야 돕니다. 「저절로 켜기」 는 저절로 꺼졌을 때 다시 켭니다(5분에 다섯 번 꺼지면 그만, PC 를 껐다 켠 뒤에는 안 켬). <code>queue:work</code>·<code>messenger:consume</code> 처럼 코드를 처음에만 읽는 명령은 그 뒤 PHP 가 바뀌면 알립니다. 작업대를 닫아도 계속 돌고, 목록은 이 PC 에만 남습니다</td></tr>
     <tr><td>cron · 큐</td><td>명령 찾기 「cron · 큐 모니터」 — 줄마다 마지막으로 돈 때·다음 차례·빠진 듯한 실행·로그 끝의 오류. 이 PC 폴더는 안의 crontab 파일(<code>crontab</code>·<code>*.cron</code>·<code>cron.d/*</code>), 원격(SSH) 폴더는 서버의 <code>crontab -l</code>·<code>/etc/cron.d</code> 를 읽기만 합니다. 돈 때는 명령이 쓰는 로그(<code>&gt;&gt; 파일</code>·<code>tee</code>)가 바뀐 때로 짐작하니 로그가 없는 줄은 「모름」. 큐는 열어 둔 DB 탭의 <code>jobs</code>·<code>failed_jobs</code>·<code>messenger_messages</code> 표에서 밀린 수·가장 오래 기다린 것·실패</td></tr>
@@ -677,7 +678,7 @@ async function loadRoots() {
   termOk = !!v.term && typeof Terminal === 'function'; termWhy = v.term_why || (v.term ? '터미널 화면 파일(xterm)을 읽지 못했습니다' : ''); hasClaude = !!v.claude;
   $('#tNew').disabled = $('#tClaude').disabled = !termOk; $('#tNew').title = termOk ? '지금 작업 폴더에서 새 터미널' : termWhy;
   roots = v.roots || [];
-  lspInfo = v.lsp || {}; lspDraw();
+  lspInfo = v.lsp || {}; if (lspTs) lspTs(); lspDraw();
   const box = $('#rootList'); box.replaceChildren();
   for (const [kind, title] of [['folder', '작업 폴더'], ['task', '작업'], ['worktree', '따로 해 보기(메신저)'], ['remote', '원격(SSH)']]) {
     const list = roots.filter(r => r.kind === kind);
@@ -863,7 +864,7 @@ function addActions(ed) {
   if (typeof phActions === 'function') phActions(ed);                  // PHP 깊이(ide4.js)
   alias('dnc-refs', '쓰는 곳 찾기', [KM.Alt | KC.F7], 'editor.action.referenceSearch.trigger');
   ed.addAction({ id: 'dnc-rename', label: '이름 바꾸기', keybindings: [KM.Shift | KC.F6, KC.F2], run: e => { const m = e.getModel(); if (m && m.getLanguageId() === 'php') renamePreview(e); else e.trigger('dnc', 'editor.action.rename', {}); } });   // PHP 는 색인으로(무료 언어 서버는 이름 바꾸기를 안 함)
-  alias('dnc-format', '코드 정리', [KM.CtrlCmd | KM.Alt | KC.KeyL], 'editor.action.formatDocument');
+  ed.addAction({ id: 'dnc-format', label: '코드 정리', keybindings: [KM.CtrlCmd | KM.Alt | KC.KeyL, KM.Shift | KM.Alt | KC.KeyF], run: e => fmtCode(e) });   // 프로젝트의 Biome·Prettier 가 먼저(ide4.js)
   alias('dnc-fix', '빠른 고치기', [KM.Alt | KC.Enter], 'editor.action.quickFix');
 }
 function cssv(n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
@@ -1032,9 +1033,12 @@ $('#hkReset').onclick = () => hunkReset();
 /* ---------- ⓓ 코드 똑똑하게 — 언어 서버(LSP) ----------
    메신저 서버가 이 PC 에 깔린 언어 서버(pyright·intelephense …)를 작업 폴더마다 하나 띄우고 /ws/lsp 로 JSON-RPC 를 그대로 넘긴다.
    여기서는 열린 파일을 알려 주고(didOpen·didChange·didSave·didClose) Monaco 에 자동 완성·정의로 가기·설명·인자 힌트·오류 밑줄을 붙인다.
-   JS·TS 는 Monaco 에 들어 있는 것을 그대로 쓴다. 언어 서버가 없으면 아래 상태 줄의 「설치」로 터미널에서 깐다. */
-const LSP_GROUP = { python: 'python', php: 'php' };
-const LSP_TRIG = { python: ['.'], php: ['$', '>', ':', '\\'] };
+   JS·TS 는 vtsls 가 있으면 프로젝트 전체를 보고, 없으면 Monaco 에 들어 있는 것(열린 파일만)을 쓴다. 언어 서버가 없으면 아래 상태 줄의 「설치」로 터미널에서 깐다. */
+const LSP_GROUP = { python: 'python', php: 'php', typescript: 'ts', javascript: 'ts' };
+const LSP_TRIG = { python: ['.'], php: ['$', '>', ':', '\\'], typescript: ['.', '"', "'", '`', '/', '@', '<', '#'], javascript: ['.', '"', "'", '`', '/', '@', '<', '#'] };
+const TS_CFG = (() => { const c = { inlayHints: { parameterNames: { enabled: 'literals' }, enumMemberValues: { enabled: true } }, preferences: { includePackageJsonAutoImports: 'auto' }, updateImportsOnFileMove: { enabled: 'always' }, format: { enable: true }, tsserver: { useSyntaxServer: 'never' } }; return { typescript: c, javascript: c, vtsls: { experimental: { completion: { enableServerSideFuzzyMatch: true, entriesLimit: 600 } } } }; })();
+const lspCfg = (s, sec) => s.g !== 'ts' ? null : !sec ? TS_CFG : String(sec).split('.').reduce((o, k) => o == null ? null : o[k] === undefined ? null : o[k], TS_CFG);
+const lspId = f => { const l = f.r.lang; return LSP_GROUP[l] !== 'ts' ? LSP_GROUP[l] : /\.[jt]sx$/i.test(f.path) ? l + 'react' : l; };
 let lspInfo = {};
 const lspSess = {};                                                         // rootPath|묶음 → 세션
 const lspKey = u => { let s = String(u || ''); try { s = decodeURIComponent(s); } catch (_) {} return s.replace(/\\/g, '/').replace(/^file:\/*/i, '').replace(/\/+$/, '').toLowerCase(); };
@@ -1068,7 +1072,7 @@ function lspOn(s, txt) {
     return;
   }
   if (m.id != null && m.method) {                                           // 언어 서버가 묻는 것 — 설정은 비워서(기본값), 나머지는 null
-    const result = m.method === 'workspace/configuration' ? ((m.params && m.params.items) || []).map(() => null)
+    const result = m.method === 'workspace/configuration' ? ((m.params && m.params.items) || []).map(i => lspCfg(s, i.section))
       : m.method === 'workspace/workspaceFolders' ? [{ uri: lspUriOf(s.rootPath), name: s.rootPath.split(/[\\/]/).pop() }] : null;
     lspSend(s, { id: m.id, result });
     return;
@@ -1098,14 +1102,16 @@ function lspGet(f) {
           workspaceFolders: [{ uri: rootUri, name: f.rootPath.split(/[\\/]/).pop() }],
           capabilities: { general: { positionEncodings: ['utf-16'] },
             textDocument: { synchronization: { didSave: true }, publishDiagnostics: {},
-              completion: { completionItem: { snippetSupport: true, documentationFormat: ['markdown', 'plaintext'], labelDetailsSupport: true, resolveSupport: { properties: ['documentation', 'detail'] } }, contextSupport: true },
+              completion: { completionItem: { snippetSupport: true, documentationFormat: ['markdown', 'plaintext'], labelDetailsSupport: true, resolveSupport: { properties: ['documentation', 'detail', 'additionalTextEdits'] } }, contextSupport: true },
               hover: { contentFormat: ['markdown', 'plaintext'] }, definition: { linkSupport: true },
               signatureHelp: { signatureInformation: { documentationFormat: ['markdown', 'plaintext'], parameterInformation: { labelOffsetSupport: true } } },
+              implementation: { linkSupport: true }, typeDefinition: { linkSupport: true }, callHierarchy: {}, inlayHint: {},
               references: {}, rename: { prepareSupport: true }, documentSymbol: { hierarchicalDocumentSymbolSupport: true }, formatting: {}, rangeFormatting: {},
               codeAction: { isPreferredSupport: true, codeActionLiteralSupport: { codeActionKind: { valueSet: ['quickfix', 'refactor', 'refactor.extract', 'refactor.inline', 'refactor.rewrite', 'source', 'source.organizeImports'] } } } },
             workspace: { workspaceFolders: true, configuration: true, applyEdit: true, workspaceEdit: { documentChanges: true }, executeCommand: {} } } }, 60000);
         s.caps = (r && r.capabilities) || {};
         lspSend(s, { method: 'initialized', params: {} });
+        if (g === 'ts') lspSend(s, { method: 'workspace/didChangeConfiguration', params: { settings: TS_CFG } });
         s.state = 'on'; lspDraw(); ok(s);
       } catch (e) { s.state = 'err'; s.err = e.message; lspDraw(); bad(e); try { ws.close(); } catch (_) {} }
     };
@@ -1130,7 +1136,7 @@ async function lspOpen(f) {
   if (s.state !== 'on' || !f.model || f.model.isDisposed() || f.lsp !== s) return;
   s.docs[lspKey(f.lspUri)] = f;
   f.lspSent = f.model.getVersionId();
-  lspSend(s, { method: 'textDocument/didOpen', params: { textDocument: { uri: f.lspUri, languageId: s.g, version: f.lspVer, text: f.model.getValue() } } });
+  lspSend(s, { method: 'textDocument/didOpen', params: { textDocument: { uri: f.lspUri, languageId: lspId(f), version: f.lspVer, text: f.model.getValue() } } });
   if (!f.lspHook) f.lspHook = f.model.onDidChangeContent(() => { clearTimeout(f.lspT); f.lspT = setTimeout(() => lspFlush(f), 250); });
 }
 function lspFlush(f) {                                                     // 바뀐 것을 언어 서버에 — 자동 완성 같은 요청 바로 앞에도 부른다
@@ -1195,6 +1201,7 @@ function lspTouched(edits) {                                                 // 
     if (n > 1) toast(n + '개 파일을 고쳤습니다 — 탭에서 확인하고 Ctrl+K S(모두 저장)');
   }, 200);
 }
+let lspTs = null;
 function lspSetup() {
   const L = monaco.languages, K = L.CompletionItemKind;
   if (monaco.editor.registerCommand) monaco.editor.registerCommand('dnc.lspExec', (_acc, k, cmd) => {   // 빠른 고치기 중 「명령」 형 — 언어 서버가 applyEdit 로 고쳐 보낸다
@@ -1203,7 +1210,23 @@ function lspSetup() {
   });
   const KN = [null, 'Text', 'Method', 'Function', 'Constructor', 'Field', 'Variable', 'Class', 'Interface', 'Module', 'Property', 'Unit', 'Value', 'Enum', 'Keyword',
     'Snippet', 'Color', 'File', 'Reference', 'Folder', 'EnumMember', 'Constant', 'Struct', 'Event', 'Operator', 'TypeParameter'];
-  for (const lang of Object.keys(LSP_GROUP)) {
+  const begin = lang => {
+    const go = (method, cap) => async (model, pos) => {                         // 정의·구현·타입 — 자리만 돌려주는 것들
+      const f = await lspReady(model); if (!f || cap && !f.lsp.caps[cap]) return null;
+      let r; try { r = await lspReq(f.lsp, 'textDocument/' + method, { textDocument: { uri: f.lspUri }, position: lspPos(pos) }, 15000); } catch (_) { return null; }
+      const out = []; for (const l of (r ? (Array.isArray(r) ? r : [r]) : []).slice(0, 300)) { const uri = l.targetUri || l.uri, rg = l.targetSelectionRange || l.range; if (!uri || !rg) continue; const x = await lspLoc(f, uri, rg, true); if (x) out.push(x); }
+      return out;
+    };
+    if (lang !== 'php') {                                                       // PHP 는 색인(ide4)이 더 잘 안다
+      L.registerImplementationProvider(lang, { provideImplementation: go('implementation', 'implementationProvider') });
+      L.registerTypeDefinitionProvider(lang, { provideTypeDefinition: go('typeDefinition', 'typeDefinitionProvider') });
+      L.registerInlayHintsProvider(lang, { async provideInlayHints(model, range, tk) {
+        await new Promise(r => setTimeout(r, 200)); if (tk.isCancellationRequested) return { hints: [], dispose() {} };
+        const f = await lspReady(model); if (!f || !f.lsp.caps.inlayHintProvider) return { hints: [], dispose() {} };
+        let r; try { r = await lspReq(f.lsp, 'textDocument/inlayHint', { textDocument: { uri: f.lspUri }, range: { start: lspPos(range.getStartPosition()), end: lspPos(range.getEndPosition()) } }, 8000); } catch (_) { r = []; }
+        return { dispose() {}, hints: (r || []).map(h => ({ position: { lineNumber: h.position.line + 1, column: h.position.character + 1 }, label: typeof h.label === 'string' ? h.label : h.label.map(x => x.value).join(''), kind: h.kind, paddingLeft: h.paddingLeft, paddingRight: h.paddingRight })) };
+      } });
+    }
     L.registerCompletionItemProvider(lang, {
       triggerCharacters: LSP_TRIG[lang],
       async provideCompletionItems(model, pos, ctx) {
@@ -1224,8 +1247,8 @@ function lspSetup() {
         }) };
       },
       async resolveCompletionItem(item) {
-        const s = item._s; if (!s || s.state !== 'on' || !(s.caps.completionProvider || {}).resolveProvider || item.documentation) return item;
-        try { const r = await lspReq(s, 'completionItem/resolve', item._lsp, 3000); if (r) { item.documentation = lspMd(r.documentation); item.detail = r.detail || item.detail; } } catch (_) {}
+        const s = item._s; if (!s || s.state !== 'on' || !(s.caps.completionProvider || {}).resolveProvider || item.documentation && !item._lsp.data) return item;
+        try { const r = await lspReq(s, 'completionItem/resolve', item._lsp, 5000); if (r) { item.documentation = lspMd(r.documentation); item.detail = r.detail || item.detail; if (r.additionalTextEdits && r.additionalTextEdits.length) item.additionalTextEdits = r.additionalTextEdits.map(e => ({ range: lspRange(e.range), text: e.newText })); } } catch (_) {}   // 다른 파일의 이름을 고르면 import 줄도
         return item;
       },
     });
@@ -1311,11 +1334,11 @@ function lspSetup() {
       let r; try { r = await lspReq(f.lsp, 'textDocument/rangeFormatting', { textDocument: { uri: f.lspUri }, range: { start: lspPos(range.getStartPosition()), end: lspPos(range.getEndPosition()) }, options: { tabSize: opt.tabSize, insertSpaces: opt.insertSpaces } }, 20000); } catch (e) { toast(e.message); return []; }
       return (r || []).map(e => ({ range: lspRange(e.range), text: e.newText }));
     } });
-    L.registerCodeActionProvider(lang, { async provideCodeActions(model, range) {
+    L.registerCodeActionProvider(lang, { async provideCodeActions(model, range, actx) {
       const none = { actions: [], dispose() {} };
       const f = await lspReady(model); if (!f || !f.lsp.caps.codeActionProvider) return none;
       const diags = (f.lspDiag || []).filter(d => d.range.start.line + 1 <= range.endLineNumber && d.range.end.line + 1 >= range.startLineNumber);
-      let r; try { r = await lspReq(f.lsp, 'textDocument/codeAction', { textDocument: { uri: f.lspUri }, range: { start: lspPos(range.getStartPosition()), end: lspPos(range.getEndPosition()) }, context: { diagnostics: diags } }, 5000); } catch (_) { return none; }
+      let r; try { r = await lspReq(f.lsp, 'textDocument/codeAction', { textDocument: { uri: f.lspUri }, range: { start: lspPos(range.getStartPosition()), end: lspPos(range.getEndPosition()) }, context: Object.assign({ diagnostics: diags }, actx && actx.only ? { only: [actx.only.value || actx.only] } : {}) }, 5000); } catch (_) { return none; }
       const actions = [];
       for (const a of (r || []).slice(0, 30)) {
         const cmd = typeof a.command === 'string' ? a : a.command;
@@ -1326,7 +1349,17 @@ function lspSetup() {
       }
       return { actions, dispose() {} };
     } }, { providedCodeActionKinds: ['quickfix', 'refactor', 'source'] });
-  }
+  };
+  for (const l of ['python', 'php']) begin(l);
+  lspTs = () => {                                                             // vtsls 가 있으면 Monaco 내장(열린 파일만 봐서 import 를 다 틀렸다고 한다)은 끄고 바꿔 단다
+    if (!(lspInfo.ts || {}).ok) return; lspTs = null;
+    const T = L.typescript, off = Object.fromEntries(['completionItems', 'hovers', 'documentSymbols', 'definitions', 'references', 'documentHighlights', 'rename', 'diagnostics', 'documentRangeFormattingEdits', 'signatureHelp', 'onTypeFormattingEdits', 'codeActions', 'inlayHints'].map(k => [k, false]));
+    if (T) for (const d of [T.typescriptDefaults, T.javascriptDefaults]) { d.setModeConfiguration(off); d.setDiagnosticsOptions({ noSemanticValidation: true, noSyntaxValidation: true, noSuggestionDiagnostics: true }); }
+    for (const l of ['typescript', 'javascript']) begin(l);
+    for (const m of monaco.editor.getModels()) for (const o of ['typescript', 'javascript']) monaco.editor.setModelMarkers(m, o, []);
+    for (const f of Object.values(files)) if (f.r && LSP_GROUP[f.r.lang] === 'ts' && f.model && !f.lsp) lspOpen(f);
+  };
+  lspTs();
   monaco.editor.registerEditorOpener({ openCodeEditor(src, resource, sel) {   // 다른 파일의 정의 → 작업대 파일 탭으로
     const f = Object.values(files).find(x => x.model && x.model.uri.toString() === resource.toString());
     if (!f) { toast('작업 폴더 밖 파일이라 열지 않습니다 — ' + (resource.fsPath || resource.toString())); return true; }
@@ -1342,7 +1375,7 @@ function lspDraw() {                                                        // �
   b.hidden = !g; if (!g) return;
   const info = lspInfo[g] || {}, s = lspSess[f.rootPath + '|' + g] || f.lsp;
   b.classList.toggle('need', !info.ok);
-  if (!info.ok) { b.textContent = '자동 완성 켜기'; b.title = (info.name || '언어 서버') + ' 가 이 PC 에 없습니다 — 눌러서 터미널에서 설치' + (info.install ? ' (' + info.install + ')' : '') + (info.need ? '\n먼저 ' + info.need + ' 가 있어야 합니다' : ''); return; }
+  if (!info.ok) { b.textContent = g === 'ts' ? '프로젝트 전체 보기 켜기' : '자동 완성 켜기'; b.title = (info.name || '언어 서버') + ' 가 이 PC 에 없습니다 — 눌러서 터미널에서 설치' + (info.install ? ' (' + info.install + ')' : '') + (info.need ? '\n먼저 ' + info.need + ' 가 있어야 합니다' : ''); return; }
   const n = f.lspDiag ? f.lspDiag.filter(d => (d.severity || 1) === 1).length : 0;
   b.textContent = !s ? info.name : s.state === 'on' ? info.name + (n ? ' · 오류 ' + n : ' ✓') : s.state === 'start' ? info.name + ' 켜는 중…' : info.name + ' 끊김';
   b.title = s && s.state === 'err' ? (s.err || '') + ' — 눌러서 다시 붙기' : '자동 완성·정의로 가기(F12·Ctrl+클릭)·설명·인자 힌트·오류 밑줄 — ' + info.name;
@@ -2371,6 +2404,7 @@ function runHere() {                                                        // �
   if (!cur || cur.kind !== 'file') { runLast(); return; }
   const nm = cur.path.split('/').pop();
   if (/^test_.*\.py$|_test\.py$/.test(nm)) return openTests(rootOf(cur), null, cur.path);
+  if (/\.(test|spec)\.[mc]?[jt]sx?$/i.test(nm) || /(^|\/)__tests__\/.*\.[mc]?[jt]sx?$/i.test(cur.path)) return jsRunTests(rootOf(cur), cur.path);
   if (/Test\.php$/.test(nm)) return openTests(rootOf(cur), 'phpunit', nm.replace(/\.php$/, ''));
   const cmd = fileRunCmd(cur.path); if (!cmd) { toast('이 파일 종류는 바로 실행하지 못합니다 — 실행 구성으로 명령을 적어 주세요'); return; }
   runCfg({ name: nm, cmd }, rootOf(cur));

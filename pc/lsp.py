@@ -35,6 +35,11 @@ SERVERS = {
         {"name": "phpactor", "cmd": ["phpactor", "language-server"], "install": None},
     ],
 }
+# JS·TS — vtsls 는 TypeScript(5.x)를 품고 있어 프로젝트에 TypeScript 가 없어도 되고, TS 7 로 올라간 PC 에서도 옛 tsconfig 를 읽는다
+SERVERS["ts"] = [
+    {"name": "vtsls", "cmd": ["vtsls", "--stdio"], "install": ["npm", "install", "-g", "@vtsls/language-server", "--registry", NPM_REG]},
+    {"name": "typescript-language-server", "cmd": ["typescript-language-server", "--stdio"], "install": None},
+]
 NEEDS = {"npm": "Node.js(무료, nodejs.org)", "pip": "Python"}
 
 

@@ -16,6 +16,7 @@ import gatecheck
 import gitlab
 import ide
 import idehooks
+import jstool
 import lochist
 import phpact
 import phpfix
@@ -545,6 +546,28 @@ class Ide4:
 
     def do_ph_testnew(self, d):
         return phpmove.test_new(self.php.index(self.root(d)).refresh(), d)
+
+    def do_js_format(self, d):
+        """코드 정리 — 프로젝트의 Biome·Prettier (jstool.py). 글만 돌려준다."""
+        return jstool.fmt(self.root(d), self._jsp(d), str(d.get("text") or ""))
+
+    def do_js_lintat(self, d):
+        return jstool.lint_at(self.root(d), self._jsp(d))
+
+    def do_js_lint(self, d):
+        """ESLint 밑줄 — 설정 파일이 코드라서 화면이 폴더마다 한 번 물은 뒤에만 부른다."""
+        return jstool.lint(self.root(d), self._jsp(d), str(d.get("text") or ""))
+
+    def do_js_test(self, d):
+        return jstool.test_of(self.root(d), self._jsp(d))
+
+    def do_js_testnew(self, d):
+        return jstool.test_new(self.root(d), self._jsp(d))
+
+    def _jsp(self, d):
+        p = str(d.get("path") or "").replace("\\", "/")
+        ide.resolve(self.root(d), p)                           # 작업 폴더 밖이면 여기서 멈춘다
+        return p
 
     def do_ph_dead(self, d):
         """안 쓰는 PHP 코드 찾기 (phpdead.py) — 읽기만."""

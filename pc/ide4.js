@@ -604,7 +604,8 @@ async function renamePreview(ed) {
   let more = false;
   try {
     const v = R.kind === 'remote' ? { items: [{ path: f.path }] } : await get('/api/ide/find', { root: R.key, q: old, mode: 'text', case: 1, word: 1, re: '' }); more = v.more || v.cut;
-    for (const p of new Set([f.path].concat(v.items.map(i => i.path)))) {
+    const web = LSP_GROUP[f.r.lang] === 'ts' ? /\.([mc]?[jt]sx?|vue|svelte|astro|html?|json|mdx?)$/i : null;                  // JS·TS 이름을 PHP 의 같은 글자와 섞지 않는다
+    for (const p of new Set([f.path].concat(v.items.map(i => i.path).filter(p => !web || web.test(p))))) {
       const g = await loadFile(R, p, true); if (!g || !g.model) continue;
       if (!tabs.some(x => x.id === fid(R.path, p)) && !isDirty(g)) await refreshQuiet(g);
       for (const x of g.model.getValue().matchAll(findRx(old, { word: true, case: true }))) { const a = g.model.getPositionAt(x.index), b = g.model.getPositionAt(x.index + x[0].length), rg = new monaco.Range(a.lineNumber, a.column, b.lineNumber, b.column);
@@ -1066,7 +1067,7 @@ async function phpRenameVar(R, f, pos, old) {                               // �
 /* 줄 위 표시 — ↑ 부모 · ↓ 구현 n */
 let phLensOn = store.get('phLens', 1), phLensEv = null;
 function phSetup() {                                                       // loadMonaco 가 편집기를 만든 뒤 부른다
-  phFixSetup(); sqSetup(); fwSetup(); pvSetup(); phLensEv = new monaco.Emitter();
+  phFixSetup(); sqSetup(); fwSetup(); pvSetup(); jsSetup(); phLensEv = new monaco.Emitter();
   monaco.editor.registerCommand('dnc.ph.down', (_a, R, sym) => x4('ph.impl', { root: R.key, sym }).then(v => phGo(R, v.list, '구현·재정의 ' + v.list.length)).catch(e => toast(e.message)));
   monaco.editor.registerCommand('dnc.ph.up', (_a, R, sym) => x4('ph.impl', { root: R.key, sym }).then(v => phGo(R, v.up, '부모 쪽 정의 ' + v.up.length)).catch(e => toast(e.message)));
   monaco.languages.registerCodeLensProvider('php', { onDidChange: phLensEv.event, async provideCodeLenses(model) {
@@ -1132,7 +1133,123 @@ const PH_CMDS = [['impl', '구현·재정의로 가기', phpImpl, () => [monaco.
   ['uses', 'use 정리(안 쓰는 것 빼고 정렬)', phGen('uses'), () => [monaco.KeyMod.CtrlCmd | monaco.KeyMod.Alt | monaco.KeyCode.KeyO], 'Ctrl+Alt+O']];
 PH_CMDS.forEach(([, l, fn, , key]) => EXTRA_CMDS.push({ label: 'PHP — ' + l, sub: '커서 자리 기준', key: key || undefined, run: () => fn(editor) }));
 X4('PHP — 줄 위 표시(↑ 부모 · ↓ 구현) 켜기·끄기', '지금 보는 PHP 파일에', () => { phLensOn = phLensOn ? 0 : 1; store.set('phLens', phLensOn); if (phLensEv) phLensEv.fire(); toast('줄 위 표시를 ' + (phLensOn ? '켰습니다' : '껐습니다')); });
-const phActions = ed => (sqType(ed), fwType(ed), PH_CMDS).forEach(([id, label, fn, keys], i) => ed.addAction({ id: 'dnc-ph-' + id, label, keybindings: keys(), precondition: "editorLangId == 'php'", contextMenuGroupId: i < 4 ? 'navigation' : '1_modification', contextMenuOrder: 1.5 + i / 10, run: e => fn(e) }));
+/* ===== JS·TS 도구 (12-16, 서버 jstool.py) — 프로젝트에 깔린 Biome·Prettier 로 정리, ESLint 밑줄·고치기, Vitest·Jest 시험 오가기 ===== */
+const JS_FMT = /\.([mc]?[jt]sx?|vue|svelte|astro|css|scss|less|html?|jsonc?|json5|ya?ml|mdx?|graphql|gql)$/i, JS_SRC = /\.([mc]?[jt]sx?|vue|svelte)$/i;
+const jsRoot = f => { const R = f && f.model && roots.find(x => x.path === f.rootPath); return R && R.kind !== 'remote' ? R : null; };
+function setWhole(m, text) {                                                  // 바뀐 줄만 갈아 끼운다 — 커서·접기·책갈피가 남는다
+  const a = m.getValue().split(/\r?\n/), b = text.replace(/\r\n/g, '\n').split('\n'); let i = 0, j = 0;
+  while (i < a.length && i < b.length && a[i] === b[i]) i++;
+  while (j < a.length - i && j < b.length - i && a[a.length - 1 - j] === b[b.length - 1 - j]) j++;
+  if (i === a.length && i === b.length) return false;
+  const last = a.length - j, mid = b.slice(i, b.length - j);
+  const rg = j ? new monaco.Range(i + 1, 1, last + 1, 1) : i ? new monaco.Range(i, m.getLineMaxColumn(i), a.length, m.getLineMaxColumn(a.length)) : m.getFullModelRange();
+  m.pushStackElement(); m.pushEditOperations([], [{ range: rg, text: j ? mid.map(l => l + '\n').join('') : i ? mid.map(l => '\n' + l).join('') : mid.join('\n') }], () => null); m.pushStackElement(); return true;
+}
+async function fmtCode(ed) {                                                  // 코드 정리(Ctrl+Alt+L) — 프로젝트 규칙이 있으면 그대로, 없으면 편집기·언어 서버가
+  const f = fileOfModel(ed.getModel()), R = jsRoot(f);
+  if (R && JS_FMT.test(f.path)) {
+    const ver = f.model.getVersionId(); let v; try { v = await x4('js.format', { root: R.key, path: f.path, text: f.model.getValue().replace(/\r\n/g, '\n') }); } catch (e) { toast(e.message); return; }
+    if (v.tool) { if (f.model.isDisposed() || f.model.getVersionId() !== ver) { toast('그사이 글이 바뀌었습니다 — 다시 불러 주세요'); return; } toast(setWhole(f.model, v.text) ? v.tool + ' 로 정리했습니다' : v.tool + ' — 고칠 것이 없습니다'); return; }
+  }
+  ed.trigger('dnc', 'editor.action.formatDocument', {});
+}
+const esOk = R => store.get('eslint:' + R.path, null);                         // 1 켬 · 0 끔 · null 아직 안 물음
+async function esScan(f) {
+  const R = jsRoot(f); if (!R || f.model.isDisposed() || !JS_SRC.test(f.path)) return;
+  if (f.esAt == null) { f.esAt = 0; try { f.esAt = (await x4('js.lintat', { root: R.key, path: f.path })).ok ? 1 : 0; } catch (_) {} if (f.esAt && cur && files[cur.id] === f) loadStatus(); }
+  if (!f.esAt || f.model.isDisposed()) return;
+  if (!esOk(R)) { monaco.editor.setModelMarkers(f.model, 'eslint', []); f.esFix = []; f.esN = null; f.esErr = ''; return; }
+  if (f.esBusy) { f.esMore = 1; return; }
+  f.esBusy = 1; const ver = f.model.getVersionId(); let v; try { v = await x4('js.lint', { root: R.key, path: f.path, text: f.model.getValue() }); } catch (e) { v = { list: [], err: e.message }; } f.esBusy = 0;
+  if (f.esMore) { f.esMore = 0; return esScan(f); }
+  if (f.model.isDisposed() || f.model.getVersionId() !== ver) return;
+  const S = monaco.MarkerSeverity; f.esErr = v.err; f.esN = v.list.length;
+  f.esFix = v.list.filter(x => x[7]).map(x => ({ key: x[0] + ':' + x[1] + ':' + x[6], rule: x[6], ver, range: monaco.Range.fromPositions(f.model.getPositionAt(x[7][0]), f.model.getPositionAt(x[7][1])), text: x[7][2] }));
+  monaco.editor.setModelMarkers(f.model, 'eslint', v.list.map(x => ({ startLineNumber: x[0], startColumn: x[1], endLineNumber: x[2], endColumn: x[3], severity: x[4] === 2 ? S.Error : S.Warning, message: x[5], code: x[6] || undefined, source: 'ESLint' })));
+  if (cur && files[cur.id] === f) loadStatus();
+}
+async function esFixAll(ed) {
+  const f = fileOfModel((ed || editor).getModel()), R = jsRoot(f); if (!R || !f.esAt) { toast('이 파일에 쓸 ESLint 설정이나 설치가 없습니다'); return; }
+  if (!esOk(R) && !esAsk(R)) return;
+  let n = 0; for (let i = 0; i < 8; i++) {                                     // 겹치는 고침은 다음 바퀴에 — ESLint --fix 와 같은 차례
+    const ver = f.model.getVersionId(); let v; try { v = await x4('js.lint', { root: R.key, path: f.path, text: f.model.getValue() }); } catch (e) { toast(e.message); return; }
+    if (v.err) { toast('ESLint — ' + v.err); return; } if (f.model.getVersionId() !== ver) { toast('그사이 글이 바뀌었습니다 — 다시 불러 주세요'); return; }
+    let end = -1; const es = v.list.map(x => x[7]).filter(Boolean).sort((a, b) => a[0] - b[0] || a[1] - b[1]).filter(x => x[0] > end && (end = x[1], true)); if (!es.length) break;
+    if (!i) f.model.pushStackElement(); n += es.length; f.model.pushEditOperations([], es.map(x => ({ range: monaco.Range.fromPositions(f.model.getPositionAt(x[0]), f.model.getPositionAt(x[1])), text: x[2] })), () => null);
+  }
+  f.model.pushStackElement(); toast(n ? 'ESLint 로 ' + n + '곳 고쳤습니다(Ctrl+Z 로 되돌림)' : 'ESLint 가 스스로 고칠 것은 없습니다'); esScan(f);
+}
+function esAsk(R) {
+  if (!confirm('「' + R.name + '」 에서 ESLint 를 켤까요?\n\n이 폴더의 eslint.config.js 와 플러그인은 코드라서 켜면 내 PC 에서 실행됩니다. 믿는 프로젝트만 켜세요.')) return false;
+  store.set('eslint:' + R.path, 1); Object.values(files).forEach(esScan); loadStatus(); return true;
+}
+ON_LOAD.push(f => { if (!jsRoot(f) || !JS_SRC.test(f.path)) return; f.model.onDidChangeContent(() => { clearTimeout(f.esT); f.esT = setTimeout(() => esScan(f), 1200); }); esScan(f); });
+STATUS_EXTRA.push(sp => {
+  const f = cur && cur.kind === 'file' && files[cur.id], R = jsRoot(f); if (!R || !f.esAt) return; const on = esOk(R);
+  const s = sp(on ? f.esErr ? 'ESLint ⚠' : f.esN == null ? 'ESLint 보는 중…' : 'ESLint' + (f.esN ? ' ' + f.esN : ' ✓') : 'ESLint 켜기', on && f.esErr ? 'hi' : '', on ? f.esErr || '누르면 이 폴더에서 끕니다' : '이 프로젝트의 ESLint 로 밑줄 긋기'); s.style.cursor = 'pointer';
+  s.onclick = () => { if (!on) esAsk(R); else if (confirm('이 폴더에서 ESLint 를 끌까요?' + (f.esErr ? '\n\n지금 오류: ' + f.esErr : ''))) { store.set('eslint:' + R.path, 0); Object.values(files).forEach(esScan); loadStatus(); } };
+});
+async function jsTest(ed) {                                                   // 시험 ↔ 소스(Ctrl+Shift+T), 없으면 만들기
+  const f = fileOfModel((ed || editor).getModel()), R = jsRoot(f); if (!R) return; const at = { root: R.key, path: f.path };
+  let v; try { v = await x4('js.test', at); } catch (e) { toast(e.message); return; }
+  const go = p => openFile(p, false, 1, R), nm = p => p.split('/').pop(); if (v.list.length === 1) return go(v.list[0]);
+  const xs = v.list.map(p => ({ label: nm(p), sub: p, run: () => go(p) }));
+  if (v.make) xs.push({ label: '＋ 새 시험 만들기', sub: v.make, run: async () => { try { const r = await x4('js.testnew', at); await post('/api/ide/write', { create: true, root: R.key, path: r.path, text: r.text }); dirCache = {}; drawTree(); await openFile(r.path, false, 1, R); toast('시험을 만들었습니다 — Ctrl+Shift+F10 으로 돌려 보세요'); } catch (e) { toast(e.message); } } });
+  v.use.forEach(p => xs.push({ label: nm(p), sub: p + ' — ' + v.me + ' 을 씀', run: () => go(p) }));
+  if (!xs.length) { toast(v.test ? '이 시험이 보는 파일을 이름으로 찾지 못했습니다' : '시험이 없습니다'); return; }
+  const i = await phPick(v.list.length ? '어느 것으로 갈까요' : v.me + ' 의 시험', xs); if (i) i.run();
+}
+async function jsRunTests(R, path) {                                          // 지금 시험 파일 돌리기(Ctrl+Shift+F10)
+  let ks = []; try { ks = (await get('/api/ide/runhints', { root: R.key })).tests; } catch (_) {}
+  const k = ks.find(k => k === 'vitest' || k === 'jest'); if (!k) { toast('이 폴더에 Vitest 나 Jest 가 깔려 있지 않습니다 — npm install 을 먼저 하세요'); return; }
+  openTests(R, k, path);
+}
+function jsSetup() {
+  for (const g of ['typescript', 'javascript', 'html', 'vue']) monaco.languages.registerCodeActionProvider(g, { provideCodeActions(model, _r, ctx) {
+    const f = fileOfModel(model), ms = ctx.markers.filter(m => m.source === 'ESLint'); if (!f || !ms.length) return { actions: [], dispose() {} };
+    const out = []; for (const m of ms) { const x = (f.esFix || []).find(x => x.key === m.startLineNumber + ':' + m.startColumn + ':' + (m.code && m.code.value || m.code || '')); if (x && x.ver === model.getVersionId()) out.push({ title: 'ESLint 로 고치기 — ' + x.rule, kind: 'quickfix', isPreferred: true, diagnostics: [m], edit: { edits: [{ resource: model.uri, textEdit: { range: x.range, text: x.text }, versionId: model.getVersionId() }] } }); }
+    if ((f.esFix || []).length) out.push({ title: '이 파일 전체를 ESLint 로 고치기', kind: 'quickfix', diagnostics: ms, command: { id: 'dnc.es.all', title: '' } });
+    const ln = ms[0].startLineNumber, rules = [...new Set(ms.filter(m => m.startLineNumber === ln).map(m => m.code && m.code.value || m.code).filter(Boolean))], ind = /^\s*/.exec(model.getLineContent(ln))[0];
+    if (rules.length) out.push({ title: '이 줄만 넘어가기 — eslint-disable-next-line', kind: 'quickfix', diagnostics: ms, edit: { edits: [{ resource: model.uri, textEdit: { range: new monaco.Range(ln, 1, ln, 1), text: ind + '// eslint-disable-next-line ' + rules.join(', ') + '\n' }, versionId: model.getVersionId() }] } });
+    return { actions: out, dispose() {} };
+  } }, { providedCodeActionKinds: ['quickfix'] });
+  monaco.editor.registerCommand('dnc.es.all', () => esFixAll(editor));
+}
+X4('JS·TS — 이 폴더에서 ESLint 켜기·끄기', '설정 파일이 코드라서 폴더마다 정합니다', () => { const f = cur && files[cur.id], R = jsRoot(f) || localRoot(); if (!R) return; if (!esOk(R)) { esAsk(R); return; } store.set('eslint:' + R.path, 0); Object.values(files).forEach(esScan); loadStatus(); toast('ESLint 를 껐습니다'); });
+X4('JS·TS — 이 파일을 ESLint 로 고치기', '프로젝트 규칙 · 스스로 고칠 수 있는 것만', () => esFixAll(editor));
+X4('JS·TS — 테스트로 가기 · 만들기', 'Ctrl+Shift+T', () => jsTest(editor));
+/* 언어 서버가 아는 호출 계층(12-16) — JS·TS·파이썬. PHP 는 위의 색인이 한다 */
+const lsGroup = ed => { const f = fileOfModel((ed || editor).getModel()); return f && f.lsp ? f : null; };
+async function lspCalls(ed) {
+  const f = await lspReady((ed || editor).getModel()); if (!f || !f.lsp.caps.callHierarchyProvider) { toast('이 파일의 언어 서버는 호출 계층을 모릅니다'); return; }
+  let r; try { r = await lspReq(f.lsp, 'textDocument/prepareCallHierarchy', { textDocument: { uri: f.lspUri }, position: lspPos((ed || editor).getPosition()) }, 15000); } catch (e) { toast(e.message); return; }
+  if (!r || !r.length) { toast('함수 이름 위에서 불러 주세요'); return; }
+  await openPanel('lsc', '⇄ 호출 계층', '호출 계층', lsCallsDraw, { R: roots.find(x => x.path === f.rootPath), f, me: r[0], dir: 'incoming' });
+}
+function lsCallsDraw(t) {
+  const a = pBtn('부르는 쪽', '누가 이것을 부르나', () => { t.dir = 'incoming'; panelShow(t); }), b = pBtn('불리는 쪽', '이것이 무엇을 부르나', () => { t.dir = 'outgoing'; panelShow(t); }); (t.dir === 'incoming' ? a : b).classList.add('on');
+  t.bar.append(el('b', '', t.me.name), a, b, el('span', 'k', '▸ 를 누르면 한 단계 더'));
+  const kids = async (it, box, d, path) => {
+    let ls; try { ls = await lspReq(t.f.lsp, 'callHierarchy/' + t.dir + 'Calls', { item: it }, 20000) || []; } catch (e) { box.append(el('div', 'pn-t err', e.message)); return; }
+    if (!ls.length) { const r = el('div', 'pn-r k', t.dir === 'incoming' ? '부르는 곳이 없습니다' : '부르는 것이 없습니다'); r.style.paddingLeft = 20 + d * 20 + 'px'; box.append(r); return; }
+    for (const c of ls) {
+      const n = c.from || c.to, tg = lspTarget(t.f, n.uri), key = n.uri + ':' + n.selectionRange.start.line, loop = path.includes(key), r = el('div', 'pn-r'), sub = el('div'), tw = el('button', 'ph-tw', tg && !loop ? '▸' : ''), at = (t.dir === 'incoming' && c.fromRanges[0] || n.selectionRange).start.line + 1;
+      r.style.paddingLeft = 8 + d * 20 + 'px'; tw.disabled = !tg || loop; tw.setAttribute('aria-label', '펼치기');
+      tw.onclick = async e => { e.stopPropagation(); if (sub.childNodes.length) { sub.replaceChildren(); tw.textContent = '▸'; return; } tw.textContent = '▾'; await kids(n, sub, d + 1, path.concat(key)); };
+      r.append(tw, el('span', 'm', n.name + (loop ? ' ↻' : '')), el('span', 'k', t.dir === 'incoming' && c.fromRanges.length > 1 ? c.fromRanges.length + '곳' : ''), el('span', 'n', tg ? tg.rel + ':' + at : '작업 폴더 밖'));
+      if (tg) r.onclick = () => openFile(tg.rel, false, at, t.R); box.append(r, sub);
+    }
+  };
+  kids(t.me, t.body, 0, [t.me.uri + ':' + t.me.selectionRange.start.line]);
+}
+const LS_WHEN = "editorLangId == 'typescript' || editorLangId == 'javascript' || editorLangId == 'python'", LS_TS = "editorLangId == 'typescript' || editorLangId == 'javascript'";
+const lsActions = ed => { const M = monaco.KeyMod, C = monaco.KeyCode, A = (id, label, key, when, run, o) => ed.addAction({ id: 'dnc-ls-' + id, label, keybindings: [key], precondition: when, contextMenuGroupId: 'navigation', contextMenuOrder: o, run });
+  A('impl', '구현으로 가기', M.CtrlCmd | M.Alt | M.Shift | C.KeyB, LS_WHEN, e => e.trigger('dnc', 'editor.action.goToImplementation', {}), 1.5);
+  A('type', '타입의 정의로 가기', M.CtrlCmd | M.Shift | C.KeyB, LS_WHEN, e => e.trigger('dnc', 'editor.action.goToTypeDefinition', {}), 1.6);
+  A('calls', '호출 계층 — 누가 부르나', M.CtrlCmd | M.Alt | C.KeyH, LS_WHEN, lspCalls, 1.7);
+  A('imports', 'import 정리(안 쓰는 것 빼고 정렬)', M.CtrlCmd | M.Alt | C.KeyO, LS_TS, e => e.trigger('dnc', 'editor.action.organizeImports', {}), 1.8);
+  A('test', '테스트로 가기 · 만들기', M.CtrlCmd | M.Shift | C.KeyT, LS_TS, jsTest, 1.9); };
+const phActions = ed => (lsActions(ed), sqType(ed), fwType(ed), PH_CMDS).forEach(([id, label, fn, keys], i) => ed.addAction({ id: 'dnc-ph-' + id, label, keybindings: keys(), precondition: "editorLangId == 'php'", contextMenuGroupId: i < 4 ? 'navigation' : '1_modification', contextMenuOrder: 1.5 + i / 10, run: e => fn(e) }));
 
 /* ===== PHP 문자열 안의 SQL (12-15) — 색칠 · 표·칸 자동 완성 · 없는 이름 알림 (서버 phpsql.py). DB 는 폴더마다 고르고 구조만 읽는다(SQL 은 돌리지 않음) ===== */
 const sqUse = {};                                                          // 폴더 → {id, name, sel} — MySQL 암호는 여기에도 남기지 않는다

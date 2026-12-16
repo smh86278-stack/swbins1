@@ -12,6 +12,7 @@ import re
 import subprocess
 import time
 
+import jstool
 import stancheck
 import usagemeter
 
@@ -887,7 +888,8 @@ def test_kinds(root_path):
         ks.append("pytest")
     if has("tests", "test") and "pytest" not in ks:
         ks += ["unittest", "pytest"] if shutil.which("pytest") else ["unittest"]
-    return ks
+    js = jstool.kinds(root_path)
+    return js + ks if js and ks[:1] == ["unittest"] else ks + js               # tests 폴더만 보고 고른 unittest 보다 깔린 Vitest·Jest 가 먼저
 
 
 def _has_text(p, s):
@@ -908,7 +910,7 @@ class TestRun:
         self.id = "%x" % int(time.time() * 1000)
         self.state, self.out, self.result, self.err, self.code, self.t0 = "running", "", None, "", None, time.time()
         self.xml = os.path.join(tempfile.gettempdir(), "dnc-test-%s.xml" % self.id)
-        self.p = None
+        self.p, self.cwd = None, root_path
         with TestRun.LOCK:
             for k in [k for k, v in TestRun.RUNS.items() if v.state != "running" and time.time() - v.t0 > 3600]:
                 TestRun.RUNS.pop(k, None)
@@ -931,12 +933,16 @@ class TestRun:
                 raise ValueError("phpunit 을 찾지 못했습니다(vendor/bin/phpunit 또는 PATH)")
             filt = ["--filter", "|".join(re.escape(t) for t in self.targets)] if self.targets else []
             return exe + ["--log-junit", self.xml] + filt
+        if self.kind in ("vitest", "jest"):
+            av, self.cwd = jstool.test_argv(self.root, self.kind, self.targets, self.xml)
+            return av
         raise ValueError("모르는 테스트 도구입니다")
 
     def _go(self):
         try:
-            env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUTF8="1", **(stancheck.php_env() if self.kind == "phpunit" else {}))
-            self.p = subprocess.Popen(self.argv(), cwd=self.root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env, creationflags=_NOWIN)
+            env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUTF8="1", **(stancheck.php_env() if self.kind == "phpunit" else {"NO_COLOR": "1", "CI": "1"} if self.kind in ("vitest", "jest") else {}))
+            av = self.argv()
+            self.p = subprocess.Popen(av, cwd=self.cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env, creationflags=_NOWIN)
             buf = []
             for raw in iter(self.p.stdout.readline, b""):
                 buf.append(raw.decode("utf-8", "replace"))
@@ -968,6 +974,8 @@ class TestRun:
     def _parse(self):
         if self.kind == "unittest":
             return _parse_unittest(self.root, self.out)
+        if self.kind in ("vitest", "jest"):
+            return jstool.test_parse(self.root, self.xml)
         try:
             tree = ET.parse(self.xml)
         except (OSError, ET.ParseError):
@@ -1417,7 +1425,7 @@ def image_pair(root_path, rel, ref="HEAD"):
     return {"a": pack(old), "b": pack(new), "ref": ref}
 
 
-LANG = {".py": "python", ".js": "javascript", ".mjs": "javascript", ".cjs": "javascript", ".ts": "typescript", ".tsx": "typescript",
+LANG = {".py": "python", ".js": "javascript", ".mjs": "javascript", ".cjs": "javascript", ".ts": "typescript", ".tsx": "typescript", ".mts": "typescript", ".cts": "typescript",
         ".jsx": "javascript", ".json": "json", ".html": "html", ".htm": "html", ".css": "css", ".scss": "scss", ".less": "less",
         ".md": "markdown", ".twig": "twig", ".php": "php", ".inc": "php", ".phtml": "php", ".ctp": "php", ".module": "php", ".theme": "php", ".java": "java", ".cs": "csharp", ".go": "go", ".rs": "rust", ".sql": "sql",
         ".xml": "xml", ".yml": "yaml", ".yaml": "yaml", ".sh": "shell", ".ps1": "powershell", ".bat": "bat", ".cmd": "bat",
