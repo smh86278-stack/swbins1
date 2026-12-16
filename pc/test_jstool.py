@@ -94,6 +94,22 @@ class JsTool(unittest.TestCase):
         with self.assertRaises(ValueError):
             jstool.test_new(self.r, "web/src/sum.ts")
 
+    def test_vue(self):
+        self.put("package.json", {})
+        self.put("src/a.ts")
+        self.mod("", "vitest", "vitest")
+        self.put("node_modules/@vue/test-utils/package.json", {})
+        self.put("src/my-card.vue", "<script setup>\nconst props = defineProps({})\n</script>")
+        self.put("src/Plain.vue", "<template><p/></template>")
+        n = jstool.test_new(self.r, "src/my-card.vue")
+        self.assertEqual(n["path"], "src/my-card.test.ts")
+        self.assertIn("import Mycard from './my-card.vue';", n["text"])
+        self.assertIn("it.todo", n["text"])
+        self.assertIn("expect(w.exists())", jstool.test_new(self.r, "src/Plain.vue")["text"])
+        self.put(n["path"], n["text"])
+        self.assertEqual(jstool.test_of(self.r, "src/my-card.test.ts")["list"], ["src/my-card.vue"])
+        self.assertEqual(jstool.vues(self.r, "src/Plain.vue"), {"list": ["src/my-card.vue"], "ts": True})
+
     def test_new_follows_layout(self):
         self.put("package.json", {})
         for k in "ab":

@@ -99,6 +99,12 @@ class PhpFwTest(unittest.TestCase):
         make(self.d, dict(LARA, **{"routes/api.php": "<?php Route::get('/x', 'X')->name($p . 'x');"}))
         self.assertEqual(self.see(self.d, "<?php route('admin.users.indx'); view('hom');")[1], [("hom", "home")])
 
+    def test_inertia(self):
+        make(self.d, dict(LARA, **{"resources/js/Pages/Users/Index.vue": "x", "resources/js/Pages/Home.tsx": "x"}))
+        links, probs = self.see(self.d, "<?php\nInertia::render('Users/Index', ['a' => 'Home']); inertia('Home'); Route::inertia('/x', 'Users/Indx');")
+        self.assertEqual(links, {"Users/Index": "resources/js/Pages/Users/Index.vue:1", "Home": "resources/js/Pages/Home.tsx:1"})
+        self.assertEqual(probs, [("Users/Indx", "Users/Index")])
+
     def test_symfony(self):
         make(self.d, SYM)
         x = self.fw.names(self.d)

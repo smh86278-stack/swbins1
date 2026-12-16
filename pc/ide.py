@@ -1430,7 +1430,7 @@ LANG = {".py": "python", ".js": "javascript", ".mjs": "javascript", ".cjs": "jav
         ".md": "markdown", ".twig": "twig", ".php": "php", ".inc": "php", ".phtml": "php", ".ctp": "php", ".module": "php", ".theme": "php", ".java": "java", ".cs": "csharp", ".go": "go", ".rs": "rust", ".sql": "sql",
         ".xml": "xml", ".yml": "yaml", ".yaml": "yaml", ".sh": "shell", ".ps1": "powershell", ".bat": "bat", ".cmd": "bat",
         ".c": "c", ".h": "cpp", ".cpp": "cpp", ".kt": "kotlin", ".rb": "ruby", ".swift": "swift", ".ini": "ini", ".toml": "ini",
-        ".dockerfile": "dockerfile", ".vue": "html", ".svelte": "html"}
+        ".dockerfile": "dockerfile", ".vue": "vue", ".svelte": "html"}
 
 
 def lang_of(name):

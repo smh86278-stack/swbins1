@@ -14,11 +14,12 @@ import phpsql
 
 SKIP = {"vendor", "node_modules", ".git", "storage", "var", "cache"}
 RES = {"index": 1, "create": 1, "store": 1, "show": 1, "edit": 1, "update": 1, "destroy": 1}
-KO = {"route": "라우트", "config": "설정", "view": "뷰", "trans": "번역", "env": "환경 변수", "service": "서비스", "param": "파라미터"}
+KO = {"route": "라우트", "config": "설정", "view": "뷰", "page": "화면 파일(Inertia)", "trans": "번역", "env": "환경 변수", "service": "서비스", "param": "파라미터"}
 # 부르는 이름 → 종류. (받는 쪽, 이름, 몇째 인자). 받는 쪽: '' 함수 · '->' 아무 객체 · 이름 = 그 클래스(파사드)
 LARAVEL = {("", "config", 0): "config", ("config", "*", 0): "config", ("", "route", 0): "route", ("", "to_route", 0): "route", ("->", "route", 0): "route", ("url", "route", 0): "route", ("url", "signedroute", 0): "route",
            ("url", "temporarysignedroute", 0): "route", ("redirect", "route", 0): "route", ("route", "has", 0): "route", ("->", "routeis", 0): "route*", ("", "view", 0): "view", ("view", "make", 0): "view", ("view", "exists", 0): "view?",
-           ("route", "view", 1): "view", ("->", "view", 0): "view?", ("", "__", 0): "trans", ("", "trans", 0): "trans", ("", "trans_choice", 0): "trans", ("lang", "get", 0): "trans", ("lang", "has", 0): "trans?", ("", "env", 0): "env", ("env", "get", 0): "env"}
+           ("route", "view", 1): "view", ("->", "view", 0): "view?", ("", "__", 0): "trans", ("", "trans", 0): "trans", ("", "trans_choice", 0): "trans", ("lang", "get", 0): "trans", ("lang", "has", 0): "trans?", ("", "env", 0): "env", ("env", "get", 0): "env",
+           ("inertia", "render", 0): "page", ("", "inertia", 0): "page", ("route", "inertia", 1): "page"}
 SYMFONY = {("->", "generateurl", 0): "route", ("->", "redirecttoroute", 0): "route", ("->", "generate", 0): "route?", ("->", "render", 0): "view", ("->", "renderview", 0): "view", ("->", "renderform", 0): "view", ("->", "renderblock", 0): "view",
            ("", "template", 0): "view", ("->", "htmltemplate", 0): "view", ("->", "texttemplate", 0): "view", ("->", "getparameter", 0): "param", ("->", "trans", 0): "trans?", ("->", "get", 0): "service?", ("->", "has", 0): "service?"}
 BLADE = [(r"(?<![\w>:$])(?:config)\(\s*", "config"), (r"(?<![\w>:$])(?:route|to_route)\(\s*", "route"), (r"->routeIs\(\s*", "route*"), (r"(?<![\w>:$])view\(\s*", "view"), (r"@(?:include|extends|component|each)\(\s*", "view"), (r"@includeIf\(\s*", "view?"),
@@ -144,6 +145,12 @@ class Names:
             m = re.match(r"(.+?)\.(?:blade\.php|php|html|css)$", os.path.relpath(p, vb).replace("\\", "/"))
             if m:
                 self.put("view", m.group(1).replace("/", "."), p, 1)
+        js = os.path.join(r, "resources", "js")                            # Inertia — 컨트롤러가 부르는 Vue·React·Svelte 화면
+        for pb in [os.path.join(js, d) for d in (os.listdir(js) if os.path.isdir(js) else []) if d.lower() == "pages"]:
+            for p in glob.glob(os.path.join(glob.escape(pb), "**", "*.*"), recursive=True):
+                m = re.match(r"(.+)\.(?:vue|[jt]sx|svelte)$", os.path.relpath(p, pb).replace("\\", "/"))
+                if m and not re.search(r"\.(test|spec)$", m.group(1)):
+                    self.put("page", m.group(1), p, 1)
         for base in (os.path.join(r, "lang"), os.path.join(r, "resources", "lang")):
             for p in glob.glob(os.path.join(glob.escape(base), "*", "**", "*.php"), recursive=True):
                 f = os.path.relpath(p, base).replace("\\", "/").split("/")
@@ -424,7 +431,7 @@ class Fw:
                 links.append([u.out(a), u.out(b), r[0], r[1], "%s — %s:%d%s" % (KO[base], r[0], r[1], " · " + r[2] if r[2] else "")])
             elif whole and v and k == base and self.missing(x, base, v):
                 to = difflib.get_close_matches(v, list(d), 1, 0.8)
-                probs.append([u.out(a), u.out(b), "없는 %s입니다: %s" % ({"route": "라우트 이름", "config": "설정", "view": "뷰" if x.kind == "laravel" else "템플릿", "trans": "번역 열쇠", "env": "환경 변수", "param": "파라미터"}.get(base, base), v), to[0] if to else ""])
+                probs.append([u.out(a), u.out(b), "없는 %s입니다: %s" % ({"route": "라우트 이름", "config": "설정", "view": "뷰" if x.kind == "laravel" else "템플릿", "page": "Inertia 화면 파일", "trans": "번역 열쇠", "env": "환경 변수", "param": "파라미터"}.get(base, base), v), to[0] if to else ""])
         return {"kind": x.kind, "links": links, "probs": probs[:300]}
 
     @staticmethod

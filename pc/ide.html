@@ -593,7 +593,7 @@ header .ib,header a.ib,.tbar .ib,#hunkBar .ib{white-space:nowrap;flex:none}
     <tr><td>의존성 그래프</td><td>명령 찾기 「의존성 그래프」 — PHP·JS/TS·파이썬 파일이 서로 무엇을 쓰는지 폴더끼리 그림으로(선·칸을 누르면 그 자리 목록), <b>순환</b>(가장 짧은 고리와 그 줄), <b>계층 규칙</b>(<code>.claude/layers.json</code> — 견본은 지금 모습 그대로, 허용을 줄이면 어긴 줄이 나옴), <b>영향</b> — 지금 파일·커밋 안 한 파일을 바꾸면 어디까지 번지는지와 돌려 볼 테스트. 글만 읽으므로 동적 호출(<code>new $x</code>·<code>include $f</code>)은 안 나옵니다</td></tr>
     <tr><td>리팩터링 미리 보기</td><td><b>이름 바꾸기</b> — 이름 위에서 오른쪽 단추 「이름 바꾸기 미리 보기」(<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F6</kbd>): 바뀔 곳을 파일별로 보고 골라서. 언어 서버가 찾은 곳은 체크되어 있고, 글자만 같은 곳(문자열·주석·동적 호출)은 「글자만」으로 따로 — 보고 체크. <b>Rector</b> — 명령 찾기 「Rector 미리 보기」: 작업 폴더의 rector(vendor/bin)와 <code>rector.php</code> 로 먼저 diff 만 보고 고른 파일만 적용(그 전 내용은 로컬 이력에). 없으면 <code>composer require --dev rector/rector</code></td></tr>
     <tr><td>PHP 깊이</td><td>작업 폴더의 PHP 를 이 PC 의 php 로 글만 읽어 색인합니다(코드를 돌리지 않음). <b>구현·재정의로 가기</b> <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> · <b>부모 쪽 정의</b> <kbd>Ctrl</kbd>+<kbd>U</kbd> · <b>클래스 계층</b>(명령 찾기) · <b>호출 계층</b> <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>H</kbd>. 줄 위의 「↑ 부모 · ↓ 구현 3」 을 눌러도 갑니다. <b>이름 바꾸기</b>(<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F6</kbd>)는 인터페이스·부모·재정의를 같이 바꾸고, 이름만 같은 다른 클래스의 것은 빼며, 변수 타입을 모르는 자리는 「이름만 같은 곳」 으로 따로 보여 줍니다. 클래스면 파일 이름도. vendor 와 이어진 이름은 바꾸지 않습니다. <b><kbd>Alt</kbd>+<kbd>Enter</kbd></b> — 모르는 클래스에 <code>use</code> 넣기 · 빠진 메서드 구현 · 없는 메서드·속성 만들기 · 생성자 · getter/setter · PHPDoc · use 정리(<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>O</kbd>) · 부모 메서드 다시 적기(<kbd>Ctrl</kbd>+<kbd>O</kbd>). 부르는 자리 앞의 흐린 글은 인자 이름(명령 찾기에서 끄기). <b>PHP 안의 SQL</b> — 문자열·heredoc 속 SQL 을 색칠하고, 아래 상태 줄 「SQL — DB 고르기」 로 DB 를 고르면 표·칸 자동 완성과 없는 이름 밑줄이 붙습니다. <kbd>Alt</kbd>+<kbd>Enter</kbd> 로 고치거나 DB 탭에서 열기. 구조만 읽고 SQL 은 돌리지 않습니다. <b>Laravel·Symfony</b> — <code>route('…')</code>·<code>config('…')</code>·<code>view('…')</code>·번역·템플릿·파라미터 이름은 <kbd>Ctrl</kbd>+클릭으로 정의로 가고, 자동 완성과 없는 이름 밑줄이 붙습니다(Blade·Twig 파일도). Livewire 의 <code>wire:click</code>·<code>wire:model</code> 이 가리키는 메서드·속성과, <code>Route::resource</code> 인데 컨트롤러에 없는 메서드도 봅니다</td></tr>
-    <tr><td>JavaScript · TypeScript</td><td>언어 서버(vtsls)를 깔면 — 상태 줄의 「프로젝트 전체 보기 켜기」 — import 한 다른 파일까지 봅니다: 정의(<kbd>F12</kbd>) · 구현(<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd>) · 타입(<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd>) · 호출 계층(<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>H</kbd>) · import 자동으로 넣기와 정리(<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>O</kbd>) · 이름 바꾸기. <b>코드 정리</b>(<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>L</kbd>) — 프로젝트의 Biome · Prettier 규칙대로(CSS · HTML · JSON · Markdown 도). <b>ESLint</b> — 설정과 설치가 있으면 상태 줄에 「ESLint 켜기」. 켜면 밑줄을 긋고 <kbd>Alt</kbd>+<kbd>Enter</kbd> 로 고칩니다. 설정 파일이 코드라서 폴더마다 한 번 묻습니다. <b>시험</b> — Vitest · Jest 를 테스트 탭에서 돌리고, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd> 로 시험과 소스를 오가거나 새로 만듭니다</td></tr>
+    <tr><td>JavaScript · TypeScript</td><td>언어 서버(vtsls)를 깔면 — 상태 줄의 「프로젝트 전체 보기 켜기」 — import 한 다른 파일까지 봅니다: 정의(<kbd>F12</kbd>) · 구현(<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd>) · 타입(<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd>) · 호출 계층(<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>H</kbd>) · import 자동으로 넣기와 정리(<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>O</kbd>) · 이름 바꾸기. <b>코드 정리</b>(<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>L</kbd>) — 프로젝트의 Biome · Prettier 규칙대로(CSS · HTML · JSON · Markdown 도). <b>ESLint</b> — 설정과 설치가 있으면 상태 줄에 「ESLint 켜기」. 켜면 밑줄을 긋고 <kbd>Alt</kbd>+<kbd>Enter</kbd> 로 고칩니다. 설정 파일이 코드라서 폴더마다 한 번 묻습니다. <b>시험</b> — Vitest · Jest 를 테스트 탭에서 돌리고, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd> 로 시험과 소스를 오가거나 새로 만듭니다. <b>Vue</b>(<code>.vue</code>) — 상태 줄의 「자동 완성 켜기」로 Vue 도구까지 깔면 템플릿 안의 이름도 정의로 가기 · 오류 밑줄 · 이름 바꾸기가 되고, 컴포넌트의 속성과 이벤트를 알려 줍니다. 아직 import 하지 않은 컴포넌트를 고르면 import 줄도 넣습니다. Laravel 의 <code>Inertia::render('Users/Index')</code> 에서 그 화면 파일로도 갑니다</td></tr>
     <tr><td>PHP 정리 · 옮기기 · 테스트</td><td><b>코드 정리</b>(<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>L</kbd>) — 프로젝트에 깔린 Pint · PHP-CS-Fixer · phpcbf 를 그 프로젝트 규칙대로 씁니다. <b>안 쓰는 PHP 코드 찾기</b>(명령 찾기) — 아무 데서도 안 부르는 함수·메서드·클래스·private 속성을 모아 보고 골라서 지웁니다. 이름을 이어 붙여 부르거나 이 폴더 밖에서 부르는 것은 틀릴 수 있으니 「확실」 만 미리 체크되어 있습니다. <b>클래스를 다른 네임스페이스로 옮기기</b>(오른쪽 단추) — 파일도 composer.json 의 psr-4 자리로 옮기고 use·온전한 이름·주석·설정 파일까지, 바꾸기 전에 보여 줍니다. <b>테스트로 가기 · 만들기</b> <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd> — 시험과 클래스를 오가고, 없으면 공개 메서드마다 빈 시험을 만듭니다. <b>옛 방식 PHP</b> — <code>include</code> 의 파일 길, WordPress 훅·템플릿, CodeIgniter·CakePHP·Yii 의 뷰·모델 이름도 <kbd>Ctrl</kbd>+클릭으로 갑니다. 대소문자만 다른 파일은 리눅스 서버에서 멈추므로 밑줄로 알립니다</td></tr>
     <tr><td>프로세스</td><td>명령 찾기 「프로세스」 — 개발 서버·큐 워커·<code>npm run dev</code> 처럼 계속 도는 명령을 켜고 끄고 출력·포트·오류 줄을 봅니다. 폴더에서 찾은 명령은 추천으로만 보이고 눌러야 돕니다. 「저절로 켜기」 는 저절로 꺼졌을 때 다시 켭니다(5분에 다섯 번 꺼지면 그만, PC 를 껐다 켠 뒤에는 안 켬). <code>queue:work</code>·<code>messenger:consume</code> 처럼 코드를 처음에만 읽는 명령은 그 뒤 PHP 가 바뀌면 알립니다. 작업대를 닫아도 계속 돌고, 목록은 이 PC 에만 남습니다</td></tr>
     <tr><td>cron · 큐</td><td>명령 찾기 「cron · 큐 모니터」 — 줄마다 마지막으로 돈 때·다음 차례·빠진 듯한 실행·로그 끝의 오류. 이 PC 폴더는 안의 crontab 파일(<code>crontab</code>·<code>*.cron</code>·<code>cron.d/*</code>), 원격(SSH) 폴더는 서버의 <code>crontab -l</code>·<code>/etc/cron.d</code> 를 읽기만 합니다. 돈 때는 명령이 쓰는 로그(<code>&gt;&gt; 파일</code>·<code>tee</code>)가 바뀐 때로 짐작하니 로그가 없는 줄은 「모름」. 큐는 열어 둔 DB 탭의 <code>jobs</code>·<code>failed_jobs</code>·<code>messenger_messages</code> 표에서 밀린 수·가장 오래 기다린 것·실패</td></tr>
@@ -678,7 +678,7 @@ async function loadRoots() {
   termOk = !!v.term && typeof Terminal === 'function'; termWhy = v.term_why || (v.term ? '터미널 화면 파일(xterm)을 읽지 못했습니다' : ''); hasClaude = !!v.claude;
   $('#tNew').disabled = $('#tClaude').disabled = !termOk; $('#tNew').title = termOk ? '지금 작업 폴더에서 새 터미널' : termWhy;
   roots = v.roots || [];
-  lspInfo = v.lsp || {}; if (lspTs) lspTs(); lspDraw();
+  lspInfo = v.lsp || {}; lspVue(); if (lspTs) lspTs(); lspDraw();
   const box = $('#rootList'); box.replaceChildren();
   for (const [kind, title] of [['folder', '작업 폴더'], ['task', '작업'], ['worktree', '따로 해 보기(메신저)'], ['remote', '원격(SSH)']]) {
     const list = roots.filter(r => r.kind === kind);
@@ -1034,8 +1034,9 @@ $('#hkReset').onclick = () => hunkReset();
    메신저 서버가 이 PC 에 깔린 언어 서버(pyright·intelephense …)를 작업 폴더마다 하나 띄우고 /ws/lsp 로 JSON-RPC 를 그대로 넘긴다.
    여기서는 열린 파일을 알려 주고(didOpen·didChange·didSave·didClose) Monaco 에 자동 완성·정의로 가기·설명·인자 힌트·오류 밑줄을 붙인다.
    JS·TS 는 vtsls 가 있으면 프로젝트 전체를 보고, 없으면 Monaco 에 들어 있는 것(열린 파일만)을 쓴다. 언어 서버가 없으면 아래 상태 줄의 「설치」로 터미널에서 깐다. */
-const LSP_GROUP = { python: 'python', php: 'php', typescript: 'ts', javascript: 'ts' };
-const LSP_TRIG = { python: ['.'], php: ['$', '>', ':', '\\'], typescript: ['.', '"', "'", '`', '/', '@', '<', '#'], javascript: ['.', '"', "'", '`', '/', '@', '<', '#'] };
+const LSP_GROUP = { python: 'python', php: 'php', typescript: 'ts', javascript: 'ts', vue: 'ts' };
+const lspNeed = f => f.r.lang === 'vue' ? 'vue' : LSP_GROUP[f.r.lang];           // 깔려 있나 볼 이름 — .vue 는 vtsls 에 Vue 플러그인까지
+const LSP_TRIG = { python: ['.'], php: ['$', '>', ':', '\\'], typescript: ['.', '"', "'", '`', '/', '@', '<', '#'], javascript: ['.', '"', "'", '`', '/', '@', '<', '#'], vue: ['.', '"', "'", '`', '/'] };
 const TS_CFG = (() => { const c = { inlayHints: { parameterNames: { enabled: 'literals' }, enumMemberValues: { enabled: true } }, preferences: { includePackageJsonAutoImports: 'auto' }, updateImportsOnFileMove: { enabled: 'always' }, format: { enable: true }, tsserver: { useSyntaxServer: 'never' } }; return { typescript: c, javascript: c, vtsls: { experimental: { completion: { enableServerSideFuzzyMatch: true, entriesLimit: 600 } } } }; })();
 const lspCfg = (s, sec) => s.g !== 'ts' ? null : !sec ? TS_CFG : String(sec).split('.').reduce((o, k) => o == null ? null : o[k] === undefined ? null : o[k], TS_CFG);
 const lspId = f => { const l = f.r.lang; return LSP_GROUP[l] !== 'ts' ? LSP_GROUP[l] : /\.[jt]sx$/i.test(f.path) ? l + 'react' : l; };
@@ -1088,7 +1089,7 @@ function lspOn(s, txt) {
   }
 }
 function lspGet(f) {
-  const g = LSP_GROUP[f.r.lang]; if (!g || !lspInfo[g] || !lspInfo[g].ok || /^ssh:\/\//.test(f.rootPath || '')) return null;   // Ⓘ9f 원격 폴더는 언어 서버 없이
+  const g = LSP_GROUP[f.r.lang]; if (!g || !(lspInfo[lspNeed(f)] || {}).ok || !(lspInfo[g] || {}).ok || /^ssh:\/\//.test(f.rootPath || '')) return null;   // Ⓘ9f 원격 폴더는 언어 서버 없이
   const k = f.rootPath + '|' + g; if (lspSess[k]) return lspSess[k];
   const s = { k, g, name: lspInfo[g].name, root: f.root, rootPath: f.rootPath, seq: 0, wait: {}, docs: {}, caps: {}, state: 'start' };
   lspSess[k] = s;
@@ -1202,6 +1203,12 @@ function lspTouched(edits) {                                                 // 
   }, 200);
 }
 let lspTs = null;
+function lspVue() {                                                          // Vue 플러그인이 (새로) 있으면 vtsls 에 물린다 — 이미 떠 있으면 그것만 다시
+  const at = (lspInfo.ts || {}).vue; if (!at || TS_CFG.vtsls.tsserver) return;
+  TS_CFG.vtsls.tsserver = { globalPlugins: [{ name: '@vue/typescript-plugin', location: at, languages: ['vue'], configNamespace: 'typescript', enableForWorkspaceTypeScriptVersions: true }] };
+  for (const s of Object.values(lspSess)) if (s.g === 'ts') { s.state = 'off'; try { s.ws.close(); } catch (_) {} }
+  setTimeout(() => { for (const f of Object.values(files)) if (f.r && LSP_GROUP[f.r.lang] === 'ts' && f.model && !f.lsp) lspOpen(f); }, 1200);
+}
 function lspSetup() {
   const L = monaco.languages, K = L.CompletionItemKind;
   if (monaco.editor.registerCommand) monaco.editor.registerCommand('dnc.lspExec', (_acc, k, cmd) => {   // 빠른 고치기 중 「명령」 형 — 언어 서버가 applyEdit 로 고쳐 보낸다
@@ -1348,14 +1355,14 @@ function lspSetup() {
         if (act.edit || act.command) actions.push(act);
       }
       return { actions, dispose() {} };
-    } }, { providedCodeActionKinds: ['quickfix', 'refactor', 'source'] });
+    } }, { providedCodeActionKinds: ['quickfix', 'refactor', 'source', 'source.organizeImports'] });
   };
   for (const l of ['python', 'php']) begin(l);
   lspTs = () => {                                                             // vtsls 가 있으면 Monaco 내장(열린 파일만 봐서 import 를 다 틀렸다고 한다)은 끄고 바꿔 단다
     if (!(lspInfo.ts || {}).ok) return; lspTs = null;
     const T = L.typescript, off = Object.fromEntries(['completionItems', 'hovers', 'documentSymbols', 'definitions', 'references', 'documentHighlights', 'rename', 'diagnostics', 'documentRangeFormattingEdits', 'signatureHelp', 'onTypeFormattingEdits', 'codeActions', 'inlayHints'].map(k => [k, false]));
     if (T) for (const d of [T.typescriptDefaults, T.javascriptDefaults]) { d.setModeConfiguration(off); d.setDiagnosticsOptions({ noSemanticValidation: true, noSyntaxValidation: true, noSuggestionDiagnostics: true }); }
-    for (const l of ['typescript', 'javascript']) begin(l);
+    for (const l of ['typescript', 'javascript', 'vue']) begin(l);
     for (const m of monaco.editor.getModels()) for (const o of ['typescript', 'javascript']) monaco.editor.setModelMarkers(m, o, []);
     for (const f of Object.values(files)) if (f.r && LSP_GROUP[f.r.lang] === 'ts' && f.model && !f.lsp) lspOpen(f);
   };
@@ -1373,20 +1380,20 @@ function lspDraw() {                                                        // �
   const b = $('#fLsp'); if (!b) return;
   const f = cur && cur.kind !== 'chat' ? files[cur.id] : null, g = f && f.r && LSP_GROUP[f.r.lang];
   b.hidden = !g; if (!g) return;
-  const info = lspInfo[g] || {}, s = lspSess[f.rootPath + '|' + g] || f.lsp;
+  const info = lspInfo[lspNeed(f)] || {}, s = lspSess[f.rootPath + '|' + g] || f.lsp;
   b.classList.toggle('need', !info.ok);
-  if (!info.ok) { b.textContent = g === 'ts' ? '프로젝트 전체 보기 켜기' : '자동 완성 켜기'; b.title = (info.name || '언어 서버') + ' 가 이 PC 에 없습니다 — 눌러서 터미널에서 설치' + (info.install ? ' (' + info.install + ')' : '') + (info.need ? '\n먼저 ' + info.need + ' 가 있어야 합니다' : ''); return; }
+  if (!info.ok) { b.textContent = lspNeed(f) === 'ts' ? '프로젝트 전체 보기 켜기' : '자동 완성 켜기'; b.title = (info.name || '언어 서버') + ' 가 이 PC 에 없습니다 — 눌러서 터미널에서 설치' + (info.install ? ' (' + info.install + ')' : '') + (info.need ? '\n먼저 ' + info.need + ' 가 있어야 합니다' : ''); return; }
   const n = f.lspDiag ? f.lspDiag.filter(d => (d.severity || 1) === 1).length : 0;
   b.textContent = !s ? info.name : s.state === 'on' ? info.name + (n ? ' · 오류 ' + n : ' ✓') : s.state === 'start' ? info.name + ' 켜는 중…' : info.name + ' 끊김';
   b.title = s && s.state === 'err' ? (s.err || '') + ' — 눌러서 다시 붙기' : '자동 완성·정의로 가기(F12·Ctrl+클릭)·설명·인자 힌트·오류 밑줄 — ' + info.name;
 }
 $('#fLsp').onclick = async () => {
   const f = cur ? files[cur.id] : null, g = f && f.r && LSP_GROUP[f.r.lang]; if (!g) return;
-  const info = lspInfo[g] || {};
+  const info = lspInfo[lspNeed(f)] || {};
   if (!info.ok) {
     if (info.need) { toast('먼저 ' + info.need + ' 를 깔아 주세요'); return; }
     if (!confirm((info.name || '언어 서버') + ' 를 설치할까요?\n\n아래 터미널에서 「' + info.install + '」 를 돌립니다(무료). 끝나면 위 「다시 읽기」를 누르세요.')) return;
-    openT({ root: f.root, cmd: 'install', lang: g });
+    openT({ root: f.root, cmd: 'install', lang: lspNeed(f) });
     return;
   }
   if (!f.lsp || f.lsp.state === 'err') { f.lsp = null; lspOpen(f); return; }
@@ -1982,6 +1989,7 @@ const SK = { 2: 'M', 3: 'N', 4: 'P', 5: 'C', 6: 'm', 7: 'p', 8: 'p', 9: 'm', 10:
 const SKN = { 5: '클래스', 6: '메서드', 9: '생성자', 10: '열거', 11: '인터페이스', 12: '함수', 13: '변수', 14: '상수', 7: '속성', 8: '필드', 2: '모듈', 3: '이름공간', 23: '구조체' };
 let symSeq = 0;
 async function symList(f) {                                  // [{name, detail, kind(LSP 번호), line, col, depth}] — 언어 서버, 없으면 JS·TS 는 Monaco 내장
+  if (f.model.getLanguageId() === 'vue') return vueSyms(f.model);
   const out = [], push = (name, detail, kind, r, depth) => out.push({ name, detail: detail || '', kind, line: r.start.line + 1, col: r.start.character + 1, depth });
   if (f.lsp && f.lsp.state === 'on' && f.lsp.caps.documentSymbolProvider) {
     lspFlush(f);
@@ -2011,7 +2019,7 @@ async function symDraw() {
   let xs; try { xs = await symList(f); } catch (e) { xs = null; if (seq === symSeq) box.replaceChildren(el('div', 'more', e.message)); return; }
   if (seq !== symSeq) return;
   box.replaceChildren(el('div', 'more', f.path.split('/').pop() + (xs ? ' — ' + xs.length + '개' : '')));
-  if (!xs) { box.append(el('div', 'more', LSP_GROUP[f.r.lang] ? '언어 서버가 켜지면 나옵니다 — 아래 상태 줄을 보세요' : '이 파일 종류는 구조를 못 읽습니다(Python·PHP·JS·TS)')); return; }
+  if (!xs) { box.append(el('div', 'more', LSP_GROUP[f.r.lang] ? '언어 서버가 켜지면 나옵니다 — 아래 상태 줄을 보세요' : '이 파일 종류는 구조를 못 읽습니다(Python·PHP·JS·TS·Vue)')); return; }
   for (const s of xs.slice(0, 2000)) {
     const n = el('div', 'node sym'); n.style.paddingLeft = (8 + Math.min(s.depth, 6) * 12) + 'px';
     const k = el('span', 'k', SK[s.kind] || '·'); k.title = SKN[s.kind] || '';
@@ -5191,7 +5199,7 @@ function cmdItems() {
     T('터미널 열기·접기', 'Ctrl+`', () => fold(!$('#term').classList.contains('fold'))), T('새 터미널', '', () => $('#tNew').click()), T('claude 열기', '', () => $('#tClaude').click()),
     T('다시 읽기', '', () => $('#reload').click()), T('도움말 · 단축키', '', () => { $('#help').hidden = false; }), T('메신저로', '', () => { location.href = '/'; }),
   ];
-  if (has() && files[cur.id] && LSP_GROUP[files[cur.id].r.lang] && !(lspInfo[LSP_GROUP[files[cur.id].r.lang]] || {}).ok) out.push(T('자동 완성 켜기(언어 서버)', '', () => $('#fLsp').click()));
+  if (has() && files[cur.id] && LSP_GROUP[files[cur.id].r.lang] && !(lspInfo[lspNeed(files[cur.id])] || {}).ok) out.push(T('자동 완성 켜기(언어 서버)', '', () => $('#fLsp').click()));
   const ed = cur && cur.kind === 'diff' && diffEd ? diffEd.getModifiedEditor() : has() ? editor : null;
   if (ed) for (const a of ed.getSupportedActions()) if (!/dnc-/.test(a.id) && a.label && a.isSupported()) out.push({ label: a.label, sub: ' 편집기', key: '', tip: a.id, run: () => { ed.focus(); a.run(); } });
   return out;

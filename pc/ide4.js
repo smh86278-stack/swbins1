@@ -1067,7 +1067,7 @@ async function phpRenameVar(R, f, pos, old) {                               // �
 /* 줄 위 표시 — ↑ 부모 · ↓ 구현 n */
 let phLensOn = store.get('phLens', 1), phLensEv = null;
 function phSetup() {                                                       // loadMonaco 가 편집기를 만든 뒤 부른다
-  phFixSetup(); sqSetup(); fwSetup(); pvSetup(); jsSetup(); phLensEv = new monaco.Emitter();
+  vueSetup(); phFixSetup(); sqSetup(); fwSetup(); pvSetup(); jsSetup(); phLensEv = new monaco.Emitter();
   monaco.editor.registerCommand('dnc.ph.down', (_a, R, sym) => x4('ph.impl', { root: R.key, sym }).then(v => phGo(R, v.list, '구현·재정의 ' + v.list.length)).catch(e => toast(e.message)));
   monaco.editor.registerCommand('dnc.ph.up', (_a, R, sym) => x4('ph.impl', { root: R.key, sym }).then(v => phGo(R, v.up, '부모 쪽 정의 ' + v.up.length)).catch(e => toast(e.message)));
   monaco.languages.registerCodeLensProvider('php', { onDidChange: phLensEv.event, async provideCodeLenses(model) {
@@ -1209,8 +1209,8 @@ function jsSetup() {
     const f = fileOfModel(model), ms = ctx.markers.filter(m => m.source === 'ESLint'); if (!f || !ms.length) return { actions: [], dispose() {} };
     const out = []; for (const m of ms) { const x = (f.esFix || []).find(x => x.key === m.startLineNumber + ':' + m.startColumn + ':' + (m.code && m.code.value || m.code || '')); if (x && x.ver === model.getVersionId()) out.push({ title: 'ESLint 로 고치기 — ' + x.rule, kind: 'quickfix', isPreferred: true, diagnostics: [m], edit: { edits: [{ resource: model.uri, textEdit: { range: x.range, text: x.text }, versionId: model.getVersionId() }] } }); }
     if ((f.esFix || []).length) out.push({ title: '이 파일 전체를 ESLint 로 고치기', kind: 'quickfix', diagnostics: ms, command: { id: 'dnc.es.all', title: '' } });
-    const ln = ms[0].startLineNumber, rules = [...new Set(ms.filter(m => m.startLineNumber === ln).map(m => m.code && m.code.value || m.code).filter(Boolean))], ind = /^\s*/.exec(model.getLineContent(ln))[0];
-    if (rules.length) out.push({ title: '이 줄만 넘어가기 — eslint-disable-next-line', kind: 'quickfix', diagnostics: ms, edit: { edits: [{ resource: model.uri, textEdit: { range: new monaco.Range(ln, 1, ln, 1), text: ind + '// eslint-disable-next-line ' + rules.join(', ') + '\n' }, versionId: model.getVersionId() }] } });
+    const ln = ms[0].startLineNumber, rules = [...new Set(ms.filter(m => m.startLineNumber === ln).map(m => m.code && m.code.value || m.code).filter(Boolean))], ind = /^\s*/.exec(model.getLineContent(ln))[0], up = model.getLanguageId() === 'vue' && model.getValueInRange(new monaco.Range(1, 1, ln, 1)), tpl = up && up.lastIndexOf('<script') <= up.lastIndexOf('</script');
+    if (rules.length) out.push({ title: '이 줄만 넘어가기 — eslint-disable-next-line', kind: 'quickfix', diagnostics: ms, edit: { edits: [{ resource: model.uri, textEdit: { range: new monaco.Range(ln, 1, ln, 1), text: ind + (tpl ? '<!-- eslint-disable-next-line ' + rules.join(', ') + ' -->' : '// eslint-disable-next-line ' + rules.join(', ')) + '\n' }, versionId: model.getVersionId() }] } });
     return { actions: out, dispose() {} };
   } }, { providedCodeActionKinds: ['quickfix'] });
   monaco.editor.registerCommand('dnc.es.all', () => esFixAll(editor));
@@ -1218,6 +1218,91 @@ function jsSetup() {
 X4('JS·TS — 이 폴더에서 ESLint 켜기·끄기', '설정 파일이 코드라서 폴더마다 정합니다', () => { const f = cur && files[cur.id], R = jsRoot(f) || localRoot(); if (!R) return; if (!esOk(R)) { esAsk(R); return; } store.set('eslint:' + R.path, 0); Object.values(files).forEach(esScan); loadStatus(); toast('ESLint 를 껐습니다'); });
 X4('JS·TS — 이 파일을 ESLint 로 고치기', '프로젝트 규칙 · 스스로 고칠 수 있는 것만', () => esFixAll(editor));
 X4('JS·TS — 테스트로 가기 · 만들기', 'Ctrl+Shift+T', () => jsTest(editor));
+/* ===== Vue 단일 파일(12-16) — 이동·타입·오류·이름 바꾸기는 vtsls 의 Vue 플러그인이, 색칠·구조·태그와 속성 완성은 여기서 ===== */
+function vueSetup() {
+  const L = monaco.languages; if (L.getLanguages().some(x => x.id === 'vue')) return;
+  L.register({ id: 'vue', extensions: ['.vue'], aliases: ['Vue'] });
+  L.setLanguageConfiguration('vue', { comments: { blockComment: ['<!--', '-->'] }, brackets: [['<!--', '-->'], ['{', '}'], ['(', ')'], ['[', ']']],
+    autoClosingPairs: [{ open: '{', close: '}' }, { open: '[', close: ']' }, { open: '(', close: ')' }, { open: '"', close: '"' }, { open: "'", close: "'" }, { open: '`', close: '`' }, { open: '<!--', close: '-->' }],
+    surroundingPairs: [{ open: '"', close: '"' }, { open: "'", close: "'" }, { open: '{', close: '}' }, { open: '(', close: ')' }, { open: '[', close: ']' }, { open: '<', close: '>' }],
+    onEnterRules: [{ beforeText: /<(?!(?:area|base|br|col|embed|hr|img|input|link|meta|source|track|wbr)\b)([\w:.-]+)(?:[^'"/>]|"[^"]*"|'[^']*')*>$/i, afterText: /^<\/([\w:.-]+)\s*>$/i, action: { indentAction: 2 } }] });
+  const attrs = [[/[^\s"'<>\/=]+/, 'attribute.name'], [/=/, 'delimiter'], [/"[^"]*"|'[^']*'/, 'attribute.value'], [/\s+/, '']];
+  L.setMonarchTokensProvider('vue', { defaultToken: '', tokenPostfix: '.html', ignoreCase: true, tokenizer: {
+    root: [[/<!--/, 'comment', '@cmt'], [/(<)(script)(?=[\s>])/, ['delimiter', { token: 'tag', next: '@blk.script.javascript' }]], [/(<)(style)(?=[\s>])/, ['delimiter', { token: 'tag', next: '@blk.style.css' }]],
+      [/(<\/?)([\w:.-]+)/, ['delimiter', { token: 'tag', next: '@tag' }]], [/\{\{/, { token: 'delimiter', next: '@mus', nextEmbedded: 'typescript' }], [/[^<{]+/, ''], [/[<{]/, '']],
+    cmt: [[/-->/, 'comment', '@pop'], [/[^-]+/, 'comment'], [/./, 'comment']],
+    mus: [[/\}\}/, { token: 'delimiter', next: '@pop', nextEmbedded: '@pop' }]],
+    blk: [[/\/>/, 'delimiter', '@pop'], [/>/, { token: 'delimiter', switchTo: '@in.$S2', nextEmbedded: '$S3' }],
+      [/lang\s*=\s*["']?(?:ts|tsx)\b["']?/, { token: 'attribute.value', switchTo: '@blk.$S2.typescript' }], [/lang\s*=\s*["']?scss\b["']?/, { token: 'attribute.value', switchTo: '@blk.$S2.scss' }], [/lang\s*=\s*["']?less\b["']?/, { token: 'attribute.value', switchTo: '@blk.$S2.less' }], ...attrs],
+    'in.script': [[/<\/script\s*>/, { token: '@rematch', next: '@pop', nextEmbedded: '@pop' }]],
+    'in.style': [[/<\/style\s*>/, { token: '@rematch', next: '@pop', nextEmbedded: '@pop' }]],
+    tag: [[/\/?>/, 'delimiter', '@pop'], [/((?:v-[\w-]+|[:@#])[\w.:\-[\]]*)(\s*=\s*)(")/, ['keyword', 'delimiter', { token: 'attribute.value', next: '@dq', nextEmbedded: 'typescript' }]],
+      [/((?:v-[\w-]+|[:@#])[\w.:\-[\]]*)(\s*=\s*)(')/, ['keyword', 'delimiter', { token: 'attribute.value', next: '@sq', nextEmbedded: 'typescript' }]], [/(?:v-[\w-]+|[:@#])[\w.:\-[\]]*/, 'keyword'], ...attrs],
+    dq: [[/"/, { token: 'attribute.value', next: '@pop', nextEmbedded: '@pop' }]], sq: [[/'/, { token: 'attribute.value', next: '@pop', nextEmbedded: '@pop' }]] } });
+  const E = self.MonacoEnvironment, gw = E && E.getWorker; if (gw) E.getWorker = (u, l) => gw.call(E, u, l === 'vue' ? 'html' : l);
+  const H = L.html; if (H && H.registerHTMLLanguageService) H.registerHTMLLanguageService('vue', H.htmlDefaults && H.htmlDefaults.options, { completionItems: true, hovers: true, documentSymbols: false, links: false, documentHighlights: false, rename: false, colors: false, foldingRanges: true, selectionRanges: true, diagnostics: false, documentFormattingEdits: false, documentRangeFormattingEdits: false });   // 태그·속성 이름은 Monaco 의 HTML 이 안다
+  L.registerDocumentSymbolProvider('vue', { displayName: 'Vue', provideDocumentSymbols(model) { return vueSyms(model).map(s => { const r = new monaco.Range(s.line, s.col, s.line, model.getLineMaxColumn(s.line)); return { name: s.name, detail: s.detail, kind: s.kind - 1, tags: [], range: r, selectionRange: r, children: [] }; }); } });
+  L.registerCompletionItemProvider('vue', { triggerCharacters: ['<', ' ', ':', '@', '#', '-'], provideCompletionItems: vueItems, async resolveCompletionItem(it) { if (it._vue) { const e = await vueImport(it._vue); if (e) it.additionalTextEdits = [e]; } return it; } });
+}
+/* 구조 — 블록 · script setup 의 맨 바깥 이름 · 옵션 방식의 methods·computed … 안쪽 */
+function vueSyms(model) {
+  const out = [], push = (name, detail, kind, line, depth) => out.push({ name, detail, kind, line, col: 1, depth }); let blk = '', setup = false, grp = null, m;
+  for (let i = 1, n = model.getLineCount(); i <= n; i++) {
+    const s = model.getLineContent(i);
+    if (!blk) { if ((m = /^<(script|template|style|[\w-]+)\b([^>]*)>?/.exec(s))) { blk = m[1]; setup = /\bsetup\b/.test(m[2]); push('<' + blk + '>', m[2].replace(/>$/, '').trim(), 2, i, 0); if (new RegExp('</' + blk + '>\\s*$').test(s)) blk = ''; } continue; }
+    if (s.startsWith('</' + blk + '>')) { blk = ''; grp = null; continue; } if (blk !== 'script') continue;
+    if ((m = /^(?:export\s+)?(?:default\s+)?(?:async\s+)?function\*?\s*([\w$]+)/.exec(s))) push(m[1], '', 12, i, 1);
+    else if ((m = /^(?:export\s+)?(?:abstract\s+)?(class|interface|type|enum)\s+([\w$]+)/.exec(s))) push(m[2], '', { class: 5, interface: 11, type: 26, enum: 10 }[m[1]], i, 1);
+    else if ((m = /^(?:export\s+)?(const|let|var)\s+(?:([\w$]+)|[{[]([^=]*)[}\]])\s*(?::[^=]+)?=\s*(.*)/.exec(s))) { const fn = /^(?:async\s*)?(?:\([^)]*\)|[\w$]+)\s*(?::[^=]+)?=>|^(?:async\s+)?function\b/.test(m[4]); push(m[2] || m[3].trim(), (/^([\w$]+)\s*[<(]/.exec(m[4]) || [])[1] || '', fn ? 12 : m[1] === 'const' ? 14 : 13, i, 1); }
+    else if (!setup && (m = /^(\s+)(props|emits|data|computed|methods|watch|setup|created|mounted|beforeMount|updated|unmounted|beforeUnmount|beforeDestroy|destroyed|components|mixins)\b\s*[:(]/.exec(s)) && (!grp || m[1].length <= grp.ind)) { push(m[2], '', 7, i, 1); grp = { ind: m[1].length, in: /^(computed|methods|watch)$/.test(m[2]) && !/\}\s*,?\s*$/.test(s), kid: 0 }; }
+    else if (grp && grp.in && (m = /^(\s+)(?:async\s+)?['"]?([\w$.]+)['"]?\s*[(:]/.exec(s)) && m[1].length > grp.ind && (!grp.kid || m[1].length === grp.kid)) { grp.kid = m[1].length; push(m[2], '', 6, i, 2); }
+  }
+  return out;
+}
+const VUE_DIR = [['v-if', '조건이 맞을 때만 그린다'], ['v-else-if', '앞 v-if 가 아닐 때의 다른 조건'], ['v-else', '앞 조건이 모두 아닐 때'], ['v-for', '목록만큼 되풀이 — :key 를 같이', 'v-for="${1:item} in ${2:items}" :key="${3:item.id}"'], ['v-model', '입력 칸과 값을 묶는다'], ['v-show', '감추기만 한다(display)'], ['v-bind', '여러 속성을 한꺼번에'], ['v-on', '여러 이벤트를 한꺼번에'], ['v-slot', '슬롯에 넣을 내용', 'v-slot:${1:default}="${2:props}"'], ['v-html', 'HTML 그대로 넣는다 — 사용자가 쓴 글이면 위험'], ['v-text', '글로 넣는다'], ['v-once', '한 번만 그린다'], ['v-memo', '값이 같으면 다시 안 그린다'], ['v-pre', '이 안은 풀지 않는다'], ['v-cloak', '준비될 때까지 감추기용']];
+const VUE_EV = ['click', 'input', 'change', 'submit', 'submit.prevent', 'keydown', 'keydown.enter', 'keyup', 'focus', 'blur', 'mouseenter', 'mouseleave', 'scroll', 'load'];
+const kebab = s => s.replace(/\B([A-Z])/g, '-$1').toLowerCase(), pascal = s => s.replace(/(^|-)(\w)/g, (_, _a, c) => c.toUpperCase());
+const vuePath = f => rootAbs(f.rootPath, f.path).replace(/\\/g, '/');
+async function vueAsk(model, cmd, ...args) {                                    // vtsls 안의 Vue 플러그인에게
+  const f = await lspReady(model); if (!f) return null;
+  try { const r = await lspReq(f.lsp, 'workspace/executeCommand', { command: 'typescript.tsserverRequest', arguments: ['_vue:' + cmd, [vuePath(f), ...args]] }, 6000); return r && r.body; } catch (_) { return null; }
+}
+function vueAt(model, pos) {                                                    // 커서가 템플릿의 태그 이름인가 속성 이름인가
+  const t = model.getValueInRange(new monaco.Range(1, 1, pos.lineNumber, pos.column)), o = t.search(/^<template\b/m); if (o < 0) return null;
+  const s = t.slice(o); if (/^<\/template>/m.test(s)) return null; let m = /<([A-Za-z][\w.-]*)?$/.exec(s); if (m) return { kind: 'tag', typed: m[1] || '' };
+  let i = s.length; while ((i = s.lastIndexOf('<', i - 1)) > 0 && !/[A-Za-z]/.test(s[i + 1] || ''));
+  m = i < 0 ? null : /^<([A-Za-z][\w.-]*)(?:\s+[^\s"'<>\/=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'))?)*\s+([^\s"'<>\/=]*)$/.exec(s.slice(i)); if (!m) return null;
+  const after = (/^(?:[^>"']|"[^"]*"|'[^']*')*/.exec(model.getValueInRange(new monaco.Range(pos.lineNumber, pos.column, Math.min(pos.lineNumber + 40, model.getLineCount()), 1e6))) || [''])[0], all = s.slice(i + 1 + m[1].length, s.length - m[2].length) + ' ' + after;   // 이미 쓴 속성은 또 권하지 않는다
+  return { kind: 'attr', tag: m[1], typed: m[2], used: new Set([...all.replace(/=\s*("[^"]*"|'[^']*')/g, ' ').matchAll(/[^\s"'<>\/=]+/g)].map(x => x[0].replace(/^v-bind:|^:/, '').replace(/^v-on:/, '@'))) };
+}
+const vueLs = {};
+async function vueItems(model, pos) {
+  const c = vueAt(model, pos), f = c && fileOfModel(model), none = { suggestions: [] }; if (!f) return none;
+  const K = monaco.languages.CompletionItemKind, snip = monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet, range = new monaco.Range(pos.lineNumber, pos.column - c.typed.length, pos.lineNumber, pos.column), out = [];
+  if (c.kind === 'tag') {
+    const me = pascal(_vbase(f.path)), names = (await vueAsk(model, 'getComponentNames') || []).filter(n => /^[A-Z]/.test(n) && n !== me), has = new Set(names);
+    for (const n of names) out.push({ label: n, kind: K.Class, detail: 'Vue 컴포넌트', insertText: n, range, sortText: '0' + n });
+    const R = jsRoot(f), src = model.getValue(); if (R && (/<script\b[^>]*\bsetup\b/.test(src) || !/<script\b/.test(src))) {
+      let v = vueLs[f.rootPath + f.path]; if (!v || Date.now() - v.t > 20000) try { v = vueLs[f.rootPath + f.path] = Object.assign({ t: Date.now() }, await x4('js.vues', { root: R.key, path: f.path })); } catch (_) { v = { list: [] }; }
+      for (const p of v.list) { let n = pascal(_vbase(p)); if (n === 'Index') n = pascal(p.split('/').slice(-2)[0] || n); if (has.has(n)) continue; has.add(n); out.push({ label: { label: n, description: p }, kind: K.Class, detail: 'import 를 넣고 씁니다', insertText: n, range, sortText: '1' + n, _vue: { model, f, n, p, ts: v.ts } }); }
+    }
+    return { suggestions: out };
+  }
+  const pre = /^[:@#]/.test(c.typed) ? c.typed[0] : '', comp = /[A-Z-]/.test(c.tag), b = comp ? await vueAsk(model, 'getComponentMeta', pascal(c.tag)) : null;
+  const put = (name, text, detail, doc, sort, kind) => !c.used.has(name.replace(/^:/, '')) && out.push({ label: name, kind: kind || K.Property, detail, documentation: doc || undefined, insertText: text, insertTextRules: snip, filterText: name, range, sortText: sort + name });
+  if (pre !== '@' && pre !== '#') for (const p of b && b.props || []) if (!p.global) { const n = kebab(p.name), str = !pre && /^string\b/.test(p.type); if (put((str ? '' : ':') + n, (str ? '' : ':') + n + '="$1"', (p.required ? '꼭 있어야 함 · ' : '') + p.type, p.description, p.required ? '0' : '1') && !pre && !str) out[out.length - 1].filterText = n; }
+  if (pre !== ':' && pre !== '#') { for (const e of b && b.events || []) { if (put('@' + e.name, '@' + e.name + '="$1"', e.type, e.description, '2', K.Event) && !pre) out[out.length - 1].filterText = e.name; } if (!comp || pre) for (const e of VUE_EV) put('@' + e, '@' + e + '="$1"', '이벤트', '', '4', K.Event); }
+  if (!pre) for (const [n, d, t] of VUE_DIR) put(n, t || (/^v-(else|once|pre|cloak)$/.test(n) ? n : n + '="$1"'), d, '', '3', K.Keyword);
+  return { suggestions: out };
+}
+const _vbase = p => p.split('/').pop().replace(/\.vue$/i, '');
+async function vueImport({ model, f, n, p, ts }) {                              // 고르면 script setup 의 마지막 import 아래에 한 줄
+  const b = await vueAsk(model, 'getImportPathForFile', rootAbs(f.rootPath, p).replace(/\\/g, '/')); let from = typeof b === 'string' ? b : b && b.path;
+  if (!from) { const a = f.path.split('/').slice(0, -1), z = p.split('/'); while (a.length && a[0] === z[0]) { a.shift(); z.shift(); } from = (a.length ? '../'.repeat(a.length) : './') + z.join('/'); }
+  const line = 'import ' + n + " from '" + from + "'", semi = /^import .*;\s*$/m.test(model.getValue()) ? ';' : ''; let at = 0, on = false;
+  for (let i = 1; i <= model.getLineCount(); i++) { const s = model.getLineContent(i); if (!on) { if (/^<script\b[^>]*\bsetup\b/.test(s)) { on = true; at = i; } continue; } if (/^<\/script>/.test(s)) break; if (/^import\b.*['"];?\s*$|^\}\s*from\s*['"]/.test(s)) at = i; }
+  return at ? { range: new monaco.Range(at + 1, 1, at + 1, 1), text: line + semi + '\n' } : { range: new monaco.Range(1, 1, 1, 1), text: '<script setup' + (ts ? ' lang="ts"' : '') + '>\n' + line + '\n</script>\n\n' };
+}
 /* 언어 서버가 아는 호출 계층(12-16) — JS·TS·파이썬. PHP 는 위의 색인이 한다 */
 const lsGroup = ed => { const f = fileOfModel((ed || editor).getModel()); return f && f.lsp ? f : null; };
 async function lspCalls(ed) {
@@ -1242,7 +1327,7 @@ function lsCallsDraw(t) {
   };
   kids(t.me, t.body, 0, [t.me.uri + ':' + t.me.selectionRange.start.line]);
 }
-const LS_WHEN = "editorLangId == 'typescript' || editorLangId == 'javascript' || editorLangId == 'python'", LS_TS = "editorLangId == 'typescript' || editorLangId == 'javascript'";
+const LS_WHEN = "editorLangId == 'typescript' || editorLangId == 'javascript' || editorLangId == 'python' || editorLangId == 'vue'", LS_TS = "editorLangId == 'typescript' || editorLangId == 'javascript' || editorLangId == 'vue'";
 const lsActions = ed => { const M = monaco.KeyMod, C = monaco.KeyCode, A = (id, label, key, when, run, o) => ed.addAction({ id: 'dnc-ls-' + id, label, keybindings: [key], precondition: when, contextMenuGroupId: 'navigation', contextMenuOrder: o, run });
   A('impl', '구현으로 가기', M.CtrlCmd | M.Alt | M.Shift | C.KeyB, LS_WHEN, e => e.trigger('dnc', 'editor.action.goToImplementation', {}), 1.5);
   A('type', '타입의 정의로 가기', M.CtrlCmd | M.Shift | C.KeyB, LS_WHEN, e => e.trigger('dnc', 'editor.action.goToTypeDefinition', {}), 1.6);

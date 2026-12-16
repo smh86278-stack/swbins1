@@ -6,6 +6,7 @@ import sys
 import tempfile
 import threading
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lsp  # noqa: E402
@@ -57,6 +58,19 @@ class LspTest(unittest.TestCase):
         self.assertIn("python", st)
         self.assertIn("php", st)
         self.assertIn("ts", st)
+
+    def test_vue_plugin(self):
+        """Vue 는 vtsls 옆에 플러그인까지 있어야 켜진다."""
+        exe = os.path.join(self.tmp, "vtsls.cmd")
+        with mock.patch.object(lsp.shutil, "which", side_effect=lambda n, path=None: exe if n == "vtsls" else None):
+            self.assertEqual((lsp.find("vue"), lsp.status()["vue"]["ok"], lsp.status()["ts"]["vue"]), (None, False, ""))
+            p = os.path.join(self.tmp, "node_modules", "@vue", "typescript-plugin")
+            os.makedirs(p)
+            open(os.path.join(p, "package.json"), "w").close()
+            self.assertEqual(lsp.status()["ts"]["vue"], self.tmp.replace("\\", "/"))
+            self.assertTrue(lsp.status()["vue"]["ok"])
+        with self.assertRaises(ValueError):
+            lsp.Session(self.tmp, "vue")                  # 따로 띄우는 서버가 아니다
 
     def test_install_cmd(self):
         with self.assertRaises(ValueError):

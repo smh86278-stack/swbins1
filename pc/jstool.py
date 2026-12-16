@@ -13,7 +13,7 @@ import subprocess
 
 NOWIN = 0x08000000 if os.name == "nt" else 0
 SKIP = {"node_modules", ".git", "dist", "build", "out", ".next", ".nuxt", "coverage", "vendor", ".svn", ".turbo", ".cache"}
-JS = re.compile(r"\.([mc]?[jt]sx?)$", re.I)
+JS = re.compile(r"\.([mc]?[jt]sx?|vue)$", re.I)
 TEST = re.compile(r"(\.(test|spec)\.[mc]?[jt]sx?$)|(^|/)__tests__/", re.I)
 ESL = ("eslint.config.js", "eslint.config.mjs", "eslint.config.cjs", "eslint.config.ts", "eslint.config.mts", "eslint.config.cts",
        ".eslintrc.js", ".eslintrc.cjs", ".eslintrc.json", ".eslintrc.yml", ".eslintrc.yaml", ".eslintrc")
@@ -236,8 +236,16 @@ def _files(root, cap=40000):
     return out
 
 
+def vues(root, path):
+    """같은 패키지의 .vue 파일 — 템플릿에서 아직 import 안 한 컴포넌트를 고르게."""
+    fs = _files(root)
+    pk = next((p for p in _up_rel(path) if p + "/package.json" in fs.pk), "")
+    xs = [p for p in fs if p.lower().endswith(".vue") and p != path and (not pk or p.startswith(pk + "/"))]
+    return {"list": xs[:2000], "ts": any(p.endswith(".ts") and (not pk or p.startswith(pk + "/")) for p in fs)}
+
+
 def _base(p):
-    return re.sub(r"(\.(test|spec))?\.[mc]?[jt]sx?$", "", p.rsplit("/", 1)[-1], flags=re.I)
+    return re.sub(r"(\.(test|spec))?\.([mc]?[jt]sx?|vue)$", "", p.rsplit("/", 1)[-1], flags=re.I)
 
 
 def test_of(root, path):
@@ -251,7 +259,7 @@ def test_of(root, path):
         hit = hit[:1]
     use = []
     if not it:
-        rx = re.compile(r"""['"][^'"]*\b""" + re.escape(b) + r"""(\.[mc]?[jt]sx?)?['"]""")
+        rx = re.compile(r"""['"][^'"]*\b""" + re.escape(b) + r"""(\.([mc]?[jt]sx?|vue))?['"]""")
         for p in fs:
             if TEST.search(p) and p not in hit:
                 try:
@@ -271,9 +279,11 @@ def _spot(fs, path):
         return pk + "/" + _spot(sub, path[len(pk) + 1:])
     d, _, n = path.rpartition("/")
     ext, b = n[n.rindex("."):], _base(path)
+    if ext.lower() == ".vue":
+        ext = ".ts" if any(p.endswith(".ts") for p in fs) else ".js"
     ts = [p for p in fs if TEST.search(p) and re.search(r"\.(test|spec)\.", p)]
     kind = ".spec" if sum(".spec." in p for p in ts) * 2 > len(ts) else ".test"
-    low = {re.sub(r"\.[mc]?[jt]sx?$", "", p, flags=re.I) for p in fs}
+    low = {re.sub(r"\.([mc]?[jt]sx?|vue)$", "", p, flags=re.I) for p in fs}
     side = sum(re.sub(r"\.(test|spec)\.[mc]?[jt]sx?$", "", p, flags=re.I) in low for p in ts)
     if ts and side * 2 < len(ts):
         if sum("/__tests__/" in "/" + p for p in ts) * 2 >= len(ts):
@@ -292,6 +302,17 @@ def test_new(root, path):
         raise ValueError("이미 있는 파일입니다 — " + to)
     with open(os.path.join(root, *path.split("/")), encoding="utf-8", errors="replace") as h:
         s = h.read()
+    if path.lower().endswith(".vue"):
+        rel = os.path.relpath(path, os.path.dirname(to) or ".").replace("\\", "/")
+        n = re.sub(r"\W", "", _base(path)) or "Comp"
+        n = n[0].upper() + n[1:]
+        need = re.search(r"defineProps|^\s+props\s*:", s, re.M)            # 받는 값이 있으면 빈 채로 그리다 멈출 수 있다 — 자리만
+        tu = any(os.path.isdir(os.path.join(d, "node_modules", "@vue", "test-utils")) for d in _ups(root, path))
+        head = (["import { mount } from '@vue/test-utils';"] if tu else []) + (["import { describe, expect, it } from 'vitest';"] if tool(root, path, "vitest", "vitest") else [])
+        head.append("import %s from '%s';" % (n, rel if rel.startswith(".") else "./" + rel))
+        body = "  it('그려진다', () => {\n    const w = mount(%s, { props: {} });   // 꼭 있어야 하는 props 를 넣으세요\n    expect(w.exists()).toBe(true);\n  });" % n if tu and not need else ("  // const w = mount(%s, { props: { … } });\n" % n if tu else "") + "  it.todo('works');"
+        head = head if tu and not need else [h.replace("describe, expect, it", "describe, it") for h in head]
+        return {"path": to, "text": "\n".join(head) + "\n\ndescribe('%s', () => {\n%s\n});\n" % (n, body)}
     names = re.findall(r"^export\s+(?:async\s+)?(?:function\*?|class|const|let|enum|abstract\s+class)\s+([A-Za-z_$][\w$]*)", s, re.M)
     for g in re.findall(r"^export\s*\{([^}]*)\}(?!\s*from)", s, re.M):
         names += [x.split(" as ")[-1].strip() for x in g.split(",") if x.strip() and not x.strip().startswith("type ")]

@@ -558,6 +558,9 @@ class Ide4:
         """ESLint 밑줄 — 설정 파일이 코드라서 화면이 폴더마다 한 번 물은 뒤에만 부른다."""
         return jstool.lint(self.root(d), self._jsp(d), str(d.get("text") or ""))
 
+    def do_js_vues(self, d):
+        return jstool.vues(self.root(d), self._jsp(d))
+
     def do_js_test(self, d):
         return jstool.test_of(self.root(d), self._jsp(d))
 

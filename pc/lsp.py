@@ -40,6 +40,9 @@ SERVERS["ts"] = [
     {"name": "vtsls", "cmd": ["vtsls", "--stdio"], "install": ["npm", "install", "-g", "@vtsls/language-server", "--registry", NPM_REG]},
     {"name": "typescript-language-server", "cmd": ["typescript-language-server", "--stdio"], "install": None},
 ]
+# Vue — 서버를 따로 띄우지 않고 vtsls 에 Vue 플러그인을 물린다(템플릿 안의 이름도 TypeScript 가 본다). 그래서 둘 다 있어야 한다
+VUE_PKG = "@vue/typescript-plugin"
+SERVERS["vue"] = [{"name": "Vue", "cmd": ["vtsls"], "install": ["npm", "install", "-g", "@vtsls/language-server", VUE_PKG, "--registry", NPM_REG]}]
 NEEDS = {"npm": "Node.js(무료, nodejs.org)", "pip": "Python"}
 
 
@@ -71,9 +74,24 @@ def _search_path():
     return os.pathsep.join(out)
 
 
+def vue_at():
+    """Vue 플러그인이 있는 곳(그 아래 node_modules 에서 찾게 할 폴더) · 없으면 "". 전역으로 깐 것만 쓴다(프로젝트 것은 남의 코드)."""
+    p = shutil.which("vtsls", path=_search_path())
+    if not p:
+        return ""
+    d = os.path.dirname(p)
+    for base in (d, os.path.join(os.path.dirname(d), "lib")):
+        for b in (base, os.path.join(base, "node_modules", "@vue", "language-server")):
+            if os.path.isfile(os.path.join(b, "node_modules", *VUE_PKG.split("/"), "package.json")):
+                return b.replace("\\", "/")
+    return ""
+
+
 def find(group):
     """그 묶음에서 이 PC 에 있는 첫 언어 서버 → {name, cmd, install, path} · 없으면 None."""
     sp = _search_path()
+    if group == "vue" and not vue_at():
+        return None
     for s in SERVERS.get(group) or []:
         p = shutil.which(s["cmd"][0], path=sp)
         if p:
@@ -89,6 +107,8 @@ def status():
         first = next((x for x in lst if x["install"]), None)
         if s:
             out[g] = {"ok": True, "name": s["name"]}
+            if g == "ts" and s["name"] == "vtsls":
+                out[g]["vue"] = vue_at()
         else:
             tool = first["install"][0] if first else ""
             out[g] = {"ok": False, "name": first["name"] if first else "", "install": " ".join(first["install"]) if first else "",
@@ -116,7 +136,7 @@ class Session:
     """언어 서버 프로세스 하나 — WebSocket 연결 하나에 붙고, 끊기면 끈다."""
 
     def __init__(self, root_path, group):
-        s = find(group)
+        s = find(group) if group != "vue" else None            # .vue 도 ts 묶음의 vtsls 하나가 본다
         if not s:
             raise ValueError("이 PC 에 %s 언어 서버가 없습니다" % group)
         with _LOCK:
