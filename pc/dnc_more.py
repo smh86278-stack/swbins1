@@ -15,6 +15,8 @@ import threading
 import time
 from datetime import datetime
 
+import gitlab
+
 IS_WIN = os.name == "nt"
 IS_MAC = sys.platform == "darwin"
 
@@ -440,6 +442,7 @@ def opts_strip(text, keys=None, carry=None):
 # ----------------------------------------------------------------- D14 PR 지켜보기 (GitHub — gh 명령)
 
 PR_RE = re.compile(r"^(?:https://github\.com/)?([\w.\-]+)/([\w.\-]+)(?:/pull/|#)(\d{1,7})/?$")
+PR_HOW = "owner/repo#12 · https://github.com/owner/repo/pull/12 · GitLab MR 주소(…/-/merge_requests/12) 로 적어 주세요"
 CI_BAD = {"FAILURE", "ERROR", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE"}
 
 
@@ -469,9 +472,11 @@ def gh_path():
 
 def pr_fetch(ref, run=None):
     """gh pr view → {state, url, comments:[{who,text,at}], reviews:[...], ci}. gh 가 없거나 로그인 전이면 RuntimeError."""
-    p = pr_parse(ref)
+    if run is None and gitlab.parse(ref):                       # 12-16 GitLab MR — 같은 모양으로 바꿔 받는다
+        run = lambda _a: gitlab.raw(ref)                        # noqa: E731
+    p = pr_parse(ref) or (gitlab.parse(ref) or ())[1:]
     if not p:
-        raise ValueError("PR 은 owner/repo#12 또는 https://github.com/owner/repo/pull/12 로 적어 주세요")
+        raise ValueError(PR_HOW)
     args = ["gh", "pr", "view", str(p[1]), "--repo", p[0], "--json", "state,url,title,comments,reviews,statusCheckRollup"]
     if run is None:
         args[0] = gh_path()

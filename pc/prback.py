@@ -11,6 +11,7 @@ import re
 import subprocess
 
 import dnc_more
+import gitlab
 
 TRUST = {"OWNER", "MEMBER", "COLLABORATOR"}
 MAX_TRIES = 3
@@ -44,8 +45,9 @@ def trim_log(text, n=LOG_LINES):
 
 def look(ref, run=gh):
     """PR 의 지금 → {state, branch, base, oid, conflict, pending, bad: [{name, url}], said: [{id, who, text, where}]}"""
-    repo, no = dnc_more.pr_parse(ref)
-    raw = json.loads(run(["pr", "view", str(no), "--repo", repo, "--json", FIELDS]))
+    lab = gitlab.parse(ref)
+    repo, no = ("", 0) if lab else dnc_more.pr_parse(ref)
+    raw = gitlab.raw(ref) if lab else json.loads(run(["pr", "view", str(no), "--repo", repo, "--json", FIELDS]))
     bad, pending = [], False
     for c in raw.get("statusCheckRollup") or []:
         x = str(c.get("conclusion") or c.get("state") or "").upper()
@@ -58,7 +60,13 @@ def look(ref, run=gh):
         for c in raw.get(k) or []:
             if str(c.get("authorAssociation") or "") in TRUST and str(c.get("body") or "").strip():
                 said.append({"id": "%s:%s" % (k[0], c.get("id")), "who": str((c.get("author") or {}).get("login") or "?"), "text": str(c["body"]).strip()[:1500], "where": ""})
+    if lab:                                                                      # GitLab 은 코드 줄에 단 말도 같은 목록에 온다
+        at = {"c:%s" % x["id"]: x["where"] for x in raw["lines"]}
+        for s in said:
+            s["where"] = at.get(s["id"], "")
     try:                                                                         # 코드 줄에 단 리뷰는 따로 있다
+        if lab:
+            raise ValueError
         for c in json.loads(run(["api", "repos/%s/pulls/%d/comments?per_page=100&sort=created&direction=desc" % (repo, no)])):
             if str(c.get("author_association") or "") in TRUST and str(c.get("body") or "").strip():
                 said.append({"id": "l:%s" % c.get("id"), "who": str((c.get("user") or {}).get("login") or "?"), "text": str(c["body"]).strip()[:1500],
@@ -98,9 +106,14 @@ def plan(back, cur):
 
 def logs(ref, bad, run=gh):
     """실패한 GitHub Actions 작업의 로그 끝(세 개까지) → [(이름, 글)]"""
-    repo, _no = dnc_more.pr_parse(ref)
-    out = []
+    repo, out = "" if gitlab.parse(ref) else dnc_more.pr_parse(ref)[0], []
     for c in bad[:3]:
+        if not repo:
+            try:
+                out.append((c["name"], trim_log(gitlab.job_log(ref, c["url"])) or "(로그가 비어 있음)"))
+            except RuntimeError as e:
+                out.append((c["name"], "(로그를 읽지 못함 — %s)" % str(e)[:200]))
+            continue
         m = re.match(r"^https://github\.com/[^/]+/[^/]+/actions/runs/(\d+)(?:/job/(\d+))?", c["url"])
         if not m:
             out.append((c["name"], "(로그를 읽을 수 없는 검사 — %s)" % (c["url"] or "주소 없음")))

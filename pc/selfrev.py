@@ -25,12 +25,22 @@ claude 가 바뀐 줄을 검토할 때 같이 읽는 우리 규칙입니다. 한
 """
 
 
+def text(b):
+    """git diff 바이트 → 글. 줄마다 — CP949 파일이 섞여 있어도 한글이 깨지지 않게."""
+    def one(x):
+        try:
+            return x.decode("utf-8")
+        except UnicodeDecodeError:
+            return x.decode("cp949", "replace")
+    return "\n".join(one(x) for x in (b or b"").split(b"\n"))
+
+
 def git(root, *a):
     try:
         r = subprocess.run(["git", "-C", root, "-c", "core.quotepath=false"] + list(a), capture_output=True, timeout=60, creationflags=NOWIN)
     except (OSError, subprocess.TimeoutExpired) as e:
         raise ValueError("git 을 돌리지 못했습니다: %s" % e)
-    return r.returncode, r.stdout.decode("utf-8", "replace")
+    return r.returncode, text(r.stdout)
 
 
 def base_of(root):

@@ -47,6 +47,7 @@ def main():
            "--add-data", os.path.join(HERE, "board.js") + os.pathsep + ".",             # 🖍 노트 화이트보드(12-15)
            "--add-data", os.path.join(HERE, "ide4.js") + os.pathsep + ".",              # 🧰 작업대 4차 기능(12-15)
            "--add-data", os.path.join(HERE, "httpcode.js") + os.pathsep + ".",          # 🧰 요청 ↔ 코드(12-15)
+           "--add-data", os.path.join(HERE, "gqlhttp.js") + os.pathsep + ".",           # 🧰 .http 의 GraphQL·WebSocket(12-16)
            "--add-data", os.path.join(HERE, "office.js") + os.pathsep + ".",            # 🏢 사무실 화면(12-02)          # 반응 이모티콘 그림(12-02, 그림 공방)
            "--add-data", os.path.join(HERE, "sunflower-medium-ks.woff2") + os.pathsep + ".",   # 화면 글꼴(책등·제목·주 단추, OFL)
            "--add-data", os.path.join(HERE, "sunflower-OFL.txt") + os.pathsep + ".",

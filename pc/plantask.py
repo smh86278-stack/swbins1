@@ -10,6 +10,7 @@ import re
 import threading
 import time
 
+import gatecheck
 import specdoc
 from agenttask import HOLD_PCT, git
 
@@ -123,7 +124,7 @@ class Plans:
             return {"list": out, "hold": self.held()}
 
     # ------------------------------------------------------ 시작
-    def start(self, root, title, text, picks=None, par=2, model="", extra=""):
+    def start(self, root, title, text, picks=None, par=2, model="", extra="", check=None):
         ts, _w = split(text)
         ts = [t for t in ts if (t["n"] in picks if picks else not t["done"])]
         if not ts:
@@ -145,7 +146,7 @@ class Plans:
             while any(p["id"] == pid for p in self.ps):
                 pid += "a"
             p = {"id": pid, "root": root, "top": top.strip(), "base": head.strip(), "title": str(title or "").strip()[:80] or ts[0]["title"][:80], "t": int(time.time()), "par": max(1, min(4, int(par or 2))),
-                 "model": "haiku" if model == "haiku" else "", "extra": str(extra or "")[:4000], "dirty": dirty, "sum": None,
+                 "model": "haiku" if model == "haiku" else "", "extra": str(extra or "")[:4000], "check": {"cmd": str(check.get("cmd") or "").strip()[:500], "model": check.get("model") if check.get("model") in ("haiku", "sonnet", "opus") else ""} if isinstance(check, dict) else None, "dirty": dirty, "sum": None,
                  "items": [{"n": t["n"], "title": t["title"], "detail": t["detail"], "deps": t["deps"], "state": "wait", "branch": "", "text": "", "stat": "", "note": ""} for t in ts]}
             self.ps.append(p)
             self._save()
@@ -163,7 +164,7 @@ class Plans:
                     if t["state"] != "wait":
                         continue
                     st = [by[d]["state"] for d in t["deps"]]
-                    if any(s in ("err", "stop", "skip") for s in st):
+                    if any(s in ("err", "stop", "skip", "bad") for s in st):
                         t.update(state="skip", text="먼저 할 일이 안 끝나 건너뜀 — 그 일을 다시 한 뒤 「다시」")
                         continue
                     if n < p["par"] and all(s in ("ok", "none") for s in st):
@@ -188,8 +189,16 @@ class Plans:
     @staticmethod
     def _drop_wt(p, wt):
         if os.path.isdir(wt):
+            for d in {wt, Plans._cwd(p, wt)}:
+                if os.path.isdir(d):
+                    gatecheck.unlink_deps(d)                          # 시험하다 꺼졌으면 연결이 남아 있을 수 있다
             git(p["top"], "worktree", "remove", "--force", wt)
         git(p["top"], "worktree", "prune")
+
+    @staticmethod
+    def _cwd(p, wt):
+        sub = os.path.relpath(os.path.realpath(p["root"]), os.path.realpath(p["top"]))
+        return wt if sub == "." else os.path.join(wt, sub)
 
     def _merge_in(self, wt, branch, msg):
         """→ 부딪친 파일 목록(잘 합쳐졌으면 빈 목록). 부딪치면 되돌린다."""
@@ -211,35 +220,67 @@ class Plans:
                     if bad:
                         raise ValueError("먼저 한 %d번의 결과를 합치다 부딪쳤습니다: %s" % (d, ", ".join(bad[:5])))
             start = git(wt, "rev-parse", "HEAD")[1].strip()
-            sub = os.path.relpath(os.path.realpath(p["root"]), os.path.realpath(p["top"]))
-            cwd = wt if sub == "." else os.path.join(wt, sub)
-            if t["state"] != "run":
-                raise ValueError("멈췄습니다")
-            ar = self.ai(self._prompt(p, t), cwd, "plan", model=p["model"], edit=True)
-            ar.limit = LIMIT
-            self.live[key] = ar
-            while ar.state == "running":
-                time.sleep(0.3)
-            if ar.err:
-                raise ValueError(ar.err)
-            git(wt, "add", "-A")
-            changed = git(wt, "diff", "--cached", "--quiet")[0] != 0
-            if changed:
-                c, o = git(wt, "commit", "-q", "-m", "%s (%d번)" % (t["title"], t["n"]))
-                if c:
-                    raise ValueError("커밋하지 못했습니다: %s" % o[-600:])
-            t.update(text=(ar.final or "").strip()[:30000], stat=git(wt, "diff", "--stat", start, "HEAD")[1][-1500:] if changed else "", from_=start, state="ok" if changed else "none")
+            cwd, back, t["gate"] = self._cwd(p, wt), "", None
+            for k in range(gatecheck.TRIES + 1):
+                if t["state"] != "run":
+                    raise ValueError("멈췄습니다")
+                t["phase"] = "고치는 중" if k else ""
+                ar = self.ai(self._prompt(p, t) + back, cwd, "plan", model=p["model"], edit=True)
+                ar.limit = LIMIT
+                self.live[key] = ar
+                while ar.state == "running":
+                    time.sleep(0.3)
+                if ar.err:
+                    raise ValueError(ar.err)
+                git(wt, "add", "-A")
+                if git(wt, "diff", "--cached", "--quiet")[0] != 0:
+                    c, o = git(wt, "commit", "-q", "-m", "%s (%d번%s)" % (t["title"], t["n"], " · 검수 뒤 고침" if k else ""))
+                    if c:
+                        raise ValueError("커밋하지 못했습니다: %s" % o[-600:])
+                changed = git(wt, "diff", "--quiet", start, "HEAD")[0] != 0
+                t.update(text=(ar.final or "").strip()[:30000], stat=git(wt, "diff", "--stat", start, "HEAD")[1][-1500:] if changed else "", from_=start)
+                if not changed or not p.get("check"):
+                    break
+                t["phase"] = "검수 중"
+                r = gatecheck.look(self.ai, cwd, self._want(p, t), gatecheck.selfrev.git(wt, "diff", "--no-color", "--no-ext-diff", "-U6", start, "HEAD")[1], p["check"]["cmd"], p["check"]["model"], lambda a: self.live.__setitem__(key, a), p["root"])
+                git(wt, "checkout", "-q", "--", ".")                        # 시험이 남긴 파일이 다음 커밋에 섞이지 않게 — 고친 것은 이미 커밋돼 있다
+                git(wt, "clean", "-fdq")
+                if t["state"] != "run":
+                    raise ValueError("멈췄습니다")
+                t["gate"] = dict(r, n=k + 1, brief=gatecheck.brief(r))
+                if r["pass"] or r["err"]:
+                    break
+                back = "\n\n" + gatecheck.feedback(r) + "\n(고친 것은 이 작업 공간에 이미 들어 있습니다 — 처음부터 다시 하지 말고 이어서 고치세요)"
+            t["state"] = "none" if not changed else "ok" if not t["gate"] or t["gate"]["pass"] else "bad"
         except Exception as e:  # noqa: BLE001 — 무엇이 잘못됐든 카드에 남긴다
             t.update(text=str(e)[:3000], state="stop" if t["state"] == "stop" else "err")
         finally:
             self.live.pop(key, None)
             if wt:
                 self._drop_wt(p, wt)
-            if t["state"] != "ok" and t["branch"]:
+            t["phase"] = ""
+            if t["state"] not in ("ok", "bad") and t["branch"]:
                 git(p["top"], "branch", "-D", "--", t["branch"])
                 t["branch"] = ""
         t["ms"] = int((time.time() - t["t0"]) * 1000)
         self.log("[작업대] 병렬 할 일 %s-%d %s" % (p["id"], t["n"], t["state"]))
+        self.tick()
+
+    @staticmethod
+    def _want(p, t):
+        """검수하는 쪽이 볼 맡긴 일 — 만든 쪽의 보고는 넣지 않는다."""
+        return "%s\n%s%s%s" % (t["title"], t["detail"], "\n\n[같이 지킬 것]\n" + p["extra"] if p["extra"] else "", "\n\n[사람이 덧붙인 말]\n" + t["note"] if t["note"] else "")
+
+    def accept(self, pid, n):
+        """검수에 걸렸지만 사람이 보고 받기로 함."""
+        with self.lock:
+            t = self._item(self._get(pid), n)
+            if t["state"] != "bad":
+                raise ValueError("검수에 걸린 일이 아닙니다")
+            t.update(state="ok", byhand=True)
+            for x in self._get(pid)["items"]:
+                if x["state"] == "skip":
+                    x["state"] = "wait"
         self.tick()
 
     @staticmethod
@@ -257,7 +298,7 @@ class Plans:
             t = self._item(p, n)
             if t["state"] in LIVE:
                 raise ValueError("아직 하고 있습니다")
-            t.update(state="wait", note=str(note or "").strip()[:4000])
+            t.update(state="wait", gate=None, byhand=False, note=str(note or "").strip()[:4000])
             for x in p["items"]:
                 if x["state"] == "skip":
                     x["state"] = "wait"

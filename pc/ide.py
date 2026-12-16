@@ -4,6 +4,7 @@
 보안: 메신저 서버는 127.0.0.1 만 받고(Host 검사), 작업대 API 는 화면 토큰(X-Token)과 설정 「작업대」 켜짐일 때만 chat.py 가 부른다.
 여기서는 **등록된 작업 폴더(root) 밖은 못 보게** 경로를 실제 경로(realpath)로 풀어 검사하고, .git 안은 숨긴다.
 """
+import base64
 import difflib
 import hashlib
 import os
@@ -545,6 +546,9 @@ def git_push(root_path):
         raise ValueError("브랜치가 아닌 상태(HEAD 분리)라 올릴 수 없습니다")
     c_up, up, _ = _g(root_path, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}")
     args = ["push"] if c_up == 0 and up else ["push", "-u", "origin", br]
+    mr = _g(root_path, "config", "--get", "branch.%s.dncmr" % br)[1].strip().split(" ", 1)      # 12-16 GitLab MR 로 연 폴더 — 그 MR 의 브랜치로 올린다
+    if len(mr) == 2:
+        args, up = ["push", mr[0], "HEAD:refs/heads/" + mr[1]], "%s/%s" % tuple(mr)
     code, out, err = _g(root_path, *args, timeout=600)
     if code != 0:
         raise ValueError("올리지 못했습니다: %s" % (err or out)[-500:])
@@ -1387,6 +1391,28 @@ def raw_image(root_path, rel):
         raise ValueError("그림이 너무 큽니다(20MB 까지)")
     with open(full, "rb") as f:
         return f.read(), ct
+
+
+def image_pair(root_path, rel, ref="HEAD"):
+    """그림 diff (12-16) — ref 의 것과 지금 파일 → {a, b: {url, size} | None, ref}. 그림 종류만, 하나에 12MB 까지."""
+    full = resolve(root_path, rel)
+    ct = IMG.get(os.path.splitext(full)[1].lower())
+    if not ct:
+        raise ValueError("그림 파일이 아닙니다")
+    if not re.fullmatch(r"[\w][\w./~^@{}-]{0,200}", ref or ""):
+        raise ValueError("커밋 이름이 이상합니다")
+    r = subprocess.run(["git", "-C", os.path.dirname(full), "show", "--no-textconv", "%s:./%s" % (ref, os.path.basename(full))], capture_output=True, timeout=30, creationflags=_NOWIN)
+    new = None
+    if os.path.isfile(full) and os.path.getsize(full) <= 12 * 1024 * 1024:
+        with open(full, "rb") as f:
+            new = f.read()
+    old = r.stdout if r.returncode == 0 else None
+    if old is not None and len(old) > 12 * 1024 * 1024:
+        raise ValueError("그림이 너무 큽니다(12MB 까지)")
+    if old is None and new is None:
+        raise ValueError("견줄 그림이 없습니다")
+    pack = lambda b: None if b is None else {"url": "data:%s;base64,%s" % (ct, base64.b64encode(b).decode()), "size": len(b)}   # noqa: E731
+    return {"a": pack(old), "b": pack(new), "ref": ref}
 
 
 LANG = {".py": "python", ".js": "javascript", ".mjs": "javascript", ".cjs": "javascript", ".ts": "typescript", ".tsx": "typescript",

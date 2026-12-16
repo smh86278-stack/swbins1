@@ -765,7 +765,7 @@ X4('영향 보기 — 커밋 안 한 것이 어디까지 번지나', '바뀐 파
 X4('영향 보기 — 지금 파일을 쓰는 곳 전부', '거쳐서 쓰는 곳까지', () => { if (cur && cur.kind === 'file') openDeps([cur.path]); else toast('파일 탭에서 쓸 수 있습니다'); });
 
 /* ⑮ 계획 할 일 → 각각 병렬 에이전트 (서버 plantask.py) */
-const PL_ST = { wait: ['기다림', ''], run: ['하는 중', 'warn'], ok: ['끝남', 'good'], none: ['바꾼 것 없음', ''], err: ['안 됨', 'bad'], stop: ['멈춤', ''], skip: ['건너뜀', 'warn'] };
+const PL_ST = { wait: ['기다림', ''], run: ['하는 중', 'warn'], ok: ['끝남', 'good'], none: ['바꾼 것 없음', ''], err: ['안 됨', 'bad'], stop: ['멈춤', ''], skip: ['건너뜀', 'warn'], bad: ['검수에 걸림', 'bad'] };
 STATUS_EXTRA.push(async sp => { let v; try { v = await x4('pl.view', { short: true }); } catch (e) { return; } if (!v.run) return; const s = sp('병렬 할 일 ' + v.run, 'on', '누르면 병렬 할 일'); s.style.cursor = 'pointer'; s.onclick = () => openPlan(); });
 async function openPlan(text, title, extra) {
   const R = localRoot(); if (!R) return;
@@ -773,7 +773,7 @@ async function openPlan(text, title, extra) {
   if (text != null) { t.form = { text, title: title || '', extra: extra || '', off: {} }; await plSplit(t); }
 }
 async function plSplit(t) { try { Object.assign(t.form, await x4('pl.split', { text: t.form.text })); } catch (e) { toast(e.message); } if (cur === t) panelShow(t); }
-const plSig = v => JSON.stringify([v.hold, v.list.map(p => [p.id, p.sum && p.sum.t, p.items.map(x => x.state)])]);
+const plSig = v => JSON.stringify([v.hold, v.list.map(p => [p.id, p.sum && p.sum.t, p.items.map(x => x.state + (x.phase || '') + (x.gate ? x.gate.n : ''))])]);
 async function plCall(t, name, b) { try { const v = await x4(name, Object.assign({ root: t.R.key }, b)); t.v = v; t.sig = plSig(v); if (cur === t) panelShow(t); loadStatus(); return v; } catch (e) { toast(e.message); } }
 function plDraw(t) {
   const v = t.v, B = t.body;
@@ -805,9 +805,11 @@ function plDraw(t) {
       const r = el('div', 'pn-r'), m = el('div', 'm'), [n, cl] = PL_ST[x.state], k = p.id + '-' + x.n, tx = el('div', 'pn-t', x.text); tx.hidden = !((t.open || {})[k] || x.state === 'err');
       m.append(el('b', '', x.n + '. ' + x.title), el('div', 'k', (x.deps.length ? '먼저 ' + x.deps.join(', ') + '번 · ' : '') + (x.ms ? Math.round(x.ms / 1000) + '초' : '') + (x.note ? ' · 덧붙인 말 있음' : '')));
       if (x.state === 'run') { const s = el('div', 'k', ''); s.id = 'pl-' + k; m.append(s); }
+      if (x.phase) m.append(el('div', 'k', x.phase + (x.gate ? ' — 앞 검수: ' + x.gate.brief : ''))); else if (x.gate) m.append(gateView(x.gate, x.byhand));
       if (x.stat) m.append(Object.assign(el('div', 'pn-t', x.stat.trim()), { style: 'font-family:var(--mono);font-size:12px' })); if (x.text) m.append(tx);
       r.append(el('span', 'tag ' + cl, n), m);
-      if (x.state === 'ok') r.append(pBtn('diff', '', () => showDiff(x.n, x.n + '. ' + x.title)));
+      if (x.state === 'bad') r.append(pBtn('그래도 받기', '검수에 걸렸지만 내가 보고 받습니다', () => { if (confirm(x.n + '번은 검수에 걸렸습니다 — ' + (x.gate || {}).brief + '\n그래도 끝난 것으로 칠까요?')) act('accept', { n: x.n }); }));
+      if (x.state === 'ok' || x.state === 'bad') r.append(pBtn('diff', '', () => showDiff(x.n, x.n + '. ' + x.title)));
       if (x.state === 'run' || x.state === 'wait') r.append(pBtn('멈추기', '', () => act('stop', { n: x.n }))); else r.append(pBtn('다시…', '덧붙일 말을 적고 처음부터 다시', async () => { const q = await askText(x.n + '번을 다시 — 덧붙일 말(없으면 비워 두기)', '', { multi: true }); if (q != null) act('again', { n: x.n, note: q }); }));
       if (x.text) { m.style.cursor = 'pointer'; m.onclick = () => { (t.open = t.open || {})[k] = tx.hidden; tx.hidden = !tx.hidden; }; m.title = '누르면 보고 펴기·접기'; }
       B.append(r);
@@ -819,15 +821,17 @@ function plForm(t) {
   tx.rows = f.list && f.list.length ? 5 : 9; tx.value = f.text; tx.placeholder = '- [ ] 1. 할 일\n  - 파일: src/A.php\n- [ ] 2. 다른 할 일\n  - 먼저: 1'; tx.onchange = () => { f.text = tx.value; plSplit(t); };
   for (const n of [1, 2, 3, 4]) { const o = el('option', '', '동시에 ' + n + '개'); o.value = n; par.append(o); } par.value = f.par || 2; par.onchange = () => { f.par = +par.value; };
   for (const [v, n] of [['', '기본 모델'], ['haiku', 'haiku(가볍게)']]) { const o = el('option', '', n); o.value = v; ml.append(o); } ml.value = f.model || ''; ml.onchange = () => { f.model = ml.value; };
+  const gk = el('input'), gc = el('input'), gm = gateModel(f.gm, v => { f.gm = v; }), gl = el('label', 'm'); gk.type = 'checkbox'; gk.checked = f.gate !== false; gk.onchange = () => { f.gate = gk.checked; gc.disabled = gm.disabled = !gk.checked; }; gl.append(gk, ' 다른 AI 가 검수해 통과해야 끝'); gc.placeholder = '시험 명령(선택) — npm test · pytest -q · vendor/bin/phpunit'; gc.value = f.cmd == null ? store.get('gateCmd::' + t.R.path, '') : f.cmd; gc.oninput = () => { f.cmd = gc.value; }; gc.disabled = gm.disabled = !gk.checked;
   d.append(nm, tx);
   const L = f.list || []; if (f.text.trim() && !L.length) d.append(el('div', 'k', '할 일 목록을 찾지 못했습니다 — 줄 맨 앞이 「- [ ] 」 나 「1. 」 이어야 합니다'));
   for (const x of L) { const z = el('label', 'm'), c = el('input'); c.type = 'checkbox'; c.checked = f.off[x.n] == null ? !x.done : !f.off[x.n]; c.onchange = () => { f.off[x.n] = !c.checked; }; z.append(c, ' ' + x.n + '. ' + x.title + (x.deps.length ? ' (먼저 ' + x.deps.join(', ') + ')' : '') + (x.files.length ? ' — ' + x.files.slice(0, 4).join(', ') : '')); d.append(z); }
   for (const w of f.warn || []) d.append(el('div', 'k', '⚠ ' + w));
+  const gr = el('div'); gr.append(gl, gc, gm); d.append(gr, el('div', 'k', '걸리면 까닭을 만든 쪽에 되돌려 두 번까지 고치게 합니다 — 검수마다 사용량을 더 씁니다'));
   r.append(par, ml, pBtn('시작', '', async () => {
     if (tx.value !== f.text) { f.text = tx.value; await plSplit(t); return; }
     const picks = L.filter(x => f.off[x.n] == null ? !x.done : !f.off[x.n]).map(x => x.n); if (!picks.length) { toast('시킬 할 일을 고르세요'); return; }
     if (!confirm('할 일 ' + picks.length + '개를 claude 에게 맡깁니다(동시에 ' + par.value + '개). 일마다 구독 사용량을 씁니다. 시작할까요?')) return;
-    const v = await plCall(t, 'pl.start', { title: f.title, text: f.text, picks, par: +par.value, model: ml.value, extra: f.extra }); if (v) { t.form = null; panelShow(t); }
+    const v = await plCall(t, 'pl.start', { title: f.title, text: f.text, picks, par: +par.value, model: ml.value, extra: f.extra, check: gk.checked ? { cmd: gc.value, model: gm.value } : null }); if (v) store.set('gateCmd::' + t.R.path, gc.value); if (v) { t.form = null; panelShow(t); }
   }), pBtn('그만', '', () => { t.form = null; panelShow(t); })); d.append(r); return d;
 }
 X4('병렬 할 일 — 목록을 나눠 claude 여럿에게 동시에', '차례(먼저)·부딪침 미리 보기 · 새 브랜치 하나로 모으기', () => openPlan());
@@ -1034,7 +1038,7 @@ async function phpRenameVar(R, f, pos, old) {                               // �
 /* 줄 위 표시 — ↑ 부모 · ↓ 구현 n */
 let phLensOn = store.get('phLens', 1), phLensEv = null;
 function phSetup() {                                                       // loadMonaco 가 편집기를 만든 뒤 부른다
-  phFixSetup(); sqSetup(); fwSetup(); phLensEv = new monaco.Emitter();
+  phFixSetup(); sqSetup(); fwSetup(); pvSetup(); phLensEv = new monaco.Emitter();
   monaco.editor.registerCommand('dnc.ph.down', (_a, R, sym) => x4('ph.impl', { root: R.key, sym }).then(v => phGo(R, v.list, '구현·재정의 ' + v.list.length)).catch(e => toast(e.message)));
   monaco.editor.registerCommand('dnc.ph.up', (_a, R, sym) => x4('ph.impl', { root: R.key, sym }).then(v => phGo(R, v.up, '부모 쪽 정의 ' + v.up.length)).catch(e => toast(e.message)));
   monaco.languages.registerCodeLensProvider('php', { onDidChange: phLensEv.event, async provideCodeLenses(model) {
@@ -1215,7 +1219,7 @@ STATUS_EXTRA.push(sp => { const f = cur && files[cur.id]; if (!f || !f.sqN) retu
 
 /* ===== Laravel · Symfony 의 문자열 이름 (12-15) — 라우트·설정·뷰·번역·환경 변수·파라미터: Ctrl+클릭으로 가기 · 자동 완성 · 없는 이름 (서버 phpfw.py, 글로만 읽음) ===== */
 const FW_LANG = ['php', 'twig', 'html', 'plaintext'], FW_PATH = /\.(php|twig)$/i;
-const FW_CALL = /(?:\b(?:config|route|to_route|view|trans|trans_choice|env|__|path|url|include|get|has|set|make|exists|routeIs|generateUrl|redirectToRoute|generate|render\w*|getParameter|signedRoute|Template)\s*\(\s*(?:\w+:\s*)?|@\w+\(\s*|\{%-?\s*\w+\s+)['"][^'"]*$/;
+const FW_CALL = /(?:\b(?:config|route|to_route|view|trans|trans_choice|env|__|path|url|include|get|has|set|make|exists|routeIs|generateUrl|redirectToRoute|generate|render\w*|getParameter|signedRoute|Template)\s*\(\s*(?:\w+:\s*)?|@\w+\(\s*|\bwire:[\w.:-]+\s*=\s*|\{%-?\s*\w+\s+)['"][^'"]*$/;
 const fwRoot = f => { const R = f && FW_PATH.test(f.path) && roots.find(x => x.path === f.rootPath); return R && R.kind !== 'remote' && f.fwKind !== '' ? R : null; };   // fwKind '' = 둘 다 아닌 폴더
 async function fwScan(f) {
   const R = fwRoot(f); if (!R || !f.model || f.model.isDisposed()) return null;
@@ -1252,3 +1256,236 @@ function fwType(ed) {
   ed.onDidType(ch => { const m = ed.getModel(), f = m && fileOfModel(m), pos = ed.getPosition(); if (!pos || !/\w/.test(ch) || !fwRoot(f) || !f.fwKind) return;
     const b = m.getLineContent(pos.lineNumber).slice(0, pos.column - 1); if (FW_CALL.test(b) && /['"]\w$/.test(b)) { ed.trigger('fw', 'hideSuggestWidget', {}); ed.trigger('fw', 'editor.action.triggerSuggest', {}); } });
 }
+
+/* ===== PHP 버전 검사 (12-16, 서버 phpver.py) — 낮은 버전에 없는 것 · 없어진 것 · 없어질 것을 글로만 읽어 찾는다 ===== */
+const PV_K = { gone: ['없어짐', 'bad', '목표 버전에서 멈춥니다'], new: ['아직 없음', 'bad', 'composer.json 이 허락하는 낮은 버전에서 멈춥니다'], dep: ['없어질 것', 'warn', '지금은 되지만 경고가 나고 다음 큰 버전에서 없어집니다'] };
+const pvHi = () => store.get('pvHi') || '8.6';
+async function pvScan(f) {
+  const R = f && f.model && !f.model.isDisposed() && f.model.getLanguageId() === 'php' && roots.find(x => x.path === f.rootPath); if (!R || R.kind === 'remote') return;
+  if (store.get('pvOff')) { monaco.editor.setModelMarkers(f.model, 'pv', []); return; }
+  const ver = f.model.getVersionId(); let v; try { v = await x4('pv.one', { root: R.key, text: f.model.getValue(), hi: pvHi() }); } catch (_) { return; }
+  if (f.model.isDisposed() || f.model.getVersionId() !== ver) return;
+  const S = monaco.MarkerSeverity; f.pvFix = {};
+  monaco.editor.setModelMarkers(f.model, 'pv', v.list.map(p => { const r = monaco.Range.fromPositions(f.model.getPositionAt(p[0]), f.model.getPositionAt(p[1])); if (p[3]) f.pvFix[r.startLineNumber + ':' + r.startColumn] = p[3];
+    return Object.assign({ severity: p[4] === 'dep' ? S.Info : S.Error, message: p[2], source: 'PHP ' + pvHi(), tags: p[4] === 'dep' ? [monaco.MarkerTag.Deprecated] : [] }, r); }));
+}
+ON_LOAD.push(f => { if (!f.model || f.model.getLanguageId() !== 'php') return; f.model.onDidChangeContent(() => { clearTimeout(f.pvT); f.pvT = setTimeout(() => pvScan(f), 800); }); pvScan(f); });
+function pvSetup() {
+  monaco.languages.registerCodeActionProvider('php', { provideCodeActions(model, _r, ctx) { const f = fileOfModel(model); return { dispose() {}, actions: ctx.markers.filter(m => /^PHP \d/.test(m.source || '') && f && f.pvFix && f.pvFix[m.startLineNumber + ':' + m.startColumn]).map(m => { const to = f.pvFix[m.startLineNumber + ':' + m.startColumn];
+    return { title: '「' + to + '」 로 고치기', kind: 'quickfix', isPreferred: true, diagnostics: [m], edit: { edits: [{ resource: model.uri, textEdit: { range: new monaco.Range(m.startLineNumber, m.startColumn, m.endLineNumber, m.endColumn), text: to }, versionId: model.getVersionId() }] } }; }) }; } }, { providedCodeActionKinds: ['quickfix'] });
+}
+async function openPhpVer() { const R = localRoot(); if (R) await openPanel('pv' + R.key, 'PHP 버전', 'PHP 버전 검사 — ' + R.name, pvDraw, { R }); }
+async function pvDraw(t) {
+  const stat = el('span', 'k', ''), sel = el('select'), go = pBtn('검사', '이 폴더의 PHP 를 모두 봅니다(vendor 빼고)', () => run()), lb = el('label'), ck = el('input');
+  ck.type = 'checkbox'; ck.checked = !store.get('pvOff'); ck.onchange = () => { store.set('pvOff', ck.checked ? '' : '1'); Object.values(files).forEach(pvScan); }; lb.append(ck, ' 편집기에도 표시');
+  sel.setAttribute('aria-label', '목표 PHP 버전'); t.bar.append(el('b', '', '올릴 버전'), sel, go, lb, stat);
+  const show_ = () => {
+    const v = t.v, B = t.body; if (!v) return; B.replaceChildren();
+    if (!sel.options.length) { for (const x of v.vers) { const o = el('option', '', 'PHP ' + x); o.value = x; sel.append(o); } sel.value = pvHi(); sel.onchange = () => { store.set('pvHi', sel.value); Object.values(files).forEach(pvScan); run(); }; }
+    const p = v.project; B.append(el('div', 'pn-t k', p.con ? 'composer.json 의 PHP 는 「' + p.con + '」 — 가장 낮은 ' + (p.min || '?') + ' 에 없는 함수·문법을 봅니다' + (p.poly.length ? '(polyfill ' + p.poly.join(' · ') + ' 은 빼고)' : '') : 'composer.json 에 PHP 버전이 없어 「아직 없음」 은 보지 않습니다'));
+    if (v.state === 'running') { stat.textContent = v.n + '/' + v.all + ' 파일…'; return; }
+    if (v.state === 'error') { stat.textContent = v.err; return; }
+    if (!v.state) { B.append(el('div', 'tl-more', '「검사」 를 누르면 올릴 버전에서 문제 되는 곳을 찾습니다 — PHP 를 그 버전으로 깔지 않아도 됩니다')); return; }
+    const sum = k => v.list.filter(g => g.kind === k).reduce((a, g) => a + g.n, 0); stat.textContent = '파일 ' + v.all + ' · ' + v.sec + '초 · 없어짐 ' + sum('gone') + ' · 아직 없음 ' + sum('new') + ' · 없어질 것 ' + sum('dep');
+    if (!v.list.length) { B.append(el('div', 'tl-more', 'PHP ' + v.hi + ' 로 올려도 걸리는 것이 없습니다(글로만 본 결과 — 타입을 알아야 하는 것은 PHPStan 으로)')); return; }
+    for (const g of v.list) {
+      const r = el('div', 'pn-r'), m = el('div', 'm'), k = PV_K[g.kind], box = el('div'); box.hidden = !(t.open && t.open[g.rule]);
+      m.append(el('b', '', g.rule), el('div', 'k', g.msg), box); r.append(Object.assign(el('span', 'tag ' + k[1], k[0] + ' ' + g.ver), { title: k[2] }), m, el('span', 'n', g.n + '곳'));
+      if (g.fix) r.append(pBtn('모두 고치기', '뜻이 같은 ' + g.fix + '곳을 바꿉니다 — 바꾸기 전 내용은 로컬 이력에', async e => {
+        e.stopPropagation(); const dirty = Object.values(files).filter(f => f.rootPath === t.R.path && isDirty(f)); if (dirty.length) { toast('저장하지 않은 파일이 있습니다 — 먼저 저장하세요'); return; }
+        if (!confirm(g.rule + ' ' + g.fix + '곳을 고칠까요? 바꾸기 전 내용은 로컬 이력에 남습니다.')) return;
+        try { const x = await x4('pv.fix', { root: t.R.key, rule: g.rule }); toast('파일 ' + x.files + '개 · ' + x.n + '곳을 고쳤습니다'); } catch (er) { toast(er.message); } await run(); }));
+      const fill = () => { box.replaceChildren(); for (const [p2, ln, src] of g.list) { const a = el('div', 'pv-l'); a.append(el('span', 'n', p2 + ':' + ln + ' '), el('code', '', src)); a.onclick = e => { e.stopPropagation(); openFile(p2, false, ln, t.R); }; box.append(a); } if (g.n > g.list.length) box.append(el('div', 'k', '… ' + (g.n - g.list.length) + '곳 더')); };
+      if (!box.hidden) fill(); r.title = '누르면 자리'; r.onclick = () => { box.hidden = !box.hidden; (t.open = t.open || {})[g.rule] = !box.hidden; if (!box.hidden) fill(); }; B.append(r);
+    }
+  };
+  const load = async () => { try { t.v = await x4('pv.view', { root: t.R.key }); } catch (e) { stat.textContent = e.message; } if (cur === t) show_(); };
+  const run = async () => { try { t.v = await x4('pv.start', { root: t.R.key, hi: pvHi() }); } catch (e) { toast(e.message); } show_(); };
+  panelTick(t, 700, () => { if (t.v && t.v.state === 'running') load(); });
+  if (t.v) show_(); await load();
+}
+X4('PHP 버전 검사 — 8.6 까지 올릴 때 걸리는 곳', '없어진 함수 · 없어질 것 · 낮은 버전에 없는 문법 · 한꺼번에 고치기', openPhpVer);
+
+/* ===== 그림 diff (12-16) — 나란히 · 밀어 보기 · 겹쳐 보기 · 다른 점(다른 픽셀만 붉게, 몇 % 인지) ===== */
+const IMG_RX = /\.(png|jpe?g|gif|webp|bmp|ico|svg)$/i;
+async function openImgDiff(R, path, ref) { await openPanel('im' + R.key + path + (ref || ''), '◨ ' + path.split('/').pop(), '그림 차이 — ' + path, imDraw, { R, path, ref: ref || 'HEAD' }); }
+async function imDraw(t) {
+  const modes = [['side', '나란히'], ['slide', '밀기'], ['fade', '겹치기'], ['diff', '다른 점']], stat = el('span', 'k', '읽는 중…'), bs = {};
+  t.mode = t.mode || 'side'; const rng = el('input'); rng.type = 'range'; rng.min = 0; rng.max = 100; rng.value = t.pos == null ? 50 : t.pos; rng.setAttribute('aria-label', '밀기·겹치기 정도');
+  for (const [m, n] of modes) { bs[m] = pBtn(n, '', () => { t.mode = m; show_(); }); t.bar.append(bs[m]); }
+  t.bar.append(rng, pBtn('↻', '다시 읽기', () => load()), stat);
+  let A, B; const kb = n => n < 1024 ? n + 'B' : Math.round(n / 1024) + 'KB';
+  const pic = o => new Promise((ok, no) => { if (!o) return ok(null); const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('그림을 읽지 못했습니다')); i.src = o.url; });
+  const dim = i => [i.naturalWidth || 300, i.naturalHeight || 150];
+  const show_ = () => {
+    for (const m in bs) { bs[m].setAttribute('aria-pressed', String(m === t.mode)); bs[m].disabled = m !== 'side' && !(A && B); }
+    const mode = A && B ? t.mode : 'side', b = t.body; b.replaceChildren(); rng.hidden = mode !== 'slide' && mode !== 'fade';
+    const W = Math.max(...[A, B].filter(Boolean).map(i => dim(i)[0])), H = Math.max(...[A, B].filter(Boolean).map(i => dim(i)[1])), z = Math.min(1, (b.clientWidth - 40) / (mode === 'side' ? W * 2 + 30 : W));
+    const size = (n, i) => { n.style.width = Math.max(1, dim(i)[0] * z) + 'px'; n.style.height = Math.max(1, dim(i)[1] * z) + 'px'; return n; };
+    const info = (i, o) => dim(i).join('×') + ' · ' + kb(o.size);
+    if (mode === 'side') { const w = el('div', 'im-2'); for (const [i, o, n] of [[A, t.v.a, '앞 (' + t.ref + ')'], [B, t.v.b, '지금']]) { const c = el('div'); c.append(el('div', 'pn-t k', n + (i ? ' — ' + info(i, o) : ' — 없음'))); if (i) { const f = el('div', 'im-w'); f.append(size(i.cloneNode(), i)); c.append(f); } w.append(c); } b.append(w); stat.textContent = A && B ? (t.v.a.url === t.v.b.url ? '같은 그림입니다' : '') : A ? '지운 그림' : '새 그림'; return; }
+    const f = el('div', 'im-w'); f.style.width = W * z + 'px'; f.style.height = H * z + 'px'; b.append(f);
+    if (mode === 'diff') {
+      const px = i => { const c = el('canvas'); c.width = W; c.height = H; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(i, 0, 0, ...dim(i)); return g.getImageData(0, 0, W, H); };
+      if (W * H > 40e6) { stat.textContent = '너무 커서 픽셀 비교는 안 합니다'; return; }
+      const a = px(A).data, d = px(B), q = d.data; let n = 0, x0 = W, y0 = H, x1 = -1, y1 = -1;
+      for (let i = 0; i < q.length; i += 4) { const e = Math.max(Math.abs(a[i] - q[i]), Math.abs(a[i + 1] - q[i + 1]), Math.abs(a[i + 2] - q[i + 2]), Math.abs(a[i + 3] - q[i + 3])) > 12;
+        if (e) { n++; const p = i / 4, x = p % W, y = (p / W) | 0; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; q[i] = 220; q[i + 1] = 40; q[i + 2] = 30; q[i + 3] = 255; } else { const g = (q[i] * .3 + q[i + 1] * .6 + q[i + 2] * .1) * .25 + 190; q[i] = q[i + 1] = q[i + 2] = g; q[i + 3] = q[i + 3] * .6; } }
+      const c = el('canvas'); c.width = W; c.height = H; c.getContext('2d').putImageData(d, 0, 0); c.style.width = W * z + 'px'; f.append(c);
+      stat.textContent = n ? '다른 픽셀 ' + (n / (W * H) * 100).toFixed(n / (W * H) < .001 ? 3 : 1) + '% · ' + (x1 - x0 + 1) + '×' + (y1 - y0 + 1) + ' 자리(' + x0 + ', ' + y0 + ')' + (String(dim(A)) !== String(dim(B)) ? ' · 크기 ' + dim(A).join('×') + ' → ' + dim(B).join('×') : '') : '눈에 띄는 차이가 없습니다'; return;
+    }
+    const i1 = size(A.cloneNode(), A), i2 = size(B.cloneNode(), B), line = el('i', 'im-bar'); i2.className = 'ov'; f.append(i1, i2); if (mode === 'slide') f.append(line);
+    const mv = () => { const p = t.pos = +rng.value; if (mode === 'fade') i2.style.opacity = p / 100; else { const x = W * z * p / 100; i2.style.clipPath = 'inset(0 0 0 ' + x + 'px)'; i1.style.clipPath = 'inset(0 ' + Math.max(0, dim(A)[0] * z - x) + 'px 0 0)'; line.style.left = x + 'px'; } };
+    rng.oninput = mv; if (mode === 'slide') f.onpointermove = e => { const r = f.getBoundingClientRect(); rng.value = (e.clientX - r.left) / r.width * 100; mv(); }; mv();
+    stat.textContent = mode === 'slide' ? '왼쪽 앞 · 오른쪽 지금' : '0 앞 — 100 지금';
+  };
+  const load = async () => { try { t.v = await x4('im.pair', { root: t.R.key, path: t.path, ref: t.ref }); [A, B] = await Promise.all([pic(t.v.a), pic(t.v.b)]); if (cur === t) show_(); } catch (e) { stat.textContent = e.message; } };
+  await load();
+}
+
+/* ===== .http 의 WebSocket (12-16, 서버 wsclient.py) — WEBSOCKET ws://… · 「===」 로 나눈 메시지 · === wait-for-server · GRAPHQL ws://… 는 구독 ===== */
+async function openWs(rq) { const t = await openPanel('ws' + rq.url, '⇄ ' + rq.url.replace(/^wss?:\/\//, '').slice(0, 24), 'WebSocket — ' + rq.url, wsDraw, {}); t.rq = rq; await wsConnect(t); }
+async function wsConnect(t) {
+  if (t.ws && t.state === 'open') x4('ws.close', { id: t.ws }).catch(() => {});
+  Object.assign(t, { ws: '', msgs: [], state: '잇는 중', why: '' }); wsPaint(t);
+  try { const v = await x4('ws.open', t.rq); t.ws = v.id; t.state = 'open'; await wsPoll(t); } catch (e) { t.state = 'closed'; t.why = e.message; wsPaint(t); }
+}
+async function wsPoll(t) {
+  if (!t.ws || t.busy) return; t.busy = true;
+  try { const v = await x4('ws.view', { id: t.ws, since: t.msgs.length ? t.msgs[t.msgs.length - 1].n : 0 }); const ch = v.list.length || v.state !== t.state; t.msgs.push(...v.list); t.msgs = t.msgs.slice(-2000); t.state = v.state; t.why = v.why; if (ch) wsPaint(t); if (v.state !== 'open' && !v.list.length) t.ws = ''; }
+  catch (e) { t.state = 'closed'; t.why = e.message; t.ws = ''; wsPaint(t); } t.busy = false;
+}
+function wsPaint(t) {
+  if (cur !== t || !t.log) return; const at = t.body.scrollTop + t.body.clientHeight >= t.body.scrollHeight - 30, q = (t.q.value || '').toLowerCase();
+  t.stat.textContent = (t.state === 'open' ? '● 이어짐' : t.state === 'closed' ? '○ 닫힘' : t.state) + (t.why ? ' — ' + t.why : '') + ' · 받음 ' + t.msgs.filter(m => m.d === 'in').length + ' · 보냄 ' + t.msgs.filter(m => m.d === 'out').length;
+  t.log.replaceChildren(...t.msgs.filter(m => !q || m.text.toLowerCase().includes(q)).slice(-500).map(m => { const r = el('div', 'ws-l ' + m.d); let x = m.text; if (t.pretty && /^\s*[[{]/.test(x)) try { x = JSON.stringify(JSON.parse(x), null, 2); } catch (_) {}
+    r.append(el('span', 'k', m.t.toFixed(2) + 's'), el('b', '', m.d === 'in' ? '⇣' : m.d === 'out' ? '⇡' : 'ⓘ'), el('pre', '', x.length > 20000 ? x.slice(0, 20000) + '… (' + m.size + 'B)' : x)); r.title = '두 번 누르면 복사'; r.ondblclick = () => navigator.clipboard.writeText(m.text).then(() => toast('복사했습니다'), () => {}); return r; }));
+  t.sendB.disabled = t.state !== 'open'; if (at) t.body.scrollTop = t.body.scrollHeight;
+}
+function wsDraw(t) {
+  const p = el('label'), ck = el('input'); ck.type = 'checkbox'; t.pretty = ck.checked = t.pretty !== false; ck.onchange = () => { t.pretty = ck.checked; wsPaint(t); }; p.append(ck, ' JSON 펴기');
+  t.q = el('input'); t.q.type = 'search'; t.q.placeholder = '거르기'; t.q.oninput = () => wsPaint(t); t.stat = el('span', 'k', '');
+  t.bar.append(pBtn('다시 잇기', '끊고 처음부터 — .http 에 적은 메시지도 다시', () => wsConnect(t)), pBtn('끊기', '', () => { if (t.ws) x4('ws.close', { id: t.ws }).then(() => wsPoll(t), e => toast(e.message)); }), pBtn('지우기', '목록만', () => { t.msgs = t.msgs.slice(-1); wsPaint(t); }), p, t.q, t.stat);
+  t.log = el('div'); const w = el('div', 'ws-in'), ta = el('textarea'); ta.placeholder = '보낼 메시지 — Ctrl+Enter'; ta.value = t.draft || ''; ta.oninput = () => { t.draft = ta.value; };
+  const send = async () => { if (!ta.value.trim() || !t.ws) return; try { await x4('ws.send', { id: t.ws, text: ta.value }); await wsPoll(t); } catch (e) { toast(e.message); } };
+  ta.onkeydown = e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); send(); } }; t.sendB = pBtn('보내기', 'Ctrl+Enter', send); w.append(ta, t.sendB); t.body.append(t.log, w);
+  t.msgs = t.msgs || []; wsPaint(t); panelTick(t, 400, () => wsPoll(t)); wsPoll(t);
+}
+
+/* ===== .http 의 GraphQL (12-16, gqlhttp.js) — 스키마를 읽어 두면 자동 완성 · 없는 필드·인자 밑줄 ===== */
+const gqSch = {};                                                          // 요청 줄(치환 전) → 스키마. 이 창에만
+const gqKey = (m, b) => { const f = fileOfModel(m); return (f ? f.rootPath : '') + '|' + m.getLineContent(b.start).trim(); };
+const gqIs = (m, b) => /^\s*GRAPHQL\s/i.test(m.getLineContent(b.start));
+function gqBody(m, b) { let l = b.start + 1; while (l <= b.end && m.getLineContent(l).trim()) l++; if (l >= b.end) return null; const at = m.getOffsetAt({ lineNumber: l + 1, column: 1 }), text = m.getValue().slice(at, m.getOffsetAt({ lineNumber: b.end, column: m.getLineMaxColumn(b.end) })), s = Gql.split(text); return { at, text: text.slice(0, s.end) }; }
+function gqLens(m, b) { if (!gqIs(m, b)) return []; const S = gqSch[gqKey(m, b)]; return [{ range: new monaco.Range(b.start, 1, b.start, 1), command: { id: 'dnc.gqSchema', title: S ? '스키마 ' + Object.keys(S.types).length + '타입 ↻' : '스키마 읽기(자동 완성·검사)', arguments: [m.uri.toString(), b.start] } }]; }
+async function gqLoad(m, line) {
+  const { vars, blocks } = httpBlocks(m), b = blocks.find(x => x.start === line); if (!b) return;
+  try {
+    const rq = await httpPrepare(m, Object.assign({}, b, { hdr: true }), vars);
+    const r = await post('/api/ide/http', { method: 'POST', url: rq.url.replace(/^ws/i, 'http'), headers: Object.assign({ 'Content-Type': 'application/json' }, rq.headers), body: JSON.stringify({ query: Gql.INTRO, operationName: 'IntrospectionQuery' }), gql: '' });
+    if (r.cut) throw new Error('스키마가 너무 큽니다(2MB 넘음)'); let j; try { j = JSON.parse(r.body); } catch (_) { throw new Error('스키마 답이 JSON 이 아닙니다 — ' + r.status + ' ' + r.reason); }
+    const S = gqSch[gqKey(m, b)] = Gql.schema(j); toast('스키마 — 타입 ' + Object.keys(S.types).length + '개'); if (httpLensEv) httpLensEv.fire(); gqScan(m);
+  } catch (e) { toast(e.message); }
+}
+function gqScan(m) {
+  if (m.isDisposed() || !isHttp(m)) return; const out = []; m.gqFix = {};
+  for (const b of httpBlocks(m).blocks) { if (!gqIs(m, b)) continue; const q = gqBody(m, b), S = gqSch[gqKey(m, b)]; if (!q || !S) continue;
+    for (const p of Gql.walk(q.text, S).probs) { const r = monaco.Range.fromPositions(m.getPositionAt(q.at + p[0]), m.getPositionAt(q.at + p[1])); if (p[3]) m.gqFix[r.startLineNumber + ':' + r.startColumn] = p[3]; out.push(Object.assign({ severity: p[4] === 'dep' ? monaco.MarkerSeverity.Info : monaco.MarkerSeverity.Error, message: p[2], source: 'GraphQL', tags: p[4] === 'dep' ? [monaco.MarkerTag.Deprecated] : [] }, r)); } }
+  monaco.editor.setModelMarkers(m, 'gql', out);
+}
+function gqSetup() {
+  monaco.editor.registerCommand('dnc.gqSchema', (_a, uri, line) => { const m = monaco.editor.getModel(monaco.Uri.parse(uri)); if (m) gqLoad(m, line); });
+  const K = monaco.languages.CompletionItemKind, R = monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet;
+  monaco.languages.registerCompletionItemProvider('plaintext', { triggerCharacters: ['{', '(', ':', ' '], provideCompletionItems(m, pos) {
+    if (!isHttp(m)) return null; const b = httpBlocks(m).blocks.find(x => pos.lineNumber > x.start && pos.lineNumber <= x.end), S = b && gqIs(m, b) && gqSch[gqKey(m, b)], q = S && gqBody(m, b), off = m.getOffsetAt(pos); if (!q || off < q.at || off > q.at + q.text.length) return null;
+    const c = Gql.complete(q.text, off - q.at, S), w = m.getWordUntilPosition(pos), rg = new monaco.Range(pos.lineNumber, w.startColumn, pos.lineNumber, w.endColumn);
+    return { suggestions: c.list.map((x, i) => ({ label: x.l, detail: x.d, documentation: x.doc || '', kind: K.Field, insertText: x.s || x.l, insertTextRules: R, range: rg, sortText: String(i).padStart(4, '0') })) };
+  } });
+  monaco.languages.registerCodeActionProvider('plaintext', { provideCodeActions(m, _r, ctx) { return { dispose() {}, actions: ctx.markers.filter(x => x.source === 'GraphQL' && m.gqFix && m.gqFix[x.startLineNumber + ':' + x.startColumn]).map(x => { const to = m.gqFix[x.startLineNumber + ':' + x.startColumn];
+    return { title: '「' + to + '」 로 고치기', kind: 'quickfix', isPreferred: true, diagnostics: [x], edit: { edits: [{ resource: m.uri, textEdit: { range: new monaco.Range(x.startLineNumber, x.startColumn, x.endLineNumber, x.endColumn), text: to }, versionId: m.getVersionId() }] } }; }) }; } }, { providedCodeActionKinds: ['quickfix'] });
+}
+ON_LOAD.push(f => { if (f.model && isHttp(f.model)) f.model.onDidChangeContent(() => { clearTimeout(f.gqT); f.gqT = setTimeout(() => gqScan(f.model), 400); }); });
+
+/* ===== 여러 DB 를 한 SQL 로 (12-16, 서버 multidb.py) — DB 탭 그대로, 이름.표 로 함께 읽는다 ===== */
+const mdbQ = n => /^[A-Za-z_\u0080-\uffff][\w\u0080-\uffff]*$/.test(n) ? n : '"' + n.replace(/"/g, '""') + '"';
+const mdbOf = t => t.dbk === 'mysql' ? { kind: 'mysql', conn: t.conn } : { kind: 'sqlite', root: t.root, path: t.path };
+const mdbKey = s => s.kind === 'mysql' ? s.conn.user + '@' + s.conn.host + ':' + (s.conn.port || 3306) + '/' + (s.conn.db || '') : s.root + '/' + s.path;
+function mdbAdd(t, s, tab) {
+  if (t.srcs.some(x => mdbKey(x) === mdbKey(s))) return; let n = String(tab || 'db').replace(/\.\w+$/, '').replace(/[^\w\u0080-\uffff]/g, '_').replace(/^(?=\d)/, '_') || 'db'; if (/^(main|temp)$/i.test(n)) n += '1';
+  const b = n; for (let i = 2; t.srcs.some(x => x.name.toLowerCase() === n.toLowerCase()); i++) n = b + i; t.srcs.push(Object.assign({ name: n }, s));
+}
+const mdbSave = t => store.set('mdbSrcs', t.srcs.filter(s => s.kind !== 'mysql'));   // MySQL 은 암호가 있어 남기지 않는다
+async function openMulti() {
+  let t = tabs.find(x => x.id === 'db::multi'); const ds = tabs.filter(x => x.kind === 'db' && x.dbk !== 'multi');
+  if (!t) { t = { kind: 'db', id: 'db::multi', dbk: 'multi', root: root && root.key, rootPath: root ? root.path : '', tab: '여러 DB', label: '여러 DB 를 한 SQL 로 — 이름.표 (보기만)', sql: store.get('dbSql:db::multi', ''), res: null, openT: new Set(), srcs: store.get('mdbSrcs', []).filter(s => roots.some(r => r.key === s.root)) }; tabs.push(t); }
+  for (const d of ds) mdbAdd(t, mdbOf(d), d.tab); mdbSave(t);
+  drawer(null); await show(t); if (t.srcs.length) dbLoadTables(t); else mdbPick(t);
+}
+async function mdbPick(t) {
+  const ds = tabs.filter(x => x.kind === 'db' && x.dbk !== 'multi' && !t.srcs.some(s => mdbKey(s) === mdbKey(mdbOf(x))));
+  const a = await askText('함께 읽을 DB — ' + (ds.length ? ds.map((d, i) => (i + 1) + ' ' + d.tab).join(' · ') + ' 의 번호나, ' : '') + '작업 폴더 안의 .sqlite·.db·.csv 경로를 적으세요\n(MySQL 은 명령 찾기 「DB — MySQL 연결」 로 먼저 여세요)', ds.length ? '1' : ''); if (!a || !a.trim()) return;
+  const d = /^\d+$/.test(a.trim()) && ds[+a - 1]; if (d) mdbAdd(t, mdbOf(d), d.tab); else { if (!root) { toast('작업 폴더를 먼저 고르세요'); return; } const p = a.trim().replace(/\\/g, '/'); if (!/\.(csv|tsv|db|sqlite3?|db3)$/i.test(p)) { toast('.sqlite · .db · .csv 파일만 됩니다'); return; } mdbAdd(t, { kind: /\.[ct]sv$/i.test(p) ? 'csv' : 'sqlite', root: root.key, path: p }, p.split('/').pop()); }
+  mdbSave(t); dbLoadTables(t);
+}
+function mdbSrcs(t, box) {
+  for (const s of t.srcs) {
+    const r = el('div', 'node'), x = pBtn('×', '빼기', e => { e.stopPropagation(); t.srcs = t.srcs.filter(y => y !== s); mdbSave(t); if (t.srcs.length) dbLoadTables(t); else { t.tables = []; dbShow(t); } });
+    r.append(el('span', 'nm', s.name), el('span', 'g', s.kind === 'mysql' ? 'MySQL' : s.kind === 'csv' ? 'CSV' : 'SQLite'), x); r.title = mdbKey(s) + '\n누르면 이름 바꾸기';
+    r.onclick = async () => { const n = await askText('SQL 에서 부를 이름', s.name); if (!n || n.trim() === s.name) return; if (!/^[A-Za-z_\u0080-\uffff][\w\u0080-\uffff]*$/.test(n.trim()) || t.srcs.some(y => y !== s && y.name.toLowerCase() === n.trim().toLowerCase())) { toast('겹치지 않게, 글자로 시작하게 적으세요'); return; } s.name = n.trim(); mdbSave(t); dbLoadTables(t); };
+    box.append(r);
+  }
+  const a = pBtn('＋ DB · CSV 넣기', '', () => mdbPick(t)); a.style.margin = '4px 8px 8px'; box.append(a);
+}
+X4('여러 DB 를 한 SQL 로', 'SQLite · MySQL · CSV 를 이름.표 로 함께 조회', openMulti);
+
+/* ===== 다른 AI 검수 (12-16, 서버 gatecheck.py) — 만든 쪽의 말은 안 보고, 맡긴 일 · 바뀐 줄 · 시험 결과로만 ===== */
+function gateModel(v, on) { const s = el('select'); s.setAttribute('aria-label', '검수 모델'); for (const [a, b] of [['', '검수: 기본 모델'], ['haiku', '검수: haiku'], ['sonnet', '검수: sonnet'], ['opus', '검수: opus']]) { const o = el('option', '', b); o.value = a; s.append(o); } s.value = v || ''; s.onchange = () => on(s.value); return s; }
+function gateView(g, byhand) {
+  const d = el('div', 'gt'); d.append(el('div', g.pass ? 'good' : 'bad', (g.pass ? '✔ ' : '✘ ') + (g.err ? '' : '검수 ') + g.brief + (g.n > 1 ? ' · ' + g.n + '번째' : '') + (byhand ? ' · 내가 받음' : '')));
+  if (g.test && !g.test.ok) d.append(el('pre', '', g.test.cmd + '\n' + g.test.out.slice(-3000)));
+  for (const i of g.items) if (!i.ok || !byhand) { const r = el('div', 'k', (i.ok ? '✔ ' : '✘ ') + i.want + (i.why ? ' — ' + i.why : '')); if (!i.ok) r.className = 'bad'; d.append(r); }
+  for (const p of g.problems) { const r = el('div', p.sev === 'low' ? 'k' : 'bad', '● ' + p.path + (p.line ? ':' + p.line : '') + ' ' + p.title + ' — ' + p.why); d.append(r); }
+  return d;
+}
+async function openGate() { const R = localRoot(); if (R) await openPanel('gc' + R.key, '✔ 검수', '다른 AI 검수 — ' + R.name, gcDraw, { R }); }
+function gcDraw(t) {
+  const f = el('div', 'ag-f'), w = el('textarea'), c = el('input'), sc = el('select'), r = el('div'), out = el('div'), K = 'gate::' + t.R.path, sv = store.get(K, {}), gm = gateModel(sv.model, () => {});
+  w.rows = 4; w.placeholder = '무엇을 맡겼나(하려던 일 · 완료 기준) — 이것과 바뀐 줄을 견줘 봅니다'; w.value = sv.want || ''; c.placeholder = '시험 명령(선택) — npm test · pytest -q · vendor/bin/phpunit'; c.value = store.get('gateCmd::' + t.R.path, '');
+  for (const [a, b] of [['work', '커밋 안 한 것'], ['branch', '이 브랜치 전체']]) { const o = el('option', '', b); o.value = a; sc.append(o); } sc.value = sv.scope || 'work';
+  const go = pBtn('검수 시작', '새 claude 가 읽기만 하며 봅니다', async () => { store.set(K, { want: w.value, scope: sc.value, model: gm.value }); store.set('gateCmd::' + t.R.path, c.value); try { await x4('gc.start', { root: t.R.key, want: w.value, scope: sc.value, cmd: c.value, model: gm.value }); } catch (e) { toast(e.message); } load(); });
+  r.append(sc, c, gm, go); f.append(w, r); t.body.append(f, out);
+  const load = async () => {
+    let v; try { v = await x4('gc.view', { root: t.R.key }); } catch (e) { toast(e.message); return; } t.gc = v.state; if (cur !== t) return; go.disabled = v.state === 'running'; out.replaceChildren();
+    if (!v.state) { out.append(el('div', 'tl-more', '고친 쪽(claude 터미널이든 나든)의 설명은 주지 않고, 적은 일과 바뀐 줄만 새 claude 에게 보입니다. 시험이 실패하면 거기서 멈춰 사용량을 아낍니다')); return; }
+    if (v.state === 'running') { out.append(el('div', 'tl-more', '검수 중… ' + v.sec + '초')); return; }
+    const b = el('div', 'pn-r'), m = el('div', 'm'); m.append(gateView(v.res)); b.append(el('span', 'tag ' + (v.res.pass ? 'good' : 'bad'), v.res.pass ? '통과' : '걸림'), m); if (v.res.back) b.append(pBtn('claude 에게 되돌리기', '터미널 claude 입력 칸에 걸린 것을 붙입니다', () => toClaude(v.res.back))); out.append(b);
+  };
+  panelTick(t, 1500, () => { if (t.gc === 'running') load(); }); load();
+}
+X4('다른 AI 검수 — 다 된 것인지 따로 확인', '시험 명령 + 새 claude(읽기만) · 빠진 것·문제를 되돌리기', openGate);
+
+/* ===== GitLab MR (12-16, 서버 gitlab.py) — 목록 · 떨어진 폴더로 열기 · 실패 로그 ===== */
+async function openGitlab() { const R = localRoot(); if (R) await openPanel('gl' + R.key, 'GitLab MR', 'GitLab MR — ' + R.name, glDraw, { R }); }
+function glDraw(t) {
+  const B = t.body, mine = el('label'), ck = el('input'), stat = el('span', 'k', '읽는 중…'); ck.type = 'checkbox'; ck.checked = store.get('glMine', false); ck.onchange = () => { store.set('glMine', ck.checked); load(); }; mine.append(ck, ' 내 것만');
+  const baseK = 'glBase::' + t.R.path, key = pBtn('토큰…', '이 GitLab 서버의 개인 토큰(read_api)', async () => {
+    const b = await askText('GitLab 서버 주소 — 원격과 같은 서버여야 합니다', t.v ? t.v.base : 'https://'); if (!b) return;
+    const k = await askText('개인 액세스 토큰(read_api 권한이면 됩니다)\n이 PC 에만 감춰서 둡니다 — 비워 두고 확인하면 지웁니다', '', { pw: true }); if (k == null) return;
+    try { const v = await x4('gl.key', { base: b, token: k }); store.set(baseK, b.trim()); toast(v.who ? v.who + ' 님으로 이었습니다' : '토큰을 지웠습니다'); load(); } catch (e) { toast(e.message); } });
+  t.bar.append(pBtn('↻', '다시 읽기', () => load()), mine, key, stat);
+  const load = async () => {
+    let v; try { v = t.v = await x4('gl.list', { root: t.R.key, base: store.get(baseK, ''), mine: ck.checked }); } catch (e) { stat.textContent = ''; B.replaceChildren(el('div', 'tl-more', e.message)); return; } if (cur !== t) return;
+    stat.textContent = v.base + ' · ' + v.proj; B.replaceChildren(); if (!v.key) { B.append(el('div', 'tl-more', '이 서버의 토큰이 없습니다 — 위 「토큰…」 에서 넣으세요. 읽기(read_api) 권한이면 되고, 합치거나 글을 쓰지 않습니다' + (/^http:/.test(v.base) ? '. 이 서버는 http 라 토큰이 암호화되지 않고 오갑니다' : ''))); return; }
+    if (v.err) { B.append(el('div', 'tl-more', v.err)); return; } if (!v.list.length) B.append(el('div', 'tl-more', '열린 MR 이 없습니다'));
+    for (const x of v.list) {
+      const r = el('div', 'pn-r'), m = el('div', 'm'), box = el('div'), a = el('a', '', '!' + x.no + ' ' + x.title); a.href = x.url; a.target = '_blank'; a.rel = 'noopener'; m.append(a, el('div', 'k', x.who + ' · ' + x.branch + ' → ' + x.to + ' · ' + (x.at ? new Date(x.at).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) : '')), box);
+      r.append(el('span', 'tag ' + (x.conflict ? 'bad' : x.draft ? '' : 'good'), x.conflict ? '충돌' : x.draft ? '초안' : '열림'), m);
+      r.append(pBtn('검사 보기', 'CI 결과와 실패한 작업의 로그 끝', async e => { const b = e.currentTarget; b.disabled = true; box.replaceChildren(el('div', 'k', '읽는 중…'));
+        try { const d = await x4('gl.see', { root: t.R.key, url: x.url, logs: true }); box.replaceChildren(el('div', d.bad.length ? 'bad' : 'k', d.bad.length ? 'CI 실패 — ' + d.bad.map(z => z.name).join(', ') : d.pending ? 'CI 도는 중' : 'CI 실패 없음')); if (d.conflict) box.append(el('div', 'bad', d.base + ' 와 충돌')); for (const [n, l] of d.logs) box.append(el('div', 'k', n), el('pre', '', l)); for (const s of d.said.slice(-5)) box.append(el('div', 'k', s.who + (s.where ? ' · ' + s.where : '') + ' — ' + s.text.slice(0, 300))); if (d.bad.length || d.conflict) box.append(pBtn('claude 에게 맡기기', '터미널 claude 입력 칸에 로그와 함께 붙입니다', () => toClaude(d.text))); } catch (er) { box.replaceChildren(el('div', 'bad', er.message)); } b.disabled = false; }));
+      r.append(pBtn('폴더로 열기', '떨어진 작업 폴더(git worktree)에 이 MR 을 받습니다 — 지금 폴더는 그대로, 거기서 「올리기」 하면 이 MR 로 올라갑니다', async e => { const b = e.currentTarget; b.disabled = true; try { toast('MR 을 받아 오는 중…'); const q = await task({ act: 'mr', root: t.R.key, base: v.base, no: x.no, title: '!' + x.no + ' ' + x.title }); dirCache = {}; await loadRoots(); const nr = roots.find(z => under(q.path, z.path) && z.kind === 'task'); if (nr) pickRoot(nr); toast('열었습니다 — ' + q.branch); } catch (er) { toast(er.message); } b.disabled = false; }));
+      r.append(pBtn('주소 복사', '메신저 대화의 「PR 지켜보기」 에 붙이면 지켜봅니다', () => navigator.clipboard.writeText(x.url).then(() => toast('복사했습니다 — 메신저 대화 상세의 「PR 지켜보기」 에 붙이세요'), () => {}))); B.append(r);
+    }
+  };
+  load();
+}
+X4('GitLab MR — 목록 · 폴더로 열기 · 실패 로그', '토큰은 이 PC 에만(읽기 권한)', openGitlab);

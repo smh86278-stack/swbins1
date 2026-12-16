@@ -68,6 +68,9 @@ import httpcoll                                           # 12-15 .http 환경 �
 import composerchk                                        # 12-15 composer audit · outdated
 import stancheck                                          # 12-15 4차 ③ PHPStan · Psalm 문제 목록
 import usagemeter                                         # 12-15 4차 ⑪ Claude 구독 한도 미터
+import gitlab                                             # 12-16 GitLab MR
+import gatecheck                                          # 12-16 다른 AI 검수
+import multidb                                            # 12-16 여러 DB 를 한 SQL 로
 import ide4                                               # 12-15 4차 ④~⑮ 작업대 기능 모음(/api/ide/x/<이름>)
 import portwatch                                          # 12-15 작업이 연 포트
 import ccconfig                                           # 12-15 Claude Code 설정(훅·MCP·에이전트)
@@ -1744,15 +1747,24 @@ def ide_terms_close(path):
 def ide_task_action(data):
     """🧰 작업 {act: new, root, title} · {act: merge|drop, root, message, force} · {act: commit, root, message} · {act: push, root}."""
     act = data.get("act")
-    if act == "new":
+    if act in ("new", "mr"):
         r = next((x for x in ide_roots() if x["key"] == data.get("root")), None)
         if not r:
             raise ValueError("작업 폴더 목록에 없는 폴더입니다")
+        at, to = "HEAD", ""
+        if act == "mr":                                   # 12-16 GitLab MR 을 떨어진 폴더로
+            try:
+                to = gitlab.source(r["path"], str(data.get("base") or ""), int(data.get("no") or 0))
+            except RuntimeError as e:
+                raise ValueError(str(e))
+            at = gitlab.fetch(r["path"], int(data["no"]))
         title = re.sub(r"\s+", " ", str(data.get("title") or "")).strip()[:60]
         tid = "ide-" + time.strftime("%m%d-%H%M%S")
-        wt = dnc_extra.wt_add(r["path"], tid)
+        wt = dnc_extra.wt_add(r["path"], tid, at)
         if not wt:
             raise ValueError("작업 공간(git worktree)을 만들지 못했습니다 — git 저장소인지, 커밋이 하나라도 있는지 봐 주세요")
+        if to:                                            # 고쳐서 올리면 새 브랜치가 아니라 그 MR 로
+            gitlab.git(wt["repo"], "config", "branch.%s.dncmr" % wt["branch"], to)
         with IDE_LOCK:
             v = ide_tasks()
             v.append({"id": tid, "title": title or wt["branch"], "base": r["path"], "wt": wt, "at": time.strftime("%Y-%m-%d %H:%M")})
@@ -2063,6 +2075,105 @@ def pr_back(key, w, once=False):
     return w
 
 
+# ----------------------------------------------------------------- 다른 AI 검수 (12-16, gatecheck.py) — 켜 둔 대화의 일이 끝날 때마다
+GATE_PATH = os.path.join(LOCALDATA, "gate.json")     # 대화 key → {on, cmd, model, job(마지막으로 본 작업), tries, state, log[{at, pass, brief, …}]}
+GATE_LOCK = threading.Lock()
+
+
+def gate_load():
+    d = _read_local(GATE_PATH, {})
+    return d if isinstance(d, dict) else {}
+
+
+def gate_put(key, **kw):
+    with GATE_LOCK:
+        d = gate_load()
+        d[key] = dict(d.get(key) or {}, **kw)
+        _write_local(GATE_PATH, d)
+    BOX.version += 1
+    return d[key]
+
+
+def gate_want(t):
+    """검수하는 쪽이 볼 맡긴 일 — 내가 쓴 말만(처음 것과 마지막 다섯), 검수가 되돌린 말은 빼고."""
+    ms = [str(m.get("text") or "").strip() for m in t.get("msgs") or [] if not m.get("bot")]
+    ms = [m for m in ms if m and gatecheck.MARK not in m[:200]]
+    return "\n\n[이어서 한 말]\n".join([ms[0][:6000]] + [m[:1500] for m in ms[1:][-5:]]) if ms else ""
+
+
+def gate_due(t, g):
+    """지금 검수할 작업 — 끝난 수정 작업이고, 되물음·대기 중인 말이 없고, 아직 안 본 것."""
+    if not g.get("on") or t.get("mode") != "write" or t.get("status") != "done" or not t.get("job") or t["job"] == g.get("job") or t.get("ask") or load_held().get(t["key"]):
+        return None
+    j = job_read(t["job"])
+    return j if j and j.get("status") == "done" and os.path.isdir(str(j.get("workdir") or "")) else None
+
+
+def gate_run(t, g, job):
+    key = t["key"]
+    last = next((str(m.get("text") or "") for m in reversed(t.get("msgs") or []) if not m.get("bot")), "")
+    tries = int(g.get("tries") or 0) if gatecheck.MARK in last[:200] else 0      # 사람이 새로 시킨 일이면 처음부터 센다
+    gate_put(key, job=t["job"], state="running", tries=tries, t0=time.time())
+    wd = job["workdir"]
+    try:
+        root = checkpoint.root_of(wd)
+        b, a = (checkpoint._rev(root, checkpoint.ref(job["id"], x)) for x in ("before", "after")) if root else (None, None)
+        if not (a and b):
+            raise ValueError("이 작업의 전후 기록이 없어 검수할 수 없습니다")
+        first = next((x for x in g.get("bases") or [] if x["no"] == tries), None) if tries else None
+        base = (first or {}).get("rev") or b                                     # 되돌려 맡긴 뒤에는 처음 시작한 곳부터 본다
+        diff = gatecheck.selfrev.text(checkpoint._git(root, "-c", "core.quotepath=false", "diff", "--no-color", "--no-ext-diff", "-U6", base, a, timeout=120))
+        if not diff.strip():
+            return gate_put(key, state="")
+        r = gatecheck.look(ide_ai_run, wd, gate_want(t), diff, g.get("cmd") or "", g.get("model") or "")
+    except Exception as e:
+        r, base = {"pass": False, "test": None, "items": [], "problems": [], "err": str(e)[:300]}, ""
+    row = dict(r, at=time.time(), job=t["job"], brief=gatecheck.brief(r), back=False)
+    kw = {"state": "", "tries": 0 if r["pass"] else tries}
+    if not r["pass"] and not r["err"] and gate_load().get(key, {}).get("on"):
+        if tries < gatecheck.TRIES:
+            hold_add({"text": gatecheck.feedback(r)}, t)
+            row["back"], kw["tries"], kw["bases"] = True, tries + 1, [{"no": tries + 1, "rev": base}]
+        else:
+            row["brief"] += " — %d번 고쳐도 안 돼 멈췄습니다. 직접 봐 주세요" % gatecheck.TRIES
+    log("[검수] T%s %s" % (t.get("no"), row["brief"]))
+    return gate_put(key, log=((gate_load().get(key) or {}).get("log") or [])[-9:] + [row], **kw)
+
+
+def gate_loop():
+    time.sleep(20)
+    for k, g in gate_load().items():
+        if g.get("state") == "running":                                          # 메신저가 다시 떠서 끊긴 것 — 다시 본다
+            gate_put(k, state="", job="")
+    while True:
+        try:
+            on = {k: g for k, g in gate_load().items() if g.get("on")}
+            for t in BOX.threads() if on else []:
+                j = gate_due(t, on[t["key"]]) if t["key"] in on else None
+                if j:
+                    gate_run(t, on[t["key"]], j)
+        except Exception:
+            log("검수 실패 — %s" % traceback.format_exc(limit=2))
+        time.sleep(10)
+
+
+def gate_action(data):
+    """{key, on, cmd, model} 켜기·바꾸기 · {key, on: false} 끄기 · {key, now} 마지막 작업을 지금 검수."""
+    t = thread_by_key(str(data.get("key") or ""))
+    if not t or t.get("mode") != "write":
+        raise ValueError("수정 허용 대화에서만 쓸 수 있습니다")
+    cmd = str(data.get("cmd") or "").strip()[:500]
+    if cmd and chat_runner.setup_blocked(cmd):
+        raise ValueError("시험 명령에 지우기·올리기 같은 위험한 것이 있습니다")
+    if data.get("now"):
+        return gate_put(t["key"], on=True, job="")
+    if data.get("on") is False:
+        return gate_put(t["key"], on=False)
+    g = gate_load().get(t["key"]) or {}
+    return gate_put(t["key"], on=True, cmd=cmd, model=data.get("model") if data.get("model") in ("haiku", "sonnet", "opus") else "",
+                    job=g.get("job") or (t.get("job") if t.get("status") == "done" else ""))   # 켜기 전에 끝난 일은 「지금 검수」 로만
+
+
 def pr_loop():
     time.sleep(30)
     while True:
@@ -2090,8 +2201,8 @@ def pr_action(data):
         elif data.get("ack") and key in d:
             d[key]["events"] = []
         elif data.get("ref"):
-            if not dnc_more.pr_parse(data["ref"]):
-                raise ValueError("PR 은 owner/repo#12 또는 https://github.com/owner/repo/pull/12 로 적어 주세요")
+            if not dnc_more.pr_parse(data["ref"]) and not gitlab.parse(data["ref"]):
+                raise ValueError(dnc_more.PR_HOW)
             d[key] = pr_check(key, {"ref": str(data["ref"]).strip()})
         elif "auto" in data and key in d:
             if data["auto"]:
@@ -3499,6 +3610,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if u.path == "/httpcode.js":                                                 # 🧰 작업대 요청 ↔ 코드(12-15)
             with open(os.path.join(RES, "httpcode.js"), "rb") as f:
                 return self._send(200, f.read(), "text/javascript; charset=utf-8")
+        if u.path == "/gqlhttp.js":                                                  # 🧰 .http 의 GraphQL·WebSocket(12-16)
+            with open(os.path.join(RES, "gqlhttp.js"), "rb") as f:
+                return self._send(200, f.read(), "text/javascript; charset=utf-8")
         if u.path == "/ide4.js":                                                     # 🧰 작업대 4차 기능 화면(12-15)
             with open(os.path.join(RES, "ide4.js"), "rb") as f:
                 return self._send(200, f.read(), "text/javascript; charset=utf-8")
@@ -3862,6 +3976,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
             key = (parse_qs(u.query).get("key") or [""])[0]
             d = pr_load()
             return self._send(200, {"watch": d.get(key)} if key else {"counts": {k: len(v.get("events") or []) for k, v in d.items()}})
+        if u.path == "/api/gate":                                                   # 12-16 다른 AI 검수 — 대화 하나 · 전체(상태만)
+            key = (parse_qs(u.query).get("key") or [""])[0]
+            d = gate_load()
+            return self._send(200, {"gate": d.get(key)} if key else {"all": {k: "run" if v.get("state") == "running" else "" if not v.get("log") else "ok" if v["log"][-1]["pass"] else "back" if v["log"][-1].get("back") else "bad" for k, v in d.items() if v.get("on")}})
         if u.path == "/api/more":                                                   # 넷째 묶음 — 절전 막기 상태 · 규칙 제안
             return self._send(200, dict(rules_info(), awake=AWAKE.info()))
         if u.path == "/api/setup":
@@ -3927,6 +4045,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self._send(200, thread_leftovers(data, bool(data.get("kill"))))
             if u.path == "/api/worktrees":                                          # C22 작업 공간 지우기 {job, force}
                 return self._send(200, worktree_cleanup(data))
+            if u.path == "/api/gate":
+                try:
+                    return self._send(200, {"gate": gate_action(data)})
+                except ValueError as e:
+                    return self._send(400, {"error": str(e)})
             if u.path == "/api/pr":                                                 # D14 {key, ref} · {key, clear} · {key, ack} · {key, now}
                 return self._send(200, pr_action(data))
             if u.path == "/api/ide":                                                # 🧰 작업대 켜기·끄기 {on}
@@ -3966,6 +4089,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     return self._send(403, {"error": "작업대가 꺼져 있습니다 — 메신저 설정에서 켜 주세요"})
                 try:
                     kind = str(data.get("kind") or "sqlite")
+                    if kind == "multi":                                         # 12-16 여러 DB 한 SQL {srcs:[{name, kind, root, path | conn}], sql | tables} — 읽기만
+                        if data.get("tables"):
+                            return self._send(200, {"tables": multidb.tables(data.get("srcs"), ide_root)})
+                        if data.get("write") or not data.get("sql"):
+                            raise ValueError("여러 DB 를 묶을 때는 읽기만 됩니다")
+                        return self._send(200, multidb.query(data.get("sql"), data.get("srcs"), ide_root))
                     rp = ide_root(data.get("root")) if kind == "sqlite" else ""
                     conn = data.get("conn") if kind == "mysql" else None
                     if data.get("tables"):
@@ -4273,7 +4402,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     if u.path == "/api/ide/http":
                         log("[작업대] http %s %s" % (data.get("method"), str(data.get("url"))[:120]))
                         r = ide.http_send(data.get("method"), data.get("url"), data.get("headers") or {}, data.get("body"))
-                        if not r.get("cut"):                                        # 12-15 ④-2 응답 모양 — 지난번과 달라진 것
+                        g = data.get("gql")                                         # GraphQL 은 주소가 하나라 연산 이름마다 따로 본다(이름이 없으면 안 봄)
+                        if g is not None:
+                            if g and not r.get("cut"):
+                                r["shape"] = SHAPES.observe("GRAPHQL", str(data.get("url")).split("?")[0].rstrip("/") + "/" + re.sub(r"\W", "", str(g))[:80], r.get("status"), r.get("body"), r.get("type") or "", ".http")
+                        elif not r.get("cut"):                                      # 12-15 ④-2 응답 모양 — 지난번과 달라진 것
                             r["shape"] = SHAPES.observe(data.get("method"), data.get("url"), r.get("status"), r.get("body"), r.get("type") or "", ".http")
                         return self._send(200, r)
                     if data.get("stop"):
@@ -4464,6 +4597,8 @@ def main():
     threading.Thread(target=lambda: ide4_get().agents.loop(ide_on), daemon=True, name="agents").start()   # 4차 ⑦ 예약 에이전트 — 정해 둔 것이 없으면 할 일 없음
     mcp_setup()                                                                # 12-15 ④-1 D&C 도구 토큰·설정 파일
     PORTS.start()                                                              # 12-15 작업이 연 포트   # 12-15 세션 본문 색인(1분마다 늘어난 부분만)   # 12-15 창·앱 사용 시간(설정에서 켰을 때만 기록)
+    gitlab.KEYS = gitlab.Keys(os.path.join(LOCALDATA, "gitlab-keys.json"), protect_secret, unprotect_secret)
+    threading.Thread(target=gate_loop, daemon=True, name="gate").start()    # 다른 AI 검수 — 켜 둔 대화가 없으면 할 일 없음
     threading.Thread(target=pr_loop, daemon=True, name="pr").start()        # PR 지켜보기 — 걸어 둔 대화가 없으면 할 일 없음   # 일하는 동안 절전 막기(스레드 하나에서만 켜고 끈다)
     RUNNER.start()                                   # 꺼져 있으면 아무것도 하지 않는다(설정만 가끔 본다)
     log("D&C 메신저 시작 — http://127.0.0.1:%d/" % PORT)

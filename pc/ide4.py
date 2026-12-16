@@ -3,21 +3,29 @@
 chat.py 는 Ide4(...) 를 하나 만들고 handle(이름, 값) 만 부른다(작업대 켜짐·토큰 검사는 chat.py 가 먼저 한다).
 """
 import os
+import re
 import secrets
+import threading
 import time
 
 import agenttask
 import covread
 import cronmon
 import depgraph
+import gatecheck
+import gitlab
 import ide
 import idehooks
 import lochist
+import phpact
 import phpfix
 import phpfw
 import phpindex
 import phpsql
+import phpver
+import wsclient
 import plantask
+import prback
 import procs
 import rectorprev
 import remote
@@ -41,6 +49,10 @@ class Ide4:
         self.php = phpindex.Php(os.path.join(localdata, "phpindex"), log)
         self.pfix = phpfix.Fix(self.php)
         self.fw = phpfw.Fw()
+        self.live = phpact.Live()
+        self.gates, self.blocked = {}, blocked                  # 폴더 → 다른 AI 검수
+        self.ws = wsclient.Hub()
+        self.pv = phpver.Check(self._php_mine)
         self.sqs = {}                                          # SQL 이 볼 DB 구조 id → {tables, rels} (암호는 남기지 않는다)
         self.agents = agenttask.Agents(os.path.join(localdata, "agents"), ai, log)
         self.plans = plantask.Plans(os.path.join(localdata, "plans"), ai, log, self.agents.limits)
@@ -261,9 +273,45 @@ class Ide4:
         self.plans.tick()                                      # 한도가 풀렸으면 기다리던 것을 시작
         return self.plans.view(self.root(d))
 
+    def _check(self, c):
+        if isinstance(c, dict) and self.blocked(str(c.get("cmd") or "")):
+            raise ValueError("시험 명령에 지우기·올리기 같은 위험한 것이 있습니다")
+        return c
+
+    # ------------------------------------------------------ 다른 AI 검수 (gatecheck.py, 12-16) — 지금 폴더에서 바꾼 것
+    def do_gc_start(self, d):
+        r, want = self.root(d), str(d.get("want") or "").strip()
+        if not want:
+            raise ValueError("무엇을 맡겼는지(또는 하려던 일) 적어 주세요")
+        self._check(d)
+        if self.gates.get(r, {}).get("state") == "running":
+            raise ValueError("이미 검수하고 있습니다")
+        at = "HEAD" if d.get("scope") != "branch" else selfrev.base_of(r)[1]
+        if not at or selfrev.git(r, "rev-parse", "HEAD")[0]:
+            raise ValueError("git 저장소가 아니거나 비교할 기준 브랜치를 못 찾았습니다")
+        g = self.gates[r] = {"state": "running", "t": time.time(), "want": want, "res": None}
+
+        def go():
+            try:
+                diff = selfrev.git(r, "diff", "--relative", "--no-ext-diff", "--no-color", "-U6", at)[1]
+                for p in selfrev.git(r, "ls-files", "-o", "--exclude-standard", "-z")[1].split("\0")[:200]:
+                    if p and not selfrev.skip(p):              # 아직 git 이 모르는 새 파일
+                        diff += selfrev.git(r, "diff", "--no-index", "--no-color", "-U6", "--", os.devnull, p)[1]
+                v = gatecheck.look(self.ai, r, want, diff, str(d.get("cmd") or "").strip(), str(d.get("model") or ""))
+            except Exception as e:  # noqa: BLE001
+                v = {"pass": False, "test": None, "items": [], "problems": [], "err": str(e)[:300]}
+            g.update(state="done", res=dict(v, brief=gatecheck.brief(v), back="" if v["pass"] or v["err"] else gatecheck.feedback(v)), sec=int(time.time() - g["t"]))
+            self.log("[작업대] 다른 AI 검수 — %s" % g["res"]["brief"])
+        threading.Thread(target=go, daemon=True, name="gate").start()
+        return g
+
+    def do_gc_view(self, d):
+        g = self.gates.get(self.root(d))
+        return dict(g, sec=g.get("sec") or int(time.time() - g["t"])) if g else {"state": ""}
+
     def do_pl_start(self, d):
         picks = [int(n) for n in d.get("picks") or []]
-        pid = self.plans.start(self.root(d), d.get("title"), str(d.get("text") or "")[:200000], picks, d.get("par"), d.get("model") or "", d.get("extra") or "")
+        pid = self.plans.start(self.root(d), d.get("title"), str(d.get("text") or "")[:200000], picks, d.get("par"), d.get("model") or "", d.get("extra") or "", self._check(d.get("check")))
         return dict(self.plans.view(self.root(d)), id=pid)
 
     def do_pl_act(self, d):
@@ -272,7 +320,7 @@ class Ide4:
             return self.plans.diff(pid, n)
         if act == "clash":
             return {"list": self.plans.clash(pid)}
-        fn = {"again": lambda: self.plans.again(pid, n, d.get("note")), "stop": lambda: self.plans.stop(pid, n), "gather": lambda: self.plans.gather(pid), "drop": lambda: self.plans.drop(pid)}.get(act)
+        fn = {"again": lambda: self.plans.again(pid, n, d.get("note")), "stop": lambda: self.plans.stop(pid, n), "gather": lambda: self.plans.gather(pid), "accept": lambda: self.plans.accept(pid, n), "drop": lambda: self.plans.drop(pid)}.get(act)
         if not fn:
             raise ValueError("모르는 act")
         fn()
@@ -369,10 +417,100 @@ class Ide4:
 
     # ------------------------------------------------------ Laravel·Symfony 의 문자열 이름 (phpfw.py)
     def do_fw_scan(self, d):
-        return self.fw.scan(self.root(d), str(d.get("path") or ""), str(d.get("text") or ""))
+        r, path, text = self.root(d), str(d.get("path") or ""), str(d.get("text") or "")
+        v = self.fw.scan(r, path, text)
+        x = self.php.index(r)
+        if v["kind"] == "laravel" and x.state == "on" and len(text) <= 3_000_000 and ("wire:" in text or "Route::" in text):   # 문자열·화면에서 부르는 메서드(12-16)
+            a = phpact.scan(r, path, text, x.refresh(), self.live)
+            v = dict(v, links=v["links"] + a["links"], probs=v["probs"] + a["probs"])
+        return v
 
     def do_fw_complete(self, d):
-        return self.fw.complete(self.root(d), str(d.get("path") or ""), str(d.get("text") or ""), int(d.get("off") or 0))
+        r, x = self.root(d), self.php.index(self.root(d))
+        a = phpact.complete(r, str(d.get("path") or ""), str(d.get("text") or ""), int(d.get("off") or 0), x, self.live) if x.state == "on" else None
+        return a or self.fw.complete(r, str(d.get("path") or ""), str(d.get("text") or ""), int(d.get("off") or 0))
+
+    # ------------------------------------------------------ GitLab MR (gitlab.py, 12-16) — 읽기만. 폴더로 열기는 chat.py ide_task_action act=mr
+    def do_gl_list(self, d):
+        r = self.root(d)
+        m = gitlab.remote(r)
+        base = re.sub(r"/+$", "", str(d.get("base") or "")).lower() or m["base"]
+        if not re.fullmatch(r"https?://[^/\s@]+", base) or base.split("//")[1].split(":")[0] != m["base"].split("//")[1].split(":")[0]:
+            raise ValueError("서버 주소는 이 저장소의 원격과 같은 곳이어야 합니다(http://… 나 https://…)")
+        out = dict(m, base=base, key=bool(gitlab.KEYS and gitlab.KEYS.has(base)), list=[], err="")
+        if out["key"]:
+            try:
+                out["list"] = gitlab.mrs(r, base, "mine" if d.get("mine") else "")
+            except RuntimeError as e:
+                out["err"] = str(e)
+        return out
+
+    def do_gl_key(self, d):
+        base, tok = re.sub(r"/+$", "", str(d.get("base") or "")).lower(), str(d.get("token") or "").strip()
+        if not re.fullmatch(r"https?://[^/\s@]+", base):
+            raise ValueError("서버 주소가 이상합니다")
+        if tok:
+            who = gitlab.call(base, "user", token=tok)            # 되는 토큰만 남긴다
+        gitlab.KEYS.put(base, tok)
+        self.log("[작업대] GitLab 토큰 %s — %s" % ("저장" if tok else "지움", base))
+        return {"ok": True, "who": (who.get("name") or who.get("username")) if tok else ""}
+
+    def do_gl_see(self, d):
+        """MR 하나 자세히 — 검사·충돌·말, 실패한 작업의 로그 끝."""
+        ref = str(d.get("url") or "")
+        if not gitlab.parse(ref):
+            raise ValueError("MR 주소가 아닙니다")
+        cur = prback.look(ref)
+        lg = prback.logs(ref, cur["bad"]) if d.get("logs") else []
+        return dict(cur, logs=lg, text=prback.prompt(ref, cur, {"ci": cur["bad"], "conflict": cur["conflict"], "said": []}, lg) if d.get("logs") else "")
+
+    # ------------------------------------------------------ WebSocket (wsclient.py, 12-16)
+    def do_ws_open(self, d):
+        self.log("[작업대] WebSocket %s" % str(d.get("url"))[:120])
+        return self.ws.open(d)
+
+    def do_ws_view(self, d):
+        return self.ws.view(d.get("id"), d.get("since"))
+
+    def do_ws_send(self, d):
+        self.ws.get(d.get("id")).send(str(d.get("text") or ""))
+        return {"ok": True}
+
+    def do_ws_close(self, d):
+        self.ws.get(d.get("id")).close()
+        return {"ok": True}
+
+    def do_ws_once(self, d):
+        return self.ws.once(d)
+
+    # ------------------------------------------------------ 그림 diff (12-16)
+    def do_im_pair(self, d):
+        return ide.image_pair(self.root(d), str(d.get("path") or ""), str(d.get("ref") or "HEAD"))
+
+    # ------------------------------------------------------ PHP 버전 검사 (phpver.py, 12-16)
+    def _php_mine(self, root):
+        """이 폴더(또는 vendor)가 직접 만든 함수인가 — 색인이 있을 때만."""
+        x = self.php.index(root)
+        return lambda n: x.state == "on" and any(m["file"] != phpindex.BUILTIN for m in x.fns.get(n, []))
+
+    def do_pv_one(self, d):
+        r, hi = self.root(d), str(d.get("hi") or "")
+        return {"list": phpver.one(str(d.get("text") or ""), phpver.project(r), hi if hi in phpver.VERS else phpver.TOP, self._php_mine(r))}
+
+    def do_pv_start(self, d):
+        self.pv.start(self.root(d), str(d.get("hi") or ""))
+        return self.pv.view(self.root(d))
+
+    def do_pv_view(self, d):
+        return self.pv.view(self.root(d))
+
+    def do_pv_fix(self, d):
+        r = self.root(d)
+        self.lh.touch(r)
+        self.lh.scan(r)                                        # 바뀌기 전 내용을 로컬 이력에
+        v = self.pv.fix(r, str(d.get("rule") or ""), os.path.join(self.localdata, "ide-backup"))
+        self.log("[작업대] PHP 버전 검사 고침 %s — %d곳 · 파일 %d" % (d.get("rule"), v["n"], v["files"]))
+        return v
 
     def do_ph_callers(self, d):
         return self.php.callers(self.root(d), d)

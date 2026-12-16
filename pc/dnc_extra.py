@@ -109,7 +109,7 @@ def wt_strip(text):
     return (WT_MARK.sub("", s).rstrip(), True) if WT_MARK.search(s) else (s, False)
 
 
-def wt_add(folder, job_id):
+def wt_add(folder, job_id, at="HEAD"):
     """<저장소>/../.dnc-wt/<작업> 에 dnc/<작업> 브랜치로 worktree → {repo, path, branch, workdir} 또는 None(저장소 아님·실패)."""
     if not ID_RE.fullmatch(str(job_id or "")):
         return None
@@ -120,7 +120,7 @@ def wt_add(folder, job_id):
     path = os.path.join(os.path.dirname(root), ".dnc-wt", str(job_id))
     branch = "dnc/%s" % job_id
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    code, _o, err = _run(["git", "-C", root, "worktree", "add", "-b", branch, path, "HEAD"], timeout=300)
+    code, _o, err = _run(["git", "-C", root, "worktree", "add", "-b", branch, path, at], timeout=300)
     if code != 0:
         return None
     rel = os.path.relpath(os.path.normpath(folder), root)

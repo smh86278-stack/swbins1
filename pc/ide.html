@@ -20,6 +20,7 @@ apply();setInterval(apply,60000);if(mq&&mq.addEventListener)mq.addEventListener(
 <script src="/vendor/xterm/xterm.js"></script>
 <script src="/vendor/xterm/addon-fit.js"></script>
 <script src="/httpcode.js"></script>
+<script src="/gqlhttp.js"></script>
 <style>
 /* 작업대 — 메신저와 같은 「책등」 색(ui.html 의 :root 값을 옮김). 오른쪽 세로 책등에 「작업대」 */
 @font-face{font-family:"Sunflower";src:url(/sunflower-medium-ks.woff2) format("woff2");font-display:swap}
@@ -258,6 +259,10 @@ main{grid-row:2;display:grid;grid-template-rows:32px minmax(0,1fr) auto;min-widt
 .ph-back{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.18);display:flex;justify-content:center;align-items:flex-start;padding-top:12vh} .ph-pick{width:min(680px,92vw);max-height:64vh;display:flex;flex-direction:column;gap:6px;background:var(--solid);color:var(--text);border:1px solid var(--line);padding:10px;font-size:13px} .ph-pick>input{font:inherit;padding:5px 8px;background:var(--bg);color:inherit;border:1px solid var(--line)} .ph-ls{overflow:auto} .ph-i{display:flex;gap:10px;align-items:baseline;padding:4px 8px;cursor:pointer} .ph-i.on,.ph-i:hover{background:var(--hover,rgba(0,0,0,.07))} .ph-i .m{font-family:var(--mono);white-space:nowrap} .ph-i .k{color:var(--muted);font-size:11.5px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .ph-ft{display:flex;justify-content:flex-end;gap:6px} .ph-me{font-weight:600} .ph-tw{width:18px;border:0;background:none;color:inherit;cursor:pointer;padding:0;font:inherit}
 .pn-body{overflow:auto;padding:4px 0 20px} .pn-h{padding:8px 12px 2px;font:600 12.5px var(--mono);border-top:1px solid var(--line);display:flex;gap:8px;align-items:center} .pn-h .g{flex:1} .pn-r{display:flex;gap:10px;align-items:baseline;padding:3px 12px 3px 20px;font-size:12.5px} .pn-r[title]{cursor:pointer} .pn-r:hover{background:var(--hover,rgba(0,0,0,.05))} .pn-r .m{flex:1;min-width:0;overflow-wrap:anywhere} .pn-r .n{font:12px var(--mono);color:var(--muted);white-space:nowrap} .pn-r .k,.pn-h .k{color:var(--muted);font-weight:normal;font-size:11.5px}
 .pr-body a{color:inherit;font:12px var(--mono)} .pr-body{display:flex;flex-direction:column;overflow:hidden!important;padding-bottom:0} .pr-body>div:first-child{overflow:auto;max-height:52%;flex:none} .pr-log{flex:1;overflow:auto;margin:0;min-height:80px;font:12px/1.5 var(--mono)} .pr-log .bad,.pr-err{color:#b3412f!important} .pr-log .k{color:var(--muted)} .pn-r.on{box-shadow:inset 3px 0 0 var(--accent,#a86f13);background:var(--hover,rgba(0,0,0,.05))} .pr-stale{color:#a86f13} .pr-err{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ib[aria-pressed=true]{background:var(--sel);font-weight:600} .pn-r .m a{color:var(--accent)} .gt pre,.pn-r .m pre{font:12px/1.5 Consolas,D2Coding,monospace;white-space:pre-wrap;word-break:break-all;max-height:260px;overflow:auto;margin:4px 0} .m .bad{color:var(--bad)} .m .good{color:var(--ok,inherit)}
+.pv-l{display:flex;gap:8px;padding:2px 0;cursor:pointer;font-size:12px} .pv-l code{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0} .pv-l:hover{text-decoration:underline}
+.im-w{position:relative;margin:12px;display:inline-block;background:repeating-conic-gradient(#8883 0 25%,transparent 0 50%) 0 0/16px 16px;outline:1px solid var(--line)} .im-w img,.im-w canvas{display:block;max-width:none} .im-w .ov{position:absolute;left:0;top:0} .im-2{display:flex;gap:4px;flex-wrap:wrap;align-items:flex-start} .im-bar{position:absolute;top:0;bottom:0;width:2px;background:#b3412f;pointer-events:none}
+.ws-l{display:flex;gap:8px;padding:3px 10px;font:12px/1.5 Consolas,D2Coding,monospace;border-bottom:1px solid var(--line)} .ws-l pre{margin:0;white-space:pre-wrap;word-break:break-all;flex:1;min-width:0} .ws-l.out{opacity:.75} .ws-in{display:flex;gap:6px;padding:8px 10px;position:sticky;bottom:0;background:var(--bg)} .ws-in textarea{flex:1;min-height:44px;resize:vertical}
 .tag{font-size:11px;padding:0 5px;border:1px solid var(--line);white-space:nowrap} .tag.del,.tag.bad{color:#b3412f;border-color:#b3412f} .tag.new,.tag.good{color:var(--gadd);border-color:var(--gadd)} .tag.warn{color:#a86f13;border-color:#c58a2c} .pn-t{padding:8px 12px;font-size:12.5px;white-space:pre-wrap;overflow-wrap:anywhere} .pn-t.err{color:#b3412f}
 #stView{position:absolute;inset:0;display:grid;grid-template-rows:auto minmax(0,1fr);background:var(--solid)} #stView[hidden]{display:none} #stView .lbar{flex-wrap:wrap} #stView .lbar>b{flex:none;white-space:nowrap} #stStat{color:var(--muted);font-size:12px} #stLv{width:4.5em;flex:none!important} #stQ{width:16em}
 #stList{overflow:auto;padding:4px 0} .st-f{display:flex;gap:8px;align-items:center;padding:6px 10px 2px;font:600 12.5px var(--mono);border-top:1px solid var(--line)} .st-f .p{flex:1} .st-f .k,.st-p .k{color:var(--muted);font-weight:normal;font-size:11.5px}
@@ -568,7 +573,7 @@ header .ib,header a.ib,.tbar .ib,#hunkBar .ib{white-space:nowrap;flex:none}
     <tr><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>S</kbd> · <kbd>Ctrl</kbd>+<kbd>,</kbd></td><td>설정 — 글꼴·크기·줄 바꿈·미니맵·저장 때 정리, 저장소의 <code>.editorconfig</code> 따르기</td></tr>
     <tr><td>로그</td><td>명령 찾기 → 「로그 보기」 또는 트리에서 .log 열기. 1초마다 새 줄을 따라감(위로 올리면 멈춤) · 오류·경고 거르기(오른쪽 클릭 = 그것만) · 낱말 -빼기 /정규식/ · 「＋ 파일」로 여러 파일을 시각 순서로 합쳐 봄 · 줄을 누르면 「AI 에 묻기」(작업 폴더 코드를 읽어 원인) · 파일:줄 은 눌러서 열기. 볼 수 있는 곳은 넣어 둔 파일·폴더와 작업 폴더 안</td></tr>
     <tr><td>Mock API</td><td>명령 찾기 → 「Mock API」. 127.0.0.1:포트 에 가짜 API — 규칙마다 메서드·경로(<code>/users/:id</code> · <code>/files/*</code>)·조건 글자·상태·헤더·본문·지연·일부러 오류(%)·웹훅. 본문 틀 <code>{{params.id}} {{query.x}} {{body.a.b}} {{header.X}} {{now}} {{ts}} {{uuid}} {{rand 1 100}} {{seq}}</code>. 맞는 규칙이 없으면 「넘겨줄 곳」(진짜 서버)으로, 비우면 404. 받은 요청은 오른쪽에 — 눌러서 「규칙으로 만들기」·「.http 로 복사」. .http 로 보낸 응답은 명령 「Mock — 마지막 .http 응답으로 규칙 만들기」. 메신저를 다시 켜면 꺼진 채로</td></tr>
-    <tr><td>DB</td><td>트리에서 .db·.sqlite 파일을 열면 DB 보기(표 목록·열·SQL Ctrl+Enter·CSV 복사). 읽기 전용이 기본 — 「쓰기 허용」을 켜야 바뀜. MySQL 은 명령 찾기 → 「DB — MySQL 연결」(pymysql 필요, 암호는 저장 안 함)</td></tr>
+    <tr><td>DB</td><td>트리에서 .db·.sqlite 파일을 열면 DB 보기(표 목록·열·SQL Ctrl+Enter·CSV 복사). 읽기 전용이 기본 — 「쓰기 허용」을 켜야 바뀜. MySQL 은 명령 찾기 → 「DB — MySQL 연결」(pymysql 필요, 암호는 저장 안 함). <b>여러 DB 한 번에</b> — 명령 찾기 「여러 DB」: SQLite·MySQL·CSV 를 이름을 붙여 놓고 한 SQL 로 JOIN(읽기만, MySQL 은 쓰인 열만 20만 줄까지)</td></tr>
     <tr><td><kbd>Shift</kbd>+<kbd>F9</kbd> · <kbd>F5</kbd></td><td>디버그 — 지금 .py 파일(없으면 마지막). 처음이면 debugpy 설치를 묻습니다. 중단점은 줄 번호 옆을 누르거나 <kbd>Ctrl</kbd>+<kbd>F8</kbd> · <kbd>F9</kbd>, 오른쪽 클릭이면 조건. 디버그 중에는 <kbd>F9</kbd>·<kbd>F5</kbd> 계속 · <kbd>F8</kbd>·<kbd>F10</kbd> 다음 줄 · <kbd>F7</kbd>·<kbd>F11</kbd> 들어가기 · <kbd>Shift</kbd>+<kbd>F8</kbd>·<kbd>Shift</kbd>+<kbd>F11</kbd> 나오기 · <kbd>Ctrl</kbd>+<kbd>F2</kbd>·<kbd>Shift</kbd>+<kbd>F5</kbd> 멈추기. 오른쪽 「디버그」(<kbd>Alt</kbd>+<kbd>5</kbd>)에 호출 스택·변수·지켜보기·평가, 멈춘 동안 낱말에 마우스를 올리면 값, <kbd>Alt</kbd>+<kbd>F8</kbd> 고른 식 평가</td></tr>
     <tr><td><kbd>Shift</kbd>+<kbd>F10</kbd> · <kbd>Ctrl</kbd>+<kbd>F5</kbd></td><td>실행 — 마지막 실행 구성(위 「▶」 단추). <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>F10</kbd> 고르기·만들기(package.json·composer 추천), <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F10</kbd> 지금 파일(테스트 파일이면 테스트). 터미널의 <b>파일:줄</b>을 누르면 그 줄로</td></tr>
     <tr><td>테스트 탭</td><td>unittest · pytest · phpunit 결과를 나무로 — 실패한 것 먼저, 두 번 누르면 그 줄, 「실패만 다시」</td></tr>
@@ -580,9 +585,13 @@ header .ib,header a.ib,.tbar .ib,#hunkBar .ib{white-space:nowrap;flex:none}
     <tr><td>세션 지도</td><td>명령 찾기 「세션 지도」 — 최근 claude 세션마다 이 저장소(작업 공간 포함)에서 고친 파일, 둘 이상이 같이 고친 파일 ⚠, 「합쳐 보기」로 작업 공간(worktree)끼리 합치면 부딪칠 파일을 미리(git merge-tree — 실제로 합치지 않고 커밋 안 한 것까지 봄). 세션 기록의 Edit·Write 만 셉니다(Bash 로 바꾼 것은 안 보임)</td></tr>
     <tr><td>Claude 한도</td><td>아래 상태 줄의 「5시간 37% · 한 주 42%」 — 구독 한도를 얼마나 썼는지, Claude Code 가 알려 주는 값 그대로(작업대 터미널 claude 의 상태 줄과 AI 기능 응답에서 읽음, 따로 묻지 않아 사용량을 더 쓰지 않음). 풀리기 전에 다 찰 속도면 ⚠. 누르면 ◔ 탭 — 풀리는 시각·시간당 속도·지난 7일. 내 상태 줄 설정은 그대로 나옵니다</td></tr>
     <tr><td>병렬 할 일</td><td>명령 찾기 「병렬 할 일」 — 할 일 목록(붙여 넣기 · 「스펙 문서」의 할 일 · claude 계획 검토 창의 「나눠서 동시에」)을 하나씩 떨어진 작업 공간의 claude 에게 동시에(1~4개). 「먼저: 1」 이 있으면 그 결과 위에서 차례로, 같은 파일을 고칠 일은 시작 전에 알림. 끝나면 일마다 diff, 서로 부딪치는 것 미리 보기, 「하나로 모으기」(새 브랜치 <code>dnc/plan-…</code>, 지금 폴더는 그대로) → 보고 합치기. 파일 고치기만 되고 명령·push 는 없음</td></tr>
+    <tr><td>다른 AI 검수</td><td>만든 쪽이 「다 했다」 고 해도, 시험 명령과 <b>새로 연 claude</b>(읽기 도구만)가 둘 다 통과시켜야 끝으로 칩니다. 검수하는 쪽에는 만든 쪽의 설명을 안 보여 주고 맡긴 일(완료 기준)과 바뀐 줄만 줍니다. 명령 찾기 「다른 AI 검수」 — 지금 폴더에서 바꾼 것을 보고, 걸린 것은 「claude 에게 되돌리기」. 「병렬 할 일」 에서는 기본으로 켜져 있고, 걸리면 두 번까지 되돌려 고치게 한 뒤 그래도 안 되면 「검수에 걸림」(보고 「그래도 받기」 가능). 메신저의 수정 대화는 상세 → 「다른 AI 검수」. 시험이 실패하면 claude 를 부르지 않습니다. 검수마다 사용량을 씁니다</td></tr>
+    <tr><td>GitLab MR</td><td>명령 찾기 「GitLab MR」 — 지금 폴더 원격(origin)의 열린 MR 목록·충돌·초안. 「검사 보기」 는 실패한 작업의 로그 끝과 안 풀린 댓글, 「폴더로 열기」 는 그 MR 을 떨어진 작업 폴더(worktree)에 받아 지금 폴더를 그대로 두고 봅니다 — 거기서 고쳐 「올리기」 하면 그 MR 로 올라갑니다(포크에서 온 MR 은 새 브랜치로). MR 주소를 메신저 대화의 「PR·MR 지켜보기」 에 넣으면 CI 실패·충돌을 되돌려 맡깁니다. 토큰(read_api)은 「토큰…」 입력 창으로만 받아 이 PC 에 감춰 두고, 합치거나 글을 쓰지 않습니다. 자체 서버(http·포트)도 됩니다</td></tr>
+    <tr><td>PHP 버전 검사</td><td>명령 찾기 「PHP 버전 검사」 — composer.json 의 <code>php</code> 범위를 기준으로, 낮은 쪽에 없는 문법·함수와 높은 쪽(8.6 까지)에서 사라졌거나 deprecated 인 것을 줄마다. 편집기에는 밑줄로. polyfill 이 있거나 <code>function_exists</code> 로 감싼 것은 뺍니다</td></tr>
+    <tr><td>그림 비교</td><td>바뀐 그림 파일을 바뀜 탭에서 누르면 그 전 ↔ 지금을 나란히 · 밀기 · 겹치기 · 다른 점(다른 자리와 %)으로</td></tr>
     <tr><td>의존성 그래프</td><td>명령 찾기 「의존성 그래프」 — PHP·JS/TS·파이썬 파일이 서로 무엇을 쓰는지 폴더끼리 그림으로(선·칸을 누르면 그 자리 목록), <b>순환</b>(가장 짧은 고리와 그 줄), <b>계층 규칙</b>(<code>.claude/layers.json</code> — 견본은 지금 모습 그대로, 허용을 줄이면 어긴 줄이 나옴), <b>영향</b> — 지금 파일·커밋 안 한 파일을 바꾸면 어디까지 번지는지와 돌려 볼 테스트. 글만 읽으므로 동적 호출(<code>new $x</code>·<code>include $f</code>)은 안 나옵니다</td></tr>
     <tr><td>리팩터링 미리 보기</td><td><b>이름 바꾸기</b> — 이름 위에서 오른쪽 단추 「이름 바꾸기 미리 보기」(<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F6</kbd>): 바뀔 곳을 파일별로 보고 골라서. 언어 서버가 찾은 곳은 체크되어 있고, 글자만 같은 곳(문자열·주석·동적 호출)은 「글자만」으로 따로 — 보고 체크. <b>Rector</b> — 명령 찾기 「Rector 미리 보기」: 작업 폴더의 rector(vendor/bin)와 <code>rector.php</code> 로 먼저 diff 만 보고 고른 파일만 적용(그 전 내용은 로컬 이력에). 없으면 <code>composer require --dev rector/rector</code></td></tr>
-    <tr><td>PHP 깊이</td><td>작업 폴더의 PHP 를 이 PC 의 php 로 글만 읽어 색인합니다(코드를 돌리지 않음). <b>구현·재정의로 가기</b> <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> · <b>부모 쪽 정의</b> <kbd>Ctrl</kbd>+<kbd>U</kbd> · <b>클래스 계층</b>(명령 찾기) · <b>호출 계층</b> <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>H</kbd>. 줄 위의 「↑ 부모 · ↓ 구현 3」 을 눌러도 갑니다. <b>이름 바꾸기</b>(<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F6</kbd>)는 인터페이스·부모·재정의를 같이 바꾸고, 이름만 같은 다른 클래스의 것은 빼며, 변수 타입을 모르는 자리는 「이름만 같은 곳」 으로 따로 보여 줍니다. 클래스면 파일 이름도. vendor 와 이어진 이름은 바꾸지 않습니다. <b><kbd>Alt</kbd>+<kbd>Enter</kbd></b> — 모르는 클래스에 <code>use</code> 넣기 · 빠진 메서드 구현 · 없는 메서드·속성 만들기 · 생성자 · getter/setter · PHPDoc · use 정리(<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>O</kbd>) · 부모 메서드 다시 적기(<kbd>Ctrl</kbd>+<kbd>O</kbd>). 부르는 자리 앞의 흐린 글은 인자 이름(명령 찾기에서 끄기). <b>PHP 안의 SQL</b> — 문자열·heredoc 속 SQL 을 색칠하고, 아래 상태 줄 「SQL — DB 고르기」 로 DB 를 고르면 표·칸 자동 완성과 없는 이름 밑줄이 붙습니다. <kbd>Alt</kbd>+<kbd>Enter</kbd> 로 고치거나 DB 탭에서 열기. 구조만 읽고 SQL 은 돌리지 않습니다. <b>Laravel·Symfony</b> — <code>route('…')</code>·<code>config('…')</code>·<code>view('…')</code>·번역·템플릿·파라미터 이름은 <kbd>Ctrl</kbd>+클릭으로 정의로 가고, 자동 완성과 없는 이름 밑줄이 붙습니다(Blade·Twig 파일도)</td></tr>
+    <tr><td>PHP 깊이</td><td>작업 폴더의 PHP 를 이 PC 의 php 로 글만 읽어 색인합니다(코드를 돌리지 않음). <b>구현·재정의로 가기</b> <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> · <b>부모 쪽 정의</b> <kbd>Ctrl</kbd>+<kbd>U</kbd> · <b>클래스 계층</b>(명령 찾기) · <b>호출 계층</b> <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>H</kbd>. 줄 위의 「↑ 부모 · ↓ 구현 3」 을 눌러도 갑니다. <b>이름 바꾸기</b>(<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F6</kbd>)는 인터페이스·부모·재정의를 같이 바꾸고, 이름만 같은 다른 클래스의 것은 빼며, 변수 타입을 모르는 자리는 「이름만 같은 곳」 으로 따로 보여 줍니다. 클래스면 파일 이름도. vendor 와 이어진 이름은 바꾸지 않습니다. <b><kbd>Alt</kbd>+<kbd>Enter</kbd></b> — 모르는 클래스에 <code>use</code> 넣기 · 빠진 메서드 구현 · 없는 메서드·속성 만들기 · 생성자 · getter/setter · PHPDoc · use 정리(<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>O</kbd>) · 부모 메서드 다시 적기(<kbd>Ctrl</kbd>+<kbd>O</kbd>). 부르는 자리 앞의 흐린 글은 인자 이름(명령 찾기에서 끄기). <b>PHP 안의 SQL</b> — 문자열·heredoc 속 SQL 을 색칠하고, 아래 상태 줄 「SQL — DB 고르기」 로 DB 를 고르면 표·칸 자동 완성과 없는 이름 밑줄이 붙습니다. <kbd>Alt</kbd>+<kbd>Enter</kbd> 로 고치거나 DB 탭에서 열기. 구조만 읽고 SQL 은 돌리지 않습니다. <b>Laravel·Symfony</b> — <code>route('…')</code>·<code>config('…')</code>·<code>view('…')</code>·번역·템플릿·파라미터 이름은 <kbd>Ctrl</kbd>+클릭으로 정의로 가고, 자동 완성과 없는 이름 밑줄이 붙습니다(Blade·Twig 파일도). Livewire 의 <code>wire:click</code>·<code>wire:model</code> 이 가리키는 메서드·속성과, <code>Route::resource</code> 인데 컨트롤러에 없는 메서드도 봅니다</td></tr>
     <tr><td>프로세스</td><td>명령 찾기 「프로세스」 — 개발 서버·큐 워커·<code>npm run dev</code> 처럼 계속 도는 명령을 켜고 끄고 출력·포트·오류 줄을 봅니다. 폴더에서 찾은 명령은 추천으로만 보이고 눌러야 돕니다. 「저절로 켜기」 는 저절로 꺼졌을 때 다시 켭니다(5분에 다섯 번 꺼지면 그만, PC 를 껐다 켠 뒤에는 안 켬). <code>queue:work</code>·<code>messenger:consume</code> 처럼 코드를 처음에만 읽는 명령은 그 뒤 PHP 가 바뀌면 알립니다. 작업대를 닫아도 계속 돌고, 목록은 이 PC 에만 남습니다</td></tr>
     <tr><td>cron · 큐</td><td>명령 찾기 「cron · 큐 모니터」 — 줄마다 마지막으로 돈 때·다음 차례·빠진 듯한 실행·로그 끝의 오류. 이 PC 폴더는 안의 crontab 파일(<code>crontab</code>·<code>*.cron</code>·<code>cron.d/*</code>), 원격(SSH) 폴더는 서버의 <code>crontab -l</code>·<code>/etc/cron.d</code> 를 읽기만 합니다. 돈 때는 명령이 쓰는 로그(<code>&gt;&gt; 파일</code>·<code>tee</code>)가 바뀐 때로 짐작하니 로그가 없는 줄은 「모름」. 큐는 열어 둔 DB 탭의 <code>jobs</code>·<code>failed_jobs</code>·<code>messenger_messages</code> 표에서 밀린 수·가장 오래 기다린 것·실패</td></tr>
     <tr><td>스펙 문서</td><td>명령 찾기 「스펙 문서」 — 큰 기능은 요구 → 설계 → 할 일 순서로. 단계마다 claude 가 코드를 읽고 초안을 쓰면 고치고 「확인」해야 다음으로 갑니다. 할 일은 하나씩 claude 터미널로 보내고 체크. 문서는 작업 폴더의 <code>.claude/specs/이름/</code> 에 남아 커밋할 수 있고, 확인한 뒤 앞 문서가 바뀌면 표시됩니다</td></tr>
@@ -600,7 +609,7 @@ header .ib,header a.ib,.tbar .ib,#hunkBar .ib{white-space:nowrap;flex:none}
     <tr><td>리뷰 댓글</td><td>바뀐 파일 차이(오른쪽)나 파일에서 줄을 고르고 우클릭 「리뷰 댓글 달기」(Ctrl+Alt+C) — 줄 아래에 💬 칸으로 보이고, 줄이 밀려도 같은 코드 줄을 따라갑니다. 여러 파일에 모아 두었다가 덩어리 막대 「💬 리뷰」(명령 찾기 「리뷰 댓글」)에서 한 번에 claude 터미널 입력 칸으로(보내기는 직접 Enter) 또는 글로 복사. 보낸 것은 흐리게, 고쳐졌으면 「해결」</td></tr>
     <tr><td>Composer 점검</td><td>명령 찾기 「Composer — 보안 점검·오래된 패키지」 — <code>composer audit</code>(알려진 취약점·버려진 패키지, composer.lock 기준)과 <code>composer outdated --direct</code>(composer.json 에 직접 적은 것). 같은 큰 판은 「올리기」(update), 큰 판이 바뀌면 「큰 판으로」(require ^새판, 확인 뒤) — 터미널에서 돌림. composer 는 PATH 또는 작업 폴더의 composer.phar</td></tr>
     <tr><td>요청 ↔ 코드</td><td>명령 찾기 「cURL 붙여 넣기 → .http 요청」(크롬 개발자 도구 「Copy as cURL」 bash·cmd 둘 다) · 요청 위 「⧉ 코드로」 → PHP cURL · Guzzle · curl 명령 복사(환경 값·토큰을 넣은 채로) · 「JSON → PHP 클래스」 — 고른 글·지금 탭(응답 탭·.json)·마지막 .http 응답에서 DTO 와 fromArray() 를 만듦(PHP 8.1 readonly 또는 7.4, 이름공간)</td></tr>
-    <tr><td>.http 환경·OAuth·묶음</td><td>PhpStorm 과 같은 <code>http-client.env.json</code>·<code>http-client.private.env.json</code>(비밀 값, .gitignore 에) — 파일 맨 위 「환경: … ▾」로 고르면 <code>{{host}}</code> 등에. 환경의 <code>Security.Auth.&lt;id&gt;</code>(OAuth2 — Client Credentials·Password·Authorization Code·Refresh Token)를 <code>{{$auth.token("id")}}</code> 로 쓰면 토큰을 받아 이 PC 에만 두고 만료 전에 갱신. <code>{{$uuid}} {{$timestamp}} {{$isoTimestamp}} {{$randomInt}}</code>. 요청 위 주석 <code># @name 이름</code> · <code># @set 변수 = $.data[0].id</code>(또는 <code>header 이름</code>·<code>status</code>) — 다음 요청의 <code>{{변수}}</code> 로 · <code># @assert status == 200</code> · <code>$.items.length &gt; 0</code> · <code>body contains 성공</code> · <code>ms &lt; 500</code> · <code>$.x exists</code>. 맨 위 「▶▶ 모두 보내기」 — 차례로 보내고 「묶음 결과」 탭에 통과·실패 표</td></tr>
+    <tr><td>.http 환경·OAuth·묶음</td><td>PhpStorm 과 같은 <code>http-client.env.json</code>·<code>http-client.private.env.json</code>(비밀 값, .gitignore 에) — 파일 맨 위 「환경: … ▾」로 고르면 <code>{{host}}</code> 등에. 환경의 <code>Security.Auth.&lt;id&gt;</code>(OAuth2 — Client Credentials·Password·Authorization Code·Refresh Token)를 <code>{{$auth.token("id")}}</code> 로 쓰면 토큰을 받아 이 PC 에만 두고 만료 전에 갱신. <code>{{$uuid}} {{$timestamp}} {{$isoTimestamp}} {{$randomInt}}</code>. 요청 위 주석 <code># @name 이름</code> · <code># @set 변수 = $.data[0].id</code>(또는 <code>header 이름</code>·<code>status</code>) — 다음 요청의 <code>{{변수}}</code> 로 · <code># @assert status == 200</code> · <code>$.items.length &gt; 0</code> · <code>body contains 성공</code> · <code>ms &lt; 500</code> · <code>$.x exists</code>. 맨 위 「▶▶ 모두 보내기」 — 차례로 보내고 「묶음 결과」 탭에 통과·실패 표 · <b>GraphQL</b> — <code>GRAPHQL 주소</code> 줄 아래에 쿼리, 빈 줄 뒤에 변수 JSON. 「스키마」 를 받으면 자동 완성과 없는 이름 밑줄 · <b>WebSocket</b> — <code>WEBSOCKET ws://…</code> 아래에 보낼 글(<code>===</code> 로 나누고 <code>=== wait-for-server</code> 면 답을 기다린 뒤). 대화는 탭에서 이어 갑니다(GraphQL 구독도)</td></tr>
     <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd></td><td>마크다운 미리 보기(고치면 따라 바뀜) · 그림 파일은 열면 그림으로</td></tr>
     <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>`</kbd></td><td>브랜치 바꾸기·새로 만들기 (위 「⎇ 브랜치」 단추도) · 명령 찾기 「stash」 「로컬 기록」</td></tr>
     <tr><td><kbd>Ctrl</kbd>+<kbd>W</kbd></td><td>탭 닫기</td></tr><tr><td><kbd>Ctrl</kbd>+<kbd>`</kbd></td><td>터미널 열기·접기</td></tr>
@@ -900,6 +909,7 @@ async function openDiff(path, git) {
   const id = fid(root.path, path);
   let t = tabs.find(x => x.kind === 'diff' && x.id === id);
   if (!t) {
+    if (IMG_RX.test(path) && root.kind !== 'remote') return openImgDiff(root, path);   // 12-16 그림은 그림으로
     let base; try { base = await get('/api/ide/base', { root: root.key, path }); } catch (e) { toast(e.message); return; }
     if (base.binary) { toast('그림·이진 파일은 차이를 글로 보여 줄 수 없습니다'); return; }
     await loadMonaco();
@@ -2479,7 +2489,7 @@ function httpBlocks(m) {
     if (/^###/.test(s)) { flush(i); head = i + 1; sepName = s.replace(/^###\s*/, '').trim(); continue; }
     if (v) { vars[v[1]] = v[2].trim(); continue; }
     if (!cur0 && /^\s*(#|\/\/)/.test(s)) continue;
-    if (!cur0 && /^\s*((GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\s+)?(https?:\/\/|\{\{)\S+/i.test(s)) cur0 = { start: i + 1, head: head + 1, name: sepName };
+    if (!cur0 && /^\s*((GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|GRAPHQL|WEBSOCKET)\s+)?((https?|wss?):\/\/|\{\{)\S+/i.test(s)) cur0 = { start: i + 1, head: head + 1, name: sepName };
   }
   flush(L.length);
   for (const b of out) {                                  // 지시 줄 — 「###」 뒤부터 요청 끝까지
@@ -2598,7 +2608,16 @@ function httpReq(m, b, vars, subFn) {
   const headers = {}; let i = 1;
   for (; i < L.length && L[i].trim(); i++) { const h = /^([\w-]+)\s*:\s*(.*)$/.exec(L[i]); if (h) headers[h[1]] = sub(h[2]); }
   const body = sub(L.slice(i + 1).join('\n').replace(/\s+$/, ''));
-  return { method: (mm[1] || 'GET').toUpperCase(), url: mm[2], headers, body };
+  const M = (mm[1] || 'GET').toUpperCase(), url = mm[2], ws = /^wss?:/i.test(url), hk = k => Object.keys(headers).find(h => h.toLowerCase() === k);
+  if (b.hdr) return { method: M, url, headers };          // 스키마 읽기 — 머리말만
+  if (M === 'GRAPHQL') {                                  // 12-16 쿼리 + (빈 줄) + 변수 JSON → POST · ws:// 면 구독
+    const p = Gql.toPost(body);
+    if (ws) return { ws: true, method: M, url, headers, proto: 'graphql-transport-ws', init: hk('authorization') ? { Authorization: headers[hk('authorization')] } : {}, steps: [{ send: JSON.stringify({ id: '1', type: 'subscribe', payload: p }) }] };
+    if (!hk('content-type')) headers['Content-Type'] = 'application/json'; if (!hk('accept')) headers.Accept = 'application/json';
+    return { method: 'POST', url, headers, body: JSON.stringify(p, null, 2), gql: p.operationName || '' };
+  }
+  if (M === 'WEBSOCKET' || ws) return { ws: true, method: 'WEBSOCKET', url, headers, steps: Gql.wsSteps(body) };
+  return { method: M, url, headers, body };
 }
 function httpAfter(m, b, r, sub) {                               // @set 받아 두기 · @assert 검사
   const f = fileOfModel(m), g = httpGlobals[f ? f.rootPath : ''] = httpGlobals[f ? f.rootPath : ''] || {};
@@ -2621,13 +2640,15 @@ async function httpSend(m, line) {
   const { vars, blocks } = httpBlocks(m), b = blocks.find(x => line >= x.start && line <= x.end) || blocks.find(x => x.start === line) || blocks.find(x => line >= x.head && line <= x.end);
   if (!b) { toast('보낼 요청이 없습니다 — 「GET https://…」 줄 위에서'); return; }
   let rq; try { rq = await httpPrepare(m, b, vars); } catch (e) { toast(e.message); return; }
+  if (rq.ws) return openWs(rq);
   toast(rq.method + ' ' + rq.url + ' 보내는 중…');
   let r; try { r = await post('/api/ide/http', rq); } catch (e) { toast(e.message); return; }
   lastHttp = { rq, r };
   const a = httpAfter(m, b, r, rq.sub);
   let body = r.body; const json = a.json !== undefined;
   if (json) body = JSON.stringify(a.json, null, 2);
-  const chk = (a.checks.length ? a.checks.map(c => (c.ok ? '✔ ' : '✘ ') + c.expr + (c.ok ? '' : '   ← 실제 ' + c.got)).join('\n') + '\n' : '') + shapeText(r.shape);
+  const ge = rq.gql != null && a.json && a.json.errors;   // GraphQL 은 틀려도 200 이다
+  const chk = (ge ? '✘ GraphQL 오류 ' + ge.length + '개\n' + ge.slice(0, 20).map(x => '   ' + x.message + (x.locations && x.locations[0] ? '  (쿼리 ' + x.locations[0].line + '줄)' : '') + (x.path ? '  · ' + x.path.join('.') : '')).join('\n') + '\n' : '') + (a.checks.length ? a.checks.map(c => (c.ok ? '✔ ' : '✘ ') + c.expr + (c.ok ? '' : '   ← 실제 ' + c.got)).join('\n') + '\n' : '') + shapeText(r.shape);
   const text = 'HTTP ' + r.status + ' ' + r.reason + '   · ' + r.ms + 'ms · ' + httpSize(r.size) + (r.cut ? ' (2MB 까지만)' : '') + '\n' + rq.method + ' ' + rq.url + '\n'
     + (chk ? '\n' + chk : '') + (a.set.length ? '받아 둠: ' + a.set.join(', ') + '\n' : '') + '\n'
     + r.headers.map(h => h[0] + ': ' + h[1]).join('\n') + '\n\n' + body;
@@ -2643,9 +2664,9 @@ async function httpRunAll(m) {                              // ▶▶ 모두 보
     const row = { n: n + 1, name: b.name || '', line: b.start };
     try {
       const rq = await httpPrepare(m, b, vars); row.rq = rq;
-      const r = await post('/api/ide/http', rq); row.r = r;
+      const r = await post(rq.ws ? '/api/ide/x/ws.once' : '/api/ide/http', rq); row.r = r;
       const a = httpAfter(m, b, r, rq.sub); row.a = a;
-      row.ok = a.checks.length ? a.checks.every(c => c.ok) : r.status < 400;
+      row.ok = a.checks.length ? a.checks.every(c => c.ok) : r.status < 400 && !(rq.gql != null && a.json && a.json.errors);
     } catch (e) { row.err = e.message; row.ok = false; }
     rows.push(row);
   }
@@ -2657,6 +2678,7 @@ async function httpRunAll(m) {                              // ▶▶ 모두 보
     if (w.err) { L.push('     오류: ' + w.err); continue; }
     L.push('     ' + w.rq.method + ' ' + w.rq.url + '  →  ' + w.r.status + ' ' + w.r.reason + ' · ' + w.r.ms + 'ms · ' + httpSize(w.r.size));
     for (const c of w.a.checks) L.push('     ' + (c.ok ? '✔ ' : '✘ ') + c.expr + (c.ok ? '' : '   ← 실제 ' + c.got));
+    if (w.rq.gql != null && w.a.json && w.a.json.errors) for (const e of [].concat(w.a.json.errors).slice(0, 5)) L.push('     ✘ GraphQL: ' + (e && e.message || JSON.stringify(e)));
     if (!w.a.checks.length && w.r.status >= 400) L.push('     ✘ 검사가 없어 상태 코드로 판단(400 이상)');
     if (w.a.set.length) L.push('     받아 둠: ' + w.a.set.join(', '));
   }
@@ -2691,6 +2713,7 @@ async function httpCodeCopy(m, line) {
   const k = String(pick).trim()[0]; if (!'123'.includes(k)) { toast('1·2·3 중에서'); return; }
   store.set('httpCodeKind', k);
   let rq; try { rq = await httpPrepare(m, b, vars); } catch (e) { toast(e.message); return; }
+  if (rq.ws) { toast('WebSocket 은 코드로 바꾸지 않습니다'); return; }
   const out = (k === '1' ? HttpCode.toPhpCurl : k === '2' ? HttpCode.toGuzzle : HttpCode.toCurl)(rq);
   lastCode = out;
   try { await navigator.clipboard.writeText(out); toast((k === '1' ? 'PHP cURL' : k === '2' ? 'Guzzle' : 'curl') + ' 코드를 복사했어요' + (/\{\{/.test(out) ? ' — 못 바꾼 {{변수}} 가 남아 있어요' : '')); }
@@ -2701,6 +2724,7 @@ let lastCode = '';
 const ER_W = 230, ER_RH = 17, ER_HEAD = 24, ER_MAXC = 14;
 async function erOpen(t) {
   t = t || (cur && cur.kind === 'db' ? cur : null); if (!t) { toast('DB 탭(SQLite 파일·MySQL)을 먼저 여세요'); return; }
+  if (t.dbk === 'multi') { toast('ER 그림은 DB 하나짜리 탭에서 됩니다'); return; }
   let sc; $('#dbStat').textContent = '관계 읽는 중…';
   try { sc = await post('/api/ide/db', Object.assign(dbBody(t), { schema: true })); } catch (e) { $('#dbStat').textContent = e.message; toast(e.message); return; }
   $('#dbStat').textContent = '표 ' + sc.tables.length + '개 · 관계 ' + sc.rels.filter(r => !r.guess).length + '개 + 추정 ' + sc.rels.filter(r => r.guess).length + '개';
@@ -3108,6 +3132,7 @@ function httpSetup() {
   monaco.editor.registerCommand('dnc.http', (_a, uri, line) => { const m = monaco.editor.getModel(monaco.Uri.parse(uri)); if (m) httpSend(m, line); });
   monaco.editor.registerCommand('dnc.httpCode', (_a, uri, line) => { const m = monaco.editor.getModel(monaco.Uri.parse(uri)); if (m) httpCodeCopy(m, line); });
   monaco.editor.registerCommand('dnc.httpAll', (_a, uri) => { const m = monaco.editor.getModel(monaco.Uri.parse(uri)); if (m) httpRunAll(m); });
+  gqSetup();
   monaco.editor.registerCommand('dnc.httpEnv', (_a, uri) => { const m = monaco.editor.getModel(monaco.Uri.parse(uri)); if (m) httpPickEnv(m); });
   httpLensEv = new monaco.Emitter();
   monaco.languages.registerCodeLensProvider('*', { onDidChange: httpLensEv.event, provideCodeLenses(m) {
@@ -3116,7 +3141,7 @@ function httpSetup() {
     const top = bl.length ? [{ range: r1, command: { id: 'dnc.httpAll', title: '▶▶ 모두 보내기(' + bl.length + ')', arguments: [m.uri.toString()] } },
       { range: r1, command: { id: 'dnc.httpEnv', title: '환경: ' + (env || '없음') + ' ▾', arguments: [m.uri.toString()] } }] : [];
     return { lenses: top.concat(bl.flatMap(b => [{ range: new monaco.Range(b.start, 1, b.start, 1), command: { id: 'dnc.http', title: '▶ 보내기 (Ctrl+Alt+R)' + (b.name ? ' · ' + b.name : ''), arguments: [m.uri.toString(), b.start] } },
-      { range: new monaco.Range(b.start, 1, b.start, 1), command: { id: 'dnc.httpCode', title: '⧉ 코드로', arguments: [m.uri.toString(), b.start] } }])), dispose() {} };
+      { range: new monaco.Range(b.start, 1, b.start, 1), command: { id: 'dnc.httpCode', title: '⧉ 코드로', arguments: [m.uri.toString(), b.start] } }].concat(gqLens(m, b)))), dispose() {} };
   }, resolveCodeLens: (_m, l) => l });
 }
 /* 마크다운 미리 보기 — marked(MIT) 로 그려 sandbox iframe(스크립트 X)에. 그 파일을 고치면 따라 바뀐다 */
@@ -4360,7 +4385,7 @@ async function openDb(R, path, conn) {
   drawer(null); await show(t);
   if (!t.tables) dbLoadTables(t);
 }
-const dbBody = t => Object.assign({ kind: t.dbk }, t.dbk === 'sqlite' ? { root: t.root, path: t.path } : { conn: t.conn });
+const dbBody = t => t.dbk === 'multi' ? { kind: 'multi', srcs: t.srcs } : Object.assign({ kind: t.dbk }, t.dbk === 'sqlite' ? { root: t.root, path: t.path } : { conn: t.conn });
 async function dbLoadTables(t) {
   $('#dbStat').textContent = '표 목록 읽는 중…';
   try { t.tables = (await post('/api/ide/db', Object.assign(dbBody(t), { tables: true }))).tables; $('#dbStat').textContent = '표 ' + t.tables.length + '개'; }
@@ -4369,8 +4394,8 @@ async function dbLoadTables(t) {
 }
 function dbShow(t) {
   $('#dbSrc').textContent = t.label; $('#dbSql').value = t.sql || ''; $('#dbWrite').checked = !!t.write;
-  const box = $('#dbTables'); box.replaceChildren();
-  const q = t.dbk === 'mysql' ? n => '`' + n.replace(/`/g, '``') + '`' : n => '"' + n.replace(/"/g, '""') + '"';
+  const box = $('#dbTables'); box.replaceChildren(); $('#dbWrite').disabled = t.dbk === 'multi'; if (t.dbk === 'multi') mdbSrcs(t, box);
+  const q = t.dbk === 'multi' ? n => { const i = n.indexOf('.'); return mdbQ(n.slice(0, i)) + '.' + mdbQ(n.slice(i + 1)); } : t.dbk === 'mysql' ? n => '`' + n.replace(/`/g, '``') + '`' : n => '"' + n.replace(/"/g, '""') + '"';
   for (const x of t.tables || []) {
     const open = t.openT.has(x.name), r = el('div', 'node'), tw = el('span', 'tw', open ? '▾' : '▸');
     r.append(tw, el('span', 'nm', x.name), el('span', 'g', x.type === 'view' ? '뷰' : ''));
@@ -4400,7 +4425,7 @@ function dbGrid(t) {
   const ed = t.err ? null : dbEdInfo(t); dbEdBar(t, ed);
   if (t.err) { g.append(el('pre', 'err', t.err)); $('#dbStat').textContent = '오류'; return; }
   if (!r) { g.append(el('div', 'more', '왼쪽 표를 누르거나 SQL 을 쓰고 Ctrl+Enter (고른 부분만 돌림)')); return; }
-  $('#dbStat').textContent = (r.cols.length ? r.rows.length + '줄' + (r.more ? '(1000줄까지만)' : '') : '바뀐 줄 ' + r.count) + ' · ' + r.ms + 'ms';
+  $('#dbStat').textContent = (r.cols.length ? r.rows.length + '줄' + (r.more ? '(1000줄까지만)' : '') : '바뀐 줄 ' + r.count) + ' · ' + r.ms + 'ms' + (r.notes || []).map(n => ' · ' + n.t + ' ' + n.n.toLocaleString() + '줄 읽음' + (n.more ? ' ⚠ 여기까지만 — 결과가 모자랄 수 있습니다' : '') + n.part).join('');
   if (!r.cols.length) { g.append(el('div', 'more', r.changed ? '실행했습니다 — 바뀐 줄 ' + r.count : '결과 표가 없는 문장입니다')); return; }
   const tb = el('table', 'dgrid' + (ed ? ' edit' : '')), hr = el('tr');
   hr.append(el('th', 'rn', '#')); for (const c of r.cols) hr.append(el('th', '', c));
@@ -4431,6 +4456,7 @@ function dbGrid(t) {
 /* Ⓘ9 표 편집 — 한 표만 읽은 결과(조인·묶기 없음)에 키(기본 키, SQLite 는 rowid 도)가 다 있으면 두 번 눌러 고치기·줄 더하기·지우기 → 「적용」에서 문장을 보여 주고 한 트랜잭션으로 */
 function dbEdInfo(t) {
   const r = t.res; if (!r || !r.cols || !r.cols.length || !r.q) return null;
+  if (t.dbk === 'multi') return { no: '여러 DB 를 묶은 결과는 보기만 합니다' };
   const m = /^\s*select\s+([\s\S]+?)\s+from\s+([`"]?)([\w$]+)\2\s*(?:(?:as\s+)?(?!where|order|limit|group|join|left|right|inner|cross|natural|union)\w+\s*)?([\s\S]*)$/i.exec(r.q);
   if (!m || /\b(join|union|group\s+by|distinct|having)\b/i.test(m[4]) || /^\s*,/.test(m[4]) || /^\s*distinct\b|\b(count|sum|avg|min|max|group_concat)\s*\(/i.test(m[1])) return { no: '한 표를 그대로 읽은 결과에서만 고칠 수 있습니다' };
   const x = (t.tables || []).find(z => z.name.toLowerCase() === m[3].toLowerCase());

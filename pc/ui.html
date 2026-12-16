@@ -1706,6 +1706,7 @@ function itemBtn(t) {                                       // 목록 줄 — �
     pc.onclick = e => { e.stopPropagation(); window.open('http://127.0.0.1:' + p.port + '/', '_blank'); }; top.append(pc);
   }
   if (prCounts[t.key]) { const pr = el('span', 'prn', 'PR ' + prCounts[t.key]); pr.title = '지켜보는 PR 에 새 코멘트·리뷰·CI 실패'; top.append(pr); }
+  if (gateAll[t.key]) { const [gn, gt] = { run: ['검수 중', '다른 AI 가 보고 있습니다'], ok: ['검수 통과', '시험과 다른 AI 의 검수를 통과했습니다'], back: ['고치는 중', '검수에 걸려 되돌려 맡겼습니다'], bad: ['검수에 걸림', '두 번 고쳐도 안 됐거나 검수하지 못했습니다 — 상세에서 보세요'] }[gateAll[t.key]], gp = el('span', gateAll[t.key] === 'bad' ? 'prn' : 'held', gn); gp.title = gt; top.append(gp); }
   if (t.stall) { const sp = el('span', 'held stall', '⏸ 멈춘 듯 ' + t.stall + '분'); sp.title = '일하는 중인데 ' + t.stall + '분째 활동 기록이 없습니다'; top.append(sp); }
   top.append(['ask', 'confirm'].includes(t.status) ? el('span', 'needs', t.status === 'confirm' ? '확인 필요' : '답 필요') : badge(t.status), el('span', 'time', when(t.ts)));
   const dr = t.key !== sel && draftHas(t.key);                // 12-07 쓰다 만 글이 있으면 카톡처럼 마지막 말 대신 「쓰던 글」
@@ -2639,6 +2640,7 @@ function hashesOf(t) {
 const commitCache = {};                                    // 대화 key → {at, list}
 function infoMore(box, t) {
   if (!t.no) return;
+  if (t.mode === 'write') gateInto(box, t);
   prWatchInto(box, t);
   const c = commitCache[t.key], fresh = c && Date.now() - c.at < 60000;
   if (!fresh && state.local && t.job) {
@@ -3805,19 +3807,43 @@ function kidsBox(t) {
   box.append(go); return box;
 }
 
+/* 12-16 다른 AI 검수 — 일이 끝날 때마다 시험 + 새 claude(읽기만), 걸리면 두 번까지 되돌려 맡김 */
+let gateAll = {};
+async function gatePoll() { try { const a = (await api('/api/gate')).all || {}; if (JSON.stringify(a) !== JSON.stringify(gateAll)) { gateAll = a; drawList(); } } catch (e) {} }
+setInterval(gatePoll, 15000); setTimeout(gatePoll, 3500);
+async function gateInto(box, t) {
+  const sec = el('div', 'prw'); box.append(el('div', 'sec', '다른 AI 검수'), sec);
+  let g = null; try { g = (await api('/api/gate?key=' + encodeURIComponent(t.key))).gate; } catch (e) {}
+  const draw = () => {
+    sec.replaceChildren(); g = g || {}; const lb = el('label', 'bk'), cb = el('input'), cmd = el('input'), ml = el('select');
+    const call = async o => { try { g = (await api('/api/gate', Object.assign({ key: t.key }, o))).gate; gatePoll(); } catch (e) { toast(e.message); } draw(); }, save = () => call({ on: true, cmd: cmd.value, model: ml.value });
+    cb.type = 'checkbox'; cb.checked = !!g.on; cb.onchange = () => cb.checked ? save() : call({ on: false }); lb.append(cb, document.createTextNode(' 통과해야 끝난 것으로 — 걸리면 되돌려 맡기기'));
+    cmd.placeholder = '시험 명령(선택) — npm test · pytest -q'; cmd.value = g.cmd || ''; cmd.onchange = () => { if (g.on) save(); };
+    for (const [a, b] of [['', '기본 모델'], ['haiku', 'haiku'], ['sonnet', 'sonnet'], ['opus', 'opus']]) { const o = el('option', '', b); o.value = a; ml.append(o); } ml.value = g.model || ''; ml.setAttribute('aria-label', '검수 모델'); ml.onchange = () => { if (g.on) save(); };
+    sec.append(lb, cmd, el('small', '', '일이 끝날 때마다 시험을 돌리고, 새 claude 가 맡긴 말과 바뀐 줄만 보고 빠진 것을 찾습니다(읽기만). 두 번 고쳐도 안 되면 멈춥니다. 검수마다 사용량을 씁니다.'));
+    const acts = el('div', 'acts2'), now = el('button', 'ghost', '마지막 일 지금 검수'); now.disabled = !g.on || g.state === 'running' || t.status !== 'done'; now.onclick = () => call({ now: true }); acts.append(ml, now); sec.append(acts);
+    if (g.state === 'running') sec.append(el('div', 'bks', '검수 중…'));
+    for (const r of (g.log || []).slice(-3).reverse()) {
+      sec.append(el('div', r.pass ? 'bks' : 'ev', (r.pass ? '✔ ' : '✘ ') + agoMs(r.at * 1000) + ' ' + r.brief + (r.back ? ' → 되돌려 맡김' : '')));
+      if (r === g.log[g.log.length - 1]) { for (const i of r.items) if (!i.ok) sec.append(el('div', 'bks', '빠짐 — ' + i.want + ' · ' + i.why)); for (const p of r.problems) sec.append(el('div', 'bks', p.path + (p.line ? ':' + p.line : '') + ' ' + p.title)); }
+    }
+  };
+  draw();
+}
+
 /* D14 PR 지켜보기 — 상세 패널 */
 let prCounts = {};
 async function prPoll() { try { prCounts = (await api('/api/pr')).counts || {}; } catch (e) {} }
 setInterval(prPoll, 60000); setTimeout(prPoll, 3000);
 async function prWatchInto(box, t) {
-  const sec = el('div', 'prw'); box.append(el('div', 'sec', 'PR 지켜보기 (GitHub)'), sec);
+  const sec = el('div', 'prw'); box.append(el('div', 'sec', 'PR·MR 지켜보기 (GitHub · GitLab)'), sec);
   let w = null; try { w = (await api('/api/pr?key=' + encodeURIComponent(t.key))).watch; } catch (e) {}
   const draw = () => {
     sec.replaceChildren();
     if (!w) {
-      const inp = el('input'), go = el('button', 'ghost', '지켜보기'); inp.placeholder = 'owner/repo#12 또는 PR 주소';
+      const inp = el('input'), go = el('button', 'ghost', '지켜보기'); inp.placeholder = 'owner/repo#12 · PR 주소 · GitLab MR 주소';
       go.onclick = async () => { try { w = (await api('/api/pr', { key: t.key, ref: inp.value })).watch; draw(); } catch (e) { toast(e.message); } };
-      sec.append(inp, el('small', '', '5분마다 새 코멘트·리뷰·CI 실패를 확인해 여기와 목록에 표시합니다(gh 로그인 필요). 보낼지는 직접 고릅니다.'), go); return;
+      sec.append(inp, el('small', '', '5분마다 새 코멘트·리뷰·CI 실패를 확인해 여기와 목록에 표시합니다(GitHub 는 gh 로그인, GitLab 은 작업대 「GitLab MR」 에서 토큰). 보낼지는 직접 고릅니다.'), go); return;
     }
     const head = el('div', ''); head.append(el('b', '', w.ref), document.createTextNode(' · ' + (w.ci ? 'CI ' + w.ci : 'CI 없음') + (w.at ? ' · ' + agoMs(w.at * 1000) + ' 확인' : '')));
     sec.append(head);
