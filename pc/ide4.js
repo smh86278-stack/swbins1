@@ -1304,6 +1304,48 @@ async function pvDraw(t) {
   panelTick(t, 700, () => { if (t.v && t.v.state === 'running') load(); });
   if (t.v) show_(); await load();
 }
+// 안 쓰는 코드 찾기(12-16, phpdead.py) — 이름이 만든 자리 말고는 어디에도 안 나오는 것. 지우기는 고른 함수·메서드만, 원본은 로컬 이력과 Ctrl+Z
+const DD_G = { sure: ['확실 — 클래스 안에서만 쓸 수 있는데 안 씁니다', 1], maybe: ['안 쓰는 것 같음 — 이 폴더 밖에서 부르거나 이름을 이어 붙여 부르면 틀릴 수 있습니다', 0], test: ['시험 코드에서만 씁니다', 0], look: ['프레임워크가 이름 없이 찾아 쓸 수 있는 클래스 — 확인만', 0] };
+async function openDead() { const R = localRoot(); if (R) await openPanel('dd' + R.key, '🍂 안 쓰는 코드', '안 쓰는 PHP 코드 — ' + R.name, ddDraw, { R, on: new Set() }); }
+function ddDraw(t) {
+  const load = async () => { t.busy = 1; t.v = null; t.err = ''; t.on.clear(); if (cur === t) panelShow(t); try { t.v = await x4('ph.dead', { root: t.R.key }); for (const i of t.v.items) if (DD_G[i.g][1] && i.to) t.on.add(i); } catch (e) { t.err = e.message; } t.busy = 0; if (cur === t) panelShow(t); };
+  t.bar.append(el('b', '', '안 쓰는 PHP 코드'));
+  if (t.busy) { t.body.append(el('div', 'tl-more', '찾는 중… 큰 폴더는 처음 한 번 오래 걸립니다')); return; }
+  if (!t.v && !t.err) { load(); return; }
+  t.bar.append(pBtn('다시 찾기', '', load)); if (t.err) { t.body.append(el('div', 'pn-t err', t.err)); return; }
+  const v = t.v, go = pBtn('', '고른 함수·메서드를 위의 주석까지 지우고 저장합니다(로컬 이력·Ctrl+Z 로 되돌리기)', () => ddCut(t, load)), lab = () => { go.textContent = '고른 ' + t.on.size + '개 지우기'; go.disabled = !t.on.size; }; lab();
+  t.bar.append(go, el('span', 'k', 'PHP 파일 ' + v.files + ' · ' + (v.items.length + v.more) + '개 · ' + v.lines.toLocaleString() + '줄'));
+  if (!v.items.length) { t.body.append(el('div', 'tl-more', '안 쓰는 것을 찾지 못했습니다')); return; }
+  t.body.append(el('div', 'tl-more', '이름이 만든 자리 말고는 PHP·화면 틀·설정·JS 어디에도 안 나오는 것입니다. 남이 가져다 쓰는 라이브러리라면 밖에서 부르는 것도 여기 나옵니다.' + (v.more ? ' 앞의 ' + v.items.length + '개만 보입니다.' : '')));
+  for (const g in DD_G) {
+    const xs = v.items.filter(i => i.g === g); if (!xs.length) continue;
+    t.body.append(el('div', 'pn-h', DD_G[g][0] + ' · ' + xs.length));
+    for (const i of xs) {
+      const r = el('div', 'pn-r'), c = el('input'); c.type = 'checkbox'; c.checked = t.on.has(i); c.disabled = !i.to; c.title = i.to ? '지울 것으로 고르기' : '열어서 직접 지우세요'; c.onclick = e => e.stopPropagation(); c.onchange = () => { c.checked ? t.on.add(i) : t.on.delete(i); lab(); };
+      r.append(c, el('b', '', i.name), el('span', 'k', i.kind + (i.n > 1 ? ' · ' + i.n + '줄' : '')), el('span', 'm', i.path + ':' + i.line)); r.title = '누르면 그 줄로'; r.onclick = () => openFile(i.path, false, i.line, t.R); t.body.append(r);
+    }
+  }
+}
+async function ddCut(t, again) {
+  const by = new Map(); for (const i of t.on) { if (!by.has(i.path)) by.set(i.path, []); by.get(i.path).push(i); }
+  if (!confirm(by.size + '개 파일에서 ' + t.on.size + '개를 지우고 저장할까요?\n\n' + [...t.on].slice(0, 12).map(i => '  ' + i.name).join('\n') + (t.on.size > 12 ? '\n  …' : '') + '\n\n지운 뒤 시험을 한 번 돌려 보세요.')) return;
+  let n = 0; const bad = [];
+  for (const [p, xs] of by) {
+    const g = await loadFile(t.R, p, true); if (!g || !g.model) { bad.push(p); continue; }
+    if (!isDirty(g)) await refreshQuiet(g);
+    const m = g.model, L = m.getLineCount();
+    if (isDirty(g) || xs.some(i => i.to > L || m.getLineContent(i.line).trim().slice(0, 200) !== i.src)) { bad.push(p); continue; }
+    const es = []; let last = 0;
+    for (const i of xs.sort((a, b) => a.from - b.from)) {
+      if (i.from <= last) continue; last = i.to; n++;
+      const blank = k => k < 1 || k > L || !m.getLineContent(k).trim(), prev = i.from > 1 && (blank(i.from - 1) || /\{\s*$/.test(m.getLineContent(i.from - 1))), e = prev && i.to < L && blank(i.to + 1) ? i.to + 1 : i.to;      // 빈 줄이 둘 남지 않게
+      es.push({ range: e < L ? new monaco.Range(i.from, 1, e + 1, 1) : new monaco.Range(i.from, 1, e, m.getLineMaxColumn(e)), text: '' });
+    }
+    m.pushStackElement(); m.pushEditOperations([], es, () => null); m.pushStackElement(); await save(g, false, true);
+  }
+  toast(n + '개를 지웠습니다' + (bad.length ? ' · 저장 안 한 고침이 있거나 그사이 바뀐 파일 ' + bad.length + '개는 건너뜀: ' + bad[0] : '')); await again();
+}
+X4('안 쓰는 PHP 코드 찾기', '아무 데서도 안 부르는 함수 · 메서드 · 클래스 · private 속성 — 골라서 지우기', openDead);
 X4('PHP 버전 검사 — PHP 5 때 코드부터 8.6 까지', '올리면 멈추는 곳 · 없어질 것 · 낮은 버전에 없는 문법 · 보안 · 한꺼번에 고치기', openPhpVer);
 
 /* ===== 그림 diff (12-16) — 나란히 · 밀어 보기 · 겹쳐 보기 · 다른 점(다른 픽셀만 붉게, 몇 % 인지) ===== */

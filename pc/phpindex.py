@@ -871,15 +871,18 @@ class Index(phptype.Types):
         return None
 
     def occ(self, names, files=None, texts=None):
-        """이름이 나오는 자리 — {파일: [[종류, 줄, 칸(편집기), 길이, 받는 쪽, 클래스, 함수, …]]}. 색인의 낱말 목록으로 먼저 거른다."""
-        ws = sorted({n.lower() for n in names})
+        """이름이 나오는 자리 — {파일: [[종류, 줄, 칸(편집기), 길이, 받는 쪽, 클래스, 함수, …]]}. 색인의 낱말 목록으로 먼저 거른다.
+        names 가 {파일: 이름들} 이면 파일마다 다른 이름을 찾는다(한꺼번에 많이 물을 때 — phpdead)."""
+        per = names if isinstance(names, dict) else None
+        ws = [] if per else sorted({n.lower() for n in names})
+        files = list(per) if per else files
         fs = [f for f in (files or self.f) if f != BUILTIN and f in self.f and any(" %s " % w in self.f[f][1].get("names", "") for w in ws)] if files is None else [f for f in files if f in self.f]
         rq = []
         for f in fs:
             if texts and f in texts:
                 rq.append({"s": base64.b64encode(texts[f].encode("utf-8")).decode(), "w": ws, "n": f})
             else:
-                rq.append({"f": os.path.join(self.root, f), "w": ws, "n": f})
+                rq.append({"f": os.path.join(self.root, f), "w": sorted(per[f]) if per else ws, "n": f})
         out = {}
         for f, v in zip(fs, _run(rq, self.store) if rq else []):
             if not isinstance(v, list) or not v:

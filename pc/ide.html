@@ -1293,7 +1293,14 @@ function lspSetup() {
       return (r || []).map(conv);
     } });
     L.registerDocumentFormattingEditProvider(lang, { displayName: 'D&C', async provideDocumentFormattingEdits(model, opt) {
-      const f = await lspReady(model); if (!f) { toast('언어 서버가 없어 코드 정리를 못 합니다'); return []; }
+      if (lang === 'php') {                                                // 프로젝트의 Pint·PHP-CS-Fixer·phpcbf 가 있으면 그 규칙대로(12-16)
+        const g = fileOfModel(model), R = g && roots.find(x => x.path === g.rootPath);
+        if (R && R.kind !== 'remote') {
+          let v; try { v = await x4('ph.format', { root: R.key, path: g.path, text: model.getValue() }); } catch (e) { toast(e.message); return []; }
+          if (v.tool) { toast(v.same ? v.tool + ' — 고칠 것이 없습니다' : v.tool + ' 로 정리했습니다'); return v.same ? [] : [{ range: model.getFullModelRange(), text: v.text }]; }
+        }
+      }
+      const f = await lspReady(model); if (!f) { toast(lang === 'php' ? '정리 도구가 없습니다 — 터미널에서 composer require --dev laravel/pint' : '언어 서버가 없어 코드 정리를 못 합니다'); return []; }
       if (!f.lsp.caps.documentFormattingProvider) { toast(f.lsp.name + ' 는 코드 정리를 하지 않습니다'); return []; }
       let r; try { r = await lspReq(f.lsp, 'textDocument/formatting', { textDocument: { uri: f.lspUri }, options: { tabSize: opt.tabSize, insertSpaces: opt.insertSpaces } }, 20000); } catch (e) { toast(e.message); return []; }
       return (r || []).map(e => ({ range: lspRange(e.range), text: e.newText }));

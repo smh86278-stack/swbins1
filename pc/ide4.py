@@ -19,6 +19,8 @@ import idehooks
 import lochist
 import phpact
 import phpfix
+import phpdead
+import phpfmt
 import phpfw
 import phpold
 import phpindex
@@ -517,6 +519,14 @@ class Ide4:
         v = self.pv.fix(r, str(d.get("rule") or ""), os.path.join(self.localdata, "ide-backup"))
         self.log("[작업대] PHP 버전 검사 고침 %s — %d곳 · 파일 %d" % (d.get("rule"), v["n"], v["files"]))
         return v
+
+    def do_ph_dead(self, d):
+        """안 쓰는 PHP 코드 찾기 (phpdead.py) — 읽기만."""
+        return phpdead.find(self.php.index(self.root(d)).refresh())
+
+    def do_ph_format(self, d):
+        """코드 정리 — 프로젝트의 Pint·PHP-CS-Fixer·phpcbf (phpfmt.py). 글만 돌려준다."""
+        return phpfmt.run(self.root(d), str(d.get("path") or ""), str(d.get("text") or ""))
 
     def do_ph_callers(self, d):
         return self.php.callers(self.root(d), d)
