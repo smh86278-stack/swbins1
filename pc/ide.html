@@ -231,7 +231,7 @@ main{grid-row:2;display:grid;grid-template-rows:32px minmax(0,1fr) auto;min-widt
 #revBar{position:absolute;left:0;right:0;top:0;height:32px;z-index:3;display:flex;gap:8px;align-items:center;padding:0 10px;border-bottom:1px solid var(--line);font-size:12px;background:var(--bg);color:var(--muted)}
 #revBar[hidden]{display:none}
 /* Ⓘ3 실행 · 테스트 · 미리 보기 */
-#testView{position:absolute;inset:0;display:grid;grid-template-rows:auto minmax(0,1fr);background:var(--solid)}
+#testView{position:absolute;inset:0;display:grid;grid-template-rows:auto minmax(0,1fr);grid-template-columns:minmax(0,1fr);background:var(--solid)} #testView>*{min-width:0} #testView .lbar{flex-wrap:wrap}
 #testView[hidden],#prevFrame[hidden],#dbView[hidden],#setView[hidden],#tailView[hidden]{display:none}
 #tailView{position:absolute;inset:0;display:grid;grid-template-rows:auto minmax(0,1fr);background:var(--solid)}
 #tailView .lbar{flex-wrap:wrap}#tailView .lbar b{flex:none}
@@ -328,7 +328,7 @@ main{grid-row:2;display:grid;grid-template-rows:32px minmax(0,1fr) auto;min-widt
 .ecl{font:12px var(--mono);color:var(--muted);padding:2px 0}
 #testView select,#testView input[type=text]{border:1px solid var(--line);background:var(--solid);color:var(--text);font-size:12px;padding:1px 4px}
 #testView input[type=text]{width:220px}
-#testState{color:var(--muted);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#testState{color:var(--muted);flex:1 1 200px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #testList{overflow:auto;font-size:12.5px;border-right:1px solid var(--line);padding:4px 0 20px}
 #testDetail{overflow:auto;padding:8px 12px}
 #testDetail pre{white-space:pre-wrap;word-break:break-word;font:12px var(--mono);margin:0}
