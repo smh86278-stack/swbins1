@@ -495,7 +495,7 @@ class Ide4:
 
     def do_pv_one(self, d):
         r, hi = self.root(d), str(d.get("hi") or "")
-        return {"list": phpver.one(str(d.get("text") or ""), phpver.project(r), hi if hi in phpver.VERS else phpver.TOP, self._php_mine(r))}
+        return {"list": phpver.one(str(d.get("text") or ""), phpver.project(r), hi if hi in phpver.VERS else phpver.TOP, self._php_mine(r), self.pv.con.get(r, ()))}
 
     def do_pv_start(self, d):
         self.pv.start(self.root(d), str(d.get("hi") or ""))

@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """phpact.py(라우트·Livewire 메서드) · phpver.py(PHP 버전 검사) 시험."""
+import json
 import os
 import shutil
 import sys
@@ -155,6 +156,59 @@ class PhpVerTest(unittest.TestCase):
             self.assertIn("is_int($a);\r\nfunction f(?A $x = null)".encode(), s)
         finally:
             shutil.rmtree(d, ignore_errors=True)
+
+    def wait(self, c, d, hi="8.4"):
+        c.start(d, hi)
+        for _ in range(200):
+            if c.view(d)["state"] != "running":
+                break
+            time.sleep(0.02)
+        v = c.view(d)
+        self.assertEqual(v["state"], "done", v)
+        return {x["rule"]: x for x in v["list"]}
+
+    def test_old_php(self):
+        d = tempfile.mkdtemp(prefix="pold-")
+        try:
+            many = "".join("$a = $r[name];\n" for _ in range(3))
+            make(d, {"a.php": "<?php\n" + many + "$b = implode($r[list], ',');\n$o->f(&$x);\nBox::go();\necho $_GET['q'];\n", "b.php": "<?php class Box { function go() {} }\nif (PHP_VERSION < '5.3') session_register('a');\n", "c.php": "<? echo 1; ?>\n<? echo 2; ?>\n"})
+            c = phpver.Check()
+            g = self.wait(c, d)
+            self.assertEqual((g["따옴표 없는 $a[이름]"]["n"], g["따옴표 없는 $a[이름]"]["kind"]), (4, "gone"))
+            self.assertIn("static 이 아닌데 :: 로 부름", g)                                   # 다른 파일의 클래스를 알아야 하는 것
+            self.assertEqual(g["화면에 사용자 입력 그대로"]["kind"], "sec")
+            self.assertEqual([x["kind"] for k, x in g.items() if k.startswith("session_")], ["env"])
+            self.assertNotIn("files", g["화면에 사용자 입력 그대로"])                             # 화면으로 보내는 값은 JSON 이 되어야 한다
+            json.dumps(c.view(d))
+            for rule, n in (("따옴표 없는 $a[이름]", 4), ("implode($배열, '글') 순서", 1), ("부를 때 붙인 &", 1), ("짧은 여는 표시 <?", 2)):
+                self.assertEqual(c.fix(d, rule, os.path.join(d, "_b"))["n"], n, rule)
+            with open(os.path.join(d, "a.php"), encoding="utf-8") as f:
+                self.assertIn("$a = $r['name'];\n$b = implode(',', $r['list']);\n$o->f($x);", f.read())
+            make(d, {"b.php": "<?php class Box { static function go() {} }\n"})                # b 만 고쳐도 a 의 결과가 바뀐다
+            self.assertNotIn("static 이 아닌데 :: 로 부름", self.wait(c, d))
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+
+    def test_fix_past_the_list(self):
+        d, old = tempfile.mkdtemp(prefix="pmax-"), phpver.MAXR
+        try:
+            phpver.MAXR = 2                                                                  # 화면 목록은 잘려도 고치기는 끝까지
+            make(d, {"%d.php" % i: "<?php is_long($a);" for i in range(5)})
+            c = phpver.Check()
+            self.assertEqual(len(self.wait(c, d, "8.6")["is_long()"]["list"]), 2)
+            self.assertEqual(c.fix(d, "is_long()", os.path.join(d, "_b")), {"files": 5, "n": 5})
+        finally:
+            phpver.MAXR = old
+            shutil.rmtree(d, ignore_errors=True)
+
+    def test_editor(self):
+        pj = {"min": "", "poly": ()}
+        t = "<? // 😀\n$a = $r[name]; ?>\n<? foo(&$x); ?>"
+        v = phpver.one(t, pj, "8.4")
+        self.assertEqual([(x[3], x[4]) for x in v], [("<?php", "env"), ("'name'", "gone"), ("\x00", "gone")])
+        u = t.encode("utf-16-le")
+        self.assertEqual(u[v[1][0] * 2:v[1][1] * 2].decode("utf-16-le"), "name")
+        self.assertEqual(phpver.one("<?php $a = $r[name];", pj, "8.4", con={"name"}), [])
 
 
 if __name__ == "__main__":

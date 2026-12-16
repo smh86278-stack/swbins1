@@ -1257,8 +1257,8 @@ function fwType(ed) {
     const b = m.getLineContent(pos.lineNumber).slice(0, pos.column - 1); if (FW_CALL.test(b) && /['"]\w$/.test(b)) { ed.trigger('fw', 'hideSuggestWidget', {}); ed.trigger('fw', 'editor.action.triggerSuggest', {}); } });
 }
 
-/* ===== PHP 버전 검사 (12-16, 서버 phpver.py) — 낮은 버전에 없는 것 · 없어진 것 · 없어질 것을 글로만 읽어 찾는다 ===== */
-const PV_K = { gone: ['없어짐', 'bad', '목표 버전에서 멈춥니다'], new: ['아직 없음', 'bad', 'composer.json 이 허락하는 낮은 버전에서 멈춥니다'], dep: ['없어질 것', 'warn', '지금은 되지만 경고가 나고 다음 큰 버전에서 없어집니다'] };
+/* ===== PHP 버전 검사 (12-16, 서버 phpver.py · oldphp.py) — 낮은 버전에 없는 것 · 없어진 것 · 없어질 것 · PHP 5 때 코드 · 보안을 글로만 읽어 찾는다 ===== */
+const PV_K = { gone: ['없어짐', 'bad', '목표 버전에서 멈춥니다'], new: ['아직 없음', 'bad', 'composer.json 이 허락하는 낮은 버전에서 멈춥니다'], chg: ['뜻이 바뀜', 'warn', '멈추지 않고 결과가 달라집니다'], sec: ['보안', 'bad', '버전과 상관없이 지금 위험한 곳입니다'], env: ['서버 설정', '', '서버 설정이나 확장에 달렸습니다'], dep: ['없어질 것', 'warn', '지금은 되지만 경고가 나고 다음 큰 버전에서 없어집니다'] };
 const pvHi = () => store.get('pvHi') || '8.6';
 async function pvScan(f) {
   const R = f && f.model && !f.model.isDisposed() && f.model.getLanguageId() === 'php' && roots.find(x => x.path === f.rootPath); if (!R || R.kind === 'remote') return;
@@ -1267,12 +1267,12 @@ async function pvScan(f) {
   if (f.model.isDisposed() || f.model.getVersionId() !== ver) return;
   const S = monaco.MarkerSeverity; f.pvFix = {};
   monaco.editor.setModelMarkers(f.model, 'pv', v.list.map(p => { const r = monaco.Range.fromPositions(f.model.getPositionAt(p[0]), f.model.getPositionAt(p[1])); if (p[3]) f.pvFix[r.startLineNumber + ':' + r.startColumn] = p[3];
-    return Object.assign({ severity: p[4] === 'dep' ? S.Info : S.Error, message: p[2], source: 'PHP ' + pvHi(), tags: p[4] === 'dep' ? [monaco.MarkerTag.Deprecated] : [] }, r); }));
+    return Object.assign({ severity: p[4] === 'dep' || p[4] === 'env' ? S.Info : p[4] === 'sec' || p[4] === 'chg' ? S.Warning : S.Error, message: p[2], source: 'PHP ' + pvHi(), tags: p[4] === 'dep' ? [monaco.MarkerTag.Deprecated] : [] }, r); }));
 }
 ON_LOAD.push(f => { if (!f.model || f.model.getLanguageId() !== 'php') return; f.model.onDidChangeContent(() => { clearTimeout(f.pvT); f.pvT = setTimeout(() => pvScan(f), 800); }); pvScan(f); });
 function pvSetup() {
   monaco.languages.registerCodeActionProvider('php', { provideCodeActions(model, _r, ctx) { const f = fileOfModel(model); return { dispose() {}, actions: ctx.markers.filter(m => /^PHP \d/.test(m.source || '') && f && f.pvFix && f.pvFix[m.startLineNumber + ':' + m.startColumn]).map(m => { const to = f.pvFix[m.startLineNumber + ':' + m.startColumn];
-    return { title: '「' + to + '」 로 고치기', kind: 'quickfix', isPreferred: true, diagnostics: [m], edit: { edits: [{ resource: model.uri, textEdit: { range: new monaco.Range(m.startLineNumber, m.startColumn, m.endLineNumber, m.endColumn), text: to }, versionId: model.getVersionId() }] } }; }) }; } }, { providedCodeActionKinds: ['quickfix'] });
+    return { title: to === '\0' ? '지우기' : '「' + to + '」 로 고치기', kind: 'quickfix', isPreferred: true, diagnostics: [m], edit: { edits: [{ resource: model.uri, textEdit: { range: new monaco.Range(m.startLineNumber, m.startColumn, m.endLineNumber, m.endColumn), text: to === '\0' ? '' : to }, versionId: model.getVersionId() }] } }; }) }; } }, { providedCodeActionKinds: ['quickfix'] });
 }
 async function openPhpVer() { const R = localRoot(); if (R) await openPanel('pv' + R.key, 'PHP 버전', 'PHP 버전 검사 — ' + R.name, pvDraw, { R }); }
 async function pvDraw(t) {
@@ -1286,11 +1286,11 @@ async function pvDraw(t) {
     if (v.state === 'running') { stat.textContent = v.n + '/' + v.all + ' 파일…'; return; }
     if (v.state === 'error') { stat.textContent = v.err; return; }
     if (!v.state) { B.append(el('div', 'tl-more', '「검사」 를 누르면 올릴 버전에서 문제 되는 곳을 찾습니다 — PHP 를 그 버전으로 깔지 않아도 됩니다')); return; }
-    const sum = k => v.list.filter(g => g.kind === k).reduce((a, g) => a + g.n, 0); stat.textContent = '파일 ' + v.all + ' · ' + v.sec + '초 · 없어짐 ' + sum('gone') + ' · 아직 없음 ' + sum('new') + ' · 없어질 것 ' + sum('dep');
+    const sum = k => v.list.filter(g => g.kind === k).reduce((a, g) => a + g.n, 0); stat.textContent = '파일 ' + v.all + ' · ' + v.sec + '초 · 없어짐 ' + sum('gone') + ' · 아직 없음 ' + sum('new') + (sum('chg') ? ' · 뜻이 바뀜 ' + sum('chg') : '') + ' · 보안 ' + sum('sec') + ' · 서버 설정 ' + sum('env') + ' · 없어질 것 ' + sum('dep') + (v.bad ? ' · 못 읽은 파일 ' + v.bad : '');
     if (!v.list.length) { B.append(el('div', 'tl-more', 'PHP ' + v.hi + ' 로 올려도 걸리는 것이 없습니다(글로만 본 결과 — 타입을 알아야 하는 것은 PHPStan 으로)')); return; }
     for (const g of v.list) {
       const r = el('div', 'pn-r'), m = el('div', 'm'), k = PV_K[g.kind], box = el('div'); box.hidden = !(t.open && t.open[g.rule]);
-      m.append(el('b', '', g.rule), el('div', 'k', g.msg), box); r.append(Object.assign(el('span', 'tag ' + k[1], k[0] + ' ' + g.ver), { title: k[2] }), m, el('span', 'n', g.n + '곳'));
+      m.append(el('b', '', g.rule), el('div', 'k', g.msg), box); r.append(Object.assign(el('span', 'tag ' + k[1], (k[0] + ' ' + g.ver).trim()), { title: k[2] }), m, el('span', 'n', g.n + '곳'));
       if (g.fix) r.append(pBtn('모두 고치기', '뜻이 같은 ' + g.fix + '곳을 바꿉니다 — 바꾸기 전 내용은 로컬 이력에', async e => {
         e.stopPropagation(); const dirty = Object.values(files).filter(f => f.rootPath === t.R.path && isDirty(f)); if (dirty.length) { toast('저장하지 않은 파일이 있습니다 — 먼저 저장하세요'); return; }
         if (!confirm(g.rule + ' ' + g.fix + '곳을 고칠까요? 바꾸기 전 내용은 로컬 이력에 남습니다.')) return;
@@ -1304,7 +1304,7 @@ async function pvDraw(t) {
   panelTick(t, 700, () => { if (t.v && t.v.state === 'running') load(); });
   if (t.v) show_(); await load();
 }
-X4('PHP 버전 검사 — 8.6 까지 올릴 때 걸리는 곳', '없어진 함수 · 없어질 것 · 낮은 버전에 없는 문법 · 한꺼번에 고치기', openPhpVer);
+X4('PHP 버전 검사 — PHP 5 때 코드부터 8.6 까지', '올리면 멈추는 곳 · 없어질 것 · 낮은 버전에 없는 문법 · 보안 · 한꺼번에 고치기', openPhpVer);
 
 /* ===== 그림 diff (12-16) — 나란히 · 밀어 보기 · 겹쳐 보기 · 다른 점(다른 픽셀만 붉게, 몇 % 인지) ===== */
 const IMG_RX = /\.(png|jpe?g|gif|webp|bmp|ico|svg)$/i;

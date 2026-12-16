@@ -5,6 +5,7 @@
 · gone — 목표 버전에서 없어진 함수.  · dep — 목표 버전에서 없어질 것(deprecated).
 목록은 php-src 의 UPGRADING(8.0~8.6)에서. 타입을 알아야 하는 것($db->ping() 같은)은 헛짚을 수 있어 넣지 않았다.
 바꿔도 뜻이 같은 것만 fix 를 준다(is_long → is_int · (integer) → (int) · ?T).
+옛 PHP(4·5·7)에서 올라올 때 걸리는 것과 보안은 oldphp.py — 편집기와 폴더 검사는 둘을 합친 oldphp.both 를 쓴다(chg 뜻이 바뀜 · env 서버 설정 · sec 보안).
 """
 import json
 import os
@@ -303,12 +304,20 @@ def _params(ts, j, put, text):
         put(p, q, "dep", "8.4", "? 없는 = null 인자", "%s %s = null 은 없어질 예정입니다 — %s 로" % (raw, ts[v][1], fix or "null 을 타입에"), fix)
 
 
-def one(text, pj, hi, mine=lambda n: False):
-    """편집기용 — 자리는 UTF-16. [[시작, 끝, 말, 고칠 글, 갈래]]"""
+def one(text, pj, hi, mine=lambda n: False, con=()):
+    """편집기용 — 자리는 UTF-16. [[시작, 끝, 말, 고칠 글(\\x00 = 지우기), 갈래]]. con 은 폴더의 상수 이름들."""
+    import oldphp                                                          # oldphp 가 이 파일을 쓰므로 여기서
     if "<?" not in text or len(text) > 3_000_000:
         return []
-    u = phpsql._U16(text)
-    return [[u.out(a), u.out(b), m, f, k] for a, b, k, _v, _r, m, f in scan(text, pj["min"], hi, pj["poly"], mine)[:500]]
+    u, W, out, tag = phpsql._U16(text), oldphp.World(), [], 0
+    d = oldphp.decl(phpsql.php_tokens(text))
+    W.add(d)
+    W.con |= set(con)
+    for a, b, k, _v, _g, name, m, f in oldphp.both(text, hi, lambda n: n in W.fns or mine(n), W, d, pj["min"], pj["poly"]):
+        tag += name == "<?"
+        if name != "<?" or tag == 1:                                       # 짧은 여는 표시는 파일마다 수십 개 — 편집기에는 첫 것만
+            out.append([u.out(a), u.out(b), m, f, k])
+    return out[:500]
 
 
 SKIP = {"vendor", "node_modules", ".git", "storage", "var", "cache"}
@@ -320,19 +329,20 @@ class Check:
     """폴더 전체 검사 하나 — 뒤에서 돌고 화면이 진행을 물어본다. 파일마다 결과를 기억해 다시 볼 땐 바뀐 것만."""
 
     def __init__(self, mine=lambda root: (lambda n: False)):
-        self.mine, self.memo, self.run = mine, {}, {}
+        self.mine, self.memo, self.run, self.con = mine, {}, {}, {}
 
     def start(self, root, hi):
         hi = hi if hi in VERS else TOP
         r = self.run.get(root)
         if r and r["state"] == "running":
             return
-        r = self.run[root] = {"state": "running", "n": 0, "all": 0, "hi": hi, "t": time.time(), "rows": {}, "err": ""}
+        r = self.run[root] = {"state": "running", "n": 0, "all": 0, "hi": hi, "t": time.time(), "rows": {}, "err": "", "bad": 0}
         threading.Thread(target=self._go, args=(root, hi, r), daemon=True, name="phpver").start()
 
     def _go(self, root, hi, r):
+        import oldphp
         try:
-            pj, mine, fs = project(root), self.mine(root), []
+            pj, made, fs = project(root), self.mine(root), []
             for d, ds, ns in os.walk(root):
                 ds[:] = [x for x in ds if x not in SKIP]
                 fs += [os.path.join(d, f) for f in ns if f.lower().endswith(EXT)]
@@ -342,56 +352,81 @@ class Check:
             memo = self.memo.get(root)
             key = (hi, json.dumps(pj, default=sorted))
             if not memo or memo[0] != key:
-                memo = self.memo[root] = (key, {})
-            for p in fs:
-                r["n"] += 1
+                memo = self.memo[root] = (key, {}, {})
+            W, decls = oldphp.World(), {}
+            for i, p in enumerate(fs):                                     # 1바퀴 — 폴더의 클래스·함수·상수 모으기
+                r["n"] = i // 2
                 try:
                     st = os.stat(p)
                     sig = (st.st_mtime_ns, st.st_size)
                     if st.st_size > ide.READ_MAX:
                         continue
-                    old = memo[1].get(p)
+                    old = memo[2].get(p)
                     if not old or old[0] != sig:
-                        with open(p, "rb") as f:
-                            text = ide.decode(f.read()).get("text") or ""
-                        old = memo[1][p] = (sig, [(k, v, u, m, bool(fx), text.count("\n", 0, a) + 1, text[text.rfind("\n", 0, a) + 1:].split("\n", 1)[0].strip()[:200]) for a, _b, k, v, u, m, fx in scan(text, pj["min"], hi, pj["poly"], mine)] if "<?" in text else [])
-                except OSError:
+                        text = self._text(p)
+                        old = memo[2][p] = (sig, oldphp.decl(phpsql.php_tokens(text)) if "<?" in text else None)
+                except (OSError, IndexError, RecursionError):
+                    r["bad"] += 1
                     continue
+                if old[1]:
+                    decls[p] = old
+                    W.add(old[1])
+            self.con[root], ws = W.con, W.sig()
+            mine = lambda n: n in W.fns or made(n)  # noqa: E731
+            for i, (p, (sig, d)) in enumerate(decls.items()):
+                r["n"] = len(fs) // 2 + i // 2
+                old = memo[1].get(p)
+                if not old or old[0] != (sig, ws):
+                    try:
+                        text = self._text(p)
+                        old = memo[1][p] = ((sig, ws), [(k, v, u, m, bool(fx), text.count("\n", 0, a) + 1, text[text.rfind("\n", 0, a) + 1:].split("\n", 1)[0].strip()[:200]) for a, _b, k, v, u, _n, m, fx in oldphp.both(text, hi, mine, W, d, pj["min"], pj["poly"])])
+                    except (OSError, IndexError, RecursionError):              # 읽는 사이에 바뀌거나 백신이 막은 파일
+                        r["bad"] += 1
+                        continue
                 rel = os.path.relpath(p, root).replace("\\", "/")
                 for k, v, u, m, fx, ln, src in old[1]:
-                    g = r["rows"].setdefault((k, v, u), {"kind": k, "ver": v, "rule": u, "msg": m, "n": 0, "fix": 0, "list": []})
+                    g = r["rows"].setdefault((k, v, u), {"kind": k, "ver": v, "rule": u, "msg": m, "n": 0, "fix": 0, "list": [], "files": set()})
                     g["n"] += 1
                     g["fix"] += fx
+                    if fx:
+                        g["files"].add(rel)
                     if len(g["list"]) < MAXR:
                         g["list"].append([rel, ln, src])
+            r["W"], r["n"] = W, len(fs)
             r["state"] = "done"
         except Exception as e:  # noqa: BLE001
             r.update(state="error", err=str(e)[:300])
         r["sec"] = round(time.time() - r["t"], 1)
 
+    @staticmethod
+    def _text(p):
+        with open(p, "rb") as f:
+            return ide.decode(f.read()).get("text") or ""
+
     def view(self, root):
-        r, o = self.run.get(root), {"gone": 0, "new": 1, "dep": 2}
+        r, o = self.run.get(root), {"gone": 0, "new": 1, "chg": 2, "sec": 3, "env": 4, "dep": 5}
         base = {"project": dict(project(root), poly=sorted(project(root)["poly"])), "vers": list(VERS)}
         if not r:
             return dict(base, state="")
-        return dict(base, state=r["state"], n=r["n"], all=r["all"], hi=r["hi"], err=r["err"], sec=r.get("sec"),
-                    list=sorted(list(r["rows"].values()), key=lambda g: (o[g["kind"]], num(g["ver"]), -g["n"])) if r["state"] == "done" else [])
+        return dict(base, state=r["state"], n=r["n"], all=r["all"], hi=r["hi"], err=r["err"], sec=r.get("sec"), bad=r["bad"],
+                    list=sorted([{k: x for k, x in g.items() if k != "files"} for g in list(r["rows"].values())], key=lambda g: (o[g["kind"]], num(g["ver"] or 0), -g["n"])) if r["state"] == "done" else [])
 
     def fix(self, root, rule, backup=""):
         """뜻이 같은 것만 모두 바꾼다 — 인코딩·줄바꿈은 그대로. → {files, n}"""
+        import oldphp
         r = self.run.get(root)
         if not r or r["state"] != "done":
             raise ValueError("먼저 검사하세요")
-        pj, mine, files, n = project(root), self.mine(root), 0, 0
-        for rel in sorted({x[0] for g in r["rows"].values() if g["rule"] == rule and g["fix"] for x in g["list"]}):
+        pj, made, files, n, W = project(root), self.mine(root), 0, 0, r["W"]
+        for rel in sorted(set().union(*(g["files"] for g in r["rows"].values() if g["rule"] == rule))):
             v = ide.read_file(root, rel)
-            s, hit = v.get("text") or "", []
-            for a, b, _k, _v, u, _m, fx in scan(s, pj["min"], r["hi"], pj["poly"], mine):
-                if u == rule and fx:
-                    hit.append((a, b, fx))
-            for a, b, fx in reversed(hit):
-                s = s[:a] + fx + s[b:]
-            if hit:
+            s, got = v.get("text") or "", 0
+            for _ in range(6):                                             # 겹친 것(implode 안의 implode)은 다음 바퀴에
+                s, k = oldphp.swap(s, [x for x in oldphp.both(s, r["hi"], lambda q: q in W.fns or made(q), W, None, pj["min"], pj["poly"]) if x[4] == rule])
+                got += k
+                if not k:
+                    break
+            if got:
                 ide.write_file(root, rel, s, v["mtime_ns"], v.get("encoding") or "utf-8", bool(v.get("bom")), v.get("eol") or "lf", backup)
-                files, n = files + 1, n + len(hit)
+                files, n = files + 1, n + got
         return {"files": files, "n": n}
