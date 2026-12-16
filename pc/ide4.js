@@ -1024,6 +1024,34 @@ async function phpRename(ed, R, f, pos, word) {
   } : null });
   return true;
 }
+/* 클래스를 다른 네임스페이스로(12-16, phpmove.py) — 파일도 psr-4 자리로. 바뀔 곳은 이름 바꾸기와 같은 화면에서 고른다 */
+async function phpMoveClass(ed) {
+  const h = phHere(ed); if (!h) return; const R = h.R;
+  const dirty = Object.values(files).filter(x => x.rootPath === R.path && isDirty(x)); if (dirty.length) { toast('저장 안 한 파일이 ' + dirty.length + '개 있습니다 — 모두 저장(Ctrl+K S)한 뒤 다시 불러 주세요'); return; }
+  let s, v; try { s = await phSym(h).catch(() => null); if (!s || !s.sym || s.sym.kind !== 'c') s = { encl: { path: h.f.path, line: h.pos.lineNumber }, cls: 1 }; v = await x4('ph.move', Object.assign({ root: R.key }, s)); } catch (e) { toast(e.message); return; }
+  const t = await askText('「' + v.old.split('\\').pop() + '」 을 옮길 곳 — 네임스페이스(App\\Domain) 또는 폴더(src/Domain)', v.old); if (!t || t === v.old) return;
+  toast('바뀔 곳을 찾는 중…'); try { v = await x4('ph.move', Object.assign({ root: R.key, target: t }, s)); } catch (e) { toast(e.message); return; }
+  const hits = []; let g = null;
+  for (const e of v.edits) {
+    if (!g || g.path !== e.path) { g = await loadFile(R, e.path, true); if (g && g.model && !isDirty(g)) await refreshQuiet(g); } if (!g || !g.model) { v.notes.unshift('⚠ 열지 못한 파일 — ' + e.path); continue; }
+    const rg = new monaco.Range(e.line, e.col, e.line, e.col + e.len); hits.push({ f: g, rg, text: e.text, was: g.model.getValueInRange(rg), lsp: e.g, on: true, line: g.model.getLineContent(e.line) });
+  }
+  if (v.move) v.notes.unshift('파일도 ' + v.move + ' 로 옮깁니다');
+  await openPanel('rn', '⇄ 클래스 옮기기', v.old + ' → ' + v.new, rnDraw, { R, old: v.old, nn: v.new, hits, note: v.notes.join(' · '), groups: [['sure', '코드 — 네임스페이스·use·온전한 이름'], ['doc', '문서 주석'], ['str', '문자열·설정 파일에 적힌 온전한 이름']], after: v.move ? async (_by, saved) => {
+    if (!saved) { toast('저장 안 된 파일이 있어 파일은 그대로 두었습니다'); return; }
+    try { const r = await x4('ph.mvcls', { root: R.key, path: v.path, to: v.move }), id = fid(R.path, v.path); tabs = tabs.filter(x => x.id !== id); dropFile(id); await openFile(r.path, true, 0, R); } catch (e) { toast(e.message); }
+  } : null });
+}
+/* 테스트로 가기·만들기(Ctrl+Shift+T) */
+async function phpTest(ed) {
+  const h = phHere(ed); if (!h) return; const at = { root: h.R.key, path: h.f.path, line: h.pos.lineNumber };
+  let v; try { v = await x4('ph.test', at); } catch (e) { toast(e.message); return; }
+  const go = p => openFile(p.path, false, p.line || 1, h.R), mk = async () => { try { const r = await x4('ph.testnew', at); await post('/api/ide/write', { create: true, root: h.R.key, path: r.path, text: r.text }); dirCache = {}; drawTree(); await openFile(r.path, false, 1, h.R); toast('시험을 만들었습니다 — Ctrl+Shift+F10 으로 돌려 보세요'); } catch (e) { toast(e.message); } };
+  if (v.list.length === 1) return go(v.list[0]);
+  const xs = v.list.map(p => ({ label: p.cls.split('\\').pop(), sub: p.path, run: () => go(p) })); if (v.make && !v.list.length) xs.push({ label: '＋ 새 시험 만들기', sub: v.make, run: mk }); v.use.forEach(p => xs.push({ label: p.split('/').pop().replace(/\.php$/, ''), sub: p + ' — ' + v.me + ' 을 씀', run: () => go({ path: p }) }));
+  if (!xs.length) { toast(v.test ? '이 시험이 보는 클래스를 이름으로 찾지 못했습니다' : '시험이 없습니다'); return; }
+  const i = await phPick(v.list.length ? '어느 것으로 갈까요' : v.me + ' 의 시험', xs); if (i) i.run();
+}
 async function phpRenameVar(R, f, pos, old) {                               // 함수 안 변수 — 언어 서버가 같은 변수로 보는 자리만
   const g = await lspReady(f.model); if (!g) return false;
   let r; try { r = await lspReq(g.lsp, 'textDocument/documentHighlight', { textDocument: { uri: g.lspUri }, position: lspPos(pos) }, 8000); } catch (_) { return false; }
@@ -1100,6 +1128,7 @@ const PH_CMDS = [['impl', '구현·재정의로 가기', phpImpl, () => [monaco.
   ['tree', '클래스 계층', phpTree, () => [], ''], ['calls', '호출 계층 — 누가 부르나', phpCalls, () => [monaco.KeyMod.CtrlCmd | monaco.KeyMod.Alt | monaco.KeyCode.KeyH], 'Ctrl+Alt+H'],
   ['override', '부모 메서드 다시 적기', phGen('override'), () => [monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyO], 'Ctrl+O'], ['implement', '빠진 메서드 구현', phGen('implement'), () => [], ''],
   ['ctor', '생성자 만들기', phGen('ctor'), () => [], ''], ['access', 'getter · setter 만들기', phGen('access'), () => [], ''],
+  ['move', '클래스를 다른 네임스페이스로 옮기기', phpMoveClass, () => [], ''], ['test', '테스트로 가기 · 만들기', phpTest, () => [monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyT], 'Ctrl+Shift+T'],
   ['uses', 'use 정리(안 쓰는 것 빼고 정렬)', phGen('uses'), () => [monaco.KeyMod.CtrlCmd | monaco.KeyMod.Alt | monaco.KeyCode.KeyO], 'Ctrl+Alt+O']];
 PH_CMDS.forEach(([, l, fn, , key]) => EXTRA_CMDS.push({ label: 'PHP — ' + l, sub: '커서 자리 기준', key: key || undefined, run: () => fn(editor) }));
 X4('PHP — 줄 위 표시(↑ 부모 · ↓ 구현) 켜기·끄기', '지금 보는 PHP 파일에', () => { phLensOn = phLensOn ? 0 : 1; store.set('phLens', phLensOn); if (phLensEv) phLensEv.fire(); toast('줄 위 표시를 ' + (phLensOn ? '켰습니다' : '껐습니다')); });

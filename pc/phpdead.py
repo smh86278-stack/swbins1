@@ -14,7 +14,7 @@ from phpindex import BUILTIN, vendor
 
 ALSO = (".html", ".htm", ".tpl", ".twig", ".latte", ".ctp", ".theme", ".install", ".skin", ".js", ".ts", ".vue", ".jsx", ".tsx", ".xml", ".yml", ".yaml", ".neon", ".json", ".ini", ".sql", ".conf", ".sh", ".txt", ".htaccess")
 NOT = ("composer.lock", "package-lock.json")
-WORD = re.compile(rb"[A-Za-z_]\w+")
+WORD = re.compile(r"[A-Za-z_]\w+")
 DECL = {"dm", "df", "dc", "dp", "dk", "d"}                     # 만든 자리 · 주석
 TEST = re.compile(r"(^|/)(tests?|specs?)/|(Test|TestCase|Cest|Spec)\.php$", re.I)
 WEB = re.compile(r"(^|/)(controllers?|migrations?|seeders?|seeds|factories)/", re.I)
@@ -24,9 +24,9 @@ KO = {"class": "클래스", "interface": "인터페이스", "trait": "트레이�
 MAXN = 3000
 
 
-def _also(root, want):
-    """PHP 가 아닌 파일에 나오는 낱말 가운데 want 에 있는 것."""
-    out, st, n = set(), [root], 0
+def also(root):
+    """PHP 가 아닌 글 파일 — (경로, 글). 이름이 적힐 만한 것만."""
+    st, n = [root], 0
     while st and n < 8000:
         try:
             es = list(os.scandir(st.pop()))
@@ -40,9 +40,17 @@ def _also(root, want):
                 elif e.name.lower().endswith(ALSO) and e.name not in NOT and ".min." not in e.name and e.stat().st_size <= 1_000_000:
                     n += 1
                     with open(e.path, "rb") as f:
-                        out |= {w.decode("ascii", "ignore").lower() for w in set(WORD.findall(f.read()))} & want
+                        b = f.read()
+                    yield os.path.relpath(e.path, root).replace("\\", "/"), phpindex.utf8(b).decode("utf-8", "replace")
             except OSError:
                 continue
+
+
+def _also(root, want):
+    """PHP 가 아닌 파일에 나오는 낱말 가운데 want 에 있는 것."""
+    out = set()
+    for _p, s in also(root):
+        out |= {w.lower() for w in set(WORD.findall(s))} & want
     return out
 
 

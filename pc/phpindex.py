@@ -422,7 +422,7 @@ class P {
             if ($k === T_NAMESPACE && (isset(NM[$nx[0]]) || $nx[1] === '{')) { $this->ns = isset(NM[$nx[0]]) ? $nx[1] : ''; $this->use = $this->uf = $this->uc = []; $i += isset(NM[$nx[0]]) ? 1 : 0; continue; }
             if ($k === T_USE && !$top('c') && $pv[1] !== ')' && !$top('fn')) {
                 $j = $this->useStmt($i); $pre = '';
-                for ($u = $i; $u < $j; $u++) { $q = $S[$u]; if (($S[$u + 1][1] ?? '') === '{') { $pre = rtrim($q[1], '\\') . '\\'; } if (isset(NM[$q[0]]) && ($S[$u - 1][0] ?? 0) !== T_AS) { $f = ltrim((($S[$u + 1][1] ?? '') === '{' ? '' : $pre) . $q[1], '\\'); $s = strrpos('\\' . $q[1], '\\'); if (isset($L[strtolower(substr($q[1], $s))])) $o[] = ['u', $q[2], $q[3] + $s, strlen($q[1]) - $s, $f, '', '', ($S[$u + 1][0] ?? 0) === T_AS ? 1 : 0]; } }
+                for ($u = $i; $u < $j; $u++) { $q = $S[$u]; if (($S[$u + 1][1] ?? '') === '{') { $pre = rtrim($q[1] === '\\' ? $S[$u - 1][1] : $q[1], '\\') . '\\'; } if (isset(NM[$q[0]]) && ($S[$u - 1][0] ?? 0) !== T_AS) { $f = ltrim((($S[$u + 1][1] ?? '') === '{' ? '' : $pre) . $q[1], '\\'); $s = strrpos('\\' . $q[1], '\\'); if (isset($L[strtolower(substr($q[1], $s))])) $o[] = ['u', $q[2], $q[3] + $s, strlen($q[1]) - $s, $f, '', '', ($S[$u + 1][0] ?? 0) === T_AS ? 1 : 0]; } }
                 $i = $j; continue;
             }
             if (isset($cm[$t[2] . ':' . $t[3]]) && $k !== T_ATTRIBUTE) { $cr = $cm[$t[2] . ':' . $t[3]]; $j = $i; if ($cr['n'] === '' && ($S[$j + 1][1] ?? '') === '(') $j = $this->skip($j + 1, '(', ')'); while ($j < $n && $S[$j][1] !== '{') $j++; $pend[$j] = ['c' => $cr['n'] ?: '@' . $cr['l'], 'fn' => '', 'tp' => $cr['tp'] ?? []]; $this->tb = $this->tpl($cr['tp'] ?? []); }

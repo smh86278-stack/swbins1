@@ -22,6 +22,7 @@ import phpfix
 import phpdead
 import phpfmt
 import phpfw
+import phpmove
 import phpold
 import phpindex
 import phpsql
@@ -519,6 +520,31 @@ class Ide4:
         v = self.pv.fix(r, str(d.get("rule") or ""), os.path.join(self.localdata, "ide-backup"))
         self.log("[작업대] PHP 버전 검사 고침 %s — %d곳 · 파일 %d" % (d.get("rule"), v["n"], v["files"]))
         return v
+
+    def do_ph_move(self, d):
+        """클래스를 다른 네임스페이스로 — 바꿀 자리만 (phpmove.py)."""
+        x = self.php.index(self.root(d)).refresh()
+        return phpmove.plan(x, self.php._sym(x, d)["cls"], str(d.get("target") or ""))
+
+    def do_ph_mvcls(self, d):
+        """옮기기의 파일 — 작업 폴더 안의 .php 만, 있는 파일은 덮지 않는다."""
+        r, a, b = self.root(d), str(d.get("path") or ""), str(d.get("to") or "")
+        if not a.lower().endswith(".php") or not b.lower().endswith(".php"):
+            raise ValueError("PHP 파일만 옮깁니다")
+        src, dst = ide.resolve(r, a), ide.resolve(r, b)
+        if os.path.exists(dst) and os.path.normcase(dst) != os.path.normcase(src):
+            raise ValueError("이미 있는 파일입니다 — " + b)
+        self.lh.touch(r)
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        os.rename(src, dst)
+        self.log("[작업대] 클래스 파일 옮김 %s → %s" % (a, b))
+        return {"path": b}
+
+    def do_ph_test(self, d):
+        return phpmove.test_of(self.php.index(self.root(d)).refresh(), d)
+
+    def do_ph_testnew(self, d):
+        return phpmove.test_new(self.php.index(self.root(d)).refresh(), d)
 
     def do_ph_dead(self, d):
         """안 쓰는 PHP 코드 찾기 (phpdead.py) — 읽기만."""
