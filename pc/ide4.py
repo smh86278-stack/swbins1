@@ -20,6 +20,7 @@ import lochist
 import phpact
 import phpfix
 import phpfw
+import phpold
 import phpindex
 import phpsql
 import phpver
@@ -49,6 +50,7 @@ class Ide4:
         self.php = phpindex.Php(os.path.join(localdata, "phpindex"), log)
         self.pfix = phpfix.Fix(self.php)
         self.fw = phpfw.Fw()
+        self.old = phpold.Old()
         self.live = phpact.Live()
         self.gates, self.blocked = {}, blocked                  # 폴더 → 다른 AI 검수
         self.ws = wsclient.Hub()
@@ -423,12 +425,16 @@ class Ide4:
         if v["kind"] == "laravel" and x.state == "on" and len(text) <= 3_000_000 and ("wire:" in text or "Route::" in text):   # 문자열·화면에서 부르는 메서드(12-16)
             a = phpact.scan(r, path, text, x.refresh(), self.live)
             v = dict(v, links=v["links"] + a["links"], probs=v["probs"] + a["probs"])
+        if path.lower().endswith((".php", ".inc", ".ctp", ".phtml", ".module")):        # include 경로 · WordPress·CodeIgniter·CakePHP·Yii 이름(phpold.py, 12-16)
+            a = self.old.scan(r, path, text)
+            v = dict(v, kind=v["kind"] or a["kind"], links=v["links"] + a["links"], probs=v["probs"] + a["probs"])
         return v
 
     def do_fw_complete(self, d):
         r, x = self.root(d), self.php.index(self.root(d))
         a = phpact.complete(r, str(d.get("path") or ""), str(d.get("text") or ""), int(d.get("off") or 0), x, self.live) if x.state == "on" else None
-        return a or self.fw.complete(r, str(d.get("path") or ""), str(d.get("text") or ""), int(d.get("off") or 0))
+        a = a or self.fw.complete(r, str(d.get("path") or ""), str(d.get("text") or ""), int(d.get("off") or 0))
+        return a if a.get("list") else self.old.complete(r, str(d.get("path") or ""), str(d.get("text") or ""), int(d.get("off") or 0))
 
     # ------------------------------------------------------ GitLab MR (gitlab.py, 12-16) — 읽기만. 폴더로 열기는 chat.py ide_task_action act=mr
     def do_gl_list(self, d):

@@ -880,9 +880,12 @@ window.ideRetheme = () => {
   if (typeof terms !== 'undefined') for (const t of terms) t.x.options.theme = termTheme();
 };
 const isDirty = f => !!(f && f.model && f.saved !== f.model.getAlternativeVersionId());
-async function loadFile(r, path, quiet) {                  // 파일 하나를 읽어 files 에 (이미 있으면 그대로)
+const loading = {};                                        // 읽는 중인 파일 — 마우스를 올리고 바로 누르면 같은 파일을 두 번 읽어 부딪힌다(12-16)
+function loadFile(r, path, quiet) {                        // 파일 하나를 읽어 files 에 (이미 있으면 그대로)
   const id = fid(r.path, path);
-  if (files[id]) return files[id];
+  return files[id] ? Promise.resolve(files[id]) : loading[id] || (loading[id] = loadFile1(id, r, path, quiet).finally(() => { delete loading[id]; }));
+}
+async function loadFile1(id, r, path, quiet) {
   let res; try { res = await get('/api/ide/read', { root: r.key, path }); } catch (e) { if (!quiet) toast(e.message); return null; }
   const f = { root: r.key, rootPath: r.path, path, r: res, model: null, saved: 0 };
   if (!res.binary) {
@@ -1348,7 +1351,7 @@ $('#fLsp').onclick = async () => {
   if (!f.lsp || f.lsp.state === 'err') { f.lsp = null; lspOpen(f); return; }
   if (f.lspDiag && f.lspDiag.length && editor && cur.kind === 'file') editor.trigger('dnc', 'editor.action.marker.next', {});
 };
-async function langOf(path) { const n = path.split('/').pop().toLowerCase(); const ext = n.includes('.') ? n.slice(n.lastIndexOf('.')) : n; const l = monaco.languages.getLanguages().find(x => (x.extensions || []).includes(ext)); return l ? l.id : 'plaintext'; }
+async function langOf(path) { const n = path.split('/').pop().toLowerCase(); const ext = n.includes('.') ? n.slice(n.lastIndexOf('.')) : n; if (/^\.(inc|module|theme|install|php[3-8])$/.test(ext)) return 'php'; const l = monaco.languages.getLanguages().find(x => (x.extensions || []).includes(ext)); return l ? l.id : 'plaintext'; }
 async function show(t) {
   if (cur && cur !== t) { if (cur.kind === 'file' && editor) { cur.view = editor.saveViewState(); navMark(); } }
   cur = t; curFile = t.kind === 'file' ? t.path : '';

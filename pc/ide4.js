@@ -1218,8 +1218,8 @@ X4('PHP — 문자열 안 SQL 색칠·맞춰 보기 켜기·끄기', '지금 보
 STATUS_EXTRA.push(sp => { const f = cur && files[cur.id]; if (!f || !f.sqN) return; const u = sqUse[f.rootPath], s = sp(u ? 'SQL ↔ ' + u.name : 'SQL — DB 고르기', '', '이 파일의 SQL ' + f.sqN + '개 · 누르면 맞춰 볼 DB 를 고릅니다'); s.style.cursor = 'pointer'; s.onclick = sqPick; });
 
 /* ===== Laravel · Symfony 의 문자열 이름 (12-15) — 라우트·설정·뷰·번역·환경 변수·파라미터: Ctrl+클릭으로 가기 · 자동 완성 · 없는 이름 (서버 phpfw.py, 글로만 읽음) ===== */
-const FW_LANG = ['php', 'twig', 'html', 'plaintext'], FW_PATH = /\.(php|twig)$/i;
-const FW_CALL = /(?:\b(?:config|route|to_route|view|trans|trans_choice|env|__|path|url|include|get|has|set|make|exists|routeIs|generateUrl|redirectToRoute|generate|render\w*|getParameter|signedRoute|Template)\s*\(\s*(?:\w+:\s*)?|@\w+\(\s*|\bwire:[\w.:-]+\s*=\s*|\{%-?\s*\w+\s+)['"][^'"]*$/;
+const FW_LANG = ['php', 'twig', 'html', 'plaintext'], FW_PATH = /\.(php|twig|inc|ctp|phtml)$/i, FW_NAME = { laravel: 'Laravel', symfony: 'Symfony', wp: 'WordPress', ci: 'CodeIgniter', cake: 'CakePHP', yii: 'Yii', php: 'PHP' }, FW_SRC = new Set(Object.values(FW_NAME));
+const FW_CALL = /(?:\b(?:config|route|to_route|view|trans|trans_choice|env|__|path|url|include|get|has|set|make|exists|routeIs|generateUrl|redirectToRoute|generate|render\w*|getParameter|signedRoute|Template|(?:add|remove|has|do|did)_(?:action|filter)|apply_filters|add_shortcode|get_template_part|call_user_func\w*|model|library|helper|element|fetchTable)\s*\(\s*(?:\w+:\s*)?|\b(?:include|require)(?:_once)?\b[^;]*|\b(?:add_action|add_filter|remove_action|remove_filter|add_shortcode)\s*\([^;]*,\s*|@\w+\(\s*|\bwire:[\w.:-]+\s*=\s*|\{%-?\s*\w+\s+)['"][^'"]*$/;
 const fwRoot = f => { const R = f && FW_PATH.test(f.path) && roots.find(x => x.path === f.rootPath); return R && R.kind !== 'remote' && f.fwKind !== '' ? R : null; };   // fwKind '' = 둘 다 아닌 폴더
 async function fwScan(f) {
   const R = fwRoot(f); if (!R || !f.model || f.model.isDisposed()) return null;
@@ -1227,7 +1227,7 @@ async function fwScan(f) {
   if (f.model.isDisposed() || f.model.getVersionId() !== ver) return null;
   f.fwKind = v.kind; const rg = (a, b) => monaco.Range.fromPositions(f.model.getPositionAt(a), f.model.getPositionAt(b));
   v.links = v.links.map(l => ({ range: rg(l[0], l[1]), path: l[2], line: l[3], tip: l[4] }));
-  monaco.editor.setModelMarkers(f.model, 'fw', v.probs.map(p => Object.assign({ severity: monaco.MarkerSeverity.Warning, message: p[2], source: v.kind === 'laravel' ? 'Laravel' : 'Symfony' }, p[3] ? { code: '→ ' + p[3] } : {}, rg(p[0], p[1]))));
+  monaco.editor.setModelMarkers(f.model, 'fw', v.probs.map(p => Object.assign({ severity: monaco.MarkerSeverity.Warning, message: p[2], source: FW_NAME[v.kind] || 'PHP' }, p[3] ? { code: '→ ' + p[3] } : {}, rg(p[0], p[1]))));
   return v;
 }
 ON_LOAD.push(f => { if (!f.model || !fwRoot(f)) return; f.model.onDidChangeContent(() => { clearTimeout(f.fwT); f.fwT = setTimeout(() => fwScan(f), 700); }); fwScan(f); });
@@ -1248,7 +1248,7 @@ function fwSetup() {
     return { suggestions: v.list.map(o => ({ label: { label: o.l, description: o.d }, kind: monaco.languages.CompletionItemKind.Reference, insertText: o.l, filterText: o.l, range, sortText: '0' + o.l })) };
   } });
   monaco.languages.registerCodeActionProvider(FW_LANG, { provideCodeActions(model, range, ctx) {
-    return { dispose() {}, actions: ctx.markers.filter(m => (m.source === 'Laravel' || m.source === 'Symfony') && m.code).map(m => ({ title: '「' + String(m.code).slice(2) + '」 로 고치기', kind: 'quickfix', isPreferred: true, diagnostics: [m],
+    return { dispose() {}, actions: ctx.markers.filter(m => FW_SRC.has(m.source) && /^→ /.test(m.code || '')).map(m => ({ title: '「' + String(m.code).slice(2) + '」 로 고치기', kind: 'quickfix', isPreferred: true, diagnostics: [m],
       edit: { edits: [{ resource: model.uri, textEdit: { range: new monaco.Range(m.startLineNumber, m.startColumn, m.endLineNumber, m.endColumn), text: String(m.code).slice(2) }, versionId: model.getVersionId() }] } })) };
   } }, { providedCodeActionKinds: ['quickfix'] });
 }
