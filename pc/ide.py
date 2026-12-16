@@ -13,6 +13,7 @@ import subprocess
 import time
 
 import gotool
+import javatool
 import jstool
 import lsp
 import rusttool
@@ -875,7 +876,7 @@ def run_hints(root_path):
                 out.append({"name": "composer run " + k, "cmd": "composer run-script " + k, "kind": "composer"})
     except (OSError, ValueError, AttributeError):
         pass
-    out += [{"name": c, "cmd": c, "kind": "go"} for c in gotool.hints(root_path)] + [{"name": c, "cmd": c, "kind": "rust"} for c in rusttool.hints(root_path)]
+    out += [{"name": c, "cmd": c, "kind": "go"} for c in gotool.hints(root_path)] + [{"name": c, "cmd": c, "kind": "rust"} for c in rusttool.hints(root_path)] + [{"name": c, "cmd": c, "kind": "java"} for c in javatool.hints(root_path)]
     for kind in test_kinds(root_path):
         out.append({"name": "테스트 — " + kind, "cmd": "", "kind": "test:" + kind})
     return out[:60]
@@ -892,8 +893,8 @@ def test_kinds(root_path):
         ks.append("pytest")
     if has("tests", "test") and "pytest" not in ks:
         ks += ["unittest", "pytest"] if shutil.which("pytest") else ["unittest"]
-    js = jstool.kinds(root_path) + (["go"] if gotool.has(root_path) else []) + (["cargo"] if rusttool.has(root_path) else [])
-    return js + ks if js and ks[:1] == ["unittest"] else ks + js               # tests 폴더만 보고 고른 unittest 보다 깔린 Vitest·Jest 와 Go·Rust 가 먼저
+    js = jstool.kinds(root_path) + (["go"] if gotool.has(root_path) else []) + (["cargo"] if rusttool.has(root_path) else []) + javatool.kinds(root_path)
+    return js + ks if js and ks[:1] == ["unittest"] else ks + js               # tests 폴더만 보고 고른 unittest 보다 깔린 Vitest·Jest 와 Go·Rust·Java 가 먼저
 
 
 def _has_text(p, s):
@@ -946,11 +947,14 @@ class TestRun:
         if self.kind == "cargo":
             av, self.cwd = rusttool.test_argv(self.root, self.targets)
             return av
+        if self.kind in ("gradle", "maven"):
+            av, self.cwd = javatool.test_argv(self.root, self.kind, self.targets)
+            return av
         raise ValueError("모르는 테스트 도구입니다")
 
     def _go(self):
         try:
-            env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUTF8="1", **(stancheck.php_env() if self.kind == "phpunit" else {"NO_COLOR": "1", "CI": "1"} if self.kind in ("vitest", "jest") else {"PATH": lsp._search_path()} if self.kind == "cargo" else {}))
+            env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUTF8="1", **(stancheck.php_env() if self.kind == "phpunit" else {"NO_COLOR": "1", "CI": "1"} if self.kind in ("vitest", "jest") else {"PATH": lsp._search_path()} if self.kind == "cargo" else javatool.env() if self.kind in ("gradle", "maven") else {}))
             av = self.argv()
             self.p = subprocess.Popen(av, cwd=self.cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env, creationflags=_NOWIN, start_new_session=os.name != "nt")
             buf = []
@@ -999,6 +1003,8 @@ class TestRun:
             return jstool.test_parse(self.root, self.xml)
         if self.ev:
             return self.ev.cases(self.root, self.cwd)
+        if self.kind in ("gradle", "maven"):
+            return javatool.result(self.root, self.cwd, self.t0, self.out)
         try:
             tree = ET.parse(self.xml)
         except (OSError, ET.ParseError):

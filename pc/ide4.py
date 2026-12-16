@@ -17,6 +17,7 @@ import gitlab
 import gotool
 import ide
 import idehooks
+import javatool
 import jstool
 import lochist
 import phpact
@@ -606,6 +607,37 @@ class Ide4:
     def do_rs_src(self, d):
         """표준 라이브러리·받아 둔 크레이트의 원본 — 읽기만(작업 폴더 밖이지만 cargo 가 쓰는 자리만)."""
         return rusttool.src(self.root(d), str(d.get("full") or ""))
+
+    def do_jv_info(self, d):
+        return javatool.info(self.root(d))
+
+    def do_jv_tests(self, d):
+        return javatool.tests(str(d.get("text") or ""))
+
+    def do_jv_test(self, d):
+        return javatool.test_of(self.root(d), self._jsp(d))
+
+    def do_jv_testnew(self, d):
+        return javatool.test_new(self.root(d), self._jsp(d))
+
+    def do_jv_run(self, d):
+        """main 실행 — 언어 서버가 준 클래스패스를 인자 파일로 적고 칠 명령을 돌려준다(치는 것은 화면의 터미널)."""
+        return javatool.run_args(self.root(d), d.get("cp"), d.get("main"))
+
+    def do_ls_mv(self, d):
+        """이름 바꾸기에 딸린 파일 옮기기 — 작업 폴더 안의 같은 종류(.java·.rs)만, 있는 파일은 덮지 않는다."""
+        r, a, b = self.root(d), str(d.get("path") or ""), str(d.get("to") or "")
+        e = os.path.splitext(a)[1].lower()
+        if e not in (".java", ".rs") or os.path.splitext(b)[1].lower() != e:
+            raise ValueError("이 파일은 옮기지 않습니다 — " + a)
+        src, dst = ide.resolve(r, a), ide.resolve(r, b)
+        if os.path.exists(dst) and os.path.normcase(dst) != os.path.normcase(src):
+            raise ValueError("이미 있는 파일입니다 — " + b)
+        self.lh.touch(r)
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        os.rename(src, dst)
+        self.log("[작업대] 파일 이름 바꿈 %s → %s" % (a, b))
+        return {"path": b}
 
     def _jsp(self, d):
         p = str(d.get("path") or "").replace("\\", "/")

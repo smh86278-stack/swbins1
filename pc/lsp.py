@@ -7,6 +7,8 @@
 보안: 띄우는 명령은 아래 SERVERS 에 적힌 것뿐(화면이 명령을 보낼 수 없다) · cwd 는 작업 폴더만 · WebSocket 은 chat.py 가
 Host·Origin·토큰·작업대 켜짐을 다 본 뒤에만 넘긴다 · 한 번에 MAX_SESS 개까지 · 연결이 끊기면 언어 서버도 끈다.
 """
+import glob
+import hashlib
 import json
 import os
 import pathlib
@@ -16,6 +18,7 @@ import subprocess
 import sys
 import threading
 import time
+import zipfile
 
 import term
 
@@ -50,10 +53,29 @@ SERVERS["vue"] = [{"name": "Vue", "cmd": ["vtsls"], "install": ["npm", "install"
 SERVERS["go"] = [{"name": "gopls", "cmd": ["gopls"], "install": ["go", "install", "golang.org/x/tools/gopls@latest"]}]
 # Rust — rustup 만 깔면 rust-analyzer 라는 이름은 늘 있지만 속이 비어 있다(부르면 오류) → 진짜가 있는지 find() 가 따로 본다. rust-src 는 표준 라이브러리로 가기에 필요
 SERVERS["rust"] = [{"name": "rust-analyzer", "cmd": ["rust-analyzer"], "install": ["rustup", "component", "add", "rust-analyzer", "rust-src", "rustfmt", "clippy"]}]
+# Java — 패키지 도구가 없어 Eclipse 공식 자리에서 받아 푼다(판을 못 박고 해시를 맞춰 본다). 이 판은 JDK 25 이상에서만 돈다(프로젝트의 자바 판은 무엇이든 된다)
+JDT_V, JDT_SHA = "1.64.0-202612071418", "3621cbc4649c676873676bfde8bcf07bf3ed08da19e04bd98ab8aff5debdf6fd"
+JDT_URL = "https://download.eclipse.org/jdtls/milestones/%s/jdt-language-server-%s.tar.gz" % (JDT_V.split("-")[0], JDT_V)
+LOM_URL, LOM_SHA = "https://repo.maven.apache.org/maven2/org/projectlombok/lombok/1.18.48/lombok-1.18.48.jar", "85477a4655ebb2c074a9099cfb749be454449fee564d4282610df1b85f7c508b"
+JDT_JDK = "JDK 25 이상(무료, adoptium.net)"
+
+
+def _jdt_install():
+    d = os.path.join(os.path.expanduser("~"), ".local", "jdtls")
+    if IS_WIN:
+        q = d.replace("'", "''")
+        return ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command",
+                "$ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'; $d='%s'; $f=$d+'.tgz'; New-Item -ItemType Directory -Force $d | Out-Null; 'jdtls 받는 중 (50MB)'; "
+                "Invoke-WebRequest -UseBasicParsing '%s' -OutFile $f; if ((Get-FileHash $f -Algorithm SHA256).Hash -ne '%s') { Remove-Item $f; throw '받은 파일이 다릅니다' }; "
+                "& ($env:SystemRoot+'\\System32\\tar.exe') -xf $f -C $d; Remove-Item $f; $l=$d+'\\lombok.jar'; Invoke-WebRequest -UseBasicParsing '%s' -OutFile $l; if ((Get-FileHash $l -Algorithm SHA256).Hash -ne '%s') { Remove-Item $l; throw '받은 파일이 다릅니다' }; '끝 — 작업대에서 다시 읽기를 누르세요'" % (q, JDT_URL, JDT_SHA, LOM_URL, LOM_SHA)]
+    return ["sh", "-c", "set -e; d='%s'; mkdir -p \"$d\"; curl -fL '%s' -o \"$d.tgz\"; (sha256sum \"$d.tgz\" 2>/dev/null || shasum -a 256 \"$d.tgz\") | grep -q %s; tar -xzf \"$d.tgz\" -C \"$d\"; rm \"$d.tgz\"; curl -fL '%s' -o \"$d/lombok.jar\"; (sha256sum \"$d/lombok.jar\" 2>/dev/null || shasum -a 256 \"$d/lombok.jar\") | grep -q %s || { rm \"$d/lombok.jar\"; exit 1; }; echo 끝" % (d.replace("'", "'\\''"), JDT_URL, JDT_SHA, LOM_URL, LOM_SHA)]
+
+
+SERVERS["java"] = [{"name": "jdtls", "cmd": ["java"], "install": _jdt_install(), "show": "jdtls(Eclipse 공식, 50MB)와 Lombok 받아서 ~/.local/jdtls 에 풀기"}]
 NEEDS = {"npm": "Node.js(무료, nodejs.org)", "pip": "Python", "go": "Go(무료, go.dev)", "rustup": "rustup(무료, rustup.rs)"}
 # 스스로 디스크를 지켜보지 않는 서버 — 작업대 밖(claude·git)에서 바뀐 파일을 여기서 알려 준다
-WATCH = {"go": (".go", "go.mod", "go.sum", "go.work")}
-WATCH_SKIP = {"node_modules", ".git", "vendor", "dist", "build", ".svn", ".idea", ".cache"}
+WATCH = {"go": (".go", "go.mod", "go.sum", "go.work"), "java": (".java", "pom.xml", ".gradle", ".gradle.kts", "gradle.properties", "libs.versions.toml")}
+WATCH_SKIP = {"node_modules", ".git", "vendor", "dist", "build", "target", ".gradle", ".svn", ".idea", ".cache"}
 
 
 def _go_bins():
@@ -144,6 +166,124 @@ def _search_path():
     return os.pathsep.join(out)
 
 
+_JDKS = [0.0, []]
+
+
+def jdks():
+    """이 PC 의 JDK → [(큰 판 번호, 폴더)] — JAVA_HOME·PATH 의 것이 먼저, 나머지는 새것부터. JRE(javac 없는 것)는 뺀다."""
+    if time.time() - _JDKS[0] < 60:
+        return _JDKS[1]
+    home, ext = os.path.expanduser("~"), ".exe" if IS_WIN else ""
+    j = shutil.which("java")
+    first = [os.environ.get("JAVA_HOME") or "", os.path.dirname(os.path.dirname(os.path.realpath(j))) if j else ""]
+    pats = [os.path.join(home, *x) for x in ((".local", "jdk*"), (".jdks", "*"), (".gradle", "jdks", "*"), (".sdkman", "candidates", "java", "*"))]
+    if IS_WIN:
+        for b in {os.environ.get("ProgramFiles") or "C:\\Program Files", os.environ.get("ProgramW6432") or "C:\\Program Files"}:
+            pats += [os.path.join(b, x, "*") for x in ("Java", "Eclipse Adoptium", "Amazon Corretto", "Microsoft", "Zulu", "BellSoft", "Semeru", "RedHat")]
+    else:
+        pats += ["/usr/lib/jvm/*", "/Library/Java/JavaVirtualMachines/*/Contents/Home", "/opt/homebrew/opt/openjdk*/libexec/openjdk.jdk/Contents/Home", "/usr/local/opt/openjdk*/libexec/openjdk.jdk/Contents/Home"]
+    seen, out = set(), []
+    for i, d in enumerate(first + [x for p in pats for x in sorted(glob.glob(p))]):
+        k = os.path.normcase(os.path.realpath(d)) if d else ""
+        if not k or k in seen or not os.path.isfile(os.path.join(d, "bin", "javac" + ext)):
+            continue
+        seen.add(k)
+        try:
+            with open(os.path.join(d, "release"), encoding="utf-8", errors="replace") as f:
+                m = re.search(r'^JAVA_VERSION="(?:1\.)?(\d+)', f.read(5000), re.M)
+        except OSError:
+            m = None
+        if m:
+            out.append((i >= len(first), -int(m.group(1)), d))
+    _JDKS[:] = [time.time(), [(-n, d) for _, n, d in sorted(out, key=lambda x: x[:2])]]
+    return _JDKS[1]
+
+
+def jdt_home():
+    """jdtls 를 풀어 둔 폴더 · 없으면 ""."""
+    p = shutil.which("jdtls", path=_search_path())
+    home = os.path.expanduser("~")
+    cs = [os.path.join(home, ".local", "jdtls"), os.path.join(home, ".local", "share", "nvim", "mason", "packages", "jdtls"), "/opt/homebrew/opt/jdtls/libexec", "/usr/local/opt/jdtls/libexec", "/usr/share/java/jdtls"]
+    if p:
+        d = os.path.dirname(os.path.realpath(p))
+        cs += [d, os.path.dirname(d), os.path.join(os.path.dirname(d), "libexec")]
+    return next((c for c in cs if glob.glob(os.path.join(glob.escape(c), "plugins", "org.eclipse.equinox.launcher_*.jar"))), "")
+
+
+_JDT_NEED = {}
+
+
+def jdt_need():
+    """깔린 jdtls 가 돌아가려면 JDK 몇 이상이어야 하나 — 판마다 달라(17 → 21 → 25) 묶음들에 적힌 것 가운데 가장 높은 것."""
+    ps = glob.glob(os.path.join(glob.escape(jdt_home() or "?"), "plugins", "*.jar"))
+    k = tuple(ps)
+    if k not in _JDT_NEED:
+        v = []
+        for p in ps:
+            try:
+                with zipfile.ZipFile(p) as z:
+                    v += re.findall(r"(?:osgi\.ee=JavaSE\)\(version=|RequiredExecutionEnvironment: JavaSE-)(\d+)\b(?!\.)", z.read("META-INF/MANIFEST.MF").decode("utf-8", "replace").replace("\r", "").replace("\n ", ""))
+            except (OSError, KeyError, zipfile.BadZipFile):
+                pass
+        _JDT_NEED[k] = max(map(int, v), default=25)
+    return _JDT_NEED[k]
+
+
+def _certs(java):
+    """라이브러리를 받을 때 믿을 인증서 — 회사 망이 제 인증서를 끼워 넣으면 JDK 에 든 것만으로는 못 받는다. 윈도우는 윈도우의 인증서 목록, 나머지는 JAVA_HOME 의 것."""
+    if IS_WIN:
+        return ["-Djavax.net.ssl.trustStore=NONE", "-Djavax.net.ssl.trustStoreType=Windows-ROOT"]
+    h = os.environ.get("JAVA_HOME") or ""
+    if not h or os.path.abspath(java).startswith(os.path.abspath(h) + os.sep):
+        return []
+    return ["-Djavax.net.ssl.trustStore=" + p for p in (os.path.join(h, *x, "lib", "security", "cacerts") for x in ((), ("jre",))) if os.path.isfile(p)][:1]
+
+
+def lombok(root, big):
+    """→ (프로젝트가 Lombok 을 쓰나, 붙일 jar) — 없으면 getter 가 모두 오류로 보인다. 서버를 돌리는 JDK(big)보다 옛 Lombok 은 서버를 망가뜨려 안 붙인다."""
+    def uses(d, n):
+        for x in ("pom.xml", "build.gradle", "build.gradle.kts", os.path.join("gradle", "libs.versions.toml")):
+            try:
+                with open(os.path.join(d, x), encoding="utf-8", errors="replace") as f:
+                    if "lombok" in f.read(500000):
+                        return True
+            except OSError:
+                pass
+        try:
+            return n > 0 and any(uses(e.path, n - 1) for e in list(os.scandir(d))[:200] if e.is_dir(follow_symlinks=False) and e.name not in WATCH_SKIP and e.name[0] != "." and e.name != "src")
+        except OSError:
+            return False
+    if not uses(root, 2):
+        return False, ""
+    h = os.path.expanduser("~")
+    js = glob.glob(os.path.join(glob.escape(h), ".m2", "repository", "org", "projectlombok", "lombok", "*", "lombok-*.jar")) + \
+        glob.glob(os.path.join(glob.escape(h), ".gradle", "caches", "modules-2", "files-2.1", "org.projectlombok", "lombok", "*", "*", "lombok-*.jar"))
+    js = [(tuple(map(int, m.group(1).split("."))), j) for j in js for m in (re.search(r"lombok-([\d.]+)\.jar$", j),) if m]
+    js = [x for x in js if x[0] >= ((1, 18, 40) if big >= 25 else (1, 18, 30) if big >= 21 else (0,))]
+    own = os.path.join(h, ".local", "jdtls", "lombok.jar")                # 설치 단추가 같이 받아 둔 것
+    return True, max(js)[1] if js else own if os.path.isfile(own) else ""
+
+
+def _jdt_argv(java, root, used):
+    """jdtls 를 띄우는 명령 — 공식 실행기와 같은 값. 색인은 작업 폴더마다 따로(창이 둘이면 둘째 것은 -2 …)."""
+    home = jdt_home()
+    base = os.path.join(os.environ.get("LOCALAPPDATA") or os.path.join(os.path.expanduser("~"), ".cache"), "DispatchChat", "jdtls")
+    h = hashlib.sha1(os.path.normcase(os.path.abspath(root)).encode("utf-8")).hexdigest()[:16]
+    data = next(p for p in (os.path.join(base, h + x) for x in [""] + ["-%d" % i for i in range(2, 99)]) if p not in used)
+    big = next((n for n, d in jdks() if os.path.normcase(java).startswith(os.path.normcase(d))), 21)
+    lom, ca = lombok(root, big)[1], _certs(java)
+    cfg = os.path.join(home, "config_win" if IS_WIN else "config_mac" if sys.platform == "darwin" else "config_linux")
+    cfg += "_arm" if not IS_WIN and os.uname().machine in ("arm64", "aarch64") and os.path.isdir(cfg + "_arm") else ""
+    av = ["-Declipse.application=org.eclipse.jdt.ls.core.id1", "-Dosgi.bundles.defaultStartLevel=4", "-Declipse.product=org.eclipse.jdt.ls.core.product", "-Dosgi.checkConfiguration=true",
+          "-Dosgi.sharedConfiguration.area=" + cfg,
+          "-Dosgi.sharedConfiguration.area.readOnly=true", "-Dosgi.configuration.cascaded=true", "-Djava.import.generatesMetadataFilesAtProjectRoot=false", "-Dfile.encoding=UTF-8", "-Xmx2G", "-XX:+UseParallelGC", "--add-modules=ALL-SYSTEM",
+          "--add-opens", "java.base/java.util=ALL-UNNAMED", "--add-opens", "java.base/java.lang=ALL-UNNAMED"]
+    av += ["-Djdk.xml.maxGeneralEntitySizeLimit=0", "-Djdk.xml.totalEntitySizeLimit=0"] if big >= 24 else []
+    av += ["-javaagent:" + lom] if lom else []
+    av += ca
+    return av + ["-jar", glob.glob(os.path.join(glob.escape(home), "plugins", "org.eclipse.equinox.launcher_*.jar"))[0], "-configuration", os.path.join(base, "config-" + os.path.basename(data)), "-data", data], data
+
+
 def vue_at():
     """Vue 플러그인이 있는 곳(그 아래 node_modules 에서 찾게 할 폴더) · 없으면 "". 전역으로 깐 것만 쓴다(프로젝트 것은 남의 코드)."""
     p = shutil.which("vtsls", path=_search_path())
@@ -162,6 +302,9 @@ def find(group):
     sp = _search_path()
     if group == "vue" and not vue_at():
         return None
+    if group == "java":
+        v = next((x for x in jdks() if x[0] >= jdt_need()), None)
+        return dict(SERVERS["java"][0], path=os.path.join(v[1], "bin", "java.exe" if IS_WIN else "java")) if v and jdt_home() else None
     for s in SERVERS.get(group) or []:
         p = rust_at("rust-analyzer") if group == "rust" else shutil.which(s["cmd"][0], path=sp)
         if p:
@@ -181,8 +324,10 @@ def status():
                 out[g]["vue"] = vue_at()
         else:
             tool = first["install"][0] if first else ""
-            out[g] = {"ok": False, "name": first["name"] if first else "", "install": " ".join(first["install"]) if first else "",
+            out[g] = {"ok": False, "name": first["name"] if first else "", "install": first.get("show") or " ".join(first["install"]) if first else "",
                       "need": NEEDS.get(tool, "") if tool and not shutil.which(tool, path=_search_path()) else ""}
+            if g == "java" and not any(n >= jdt_need() for n, _ in jdks()):
+                out[g]["need"] = JDT_JDK
     return out
 
 
@@ -240,13 +385,16 @@ class Session:
             if len(_LIVE) >= MAX_SESS:
                 raise ValueError("언어 서버가 이미 %d개 돌고 있습니다 — 작업대 창을 몇 개 닫아 주세요" % MAX_SESS)
             _LIVE.add(self)
-        self.name, self.group, self.root = s["name"], group, root_path
+        self.name, self.group, self.root, self.data, argv = s["name"], group, root_path, "", s["cmd"][1:]
+        if group == "java":
+            with _LOCK:
+                argv, self.data = _jdt_argv(s["path"], root_path, {getattr(x, "data", "") for x in _LIVE})
         env = dict(os.environ)
         env["PATH"] = _search_path()
         for k in ("CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_SSE_PORT"):
             env.pop(k, None)
         try:
-            self.p = subprocess.Popen([s["path"]] + s["cmd"][1:], cwd=root_path, env=env, stdin=subprocess.PIPE,
+            self.p = subprocess.Popen([s["path"]] + argv, cwd=root_path, env=env, stdin=subprocess.PIPE,
                                       stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, creationflags=_NOWIN)
         except OSError as e:
             with _LOCK:
