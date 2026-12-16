@@ -58,6 +58,7 @@ class LspTest(unittest.TestCase):
         self.assertIn("python", st)
         self.assertIn("php", st)
         self.assertIn("ts", st)
+        self.assertIn("go", st)
 
     def test_vue_plugin(self):
         """Vue 는 vtsls 옆에 플러그인까지 있어야 켜진다."""
@@ -71,6 +72,33 @@ class LspTest(unittest.TestCase):
             self.assertTrue(lsp.status()["vue"]["ok"])
         with self.assertRaises(ValueError):
             lsp.Session(self.tmp, "vue")                  # 따로 띄우는 서버가 아니다
+
+    def test_watch_tells_outside_changes(self):
+        """스스로 디스크를 안 보는 서버(gopls)에게 바깥에서 바뀐 파일을 알려 준다 — initialized 뒤에만."""
+        f = os.path.join(self.tmp, "a.go")
+        os.makedirs(os.path.join(self.tmp, "vendor"))
+        open(os.path.join(self.tmp, "vendor", "v.go"), "w").close()
+        was = lsp._stamps(self.tmp, lsp.WATCH["go"])
+        self.assertEqual(was, {})
+        open(f, "w").close()
+        one = lsp._stamps(self.tmp, lsp.WATCH["go"])
+        ch = lsp._changes(was, one)
+        self.assertEqual([c["type"] for c in ch], [1])
+        self.assertTrue(ch[0]["uri"].startswith("file:///") and ch[0]["uri"].endswith("/a.go"))
+        self.assertEqual([c["type"] for c in lsp._changes(one, {f: (1, 2)})], [2])
+        self.assertEqual([c["type"] for c in lsp._changes(one, {})], [3])
+        s = lsp.Session(self.tmp, "test")
+        try:
+            s.write('{"jsonrpc":"2.0","id":1,"method":"initialize"}')
+            self.assertFalse(s.hello)
+            s.write('{"jsonrpc":"2.0","method":"initialized","params":{}}')
+            self.assertTrue(s.hello)
+        finally:
+            s.close()
+
+    def test_go_bins(self):
+        with mock.patch.dict(os.environ, {"GOBIN": "", "GOPATH": self.tmp, "APPDATA": self.tmp, "HOME": self.tmp}):
+            self.assertIn(os.path.join(self.tmp, "bin"), lsp._go_bins())
 
     def test_install_cmd(self):
         with self.assertRaises(ValueError):

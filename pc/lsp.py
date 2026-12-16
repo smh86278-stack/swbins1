@@ -7,11 +7,15 @@
 보안: 띄우는 명령은 아래 SERVERS 에 적힌 것뿐(화면이 명령을 보낼 수 없다) · cwd 는 작업 폴더만 · WebSocket 은 chat.py 가
 Host·Origin·토큰·작업대 켜짐을 다 본 뒤에만 넘긴다 · 한 번에 MAX_SESS 개까지 · 연결이 끊기면 언어 서버도 끈다.
 """
+import json
 import os
+import pathlib
+import re
 import shutil
 import subprocess
 import sys
 import threading
+import time
 
 import term
 
@@ -43,7 +47,28 @@ SERVERS["ts"] = [
 # Vue — 서버를 따로 띄우지 않고 vtsls 에 Vue 플러그인을 물린다(템플릿 안의 이름도 TypeScript 가 본다). 그래서 둘 다 있어야 한다
 VUE_PKG = "@vue/typescript-plugin"
 SERVERS["vue"] = [{"name": "Vue", "cmd": ["vtsls"], "install": ["npm", "install", "-g", "@vtsls/language-server", VUE_PKG, "--registry", NPM_REG]}]
-NEEDS = {"npm": "Node.js(무료, nodejs.org)", "pip": "Python"}
+SERVERS["go"] = [{"name": "gopls", "cmd": ["gopls"], "install": ["go", "install", "golang.org/x/tools/gopls@latest"]}]
+NEEDS = {"npm": "Node.js(무료, nodejs.org)", "pip": "Python", "go": "Go(무료, go.dev)"}
+# 스스로 디스크를 지켜보지 않는 서버 — 작업대 밖(claude·git)에서 바뀐 파일을 여기서 알려 준다
+WATCH = {"go": (".go", "go.mod", "go.sum", "go.work")}
+WATCH_SKIP = {"node_modules", ".git", "vendor", "dist", "build", ".svn", ".idea", ".cache"}
+
+
+def _go_bins():
+    """go 와 go install 로 깐 것이 있는 곳."""
+    home = os.path.expanduser("~")
+    v = {k: os.environ.get(k) or "" for k in ("GOBIN", "GOPATH")}
+    base = (os.environ.get("APPDATA") or os.path.join(home, "AppData", "Roaming")) if IS_WIN else \
+        os.path.join(home, "Library", "Application Support") if sys.platform == "darwin" else os.path.join(home, ".config")
+    conf = os.path.join(base, "go", "env")
+    try:                                                       # go env -w 로 바꿔 둔 값
+        with open(conf, encoding="utf-8", errors="replace") as f:
+            for k, x in re.findall(r"^(GOBIN|GOPATH)=(.*)$", f.read(20000), re.M):
+                v[k] = v[k] or x.strip()
+    except OSError:
+        pass
+    out = [v["GOBIN"]] + [os.path.join(p, "bin") for p in (v["GOPATH"] or os.path.join(home, "go")).split(os.pathsep) if p]
+    return out + ([os.path.join(os.environ.get("ProgramFiles") or "C:\\Program Files", "Go", "bin")] if IS_WIN else ["/usr/local/go/bin"])
 
 
 def _search_path():
@@ -66,6 +91,7 @@ def _search_path():
                 pass
     else:
         dirs += ["/opt/homebrew/bin", "/usr/local/bin", os.path.join(home, ".npm-global", "bin"), os.path.join(home, ".local", "bin")]
+    dirs += _go_bins()
     seen, out = set(), []
     for d in dirs:
         if d and d not in seen:
@@ -128,6 +154,33 @@ def install_cmd(group):
     return [p] + cmd[1:], first["name"]
 
 
+def _stamps(root, exts, cap=60000):
+    """지켜볼 파일들 → {경로: (바뀐 때, 크기)}."""
+    out, st = {}, [root]
+    while st and len(out) < cap:
+        try:
+            es = list(os.scandir(st.pop()))
+        except OSError:
+            continue
+        for e in es:
+            try:
+                if e.is_dir(follow_symlinks=False):
+                    if e.name not in WATCH_SKIP:
+                        st.append(e.path)
+                elif e.name.endswith(exts):
+                    s = e.stat()
+                    out[e.path] = (s.st_mtime_ns, s.st_size)
+            except OSError:
+                pass
+    return out
+
+
+def _changes(was, now):
+    """→ LSP 의 [{uri, type}] — 1 생김 · 2 바뀜 · 3 없어짐."""
+    ch = [(p, 1 if p not in was else 2) for p, v in now.items() if was.get(p) != v] + [(p, 3) for p in was if p not in now]
+    return [{"uri": pathlib.Path(p).as_uri(), "type": t} for p, t in ch]
+
+
 _LOCK = threading.Lock()
 _LIVE = set()
 
@@ -155,9 +208,30 @@ class Session:
             with _LOCK:
                 _LIVE.discard(self)
             raise ValueError("언어 서버를 띄우지 못했습니다: %s" % e)
-        self.wlock = threading.Lock()
+        self.wlock, self.hello, self.done = threading.Lock(), False, threading.Event()
+        if group in WATCH:
+            threading.Thread(target=self._watch, daemon=True, name="lsp-watch").start()
+
+    def _watch(self):
+        """바깥에서 바뀐 파일을 알린다 — 3초마다, 큰 폴더면 훑는 데 걸린 시간의 20배씩 쉰다."""
+        was, rest = None, 0.0
+        while not self.done.wait(rest):
+            t = time.time()
+            now = _stamps(self.root, WATCH[self.group])
+            rest = max(3.0, (time.time() - t) * 20)
+            if was is None:
+                was = now
+            elif self.hello:
+                ch, was = _changes(was, now), now
+                try:
+                    if ch:
+                        self.write(json.dumps({"jsonrpc": "2.0", "method": "workspace/didChangeWatchedFiles", "params": {"changes": ch}}))
+                except (OSError, ValueError):
+                    return
 
     def write(self, text):
+        if not self.hello and '"method":"initialized"' in text[:120]:
+            self.hello = True
         data = text.encode("utf-8")
         with self.wlock:
             self.p.stdin.write(b"Content-Length: %d\r\n\r\n" % len(data) + data)
@@ -189,6 +263,7 @@ class Session:
             return
 
     def close(self):
+        self.done.set()
         with _LOCK:
             _LIVE.discard(self)
         try:

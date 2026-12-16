@@ -14,6 +14,7 @@ import cronmon
 import depgraph
 import gatecheck
 import gitlab
+import gotool
 import ide
 import idehooks
 import jstool
@@ -566,6 +567,27 @@ class Ide4:
 
     def do_js_testnew(self, d):
         return jstool.test_new(self.root(d), self._jsp(d))
+
+    def do_go_format(self, d):
+        """코드 정리 — gofmt 또는 프로젝트의 golangci-lint 규칙 (gotool.py). 글만 돌려준다."""
+        return gotool.fmt(self.root(d), self._jsp(d), str(d.get("text") or ""))
+
+    def do_go_lintat(self, d):
+        return gotool.lint_at(self.root(d), self._jsp(d))
+
+    def do_go_lint(self, d):
+        """golangci-lint — 저장된 그 패키지. 화면이 폴더마다 한 번 물은 뒤에만 부른다."""
+        return gotool.lint(self.root(d), self._jsp(d))
+
+    def do_go_test(self, d):
+        return gotool.test_of(self.root(d), self._jsp(d))
+
+    def do_go_testnew(self, d):
+        return gotool.test_new(self.root(d), self._jsp(d))
+
+    def do_go_src(self, d):
+        """표준 라이브러리·받아 둔 모듈의 원본 — 읽기만(작업 폴더 밖이지만 Go 가 쓰는 두 자리만)."""
+        return gotool.src(self.root(d), str(d.get("full") or ""))
 
     def _jsp(self, d):
         p = str(d.get("path") or "").replace("\\", "/")

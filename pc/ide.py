@@ -12,6 +12,7 @@ import re
 import subprocess
 import time
 
+import gotool
 import jstool
 import stancheck
 import usagemeter
@@ -872,6 +873,7 @@ def run_hints(root_path):
                 out.append({"name": "composer run " + k, "cmd": "composer run-script " + k, "kind": "composer"})
     except (OSError, ValueError, AttributeError):
         pass
+    out += [{"name": c, "cmd": c, "kind": "go"} for c in gotool.hints(root_path)]
     for kind in test_kinds(root_path):
         out.append({"name": "테스트 — " + kind, "cmd": "", "kind": "test:" + kind})
     return out[:60]
@@ -888,8 +890,8 @@ def test_kinds(root_path):
         ks.append("pytest")
     if has("tests", "test") and "pytest" not in ks:
         ks += ["unittest", "pytest"] if shutil.which("pytest") else ["unittest"]
-    js = jstool.kinds(root_path)
-    return js + ks if js and ks[:1] == ["unittest"] else ks + js               # tests 폴더만 보고 고른 unittest 보다 깔린 Vitest·Jest 가 먼저
+    js = jstool.kinds(root_path) + (["go"] if gotool.has(root_path) else [])
+    return js + ks if js and ks[:1] == ["unittest"] else ks + js               # tests 폴더만 보고 고른 unittest 보다 깔린 Vitest·Jest 와 Go 가 먼저
 
 
 def _has_text(p, s):
@@ -910,7 +912,7 @@ class TestRun:
         self.id = "%x" % int(time.time() * 1000)
         self.state, self.out, self.result, self.err, self.code, self.t0 = "running", "", None, "", None, time.time()
         self.xml = os.path.join(tempfile.gettempdir(), "dnc-test-%s.xml" % self.id)
-        self.p, self.cwd = None, root_path
+        self.p, self.cwd, self.ev = None, root_path, gotool.Events()
         with TestRun.LOCK:
             for k in [k for k, v in TestRun.RUNS.items() if v.state != "running" and time.time() - v.t0 > 3600]:
                 TestRun.RUNS.pop(k, None)
@@ -936,19 +938,23 @@ class TestRun:
         if self.kind in ("vitest", "jest"):
             av, self.cwd = jstool.test_argv(self.root, self.kind, self.targets, self.xml)
             return av
+        if self.kind == "go":
+            av, self.cwd = gotool.test_argv(self.root, self.targets)
+            return av
         raise ValueError("모르는 테스트 도구입니다")
 
     def _go(self):
         try:
             env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUTF8="1", **(stancheck.php_env() if self.kind == "phpunit" else {"NO_COLOR": "1", "CI": "1"} if self.kind in ("vitest", "jest") else {}))
             av = self.argv()
-            self.p = subprocess.Popen(av, cwd=self.cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env, creationflags=_NOWIN)
+            self.p = subprocess.Popen(av, cwd=self.cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env, creationflags=_NOWIN, start_new_session=os.name != "nt")
             buf = []
             for raw in iter(self.p.stdout.readline, b""):
-                buf.append(raw.decode("utf-8", "replace"))
+                ln = raw.decode("utf-8", "replace")
+                buf.append(self.ev.feed(ln) if self.kind == "go" else ln)
                 self.out = "".join(buf)[-200000:]
                 if time.time() - self.t0 > 900:
-                    self.p.kill()
+                    self._kill()
                     self.err = "15분이 넘어 멈췄습니다"
                     break
             self.code = self.p.wait()
@@ -964,8 +970,18 @@ class TestRun:
 
     def stop(self):
         if self.p and self.p.poll() is None:
-            self.p.kill()
             self.err = "멈췄습니다"
+            self._kill()
+
+    def _kill(self):
+        """이 시험이 띄운 것까지 — go test 처럼 시험 프로그램을 따로 띄우는 도구는 하나만 끄면 남는다."""
+        try:
+            if os.name == "nt":
+                subprocess.run(["taskkill", "/T", "/F", "/PID", str(self.p.pid)], capture_output=True, creationflags=_NOWIN)
+            else:
+                os.killpg(self.p.pid, 9)
+        except OSError:
+            self.p.kill()
 
     def info(self):
         return {"id": self.id, "kind": self.kind, "state": self.state, "out": self.out[-20000:], "err": self.err, "code": self.code,
@@ -976,6 +992,8 @@ class TestRun:
             return _parse_unittest(self.root, self.out)
         if self.kind in ("vitest", "jest"):
             return jstool.test_parse(self.root, self.xml)
+        if self.kind == "go":
+            return self.ev.cases(self.root, self.cwd)
         try:
             tree = ET.parse(self.xml)
         except (OSError, ET.ParseError):
