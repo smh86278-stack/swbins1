@@ -109,6 +109,30 @@ class LspTest(unittest.TestCase):
             lsp.install_cmd("화면이 지어낸 언어")
         self.assertIn("--registry", lsp.SERVERS["python"][0]["install"])   # 사내 npm 저장소 대신 공개 저장소
 
+    def test_roslyn(self):
+        """C# — 설치 명령은 판·해시를 못 박고, 런타임(10+)·SDK·서버가 다 있어야 있다고 한다."""
+        env = {"HOME": self.tmp, "USERPROFILE": self.tmp, "DOTNET_ROOT": os.path.join(self.tmp, "net"), "ProgramFiles": self.tmp, "ProgramW6432": self.tmp, "PATH": self.tmp}
+        exe = "dotnet.exe" if lsp.IS_WIN else "dotnet"
+        with mock.patch.dict(os.environ, env), mock.patch.object(lsp.shutil, "which", return_value=None):
+            if lsp.net_roots():                                # 리눅스·맥의 정해진 자리에 이미 깔린 PC
+                self.skipTest("dotnet 이 깔린 PC")
+            self.assertEqual((lsp.net_run(), lsp.net_sdk(), lsp.rls_at()), ("", "", ""))
+            cmd = " ".join(lsp._rls_install())
+            self.assertIn(lsp.RLS_SHA[lsp._rid()], cmd)
+            self.assertIn(lsp.NET_SHA[lsp._rid()], cmd)        # 10 이 없으니 런타임도
+            for d in ("sdk/8.0.428", "shared/Microsoft.NETCore.App/8.0.28"):
+                os.makedirs(os.path.join(self.tmp, "net", d))
+            open(os.path.join(self.tmp, "net", exe), "w").close()
+            self.assertTrue(lsp.net_sdk() and not lsp.net_run())
+            os.makedirs(os.path.join(self.tmp, "net", "shared/Microsoft.NETCore.App/10.0.16"))
+            self.assertTrue(lsp.net_run())
+            self.assertNotIn(lsp.NET_SHA[lsp._rid()], " ".join(lsp._rls_install()))
+            self.assertIsNone(lsp.find("csharp"))
+            d = os.path.join(lsp.rls_dir(), "tools", "net10.0", lsp._rid())
+            os.makedirs(d)
+            open(os.path.join(d, lsp.RLS_DLL), "w").close()
+            self.assertTrue(lsp.find("csharp")["path"].endswith(exe))
+
     def test_session_roundtrip(self):
         s = lsp.Session(self.tmp, "test")
         got, done = [], threading.Event()

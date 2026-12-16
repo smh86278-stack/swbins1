@@ -17,6 +17,7 @@ import gitlab
 import gotool
 import ide
 import idehooks
+import cstool
 import javatool
 import jstool
 import lochist
@@ -624,11 +625,31 @@ class Ide4:
         """main 실행 — 언어 서버가 준 클래스패스를 인자 파일로 적고 칠 명령을 돌려준다(치는 것은 화면의 터미널)."""
         return javatool.run_args(self.root(d), d.get("cp"), d.get("main"))
 
+    def do_cs_info(self, d):
+        return cstool.info(self.root(d))
+
+    def do_cs_src(self, d):
+        """라이브러리를 되돌린 코드 — 읽기만."""
+        return cstool.src(str(d.get("full") or ""))
+
+    def do_cs_tests(self, d):
+        return cstool.tests(str(d.get("text") or ""))
+
+    def do_cs_test(self, d):
+        return cstool.test_of(self.root(d), self._jsp(d))
+
+    def do_cs_testnew(self, d):
+        return cstool.test_new(self.root(d), self._jsp(d))
+
+    def do_cs_run(self, d):
+        """Main 이 든 파일 → 칠 명령(치는 것은 화면의 터미널)."""
+        return cstool.run_cmd(self.root(d), self._jsp(d))
+
     def do_ls_mv(self, d):
-        """이름 바꾸기에 딸린 파일 옮기기 — 작업 폴더 안의 같은 종류(.java·.rs)만, 있는 파일은 덮지 않는다."""
+        """이름 바꾸기에 딸린 파일 옮기기 — 작업 폴더 안의 같은 종류(.java·.rs·.cs)만, 있는 파일은 덮지 않는다."""
         r, a, b = self.root(d), str(d.get("path") or ""), str(d.get("to") or "")
         e = os.path.splitext(a)[1].lower()
-        if e not in (".java", ".rs") or os.path.splitext(b)[1].lower() != e:
+        if e not in (".java", ".rs", ".cs") or os.path.splitext(b)[1].lower() != e:
             raise ValueError("이 파일은 옮기지 않습니다 — " + a)
         src, dst = ide.resolve(r, a), ide.resolve(r, b)
         if os.path.exists(dst) and os.path.normcase(dst) != os.path.normcase(src):

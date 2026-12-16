@@ -600,7 +600,7 @@ async function renamePreview(ed) {
   const g0 = await lspReady(m);
   if (g0 && g0.lsp.caps.renameProvider) {
     try {
-      const r = await lspReq(g0.lsp, 'textDocument/rename', { textDocument: { uri: g0.lspUri }, position: lspPos(pos), newName: nn }, 30000), we = await lspWsEdit(g0, r); moves = we.moves || []; if (moves.length) note = '파일 이름도 ' + moves.map(x => x[1].split('/').pop()).join(', ') + ' (으)로 바꿉니다';
+      const r = await lspReq(g0.lsp, 'textDocument/rename', { textDocument: { uri: g0.lspUri }, position: lspPos(pos), newName: nn }, 30000), we = await lspWsEdit(g0, r); if (f.r.lang === 'csharp') csMoves(we, { word: old }, nn); moves = we.moves || []; if (moves.length) note = '파일 이름도 ' + moves.map(x => x[1].split('/').pop()).join(', ') + ' (으)로 바꿉니다';
       if (we.rejectReason) note = we.rejectReason;
       for (const e of we.edits) { const g = fileOfModel(monaco.editor.getModel(e.resource)); if (g) for (const x of rnSplit(g.model, e.textEdit)) add(g, x[0], x[1], true); }
     } catch (e) { note = e.message; }
@@ -608,7 +608,7 @@ async function renamePreview(ed) {
   let more = false;
   try {
     const v = R.kind === 'remote' ? { items: [{ path: f.path }] } : await get('/api/ide/find', { root: R.key, q: old, mode: 'text', case: 1, word: 1, re: '' }); more = v.more || v.cut;
-    const web = LSP_GROUP[f.r.lang] === 'ts' ? /\.([mc]?[jt]sx?|vue|svelte|astro|html?|json|mdx?)$/i : f.r.lang === 'go' ? /\.(go|tmpl|gohtml|gotmpl|ya?ml|json|md)$/i : f.r.lang === 'rust' ? /\.(rs|toml|md)$/i : f.r.lang === 'java' ? /\.(java|kt|groovy|xml|jsp|ya?ml|properties|gradle|md)$/i : null;                  // JS·TS 이름을 PHP 의 같은 글자와 섞지 않는다
+    const web = LSP_GROUP[f.r.lang] === 'ts' ? /\.([mc]?[jt]sx?|vue|svelte|astro|html?|json|mdx?)$/i : f.r.lang === 'go' ? /\.(go|tmpl|gohtml|gotmpl|ya?ml|json|md)$/i : f.r.lang === 'rust' ? /\.(rs|toml|md)$/i : f.r.lang === 'java' ? /\.(java|kt|groovy|xml|jsp|ya?ml|properties|gradle|md)$/i : f.r.lang === 'csharp' ? /\.(cs|razor|cshtml|xaml|csproj|props|json|md)$/i : null;                  // JS·TS 이름을 PHP 의 같은 글자와 섞지 않는다
     for (const p of new Set([f.path].concat(v.items.map(i => i.path).filter(p => !web || web.test(p))))) {
       const g = await loadFile(R, p, true); if (!g || !g.model) continue;
       if (!tabs.some(x => x.id === fid(R.path, p)) && !isDirty(g)) await refreshQuiet(g);
@@ -1071,7 +1071,7 @@ async function phpRenameVar(R, f, pos, old) {                               // �
 /* 줄 위 표시 — ↑ 부모 · ↓ 구현 n */
 let phLensOn = store.get('phLens', 1), phLensEv = null;
 function phSetup() {                                                       // loadMonaco 가 편집기를 만든 뒤 부른다
-  vueSetup(); phFixSetup(); sqSetup(); fwSetup(); pvSetup(); jsSetup(); goSetup(); rsSetup(); jvSetup(); phLensEv = new monaco.Emitter();
+  vueSetup(); phFixSetup(); sqSetup(); fwSetup(); pvSetup(); jsSetup(); goSetup(); rsSetup(); jvSetup(); csSetup(); phLensEv = new monaco.Emitter();
   monaco.editor.registerCommand('dnc.ph.down', (_a, R, sym) => x4('ph.impl', { root: R.key, sym }).then(v => phGo(R, v.list, '구현·재정의 ' + v.list.length)).catch(e => toast(e.message)));
   monaco.editor.registerCommand('dnc.ph.up', (_a, R, sym) => x4('ph.impl', { root: R.key, sym }).then(v => phGo(R, v.up, '부모 쪽 정의 ' + v.up.length)).catch(e => toast(e.message)));
   monaco.languages.registerCodeLensProvider('php', { onDidChange: phLensEv.event, async provideCodeLenses(model) {
@@ -1194,7 +1194,7 @@ STATUS_EXTRA.push(sp => {
   s.onclick = () => { if (!on) esAsk(R); else if (confirm('이 폴더에서 ESLint 를 끌까요?' + (f.esErr ? '\n\n지금 오류: ' + f.esErr : ''))) { store.set('eslint:' + R.path, 0); Object.values(files).forEach(esScan); loadStatus(); } };
 });
 async function jsTest(ed) {                                                   // 시험 ↔ 소스(Ctrl+Shift+T), 없으면 만들기
-  const f = fileOfModel((ed || editor).getModel()), R = jsRoot(f); if (!R) return; if (f.r.lang === 'rust') return rsTest(f, R, ed || editor); const at = { root: R.key, path: f.path }, api = f.r.lang === 'go' ? 'go.' : f.r.lang === 'java' ? 'jv.' : 'js.';
+  const f = fileOfModel((ed || editor).getModel()), R = jsRoot(f); if (!R) return; if (f.r.lang === 'rust') return rsTest(f, R, ed || editor); const at = { root: R.key, path: f.path }, api = f.r.lang === 'go' ? 'go.' : f.r.lang === 'java' ? 'jv.' : f.r.lang === 'csharp' ? 'cs.' : 'js.';
   let v; try { v = await x4(api + 'test', at); } catch (e) { toast(e.message); return; }
   const go = p => openFile(p, false, 1, R), nm = p => p.split('/').pop(); if (v.list.length === 1) return go(v.list[0]);
   const xs = v.list.map(p => ({ label: nm(p), sub: p, run: () => go(p) }));
@@ -1221,7 +1221,7 @@ function jsSetup() {
 }
 X4('JS·TS — 이 폴더에서 ESLint 켜기·끄기', '설정 파일이 코드라서 폴더마다 정합니다', () => { const f = cur && files[cur.id], R = jsRoot(f) || localRoot(); if (!R) return; if (!esOk(R)) { esAsk(R); return; } store.set('eslint:' + R.path, 0); Object.values(files).forEach(esScan); loadStatus(); toast('ESLint 를 껐습니다'); });
 X4('JS·TS — 이 파일을 ESLint 로 고치기', '프로젝트 규칙 · 스스로 고칠 수 있는 것만', () => esFixAll(editor));
-X4('JS·TS·Go·Rust·Java — 테스트로 가기 · 만들기', 'Ctrl+Shift+T', () => jsTest(editor));
+X4('JS·TS·Go·Rust·Java·C# — 테스트로 가기 · 만들기', 'Ctrl+Shift+T', () => jsTest(editor));
 /* ===== Go(12-16, 서버 gotool.py) — gopls 는 ide.html 의 언어 서버 다리로, 여기는 golangci-lint · 시험 · 원본 보기 ===== */
 const goOk = R => store.get('golint:' + R.path, null), goRes = {}, goKey = f => f.rootPath + '|' + f.path.split('/').slice(0, -1).join('/');
 const goDir = p => p.split('/').slice(0, -1).join('/');
@@ -1237,7 +1237,7 @@ async function goTests(R, path, name) {                                        /
 async function goSrc(uri, sel) {                                               // 작업 폴더 밖의 정의(Go·Rust) — 표준 라이브러리·받아 둔 모듈만, 읽기 전용
   const f = cur && files[cur.id], R = jsRoot(f) || localRoot(); if (!R) return; const jdt = lspRaw[uri.toString()], full = jdt ? uri.path.split('/').slice(-2).join('.').replace(/\.class$/, '') : uri.fsPath, id = 'gosrc::' + (jdt ? jdt[1] : full);
   let t = tabs.find(x => x.id === id);
-  if (!t) { let v; try { v = jdt ? { name: full.split('.').pop() + '.java', text: await lspReq(jdt[0], 'java/classFileContents', { uri: jdt[1] }, 20000) || '// 내용을 읽지 못했습니다' } : await x4(/\.rs$/.test(full) ? 'rs.src' : 'go.src', { root: R.key, full }); } catch (e) { toast(e.message); return; } t = { kind: 'view', id, root: R.key, rootPath: R.path, tab: v.name, label: full + ' — 읽기 전용', model: monaco.editor.createModel(v.text, jdt ? 'java' : /\.rs$/.test(full) ? 'rust' : 'go') }; tabs.push(t); }
+  if (!t) { let v; try { v = jdt ? { name: full.split('.').pop() + '.java', text: await lspReq(jdt[0], 'java/classFileContents', { uri: jdt[1] }, 20000) || '// 내용을 읽지 못했습니다' } : await x4(/\.rs$/.test(full) ? 'rs.src' : /\.cs$/.test(full) ? 'cs.src' : 'go.src', { root: R.key, full }); } catch (e) { toast(e.message); return; } t = { kind: 'view', id, root: R.key, rootPath: R.path, tab: v.name, label: full + ' — 읽기 전용', model: monaco.editor.createModel(v.text, jdt ? 'java' : /\.rs$/.test(full) ? 'rust' : /\.cs$/.test(full) ? 'csharp' : 'go') }; tabs.push(t); }
   await show(t); const l = sel && (sel.startLineNumber || sel.lineNumber); if (l) { editor.revealLineInCenter(l); editor.setPosition({ lineNumber: l, column: sel.startColumn || sel.column || 1 }); } editor.focus();
 }
 function goPaint(f) {
@@ -1282,16 +1282,17 @@ function goSetup() {
 }
 X4('Go — 이 폴더에서 golangci-lint 켜기·끄기', '저장할 때 그 패키지를 검사', () => { const f = cur && files[cur.id], R = jsRoot(f) || localRoot(); if (!R) return; if (!goOk(R)) goAsk(R); else { goOff(R); toast('golangci-lint 를 껐습니다'); } });
 /* ===== Rust(12-16, 서버 rusttool.py) — rust-analyzer 는 ide.html 의 언어 서버 다리로(clippy 밑줄도 그쪽), 여기는 켜기 묻기 · 시험 · 실행 ===== */
-const askKey = f => (f.r.lang === 'java' ? 'jdtls:' : 'ralsp:'), rsOk = f => !!store.get(askKey(f) + f.rootPath, null);   // 빌드 코드를 돌리는 서버를 이 폴더에서 켜 두었나(Java 도)
+const ASK1 = { rust: ['ralsp:', 'rust-analyzer', 'build.rs 와 매크로를', '크레이트'], java: ['jdtls:', 'jdtls', 'Gradle·Maven 설정을', '라이브러리'], csharp: ['roslyn:', 'Roslyn', '빌드 설정(csproj)을', 'NuGet 패키지'] };
+const askKey = f => (ASK1[f.r.lang] || ASK1.rust)[0], rsOk = f => !!store.get(askKey(f) + f.rootPath, null);   // 빌드 코드를 돌리는 서버를 이 폴더에서 켜 두었나(Java·C# 도)
 async function rsInit(s) {                                                      // 켜기 전에 — 프로젝트가 작업 폴더 바로 위가 아니면 어디 있는지, clippy 가 있는지
   const c = JSON.parse(JSON.stringify(LSP_CFG.rust)); s.cfg = c; let v; try { v = await x4('rs.info', { root: s.root }); } catch (_) { return; }
   if (v.projects.length) c['rust-analyzer'].linkedProjects = v.projects; if (v.clippy) c['rust-analyzer'].check.command = 'clippy';
 }
 function rsAsk(f) {
-  const R = jsRoot(f), jv = f.r.lang === 'java'; if (!R || !confirm('「' + R.name + '」 에서 ' + (jv ? 'jdtls' : 'rust-analyzer') + ' 를 켤까요?\n\n이 서버는 프로젝트의 ' + (jv ? 'Gradle·Maven 설정을' : 'build.rs 와 매크로를') + ' 내 PC 에서 돌립니다. 믿는 프로젝트만 켜세요. ' + (jv ? '라이브러리' : '크레이트') + '를 아직 안 받았으면 받습니다.')) return;
+  const R = jsRoot(f), k = ASK1[f.r.lang] || ASK1.rust; if (!R || !confirm('「' + R.name + '」 에서 ' + k[1] + ' 를 켤까요?\n\n이 서버는 프로젝트의 ' + k[2] + ' 내 PC 에서 돌립니다. 믿는 프로젝트만 켜세요. ' + k[3] + '를 아직 안 받았으면 받습니다.')) return;
   store.set(askKey(f) + R.path, 1); for (const g of Object.values(files)) if (g.model && g.r && g.r.lang === f.r.lang && g.rootPath === R.path && !g.lsp) lspOpen(g); loadStatus();
 }
-function rsOff(R, g) { store.set((g === 'java' ? 'jdtls:' : 'ralsp:') + R.path, 0); const s = lspSess[R.path + '|' + (g || 'rust')]; if (s) { s.state = 'off'; try { s.ws.close(); } catch (_) {} } setTimeout(() => { lspDraw(); loadStatus(); }, 300); }
+function rsOff(R, g) { store.set((ASK1[g] || ASK1.rust)[0] + R.path, 0); const s = lspSess[R.path + '|' + (g || 'rust')]; if (s) { s.state = 'off'; try { s.ws.close(); } catch (_) {} } setTimeout(() => { lspDraw(); loadStatus(); }, 300); }
 function rsRunCmd(path) {                                                       // main 이 있는 파일만 — 나머지는 ''(그 파일의 시험을 돌린다)
   const m = /^(?:(.+)\/)?(?:(src)\/main|src\/bin\/([^/]+?)(?:\/main)?|examples\/([^/]+?)(?:\/main)?)\.rs$/.exec(path); if (!m) return '';
   return 'cargo run' + (m[1] ? ' --manifest-path "' + m[1] + '/Cargo.toml"' : '') + (m[3] ? ' --bin ' + m[3] : m[4] ? ' --example ' + m[4] : '');
@@ -1356,6 +1357,108 @@ function jvSetup() {
   } });
 }
 X4('Java — 이 폴더에서 jdtls 켜기·끄기', '프로젝트의 Gradle·Maven 설정을 돌립니다', () => { const f = cur && files[cur.id], R = jsRoot(f) || localRoot(); if (!R) return; if (store.get('jdtls:' + R.path, null)) { rsOff(R, 'java'); toast('jdtls 를 껐습니다'); } else if (f && f.r && f.r.lang === 'java') rsAsk(f); else toast('.java 파일을 열고 켜 주세요'); });
+/* ===== C#(12-17, 서버 cstool.py) — Roslyn 서버는 ide.html 의 다리로, 여기는 그 서버만의 사정 · 시험(xUnit·NUnit·MSTest) · 실행 ===== */
+async function csInit(s) { s.cs = { open: '', projects: [], solutions: [] }; try { s.cs = await x4('cs.info', { root: s.root }); } catch (_) {} }
+function csLoad(s) {                                                            // 솔루션 하나(고른 것 · 맨 위 것), 정할 수 없으면 프로젝트를 모두
+  const u = p => lspUriOf(p, '', 'csharp'), pick = store.get('cssln:' + s.rootPath, ''), one = s.cs.solutions.includes(pick) ? pick : s.cs.open;
+  if (one) lspSend(s, { method: 'solution/open', params: { solution: u(one) } }); else if (s.cs.projects.length) lspSend(s, { method: 'project/open', params: { projects: s.cs.projects.map(u) } });
+  else { s.warn = '이 폴더에 .sln 이나 .csproj 가 없어 파일 하나씩만 봅니다'; return; } s.busy = true;
+}
+function csOn(s, m) {                                                           // 이 서버가 보내는 알림 — 처리했으면 true
+  if (m.method === 'workspace/projectInitializationComplete') { s.busy = false; if (lspInlay) lspInlay.fire(); for (const d of Object.values(s.docs)) { csPull(d, 50); csWarm(d); } lspDraw(); return true; }
+  if (m.method === 'window/_roslyn_showToast' || m.method === 'window/logMessage' || m.method === 'window/showMessage') { const p = m.params || {}, t = p.type || p.messageType; if (t === 1 && p.message) { if (/^\[(solution|project)\/open\]/.test(p.message)) s.busy = false; s.warn = String(p.message).slice(0, 600); lspDraw(); } return true; }
+  return false;
+}
+const csBr = /\r\n|[\n\r\u0085\u2028\u2029]/g;                                  // Roslyn 이 줄바꿈으로 세는 것들
+function csPosAt(t, o) { let n = 0, at = 0, m; const r = new RegExp(csBr); while ((m = r.exec(t)) && m.index + m[0].length <= o) { n++; at = m.index + m[0].length; } return { line: n, character: o - at }; }
+function csDiff(a, b) {                                                         // 앞뒤의 같은 부분을 뺀 가운데 하나
+  if (a === b) return null; let i = 0, x = a.length, y = b.length; while (i < x && i < y && a[i] === b[i]) i++; while (x > i && y > i && a[x - 1] === b[y - 1]) { x--; y--; }
+  if (i && a[i - 1] === '\r') i--; if (a[x] === '\n' && a[x - 1] === '\r' || b[y] === '\n' && b[y - 1] === '\r') { x++; y++; }   // \r\n 을 가르지 않게
+  return { range: { start: csPosAt(a, i), end: csPosAt(a, x) }, text: b.slice(i, y) };
+}
+const csNl = t => String(t).replace(/\r\n/g, '\n').replace(/\r$/, '');          // 끝의 \r 은 뒤에 남은 \n 과 한 줄바꿈이다 — Monaco 는 둘로 센다
+const csWarm = f => lspReq(f.lsp, 'textDocument/completion', { textDocument: { uri: f.lspUri }, position: { line: 0, character: 0 }, context: { triggerKind: 1 } }, 60000).catch(() => {});   // using 하지 않은 이름의 목록은 첫 물음 뒤에야 준비된다 — 미리 한 번
+function csPull(f, ms) { clearTimeout(f.csT); f.csT = setTimeout(() => csDiag(f), ms); }
+async function csDiag(f) {                                                      // 밑줄 — 이 서버는 보내 주지 않고 물어야 답한다
+  const s = f.lsp; if (!s || s.state !== 'on' || !f.model || f.model.isDisposed() || !s.docs[lspKey(f.lspUri)]) return; const v = f.model.getVersionId(); if (v !== f.lspSent) return;   // 또 바뀌었으면 그때 다시 묻는다
+  let r; try { r = await lspReq(s, 'textDocument/diagnostic', { textDocument: { uri: f.lspUri } }, 60000); } catch (_) { return; }
+  if (r && r.items && f.lsp === s && !f.model.isDisposed() && f.model.getVersionId() === v) { const seen = new Set(); lspPaint(s, f, r.items.filter(d => { const k = JSON.stringify([d.range, d.code]); return !seen.has(k) && seen.add(k); })); }
+}
+function csActs(f, r) {                                                         // 빠른 고치기 — 내용은 고른 뒤에 받는다. 묶음은 펴서
+  const out = [], add = (title, a, all) => { const x = (a.kind || 'refactor').split('.')[0]; out.push({ title, kind: x === 'quickfix' ? 'quickfix' : a.kind || 'refactor', command: { id: 'dnc.cs.act', title, arguments: [f, a, all] } }); };
+  for (const a of r) {
+    const c = a.command && a.command.command, d = a.data || {};
+    if (c === 'roslyn.client.nestedCodeAction') for (const x of d.NestedCodeActions || []) { const p = (x.data || {}).CodeActionPath || [a.title, x.title], fx = (x.data || {}).FixAllFlavors; if (!/구성|Configure/.test(p[1] || '') && !fx) add(p.join(' › '), x); }   // 심각도 바꾸기 열다섯 줄은 뺀다
+    else if (c === 'roslyn.client.fixAllCodeAction') { if ((d.FixAllFlavors || []).includes('Document')) add(a.title + ' — 이 파일', a, 'Document'); if ((d.FixAllFlavors || []).includes('Solution')) add(a.title + ' — 솔루션', a, 'Solution'); }
+    else if (!c) add(a.title, a);
+  }
+  return out.slice(0, 40);
+}
+async function csAct(f, a, all) {
+  const s = f.lsp; if (!s || s.state !== 'on') return; lspFlush(f); let r;
+  try { r = await lspReq(s, all ? 'codeAction/resolveFixAll' : 'codeAction/resolve', all ? { title: a.title, data: a.data, scope: all } : { title: a.title, kind: a.kind, data: a.data }, 60000); } catch (e) { toast(e.message); return; }
+  if (!r || !r.edit) { toast('고칠 것이 없습니다'); return; } const w = await lspWsEdit(f, r.edit, true); if (w.rejectReason) { toast(w.rejectReason); return; }
+  lspApply(w.edits); if (w.moves && w.moves.length) lspMoves(f, w);
+}
+async function csComplex(f, it) {                                               // override 따위 — 넣을 글과 커서 자리를 따로 받는다. 목록을 띄운 뒤 더 쳤을 수 있어 지금 자리에서 다시 묻는다
+  const s = f.lsp, ed = editor, m = f.model; if (!s || s.state !== 'on' || !ed || ed.getModel() !== m) return; lspFlush(f); const v = m.getVersionId(), td = { uri: f.lspUri }; let a;
+  try {
+    const l = await lspReq(s, 'textDocument/completion', { textDocument: td, position: lspPos(ed.getPosition()), context: { triggerKind: 1 } }, 8000), x = ((l && l.items) || []).find(i => i.label === it.label && i.kind === it.kind); if (!x) return;
+    const r = await lspReq(s, 'completionItem/resolve', x, 8000); a = r && r.command && r.command.arguments;
+  } catch (e) { toast(e.message); return; }
+  if (!a || !a[1] || ed.getModel() !== m || m.getVersionId() !== v) return; const rg = lspRange(a[1].range), raw = String(a[1].newText), sn = a[2] && ed.getContribution('snippetController2');
+  ed.pushUndoStop(); if (sn) { ed.setSelection(rg); sn.insert(csNl(raw), { adjustWhitespace: false }); ed.pushUndoStop(); return; }
+  const at = m.getOffsetAt(rg.getStartPosition()), head = csNl(raw.slice(0, Math.max(0, (a[3] || 0) - at))).split('\n');
+  ed.executeEdits('dnc', [{ range: rg, text: csNl(raw) }]); ed.pushUndoStop();
+  if (a[3] > 0) { const p = { lineNumber: rg.startLineNumber + head.length - 1, column: (head.length > 1 ? 1 : rg.startColumn) + head[head.length - 1].length }; ed.setPosition(p); ed.revealPositionInCenterIfOutsideViewport(p); }
+}
+function csMoves(w, wd, nn) {                                                   // 클래스 이름과 파일 이름이 같았으면 파일도 같이
+  const old = wd && wd.word; if (!old || w.moves && w.moves.length) return; const rx = new RegExp('\\b(class|struct|interface|enum|record)\\s+' + old + '\\b');
+  for (const e of w.edits) { const g = fileOfModel(monaco.editor.getModel(e.resource)); if (g && g.path.split('/').pop() === old + '.cs' && rx.test(g.model.getLineContent(e.textEdit.range.startLineNumber))) { w.moves = [[g.path, g.path.slice(0, -old.length - 3) + nn + '.cs']]; return; } }
+}
+async function csDoc(ed, m) {                                                   // /// → 설명 틀
+  const f = fileOfModel(m), s = f && f.lsp, p = ed.getPosition(); if (!s || s.state !== 'on' || !/^\s*\/\/\/$/.test(m.getLineContent(p.lineNumber))) return; lspFlush(f); const v = m.getVersionId();
+  let r; try { r = await lspReq(s, 'textDocument/_vs_onAutoInsert', { _vs_textDocument: { uri: f.lspUri }, _vs_position: lspPos(p), _vs_ch: '/', _vs_options: { tabSize: m.getOptions().tabSize, insertSpaces: m.getOptions().insertSpaces } }, 3000); } catch (_) { return; }
+  const e = r && r._vs_textEdit, sn = e && ed.getContribution('snippetController2'); if (!e || m.getVersionId() !== v) return; ed.setSelection(lspRange(e.range)); if (r._vs_textEditFormat === 2 && sn) sn.insert(csNl(e.newText), { adjustWhitespace: false }); else ed.executeEdits('dnc', [{ range: lspRange(e.range), text: csNl(e.newText) }]);
+}
+async function csPick() {                                                       // 솔루션 고르기 — 다시 켜서 연다
+  const f = cur && files[cur.id], R = jsRoot(f) || localRoot(); if (!R) return; let v; try { v = await x4('cs.info', { root: R.key }); } catch (e) { toast(e.message); return; } if (!v.solutions.length) { toast('이 폴더에 솔루션(.sln)이 없습니다'); return; }
+  const xs = v.solutions.map(p => ({ label: p.split(/[\\/]/).pop(), sub: p, v: p })), i = await phPick('어느 솔루션을 열까요', xs); if (!i) return; store.set('cssln:' + R.path, i.v);
+  const s = lspSess[R.path + '|csharp']; if (s) { s.state = 'off'; try { s.ws.close(); } catch (_) {} } setTimeout(() => { for (const g of Object.values(files)) if (g.model && g.r && g.r.lang === 'csharp' && g.rootPath === R.path && !g.lsp) lspOpen(g); }, 1000);
+}
+X4('C# — 솔루션 고르기', '솔루션이 여럿일 때', csPick);
+X4('C# — 이 폴더에서 Roslyn 켜기·끄기', '프로젝트의 빌드 설정을 돌립니다', () => { const f = cur && files[cur.id], R = jsRoot(f) || localRoot(); if (!R) return; if (store.get('roslyn:' + R.path, null)) { rsOff(R, 'csharp'); toast('Roslyn 을 껐습니다'); } else if (f && f.r && f.r.lang === 'csharp') rsAsk(f); else toast('.cs 파일을 열고 켜 주세요'); });
+async function csTests(R, path, name) { const f = files[fid(R.path, path)]; if (f && isDirty(f)) await save(f, false, true); openTests(R, 'dotnet', path + (name ? '::' + name : '')); }
+async function csRun(R, path) {
+  const f = files[fid(R.path, path)]; if (f && isDirty(f)) await save(f, false, true);
+  try { runCfg({ name: path.split('/').pop(), cmd: (await x4('cs.run', { root: R.key, path })).cmd }, R); } catch (e) { toast(e.message); }
+}
+async function csHere(path) {                                                   // Ctrl+Shift+F10 — 시험이면 그 파일의 시험, Main 이나 최상위 문이 있으면 실행
+  const R = rootOf(cur), f = files[cur.id]; let v; try { v = await x4('cs.tests', { text: f.model.getValue() }); } catch (e) { toast(e.message); return; }
+  if (v.tests.length) return csTests(R, path); if (v.main) return csRun(R, path); toast('이 파일에는 Main 도 시험도 없습니다');
+}
+const CS_SN = {                                                                  // 서버가 주지 않는 짧은 틀 — Visual Studio 와 같은 이름
+  prop: ['속성', 'public ${1:int} ${2:Name} { get; set; }$0'], propg: ['읽기 전용 속성', 'public ${1:int} ${2:Name} { get; private set; }$0'], propi: ['init 속성', 'public ${1:int} ${2:Name} { get; init; }$0'],
+  ctor: ['생성자', 'public ${1:%C}($2)\n{\n\t$0\n}'], cw: ['Console.WriteLine', 'Console.WriteLine($0);'], svm: ['Main 메서드', 'static void Main(string[] args)\n{\n\t$0\n}'],
+  for: ['for 문', 'for (int ${1:i} = 0; ${1:i} < ${2:length}; ${1:i}++)\n{\n\t$0\n}'], foreach: ['foreach 문', 'foreach (var ${1:item} in ${2:items})\n{\n\t$0\n}'], try: ['try · catch', 'try\n{\n\t$0\n}\ncatch (${1:Exception} ${2:ex})\n{\n\tthrow;\n}'], tryf: ['try · finally', 'try\n{\n\t$0\n}\nfinally\n{\n}'],
+  fact: ['xUnit 시험', '[Fact]\npublic void ${1:Name}()\n{\n\t$0\n}'], theory: ['xUnit 값 여러 개 시험', '[Theory]\n[InlineData(${1:1})]\npublic void ${2:Name}(${3:int x})\n{\n\t$0\n}'],
+};
+function csSnips(m, pos) {
+  const w = m.getWordUntilPosition(pos), head = m.getLineContent(pos.lineNumber).slice(0, w.startColumn - 1); if (!w.word || head.trim()) return { suggestions: [] };   // 줄 처음에서만
+  const c = [...m.getValueInRange(new monaco.Range(1, 1, pos.lineNumber, 1)).matchAll(/\b(?:class|struct|record)\s+(\w+)/g)].pop(), range = new monaco.Range(pos.lineNumber, w.startColumn, pos.lineNumber, w.endColumn);
+  return { suggestions: Object.entries(CS_SN).map(([k, v]) => ({ label: { label: k, description: v[0] }, kind: monaco.languages.CompletionItemKind.Snippet, insertText: v[1].replace('%C', (c && c[1]) || 'Name'), insertTextRules: 4, range, sortText: '0000' + k })) };
+}
+function csSetup() {
+  monaco.languages.registerCompletionItemProvider('csharp', { provideCompletionItems: csSnips });
+  monaco.editor.registerCommand('dnc.cs.act', (_a, f, a, all) => csAct(f, a, all)); monaco.editor.registerCommand('dnc.cs.complex', (_a, f, it) => csComplex(f, it));
+  ON_LOAD.push(f => { if (f.model && f.r.lang === 'csharp') f.model.onDidChangeContent(e => { if (e.changes.length === 1 && e.changes[0].text === '/' && editor && editor.getModel() === f.model) setTimeout(() => csDoc(editor, f.model), 0); }); });
+  monaco.editor.registerCommand('dnc.cs.test', (_a, R, p, n) => csTests(R, p, n)); monaco.editor.registerCommand('dnc.cs.run', (_a, R, p) => csRun(R, p));
+  monaco.languages.registerCodeLensProvider('csharp', { async provideCodeLenses(model) {   // 시험 · 시험 클래스 · Main 위의 「▶」
+    const none = { lenses: [], dispose() {} }, f = fileOfModel(model), R = jsRoot(f), s = R && model.getValue(); if (!R) return none; let v; try { v = await x4('cs.tests', { text: s }); } catch (_) { return none; }
+    if (model.isDisposed()) return none; const at = (l, id, title, a) => ({ range: new monaco.Range(l, 1, l, 1), command: { id, title, arguments: [R, f.path].concat(a) } });
+    return { lenses: v.tests.map(t => at(t[0], 'dnc.cs.test', '▶ 돌리기', [t[1]])).concat(v.classes.map(c => at(c[0], 'dnc.cs.test', '▶ 이 클래스 모두', [c[1]])), v.main ? [at(v.main, 'dnc.cs.run', '▶ 실행', [])] : []), dispose() {} };
+  } });
+}
 /* ===== Vue 단일 파일(12-16) — 이동·타입·오류·이름 바꾸기는 vtsls 의 Vue 플러그인이, 색칠·구조·태그와 속성 완성은 여기서 ===== */
 function vueSetup() {
   const L = monaco.languages; if (L.getLanguages().some(x => x.id === 'vue')) return;
@@ -1465,13 +1568,13 @@ function lsCallsDraw(t) {
   };
   kids(t.me, t.body, 0, [t.me.uri + ':' + t.me.selectionRange.start.line]);
 }
-const LS_WHEN = "editorLangId == 'typescript' || editorLangId == 'javascript' || editorLangId == 'python' || editorLangId == 'vue' || editorLangId == 'go' || editorLangId == 'rust' || editorLangId == 'java'", LS_TS = "editorLangId == 'typescript' || editorLangId == 'javascript' || editorLangId == 'vue' || editorLangId == 'go' || editorLangId == 'java'";
+const LS_WHEN = "editorLangId == 'typescript' || editorLangId == 'javascript' || editorLangId == 'python' || editorLangId == 'vue' || editorLangId == 'go' || editorLangId == 'rust' || editorLangId == 'java' || editorLangId == 'csharp'", LS_TS = "editorLangId == 'typescript' || editorLangId == 'javascript' || editorLangId == 'vue' || editorLangId == 'go' || editorLangId == 'java'";
 const lsActions = ed => { const M = monaco.KeyMod, C = monaco.KeyCode, A = (id, label, key, when, run, o) => ed.addAction({ id: 'dnc-ls-' + id, label, keybindings: [key], precondition: when, contextMenuGroupId: 'navigation', contextMenuOrder: o, run });
   A('impl', '구현으로 가기', M.CtrlCmd | M.Alt | M.Shift | C.KeyB, LS_WHEN, e => e.trigger('dnc', 'editor.action.goToImplementation', {}), 1.5);
   A('type', '타입의 정의로 가기', M.CtrlCmd | M.Shift | C.KeyB, LS_WHEN, e => e.trigger('dnc', 'editor.action.goToTypeDefinition', {}), 1.6);
   A('calls', '호출 계층 — 누가 부르나', M.CtrlCmd | M.Alt | C.KeyH, LS_WHEN, lspCalls, 1.7);
   A('imports', 'import 정리(안 쓰는 것 빼고 정렬)', M.CtrlCmd | M.Alt | C.KeyO, LS_TS, e => e.trigger('dnc', 'editor.action.organizeImports', {}), 1.8);
-  A('test', '테스트로 가기 · 만들기', M.CtrlCmd | M.Shift | C.KeyT, LS_TS + " || editorLangId == 'rust'", jsTest, 1.9); };
+  A('test', '테스트로 가기 · 만들기', M.CtrlCmd | M.Shift | C.KeyT, LS_TS + " || editorLangId == 'rust' || editorLangId == 'csharp'", jsTest, 1.9); };
 const phActions = ed => (lsActions(ed), sqType(ed), fwType(ed), PH_CMDS).forEach(([id, label, fn, keys], i) => ed.addAction({ id: 'dnc-ph-' + id, label, keybindings: keys(), precondition: "editorLangId == 'php'", contextMenuGroupId: i < 4 ? 'navigation' : '1_modification', contextMenuOrder: 1.5 + i / 10, run: e => fn(e) }));
 
 /* ===== PHP 문자열 안의 SQL (12-15) — 색칠 · 표·칸 자동 완성 · 없는 이름 알림 (서버 phpsql.py). DB 는 폴더마다 고르고 구조만 읽는다(SQL 은 돌리지 않음) ===== */

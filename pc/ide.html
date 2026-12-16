@@ -496,7 +496,7 @@ header .ib,header a.ib,.tbar .ib,#hunkBar .ib{white-space:nowrap;flex:none}
     <div id="logView" hidden><div class="lbar"><b id="logTitle">로그</b><label id="logAllL"><input type="checkbox" id="logAll"> 모든 브랜치</label><input id="logQ" type="search" placeholder="메시지·이름·번호로 거르기" autocomplete="off"><button class="ib" id="logReload" title="다시 읽기">다시 읽기</button></div>
       <div class="lbody"><div id="logList"></div><div id="logDetail"></div></div></div><div id="dbView" hidden><div class="lbar"><b>DB</b><span id="dbSrc"></span><label class="dbw" title="끄면 읽기 전용(SQLite mode=ro · MySQL READ ONLY 트랜잭션)"><input type="checkbox" id="dbWrite"> 쓰기 허용</label><button class="ib" id="dbReload" title="표 목록 다시">↻</button><button class="ib" id="dbRun" title="실행 — Ctrl+Enter (고른 부분만)">▶ 실행</button><button class="ib" id="dbCsv" title="결과를 CSV 로 복사">CSV 복사</button><button class="ib" id="dbEr" title="ER 다이어그램 — 표·관계(FK·이름으로 추정)">ER</button><span id="dbStat"></span></div>
       <div class="dbody"><div id="dbTables"></div><div class="dmain"><textarea id="dbSql" spellcheck="false" placeholder="SELECT … — Ctrl+Enter 실행 (고른 부분만 돌림)"></textarea><div id="dbEdit" hidden><b>✎</b><span class="g" id="dbEdInfo"></span><button class="ib" id="dbAddRow" title="빈 줄 더하기 — 비워 둔 칸은 기본값">＋ 줄</button><button class="ib" id="dbDelRow" title="# 칸을 눌러 고른 줄 지우기 (Delete)">− 고른 줄</button><button class="ib" id="dbUndo" title="아직 안 적용한 바꾸기 모두 버리기">되돌리기</button><button class="ib" id="dbApply" title="바꾼 것을 한 트랜잭션으로 — 문장을 먼저 보여 줌">적용</button></div><div id="dbGrid"></div></div></div></div>
-    <div id="tailView" hidden><div class="lbar"><b>로그</b><span id="tlSrc"></span><button class="ib" id="tlAdd" title="파일 더 붙이기 — 여러 파일을 시각 순서로 합쳐 봅니다">＋ 파일</button><span id="tlLv"></span><input id="tlQ" type="search" placeholder="거르기 — 낱말 · -빼기 · /정규식/i" autocomplete="off"><button class="ib" id="tlFollow" title="새 줄을 따라 맨 아래로 — 위로 올리면 멈춥니다">⏵ 따라가는 중</button><button class="ib" id="tlMore" title="파일 앞쪽 256KB 더 읽기">↑ 앞쪽</button><button class="ib" id="tlClear" title="화면만 비우기 — 파일은 그대로, 이제부터 붙는 줄만">비우기</button><span id="tlStat"></span></div><div id="tlBody"></div></div><div id="pnView" hidden></div><div id="stView" hidden><div class="lbar"><b>정적 분석</b><select id="stTool" title="도구 — 설정 파일(phpstan.neon·psalm.xml)이 있는 쪽이 먼저"><option value="phpstan">PHPStan</option><option value="psalm">Psalm</option></select><input id="stLv" type="number" min="0" max="10" title="PHPStan 레벨(0~10) — 설정 파일이 없을 때만. 옛 코드는 0 부터"><button class="ib" id="stRun" title="작업 폴더 전체 다시 — 설정 파일의 paths, 없으면 src·app·lib">▶ 돌리기</button><label title="PHP 파일을 저장하면 그 파일만 다시 돌려 결과를 갈아 끼웁니다"><input type="checkbox" id="stAuto"> 저장하면 그 파일만</label><input id="stQ" type="search" placeholder="거르기 — 파일·메시지·식별자(정규식)" autocomplete="off"><button class="ib" id="stAll" title="보이는 문제(60개까지)를 claude 터미널 입력 칸에">claude 로 고치기</button><button class="ib" id="stCopy">복사</button><button class="ib" id="stBase" title="지금 오류를 baseline 파일에 적어 두고 다음부터 새 오류만">지금 오류를 baseline 으로</button><span id="stStat"></span></div><div id="stList"></div></div><div id="shView" hidden><div class="lbar"><b>API 모양</b><button class="ib" id="shSpec" title="OpenAPI(JSON·YAML) 옛 판·새 판 비교">OpenAPI 두 판 비교</button><button class="ib" id="shResetAll" title="지켜본 모양을 모두 잊고 다음 응답부터 새 기준">모두 잊기</button><span id="shStat"></span></div><div class="ic-body"><div id="shList"></div><div id="shDet"></div></div></div><div id="icView" hidden><div class="lbar"><b>가로채기</b><button class="ib" id="icRun" title="이 PC(127.0.0.1)에서만 받습니다">▶ 켜기</button><input id="icPort" type="number" min="1024" max="65535" title="포트"><input id="icTarget" type="text" placeholder="넘겨줄 서버 — 예: https://api.mall.example (앱의 API 주소를 아래 주소로 바꾸면 여기로 넘김)" autocomplete="off"><label title="요청을 붙잡아 두고 고쳐 보내기·버리기 — 5분 지나면 그대로"><input type="checkbox" id="icBrk"> 멈춤</label><input id="icRx" type="text" placeholder="멈출 조건(정규식, 비우면 모두) — 예: POST .*/orders" autocomplete="off"><label title="자체 서명 인증서의 개발 서버도 넘김"><input type="checkbox" id="icInsec"> 인증서 무시</label><button class="ib" id="icClear">기록 비우기</button><button class="ib" id="icHelp">쓰는 법</button><span id="icStat"></span></div><div class="ic-body"><div id="icLog"></div><div id="icDet"></div></div></div><div id="webView" hidden><div class="lbar"><button class="ib" id="wbBack" title="뒤로">◀</button><button class="ib" id="wbFwd" title="앞으로">▶</button><button class="ib" id="wbReload" title="다시 읽기(Ctrl+R 은 작업대가 다시 읽힙니다)">⟳</button><input id="wbUrl" spellcheck="false" title="이 PC 의 개발 서버 주소 — http://127.0.0.1:포트/…"><select id="wbW" title="칸 너비 — 폰·태블릿 화면 흉내"><option value="">전체</option><option>1280</option><option>1024</option><option>768</option><option>390</option></select><label title="파일을 저장하면 다시 읽기"><input type="checkbox" id="wbAuto"> 저장하면 새로</label><button class="ib" id="wbPick" title="페이지에서 요소를 눌러 고르면 선택자·HTML·스타일을 claude 로">🎯 고르기</button><button class="ib" id="wbOut" title="기본 브라우저로 열기">↗</button></div><div id="wbWrap"></div></div><div id="mockView" hidden><div class="lbar"><b>Mock API</b><button class="ib" id="mkRun" title="이 PC(127.0.0.1)에서만 받습니다">▶ 켜기</button><input id="mkPort" type="number" min="1024" max="65535" title="포트"><a id="mkUrl" href="#" title="눌러서 주소 복사"></a><input id="mkProxy" type="text" placeholder="맞는 규칙이 없으면 넘겨줄 진짜 서버 — 예: https://api.example.com (비우면 404)" autocomplete="off"><label title="브라우저에서 부를 수 있게 Access-Control-Allow-* 를 붙이고 OPTIONS 를 통과"><input type="checkbox" id="mkCors"> CORS</label><button class="ib" id="mkAdd" title="새 규칙">＋ 규칙</button><button class="ib" id="mkClear" title="받은 요청 기록·맞은 횟수 비우기">기록 비우기</button><span id="mkStat"></span></div><div class="mk-body"><div id="mkRules"></div><div id="mkEdit"></div><div id="mkLogBox"><div id="mkLog"></div><div id="mkDet"></div></div></div></div><div id="setView" hidden><div id="setBody"></div></div><div id="testView" hidden><div class="lbar"><b>테스트</b><select id="testKind" title="테스트 도구"><option>unittest</option><option>pytest</option><option>phpunit</option><option>vitest</option><option>jest</option><option>go</option><option>cargo</option><option>gradle</option><option>maven</option></select>
+    <div id="tailView" hidden><div class="lbar"><b>로그</b><span id="tlSrc"></span><button class="ib" id="tlAdd" title="파일 더 붙이기 — 여러 파일을 시각 순서로 합쳐 봅니다">＋ 파일</button><span id="tlLv"></span><input id="tlQ" type="search" placeholder="거르기 — 낱말 · -빼기 · /정규식/i" autocomplete="off"><button class="ib" id="tlFollow" title="새 줄을 따라 맨 아래로 — 위로 올리면 멈춥니다">⏵ 따라가는 중</button><button class="ib" id="tlMore" title="파일 앞쪽 256KB 더 읽기">↑ 앞쪽</button><button class="ib" id="tlClear" title="화면만 비우기 — 파일은 그대로, 이제부터 붙는 줄만">비우기</button><span id="tlStat"></span></div><div id="tlBody"></div></div><div id="pnView" hidden></div><div id="stView" hidden><div class="lbar"><b>정적 분석</b><select id="stTool" title="도구 — 설정 파일(phpstan.neon·psalm.xml)이 있는 쪽이 먼저"><option value="phpstan">PHPStan</option><option value="psalm">Psalm</option></select><input id="stLv" type="number" min="0" max="10" title="PHPStan 레벨(0~10) — 설정 파일이 없을 때만. 옛 코드는 0 부터"><button class="ib" id="stRun" title="작업 폴더 전체 다시 — 설정 파일의 paths, 없으면 src·app·lib">▶ 돌리기</button><label title="PHP 파일을 저장하면 그 파일만 다시 돌려 결과를 갈아 끼웁니다"><input type="checkbox" id="stAuto"> 저장하면 그 파일만</label><input id="stQ" type="search" placeholder="거르기 — 파일·메시지·식별자(정규식)" autocomplete="off"><button class="ib" id="stAll" title="보이는 문제(60개까지)를 claude 터미널 입력 칸에">claude 로 고치기</button><button class="ib" id="stCopy">복사</button><button class="ib" id="stBase" title="지금 오류를 baseline 파일에 적어 두고 다음부터 새 오류만">지금 오류를 baseline 으로</button><span id="stStat"></span></div><div id="stList"></div></div><div id="shView" hidden><div class="lbar"><b>API 모양</b><button class="ib" id="shSpec" title="OpenAPI(JSON·YAML) 옛 판·새 판 비교">OpenAPI 두 판 비교</button><button class="ib" id="shResetAll" title="지켜본 모양을 모두 잊고 다음 응답부터 새 기준">모두 잊기</button><span id="shStat"></span></div><div class="ic-body"><div id="shList"></div><div id="shDet"></div></div></div><div id="icView" hidden><div class="lbar"><b>가로채기</b><button class="ib" id="icRun" title="이 PC(127.0.0.1)에서만 받습니다">▶ 켜기</button><input id="icPort" type="number" min="1024" max="65535" title="포트"><input id="icTarget" type="text" placeholder="넘겨줄 서버 — 예: https://api.mall.example (앱의 API 주소를 아래 주소로 바꾸면 여기로 넘김)" autocomplete="off"><label title="요청을 붙잡아 두고 고쳐 보내기·버리기 — 5분 지나면 그대로"><input type="checkbox" id="icBrk"> 멈춤</label><input id="icRx" type="text" placeholder="멈출 조건(정규식, 비우면 모두) — 예: POST .*/orders" autocomplete="off"><label title="자체 서명 인증서의 개발 서버도 넘김"><input type="checkbox" id="icInsec"> 인증서 무시</label><button class="ib" id="icClear">기록 비우기</button><button class="ib" id="icHelp">쓰는 법</button><span id="icStat"></span></div><div class="ic-body"><div id="icLog"></div><div id="icDet"></div></div></div><div id="webView" hidden><div class="lbar"><button class="ib" id="wbBack" title="뒤로">◀</button><button class="ib" id="wbFwd" title="앞으로">▶</button><button class="ib" id="wbReload" title="다시 읽기(Ctrl+R 은 작업대가 다시 읽힙니다)">⟳</button><input id="wbUrl" spellcheck="false" title="이 PC 의 개발 서버 주소 — http://127.0.0.1:포트/…"><select id="wbW" title="칸 너비 — 폰·태블릿 화면 흉내"><option value="">전체</option><option>1280</option><option>1024</option><option>768</option><option>390</option></select><label title="파일을 저장하면 다시 읽기"><input type="checkbox" id="wbAuto"> 저장하면 새로</label><button class="ib" id="wbPick" title="페이지에서 요소를 눌러 고르면 선택자·HTML·스타일을 claude 로">🎯 고르기</button><button class="ib" id="wbOut" title="기본 브라우저로 열기">↗</button></div><div id="wbWrap"></div></div><div id="mockView" hidden><div class="lbar"><b>Mock API</b><button class="ib" id="mkRun" title="이 PC(127.0.0.1)에서만 받습니다">▶ 켜기</button><input id="mkPort" type="number" min="1024" max="65535" title="포트"><a id="mkUrl" href="#" title="눌러서 주소 복사"></a><input id="mkProxy" type="text" placeholder="맞는 규칙이 없으면 넘겨줄 진짜 서버 — 예: https://api.example.com (비우면 404)" autocomplete="off"><label title="브라우저에서 부를 수 있게 Access-Control-Allow-* 를 붙이고 OPTIONS 를 통과"><input type="checkbox" id="mkCors"> CORS</label><button class="ib" id="mkAdd" title="새 규칙">＋ 규칙</button><button class="ib" id="mkClear" title="받은 요청 기록·맞은 횟수 비우기">기록 비우기</button><span id="mkStat"></span></div><div class="mk-body"><div id="mkRules"></div><div id="mkEdit"></div><div id="mkLogBox"><div id="mkLog"></div><div id="mkDet"></div></div></div></div><div id="setView" hidden><div id="setBody"></div></div><div id="testView" hidden><div class="lbar"><b>테스트</b><select id="testKind" title="테스트 도구"><option>unittest</option><option>pytest</option><option>phpunit</option><option>vitest</option><option>jest</option><option>go</option><option>cargo</option><option>gradle</option><option>maven</option><option>dotnet</option></select>
         <input type="text" id="testTarget" placeholder="대상 — 비우면 모두 (파일·모듈·이름)" autocomplete="off"><button class="ib" id="testRun" title="돌리기 (Ctrl+Shift+F10 은 지금 파일)">▶ 돌리기</button><button class="ib" id="testFailed" title="실패한 것만 다시">실패만 다시</button><button class="ib" id="testStop" title="멈추기">■ 멈추기</button><span id="testState"></span></div>
       <div class="lbody"><div id="testList"></div><div id="testDetail"></div></div></div>
     <iframe id="prevFrame" title="미리 보기" sandbox="" hidden></iframe><iframe id="chatFrame" title="대화" hidden></iframe>
@@ -597,6 +597,7 @@ header .ib,header a.ib,.tbar .ib,#hunkBar .ib{white-space:nowrap;flex:none}
     <tr><td>Go</td><td>언어 서버(gopls)를 깔면 — 상태 줄의 「자동 완성 켜기」 — 정의(<kbd>F12</kbd>) · 구현(<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd>) · 타입 · 쓰는 곳 · 호출 계층(<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>H</kbd>) · 이름 바꾸기가 모듈 전체에서 됩니다. 표준 라이브러리와 받아 둔 모듈의 원본도 읽기 전용으로 열립니다. 아직 import 하지 않은 패키지의 이름을 고르면 import 줄을 넣고, <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>O</kbd> 로 빠진 것은 넣고 안 쓰는 것은 뺍니다. <kbd>Alt</kbd>+<kbd>Enter</kbd> 로 고치기 · 함수로 빼기 · 인터페이스 구현 채우기. <b>코드 정리</b>(<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>L</kbd>) — gofmt, <code>.golangci.yml</code> 에 formatters 가 있으면 그 규칙대로. <b>golangci-lint</b> — 설정과 설치가 있으면 상태 줄에 「golangci-lint 켜기」. 켜면 저장할 때마다 그 패키지를 보고 밑줄을 긋습니다. <b>시험</b> — 시험 함수 위의 「▶ 돌리기」, 파일 전체는 <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F10</kbd>, 폴더 전체는 테스트 탭의 go. 하위 시험까지 나무로 보이고 실패한 것만 다시 돌립니다. <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd> 로 시험과 소스를 오가거나 새로 만듭니다</td></tr>
     <tr><td>Rust</td><td>언어 서버(rust-analyzer)를 깔고 — 상태 줄의 「자동 완성 켜기」 — 폴더마다 한 번 켜면 정의(<kbd>F12</kbd>) · 구현(<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd>) · 타입 · 쓰는 곳 · 호출 계층(<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>H</kbd>) · 이름 바꾸기가 워크스페이스 전체에서 됩니다. 켤 때 묻는 까닭: 이 서버는 프로젝트의 <code>build.rs</code> 와 매크로를 이 PC 에서 돌립니다. 표준 라이브러리와 받아 둔 크레이트의 원본도 읽기 전용으로 열리고, 아직 use 하지 않은 이름을 고르면 use 줄을 넣습니다. <b>밑줄</b> — 치는 동안에는 rust-analyzer 가, 저장하면 clippy(없으면 cargo check)가 긋습니다. <kbd>Alt</kbd>+<kbd>Enter</kbd> 로 고치기 · 함수로 빼기 · 빠진 match 갈래와 트레이트 메서드 채우기. <b>코드 정리</b>(<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>L</kbd>) — rustfmt, 프로젝트의 <code>rustfmt.toml</code> 과 edition 그대로. <b>시험</b> — 시험 함수 위의 「▶ 돌리기」, 파일 전체는 <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F10</kbd>, 모두는 테스트 탭의 cargo. 문서 속 예제까지 나무로 보이고 실패한 것만 다시 돌립니다. <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd> 로 함수와 그 시험을 오가거나 파일 끝에 시험 틀을 만듭니다</td></tr>
     <tr><td>Java</td><td>언어 서버(jdtls — 프로젝트와 따로 JDK 25 이상이 하나 깔려 있어야 합니다)를 깔고 — 상태 줄의 「자동 완성 켜기」 — 폴더마다 한 번 켜면 정의(<kbd>F12</kbd>) · 구현(<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd>) · 쓰는 곳 · 호출 계층(<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>H</kbd>) · 이름 바꾸기가 프로젝트 전체에서 됩니다. 클래스 이름을 바꾸면 파일 이름도 따라갑니다. 켤 때 묻는 까닭: 이 서버는 프로젝트의 Gradle·Maven 설정을 이 PC 에서 돌립니다. 라이브러리의 원본(없으면 되돌린 코드)도 읽기 전용으로 열리고, import 하지 않은 이름을 고르면 import 줄을 넣습니다(<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>O</kbd> 로 정리). Lombok 을 쓰는 프로젝트도 봅니다. Gradle 프로젝트에는 이 서버가 빌드한 것을 담는 <b>bin</b> 폴더가 생깁니다 — .gitignore 에 넣어 두세요. <kbd>Alt</kbd>+<kbd>Enter</kbd> 로 고치기 · 메서드로 빼기 · 생성자와 getter 만들기. <b>코드 정리</b>(<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>L</kbd>) — 프로젝트의 Eclipse 정리 규칙(xml)이 있으면 그대로. <b>실행</b> — main 위의 「▶ 실행」 이나 <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F10</kbd>. <b>시험</b> — 시험 위의 「▶ 돌리기」, 모두는 테스트 탭의 gradle·maven. JUnit 5·4 와 TestNG 를 나무로 보이고 실패한 것만 다시 돌립니다. <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd> 로 시험과 소스를 오가거나 새로 만듭니다</td></tr>
+    <tr><td>C#</td><td>.NET SDK 가 있으면 됩니다. 언어 서버(Microsoft Roslyn, 무료)를 깔고 — 상태 줄의 「자동 완성 켜기」 — 폴더마다 한 번 켜면 자동 완성(using 하지 않은 이름도, override 는 몸통까지) · 오류 밑줄 · 정의(<kbd>F12</kbd>, 라이브러리는 되돌린 코드로) · 구현(<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd>) · 쓰는 곳 · 호출 계층(<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>H</kbd>) · 이름 바꾸기가 솔루션 전체에서 됩니다. 클래스 이름을 바꾸면 파일 이름도 따라갑니다. 켤 때 묻는 까닭: 이 서버는 프로젝트의 빌드 설정(csproj)을 이 PC 에서 돌리고 NuGet 패키지를 받습니다. <kbd>Alt</kbd>+<kbd>Enter</kbd> 로 고치기 · 이 파일 모두 고치기 · 인터페이스 빼기 · 생성자 만들기, <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>L</kbd> 로 .editorconfig 대로 정리, 메서드 위에서 /// 를 치면 설명 틀이 생깁니다. 솔루션이 여럿이면 명령 찾기의 「C# — 솔루션 고르기」. <b>실행</b> — Main 이나 최상위 문 위의 「▶ 실행」 이나 <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F10</kbd> 로 그 프로젝트를 dotnet run. <b>시험</b> — 시험 위의 「▶ 돌리기」, 모두는 테스트 탭의 dotnet. xUnit·NUnit·MSTest 를 나무로 보이고, 빌드가 안 되면 오류 난 줄로 갑니다. <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd> 로 시험과 소스를 오가거나 새로 만듭니다</td></tr>
     <tr><td>PHP 정리 · 옮기기 · 테스트</td><td><b>코드 정리</b>(<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>L</kbd>) — 프로젝트에 깔린 Pint · PHP-CS-Fixer · phpcbf 를 그 프로젝트 규칙대로 씁니다. <b>안 쓰는 PHP 코드 찾기</b>(명령 찾기) — 아무 데서도 안 부르는 함수·메서드·클래스·private 속성을 모아 보고 골라서 지웁니다. 이름을 이어 붙여 부르거나 이 폴더 밖에서 부르는 것은 틀릴 수 있으니 「확실」 만 미리 체크되어 있습니다. <b>클래스를 다른 네임스페이스로 옮기기</b>(오른쪽 단추) — 파일도 composer.json 의 psr-4 자리로 옮기고 use·온전한 이름·주석·설정 파일까지, 바꾸기 전에 보여 줍니다. <b>테스트로 가기 · 만들기</b> <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd> — 시험과 클래스를 오가고, 없으면 공개 메서드마다 빈 시험을 만듭니다. <b>옛 방식 PHP</b> — <code>include</code> 의 파일 길, WordPress 훅·템플릿, CodeIgniter·CakePHP·Yii 의 뷰·모델 이름도 <kbd>Ctrl</kbd>+클릭으로 갑니다. 대소문자만 다른 파일은 리눅스 서버에서 멈추므로 밑줄로 알립니다</td></tr>
     <tr><td>프로세스</td><td>명령 찾기 「프로세스」 — 개발 서버·큐 워커·<code>npm run dev</code> 처럼 계속 도는 명령을 켜고 끄고 출력·포트·오류 줄을 봅니다. 폴더에서 찾은 명령은 추천으로만 보이고 눌러야 돕니다. 「저절로 켜기」 는 저절로 꺼졌을 때 다시 켭니다(5분에 다섯 번 꺼지면 그만, PC 를 껐다 켠 뒤에는 안 켬). <code>queue:work</code>·<code>messenger:consume</code> 처럼 코드를 처음에만 읽는 명령은 그 뒤 PHP 가 바뀌면 알립니다. 작업대를 닫아도 계속 돌고, 목록은 이 PC 에만 남습니다</td></tr>
     <tr><td>cron · 큐</td><td>명령 찾기 「cron · 큐 모니터」 — 줄마다 마지막으로 돈 때·다음 차례·빠진 듯한 실행·로그 끝의 오류. 이 PC 폴더는 안의 crontab 파일(<code>crontab</code>·<code>*.cron</code>·<code>cron.d/*</code>), 원격(SSH) 폴더는 서버의 <code>crontab -l</code>·<code>/etc/cron.d</code> 를 읽기만 합니다. 돈 때는 명령이 쓰는 로그(<code>&gt;&gt; 파일</code>·<code>tee</code>)가 바뀐 때로 짐작하니 로그가 없는 줄은 「모름」. 큐는 열어 둔 DB 탭의 <code>jobs</code>·<code>failed_jobs</code>·<code>messenger_messages</code> 표에서 밀린 수·가장 오래 기다린 것·실패</td></tr>
@@ -1037,20 +1038,21 @@ $('#hkReset').onclick = () => hunkReset();
    메신저 서버가 이 PC 에 깔린 언어 서버(pyright·intelephense …)를 작업 폴더마다 하나 띄우고 /ws/lsp 로 JSON-RPC 를 그대로 넘긴다.
    여기서는 열린 파일을 알려 주고(didOpen·didChange·didSave·didClose) Monaco 에 자동 완성·정의로 가기·설명·인자 힌트·오류 밑줄을 붙인다.
    JS·TS 는 vtsls 가 있으면 프로젝트 전체를 보고, 없으면 Monaco 에 들어 있는 것(열린 파일만)을 쓴다. 언어 서버가 없으면 아래 상태 줄의 「설치」로 터미널에서 깐다. */
-const LSP_GROUP = { python: 'python', php: 'php', typescript: 'ts', javascript: 'ts', vue: 'ts', go: 'go', rust: 'rust', java: 'java' };
-const lspAsk1 = g => g === 'rust' || g === 'java';                              // 프로젝트의 빌드 코드를 돌리는 서버 — 폴더마다 한 번 묻고 켠다(ide4.js rsAsk)
+const LSP_GROUP = { python: 'python', php: 'php', typescript: 'ts', javascript: 'ts', vue: 'ts', go: 'go', rust: 'rust', java: 'java', csharp: 'csharp' };
+const lspAsk1 = g => g === 'rust' || g === 'java' || g === 'csharp';                              // 프로젝트의 빌드 코드를 돌리는 서버 — 폴더마다 한 번 묻고 켠다(ide4.js rsAsk)
 const lspNeed = f => f.r.lang === 'vue' ? 'vue' : LSP_GROUP[f.r.lang];           // 깔려 있나 볼 이름 — .vue 는 vtsls 에 Vue 플러그인까지
-const LSP_TRIG = { python: ['.'], php: ['$', '>', ':', '\\'], typescript: ['.', '"', "'", '`', '/', '@', '<', '#'], javascript: ['.', '"', "'", '`', '/', '@', '<', '#'], vue: ['.', '"', "'", '`', '/'], go: ['.', '"', '/'], rust: ['.', ':', "'"], java: ['.', '@', '#'] };
+const LSP_TRIG = { python: ['.'], php: ['$', '>', ':', '\\'], typescript: ['.', '"', "'", '`', '/', '@', '<', '#'], javascript: ['.', '"', "'", '`', '/', '@', '<', '#'], vue: ['.', '"', "'", '`', '/'], go: ['.', '"', '/'], rust: ['.', ':', "'"], java: ['.', '@', '#'], csharp: ['.', ' ', ':', '<', '[', '#', '~'] };
 const TS_CFG = (() => { const c = { inlayHints: { parameterNames: { enabled: 'literals' }, enumMemberValues: { enabled: true } }, preferences: { includePackageJsonAutoImports: 'auto' }, updateImportsOnFileMove: { enabled: 'always' }, format: { enable: true }, tsserver: { useSyntaxServer: 'never' } }; return { typescript: c, javascript: c, vtsls: { experimental: { completion: { enableServerSideFuzzyMatch: true, entriesLimit: 600 } } } }; })();
 const LSP_CFG = { ts: TS_CFG, go: { gopls: { hints: { parameterNames: true, constantValues: true } } },
   rust: { 'rust-analyzer': { cargo: { targetDir: true }, files: { watcher: 'server' }, check: { command: 'check' }, inlayHints: { closingBraceHints: { enable: false } } } },
   java: { java: { configuration: { updateBuildConfiguration: 'automatic' }, autobuild: { enabled: true }, signatureHelp: { enabled: true }, inlayHints: { parameterNames: { enabled: 'literals' } }, implementationsCodeLens: { enabled: false }, referencesCodeLens: { enabled: false }, completion: { guessMethodArguments: false, maxResults: 300, filteredTypes: ['java.awt.*', 'com.sun.*', 'sun.*', 'jdk.*', 'org.graalvm.*', 'io.micrometer.shaded.*'], favoriteStaticMembers: ['org.junit.jupiter.api.Assertions.*', 'org.junit.Assert.*', 'org.assertj.core.api.Assertions.*', 'org.mockito.Mockito.*', 'java.util.Objects.requireNonNull'] } } } };   // targetDir: 터미널의 cargo 와 잠금을 다투지 않게 target/rust-analyzer 에 따로
-const lspCfg = (s, sec) => { const c = s.cfg || LSP_CFG[s.g]; return !c ? null : !sec ? c : String(sec).split('.').reduce((o, k) => o == null ? null : o[k] === undefined ? null : o[k], c); };
+const CS_CFG = { 'csharp|completion.dotnet_show_completion_items_from_unimported_namespaces': true, 'csharp|inlay_hints.dotnet_enable_inlay_hints_for_parameters': true, 'csharp|inlay_hints.dotnet_enable_inlay_hints_for_literal_parameters': true, 'navigation.dotnet_navigate_to_source_link_and_embedded_sources': false };   // 나머지는 null = 서버의 기본값
+const lspCfg = (s, sec) => { if (s.g === 'csharp') return sec in CS_CFG ? CS_CFG[sec] : null; const c = s.cfg || LSP_CFG[s.g]; return !c ? null : !sec ? c : String(sec).split('.').reduce((o, k) => o == null ? null : o[k] === undefined ? null : o[k], c); };
 const lspId = f => { const l = f.r.lang; return LSP_GROUP[l] !== 'ts' ? LSP_GROUP[l] : /\.[jt]sx$/i.test(f.path) ? l + 'react' : l; };
 let lspInfo = {}, lspInlay = null;
 const lspSess = {};                                                         // rootPath|묶음 → 세션
 const lspKey = u => { let s = String(u || ''); try { s = decodeURIComponent(s); } catch (_) {} return s.replace(/\\/g, '/').replace(/^file:\/*/i, '').replace(/\/+$/, '').toLowerCase(); };
-const lspUriOf = (rootPath, path) => monaco.Uri.file(rootPath.replace(/\\/g, '/') + (path ? '/' + path : '')).toString();
+const lspUriOf = (rootPath, path, g) => { const u = monaco.Uri.file(rootPath.replace(/\\/g, '/') + (path ? '/' + path : '')).toString(); return g === 'csharp' ? u.replace(/^file:\/\/\/([a-z])%3A/i, 'file:///$1:') : u; };   // Roslyn 은 c%3A 를 드라이브로 못 읽는다(12-17 실측)
 const lspPos = p => ({ line: p.lineNumber - 1, character: p.column - 1 });
 const lspRange = r => new monaco.Range(r.start.line + 1, r.start.character + 1, r.end.line + 1, r.end.character + 1);
 const lspMd = d => d == null ? undefined : typeof d === 'string' ? d : d.kind === 'markdown' ? { value: d.value } : d.kind === 'plaintext' ? d.value : d.language ? { value: '```' + d.language + '\n' + d.value + '\n```' } : String(d.value || '');
@@ -1081,10 +1083,11 @@ function lspOn(s, txt) {
   }
   if (m.id != null && m.method) {                                           // 언어 서버가 묻는 것 — 설정은 비워서(기본값), 나머지는 null
     const result = m.method === 'workspace/configuration' ? ((m.params && m.params.items) || []).map(i => lspCfg(s, i.section))
-      : m.method === 'workspace/workspaceFolders' ? [{ uri: lspUriOf(s.rootPath), name: s.rootPath.split(/[\\/]/).pop() }] : null;
-    lspSend(s, { id: m.id, result }); if (m.method === 'workspace/inlayHint/refresh' && lspInlay) lspInlay.fire();
+      : m.method === 'workspace/workspaceFolders' ? [{ uri: lspUriOf(s.rootPath, '', s.g), name: s.rootPath.split(/[\\/]/).pop() }] : null;
+    lspSend(s, { id: m.id, result }); if (m.method === 'workspace/inlayHint/refresh' && lspInlay) lspInlay.fire(); if (m.method === 'workspace/diagnostic/refresh') for (const d of Object.values(s.docs)) csPull(d, 50);
     return;
   }
+  if (s.g === 'csharp' && csOn(s, m)) return;
   if (m.method === 'language/status' && m.params) {                         // jdtls — 프로젝트를 읽는 동안과 준비됨
     const t = m.params.type; if (t === 'ServiceReady') { s.busy = false; if (lspInlay) lspInlay.fire(); } else if (t === 'Error') s.warn = m.params.message || '문제가 있습니다'; clearTimeout(s.laterT); s.laterT = setTimeout(lspDraw, 200); return;
   }
@@ -1100,7 +1103,7 @@ function lspPaint(s, f, ds) {
     const SEV = [0, monaco.MarkerSeverity.Error, monaco.MarkerSeverity.Warning, monaco.MarkerSeverity.Info, monaco.MarkerSeverity.Hint];
     f.lspDiag = ds || [];
     monaco.editor.setModelMarkers(f.model, 'lsp', f.lspDiag.slice(0, 500).map(d => ({ severity: SEV[d.severity || 1] || SEV[1],
-      message: d.message, source: d.source || s.name, code: d.code == null ? undefined : String(typeof d.code === 'object' ? d.code.value : d.code),
+      message: d.message, source: d.source || s.name, code: d.code == null ? undefined : String(typeof d.code === 'object' ? d.code.value : d.code), tags: s.g === 'csharp' ? (d.tags || []).filter(x => x === 1 || x === 2) : undefined,
       startLineNumber: d.range.start.line + 1, startColumn: d.range.start.character + 1, endLineNumber: d.range.end.line + 1, endColumn: d.range.end.character + 1 })));
     if (cur && files[cur.id] === f) lspDraw();
 }
@@ -1114,22 +1117,23 @@ function lspGet(f) {
     const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws/lsp?root=' + encodeURIComponent(f.root) + '&lang=' + g, ['dnc.' + TOKEN]);
     s.ws = ws;
     ws.onopen = async () => {
-      const rootUri = lspUriOf(f.rootPath);
+      const rootUri = lspUriOf(f.rootPath, '', g);
       try {
-        if (g === 'rust') await rsInit(s); if (g === 'java') await jvInit(s);
+        if (g === 'rust') await rsInit(s); if (g === 'java') await jvInit(s); if (g === 'csharp') await csInit(s);
         const r = await lspReq(s, 'initialize', { processId: null, clientInfo: { name: 'D&C 작업대' }, locale: 'ko', rootUri, rootPath: f.rootPath, initializationOptions: g === 'rust' ? s.cfg['rust-analyzer'] : g === 'java' ? { settings: s.cfg, extendedClientCapabilities: { classFileContentsSupport: true, resolveAdditionalTextEditsSupport: true } } : undefined,
           workspaceFolders: [{ uri: rootUri, name: f.rootPath.split(/[\\/]/).pop() }],
           capabilities: { general: { positionEncodings: ['utf-16'] },
-            textDocument: { synchronization: { didSave: true }, publishDiagnostics: {},
+            textDocument: { synchronization: { didSave: true }, publishDiagnostics: {}, diagnostic: g === 'csharp' ? {} : undefined,
               completion: { completionItem: { snippetSupport: true, documentationFormat: ['markdown', 'plaintext'], labelDetailsSupport: true, resolveSupport: { properties: ['documentation', 'detail', 'additionalTextEdits'] } }, contextSupport: true },
               hover: { contentFormat: ['markdown', 'plaintext'] }, definition: { linkSupport: true },
               signatureHelp: { signatureInformation: { documentationFormat: ['markdown', 'plaintext'], parameterInformation: { labelOffsetSupport: true } } },
               implementation: { linkSupport: true }, typeDefinition: { linkSupport: true }, callHierarchy: {}, inlayHint: {},
               references: {}, rename: { prepareSupport: true }, documentSymbol: { hierarchicalDocumentSymbolSupport: true }, formatting: {}, rangeFormatting: {},
               codeAction: { isPreferredSupport: true, codeActionLiteralSupport: { codeActionKind: { valueSet: ['quickfix', 'refactor', 'refactor.extract', 'refactor.inline', 'refactor.rewrite', 'source', 'source.organizeImports'] } } } },
-            workspace: { workspaceFolders: true, configuration: true, applyEdit: true, workspaceEdit: { documentChanges: true, resourceOperations: g === 'java' ? ['create', 'rename', 'delete'] : g === 'rust' ? ['create', 'rename'] : ['create'] }, executeCommand: {}, inlayHint: { refreshSupport: true } }, experimental: { serverStatusNotification: true } } }, 60000);
+            workspace: { workspaceFolders: true, configuration: true, applyEdit: true, workspaceEdit: { documentChanges: true, resourceOperations: g === 'java' || g === 'csharp' ? ['create', 'rename', 'delete'] : g === 'rust' ? ['create', 'rename'] : ['create'] }, executeCommand: {}, inlayHint: { refreshSupport: true }, diagnostics: g === 'csharp' ? { refreshSupport: true } : undefined }, experimental: { serverStatusNotification: true } } }, 60000);
         s.caps = (r && r.capabilities) || {};
         lspSend(s, { method: 'initialized', params: {} });
+        if (g === 'csharp') csLoad(s);
         if (g === 'java') { s.busy = true; lspSend(s, { method: 'workspace/didChangeConfiguration', params: { settings: s.cfg } }); }
         if (g === 'ts') lspSend(s, { method: 'workspace/didChangeConfiguration', params: { settings: TS_CFG } });
         s.state = 'on'; lspDraw(); ok(s);
@@ -1151,13 +1155,13 @@ function lspGet(f) {
 async function lspOpen(f) {
   if (!f.model || f.lsp) return;
   const s = lspGet(f); if (!s) return;
-  f.lsp = s; f.lspUri = lspUriOf(f.rootPath, f.path); f.lspVer = 1;
+  f.lsp = s; f.lspUri = lspUriOf(f.rootPath, f.path, s.g); f.lspVer = 1;
   try { await s.ready; } catch (_) { return; }
   if (s.state !== 'on' || !f.model || f.model.isDisposed() || f.lsp !== s) return;
   s.docs[lspKey(f.lspUri)] = f;
-  f.lspSent = f.model.getVersionId();
+  f.lspSent = f.model.getVersionId(); f.lspText = s.g === 'csharp' ? f.model.getValue() : null;
   lspSend(s, { method: 'textDocument/didOpen', params: { textDocument: { uri: f.lspUri, languageId: lspId(f), version: f.lspVer, text: f.model.getValue() } } });
-  const p = s.later[lspKey(f.lspUri)]; if (p) { delete s.later[lspKey(f.lspUri)]; lspPaint(s, f, p.diagnostics); }
+  const p = s.later[lspKey(f.lspUri)]; if (p) { delete s.later[lspKey(f.lspUri)]; lspPaint(s, f, p.diagnostics); } if (s.g === 'csharp') { csPull(f, 50); if (!s.busy) csWarm(f); }
   if (!f.lspHook) f.lspHook = f.model.onDidChangeContent(() => { clearTimeout(f.lspT); f.lspT = setTimeout(() => lspFlush(f), 250); });
 }
 function lspFlush(f) {                                                     // 바뀐 것을 언어 서버에 — 자동 완성 같은 요청 바로 앞에도 부른다
@@ -1165,6 +1169,7 @@ function lspFlush(f) {                                                     // �
   const s = f.lsp; if (!s || s.state !== 'on' || !s.docs[lspKey(f.lspUri)] || !f.model || f.model.isDisposed()) return;
   const v = f.model.getVersionId(); if (v === f.lspSent) return;
   f.lspSent = v;
+  if (s.g === 'csharp') { const t = f.model.getValue(), c = csDiff(f.lspText, t); f.lspText = t; if (c) { lspSend(s, { method: 'textDocument/didChange', params: { textDocument: { uri: f.lspUri, version: ++f.lspVer }, contentChanges: [c] } }); csPull(f, 500); } return; }   // Roslyn 은 범위 없는 전체 글을 받으면 죽는다(12-17 실측)
   lspSend(s, { method: 'textDocument/didChange', params: { textDocument: { uri: f.lspUri, version: ++f.lspVer }, contentChanges: [{ text: f.model.getValue() }] } });
 }
 function lspSaved(f) { const s = f && f.lsp; if (s && s.state === 'on' && s.docs[lspKey(f.lspUri)]) { lspFlush(f); lspSend(s, { method: 'textDocument/didSave', params: { textDocument: { uri: f.lspUri } } }); } }
@@ -1203,14 +1208,14 @@ async function lspWsEdit(f, we, mk) {                                        // 
       try { await post('/api/ide/write', { create: true, root: f.root, path: tg.rel, text: '' }); } catch (e) { if (!(d.options || {}).ignoreIfExists) return { edits: [], rejectReason: e.message }; }
       dirCache = {}; drawTree(); continue;
     }
-    if (d.kind === 'rename') { const a = lspTarget(f, d.oldUri), b = lspTarget(f, d.newUri); if (a && b && /\.(java|rs)$/.test(a.rel)) { moves.push([a.rel, b.rel]); continue; } return { edits: [], rejectReason: '이 파일이나 폴더는 옮기지 못합니다 — ' + (a ? a.rel : d.oldUri) }; }   // 옮기기는 부른 쪽이 고침을 저장한 뒤에(lspMoves)
+    if (d.kind === 'rename') { const a = lspTarget(f, d.oldUri), b = lspTarget(f, d.newUri); if (a && b && /\.(java|rs|cs)$/.test(a.rel)) { moves.push([a.rel, b.rel]); continue; } return { edits: [], rejectReason: '이 파일이나 폴더는 옮기지 못합니다 — ' + (a ? a.rel : d.oldUri) }; }   // 옮기기는 부른 쪽이 고침을 저장한 뒤에(lspMoves)
     if (d.kind) return { edits: [], rejectReason: '파일을 만들거나 옮기는 고침은 아직 못 합니다' }; groups.push([d.textDocument.uri, d.edits]);
   }
   else for (const [u, es] of Object.entries(we.changes || {})) groups.push([u, es]);
   for (const [u, es] of groups) {
     const tg = lspTarget(f, u); if (!tg) return { edits: [], rejectReason: '작업 폴더 밖 파일까지 바꿔야 해서 그만둡니다 — ' + u };
     const g = await loadFile(lspRootObj(f), tg.rel, true); if (!g || !g.model) return { edits: [], rejectReason: '파일을 읽지 못했습니다 — ' + tg.rel };
-    for (const e of es || []) out.push({ resource: g.model.uri, textEdit: { range: lspRange(e.range), text: e.newText }, versionId: undefined });
+    for (const e of es || []) out.push({ resource: g.model.uri, textEdit: { range: lspRange(e.range), text: f.lsp && f.lsp.g === 'csharp' ? csNl(e.newText) : e.newText }, versionId: undefined });
   }
   return { edits: out, moves };
 }
@@ -1278,14 +1283,14 @@ function lspSetup() {
         } catch (_) { return { suggestions: [] }; }
         const items = Array.isArray(r) ? r : (r && r.items) || [], w = model.getWordUntilPosition(pos);
         const def = new monaco.Range(pos.lineNumber, w.startColumn, pos.lineNumber, w.endColumn), s = f.lsp;
-        return { incomplete: !!(r && r.isIncomplete), suggestions: items.slice(0, 1000).map(it => {
+        return { incomplete: !!(r && r.isIncomplete) || lang === 'csharp', suggestions: items.slice(0, 1000).map(it => {
           const te = it.textEdit, rg = te ? lspRange(te.range || te.insert) : def;
           const pf = te && it.kind === 15 && lang === 'java' && rg.startLineNumber === pos.lineNumber && rg.startColumn < w.startColumn;   // x.nnull 같은 뒤붙이 조각 — 앞의 「x.」 까지 맞아 메서드보다 위로 오지 않게, 앞부분은 따로 지운다
           return { label: it.labelDetails ? { label: it.label, detail: it.labelDetails.detail, description: it.labelDetails.description } : it.label,
             kind: K[KN[it.kind] || 'Text'], detail: it.detail, documentation: lspMd(it.documentation), sortText: it.sortText, filterText: pf ? it.label : it.filterText, preselect: it.preselect,
             insertText: te ? te.newText : (it.insertText || it.label), range: !pf && rg.startLineNumber === pos.lineNumber && rg.endLineNumber === pos.lineNumber ? rg : def,
             insertTextRules: it.insertTextFormat === 2 ? L.CompletionItemInsertTextRule.InsertAsSnippet : 0,
-            additionalTextEdits: (it.additionalTextEdits || []).map(e => ({ range: lspRange(e.range), text: e.newText })).concat(pf ? [{ range: new monaco.Range(pos.lineNumber, rg.startColumn, pos.lineNumber, w.startColumn), text: '' }] : []), _pf: pf, _lsp: it, _s: s };
+            additionalTextEdits: (it.additionalTextEdits || []).map(e => ({ range: lspRange(e.range), text: e.newText })).concat(pf ? [{ range: new monaco.Range(pos.lineNumber, rg.startColumn, pos.lineNumber, w.startColumn), text: '' }] : []), _pf: pf, _lsp: it, _s: s, command: lang === 'csharp' && te && te.newText !== it.label && te.newText === model.getValueInRange(rg) ? { id: 'dnc.cs.complex', title: '', arguments: [f, it] } : undefined };   // override 따위 — 넣을 글은 고른 뒤에 준다
         }) };
       },
       async resolveCompletionItem(item) {
@@ -1337,7 +1342,7 @@ function lspSetup() {
         const f = await lspReady(model); if (!f) return { edits: [], rejectReason: '언어 서버가 없습니다 — 아래 상태 줄의 「자동 완성 켜기」' };
         let r; try { r = await lspReq(f.lsp, 'textDocument/rename', { textDocument: { uri: f.lspUri }, position: lspPos(pos), newName }, 30000); } catch (e) { return { edits: [], rejectReason: e.message }; }
         if (!r) return { edits: [], rejectReason: '여기서는 이름을 바꿀 수 없습니다' };
-        const w = await lspWsEdit(f, r); if (!w.rejectReason) { lspTouched(w.edits); if (w.moves && w.moves.length) setTimeout(() => lspMoves(f, w), 400); }
+        const w = await lspWsEdit(f, r); if (lang === 'csharp' && !w.rejectReason) csMoves(w, model.getWordAtPosition(pos), newName); if (!w.rejectReason) { lspTouched(w.edits); if (w.moves && w.moves.length) setTimeout(() => lspMoves(f, w), 400); }
         return w;
       },
       async resolveRenameLocation(model, pos) {
@@ -1369,7 +1374,7 @@ function lspSetup() {
       const f = await lspReady(model); if (!f) { toast(lang === 'php' ? '정리 도구가 없습니다 — 터미널에서 composer require --dev laravel/pint' : '언어 서버가 없어 코드 정리를 못 합니다'); return []; }
       if (!f.lsp.caps.documentFormattingProvider) { toast(f.lsp.name + ' 는 코드 정리를 하지 않습니다'); return []; }
       let r; try { r = await lspReq(f.lsp, 'textDocument/formatting', { textDocument: { uri: f.lspUri }, options: { tabSize: opt.tabSize, insertSpaces: opt.insertSpaces } }, 20000); } catch (e) { toast(e.message); return []; }
-      return (r || []).map(e => ({ range: lspRange(e.range), text: e.newText }));
+      return (r || []).map(e => ({ range: lspRange(e.range), text: lang === 'csharp' ? csNl(e.newText) : e.newText }));
     } });
     L.registerDocumentRangeFormattingEditProvider(lang, { displayName: 'D&C', async provideDocumentRangeFormattingEdits(model, range, opt) {
       const f = await lspReady(model); if (!f || !f.lsp.caps.documentRangeFormattingProvider) { toast('이 언어 서버는 고른 부분만 정리하지 않습니다'); return []; }
@@ -1381,6 +1386,7 @@ function lspSetup() {
       const f = await lspReady(model); if (!f || !f.lsp.caps.codeActionProvider) return none;
       const diags = (f.lspDiag || []).filter(d => d.range.start.line + 1 <= range.endLineNumber && d.range.end.line + 1 >= range.startLineNumber);
       let r; try { r = await lspReq(f.lsp, 'textDocument/codeAction', { textDocument: { uri: f.lspUri }, range: { start: lspPos(range.getStartPosition()), end: lspPos(range.getEndPosition()) }, context: Object.assign({ diagnostics: diags }, actx && actx.only ? { only: [actx.only.value || actx.only] } : {}) }, 5000); } catch (_) { return none; }
+      if (lang === 'csharp') return { actions: csActs(f, r || []), dispose() {} };
       const actions = [];
       for (const a of (r || []).filter(a => !/^(gopls\.|source\.(doc|assembly|freesymbols|splitPackage|toggleCompilerOptDetails)\b)/.test(a.kind || '')).slice(0, 30)) {   // 브라우저를 띄우는 것들은 뺀다
         const cmd = typeof a.command === 'string' ? a : a.command;
@@ -1395,7 +1401,7 @@ function lspSetup() {
       return { actions, dispose() {} };
     } }, { providedCodeActionKinds: ['quickfix', 'refactor', 'source', 'source.organizeImports'] });
   };
-  for (const l of ['python', 'php', 'go', 'rust', 'java']) begin(l);
+  for (const l of ['python', 'php', 'go', 'rust', 'java', 'csharp']) begin(l);
   lspTs = () => {                                                             // vtsls 가 있으면 Monaco 내장(열린 파일만 봐서 import 를 다 틀렸다고 한다)은 끄고 바꿔 단다
     if (!(lspInfo.ts || {}).ok) return; lspTs = null;
     const T = L.typescript, off = Object.fromEntries(['completionItems', 'hovers', 'documentSymbols', 'definitions', 'references', 'documentHighlights', 'rename', 'diagnostics', 'documentRangeFormattingEdits', 'signatureHelp', 'onTypeFormattingEdits', 'codeActions', 'inlayHints'].map(k => [k, false]));
@@ -1407,7 +1413,7 @@ function lspSetup() {
   lspTs();
   monaco.editor.registerEditorOpener({ openCodeEditor(src, resource, sel) {   // 다른 파일의 정의 → 작업대 파일 탭으로
     const f = Object.values(files).find(x => x.model && x.model.uri.toString() === resource.toString());
-    if (!f && (/\.(go|rs)$/.test(resource.path) || resource.scheme === 'jdt')) { goSrc(resource, sel); return true; }
+    if (!f && (/\.(go|rs|cs)$/.test(resource.path) || resource.scheme === 'jdt')) { goSrc(resource, sel); return true; }
     if (!f) { toast('작업 폴더 밖 파일이라 열지 않습니다 — ' + (resource.fsPath || resource.toString())); return true; }
     const r = roots.find(x => x.path === f.rootPath); if (!r) return false;
     const line = sel ? (sel.startLineNumber || sel.lineNumber || 0) : 0;
@@ -2062,7 +2068,7 @@ async function symDraw() {
   let xs; try { xs = await symList(f); } catch (e) { xs = null; if (seq === symSeq) box.replaceChildren(el('div', 'more', e.message)); return; }
   if (seq !== symSeq) return;
   box.replaceChildren(el('div', 'more', f.path.split('/').pop() + (xs ? ' — ' + xs.length + '개' : '')));
-  if (!xs) { box.append(el('div', 'more', LSP_GROUP[f.r.lang] ? '언어 서버가 켜지면 나옵니다 — 아래 상태 줄을 보세요' : '이 파일 종류는 구조를 못 읽습니다(Python·PHP·JS·TS·Vue·Go·Rust·Java)')); return; }
+  if (!xs) { box.append(el('div', 'more', LSP_GROUP[f.r.lang] ? '언어 서버가 켜지면 나옵니다 — 아래 상태 줄을 보세요' : '이 파일 종류는 구조를 못 읽습니다(Python·PHP·JS·TS·Vue·Go·Rust·Java·C#)')); return; }
   for (const s of xs.slice(0, 2000)) {
     const n = el('div', 'node sym'); n.style.paddingLeft = (8 + Math.min(s.depth, 6) * 12) + 'px';
     const k = el('span', 'k', SK[s.kind] || '·'); k.title = SKN[s.kind] || '';
@@ -2458,6 +2464,7 @@ function runHere() {                                                        // �
   if (/\.(test|spec)\.[mc]?[jt]sx?$/i.test(nm) || /(^|\/)__tests__\/.*\.[mc]?[jt]sx?$/i.test(cur.path)) return jsRunTests(rootOf(cur), cur.path);
   if (/_test\.go$/.test(nm)) return goTests(rootOf(cur), cur.path);
   if (/\.java$/.test(nm)) return jvHere(cur.path);
+  if (/\.cs$/.test(nm)) return csHere(cur.path);
   if (/\.rs$/.test(nm) && !rsRunCmd(cur.path)) return goTests(rootOf(cur), cur.path);
   if (/Test\.php$/.test(nm)) return openTests(rootOf(cur), 'phpunit', nm.replace(/\.php$/, ''));
   const cmd = fileRunCmd(cur.path); if (!cmd) { toast('이 파일 종류는 바로 실행하지 못합니다 — 실행 구성으로 명령을 적어 주세요'); return; }

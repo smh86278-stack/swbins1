@@ -12,6 +12,7 @@ import hashlib
 import json
 import os
 import pathlib
+import platform
 import re
 import shutil
 import subprocess
@@ -72,6 +73,79 @@ def _jdt_install():
 
 
 SERVERS["java"] = [{"name": "jdtls", "cmd": ["java"], "install": _jdt_install(), "show": "jdtls(Eclipse 공식, 50MB)와 Lombok 받아서 ~/.local/jdtls 에 풀기"}]
+# C# — Microsoft 의 Roslyn 서버(MIT, VS Code 의 C# 확장이 쓰는 것). NuGet 의 묶음을 그대로 받아 푼다(판을 못 박고 해시를 맞춰 본다).
+# 서버는 .NET 10 이상에서 돌고 프로젝트는 PC 에 깔린 SDK 로 읽는다 → 10 이 없으면 런타임만 서버 옆에 같이 푼다(시스템은 안 건드린다)
+RLS_V, NET_V = "5.11.0", "10.0.16"
+RLS_SHA = {"win-x64": "c06d68dda27dfb5ec314b49e59c3daf5140ee6b7f168199a86e99238e5d899d4", "win-arm64": "9577899ea57bd4ef8411a6347ad3dc09d31889ad295671bcd57fd19de1e1a26a",
+           "linux-x64": "9680fd63baf9512bf8ff937260fda3e8c402903310baa11bb5f24d6afdf6eac6", "linux-arm64": "8a7d1c94e9a25091e6049e690ae93bb8fb5d1211e7c9eb21b34c16400ca8be8b",
+           "osx-x64": "9d0d4c4c6e91447aee19060d505c30a1fb8e9052237af299505bdd03beba5bbd", "osx-arm64": "db3de4312b1ccaa3a1645e5821b18af1748c548ba549cfd078414c3d20e498a5"}
+NET_SHA = {"win-x64": "49d59abed15d08c1369a9b8b4441dc472ef95a915d38c0c1090d0b2d6b5fa9e430cf4e6a410629afeab54dac4b3b0d102ebcdc07ae3930f5954dcf8fe0c30858",
+           "win-arm64": "e72917884cf40bc236d201797916dda0d0f40a1f753163affaecd9b022f115f27bf37fa1e2d44a294370ff27c4233c1c8ef669c5ccf1ef781ef5b498cbf04caf",
+           "linux-x64": "b4cd850a1a2e35254220372ee825feca202df3f51d869c14e7b98ea348ee125c3bbc4f6fa41270f73041d3a167cac2010f148aa2e3070c7791eeb75ad706265d",
+           "linux-arm64": "b49e0acb2ec8c0c0d47b10d7aaef4d400f3bf621823bf3522e589fa3ffe2afd2728a1b8405ef5bc2df6ff5d04ec77389878bc0c0e351d2fe07bfac6e1b8895c7",
+           "osx-x64": "d0ee2807121728e01e0520f8e87c6cec3f0b450c86e6ceb41e52b73df2a02cf5f13d9845f7c2df0085ae93346710c4de12c91ddafe079d336f5ce78b9a2fa5cb",
+           "osx-arm64": "33373e33c543962c02936761c1f5f0fa766896b503f878bc4b6bcb153175f1595e2788c40a9c8592bfc338cfc13080189668cc9b97dba396d8370dee1ba727f7"}
+RLS_DLL = "Microsoft.CodeAnalysis.LanguageServer.dll"
+
+
+def rls_dir():
+    return os.path.join(os.path.expanduser("~"), ".local", "roslyn-ls")
+
+
+def _rid():
+    return ("win" if IS_WIN else "osx" if sys.platform == "darwin" else "linux") + ("-arm64" if platform.machine().lower() in ("arm64", "aarch64") else "-x64")
+
+
+def net_roots():
+    """dotnet 이 깔린 폴더들 — PATH 의 것부터, 서버 옆에 풀어 둔 것은 맨 뒤."""
+    home, p = os.path.expanduser("~"), shutil.which("dotnet")
+    ds = [os.environ.get("DOTNET_ROOT") or "", os.path.dirname(os.path.realpath(p)) if p else "", os.path.join(home, ".dotnet")]
+    ds += [os.path.join(os.environ.get("ProgramW6432") or os.environ.get("ProgramFiles") or "C:\\Program Files", "dotnet")] if IS_WIN else ["/usr/local/share/dotnet", "/usr/share/dotnet", "/usr/lib/dotnet", "/opt/homebrew/opt/dotnet/libexec"]
+    return [d for d in dict.fromkeys(ds + [os.path.join(rls_dir(), "dotnet")]) if d and os.path.isfile(os.path.join(d, "dotnet.exe" if IS_WIN else "dotnet"))]
+
+
+def net_sdk():
+    """SDK 가 있는 첫 dotnet 폴더 · 없으면 ""(런타임만으로는 프로젝트를 못 읽는다)."""
+    return next((d for d in net_roots() if glob.glob(os.path.join(glob.escape(d), "sdk", "[0-9]*"))), "")
+
+
+def net_run(least=10):
+    """그 판 이상의 런타임이 든 dotnet 실행 파일 · 없으면 ""."""
+    for d in net_roots():
+        for v in glob.glob(os.path.join(glob.escape(d), "shared", "Microsoft.NETCore.App", "[0-9]*")):
+            n = os.path.basename(v)
+            if "-" not in n and int(n.split(".")[0]) >= least:
+                return os.path.join(d, "dotnet.exe" if IS_WIN else "dotnet")
+    return ""
+
+
+def rls_at():
+    """Roslyn 서버의 dll — 설치 단추로 푼 것, 없으면 dotnet tool 로 깐 것."""
+    for p in (os.path.join(glob.escape(rls_dir()), "tools", "*", "*", RLS_DLL), os.path.join(glob.escape(os.path.expanduser("~")), ".dotnet", "tools", ".store", "roslyn-language-server*", "*", "*", "*", "tools", "*", "*", RLS_DLL)):
+        v = sorted(glob.glob(p))
+        if v:
+            return v[-1]
+    return ""
+
+
+def _rls_install():
+    d, r, net = rls_dir(), _rid(), not net_run()
+    pkg = "https://api.nuget.org/v3-flatcontainer/roslyn-language-server.%s/%s/roslyn-language-server.%s.%s.nupkg" % (r, RLS_V, r, RLS_V)
+    rt = "https://builds.dotnet.microsoft.com/dotnet/Runtime/%s/dotnet-runtime-%s-%s.%s" % (NET_V, NET_V, r, "zip" if IS_WIN else "tar.gz")
+    if IS_WIN:
+        get = lambda u, f, a, h, to: ("$f='%s'; Invoke-WebRequest -UseBasicParsing '%s' -OutFile $f; if ((Get-FileHash $f -Algorithm %s).Hash -ne '%s') { Remove-Item $f; throw '받은 파일이 다릅니다' }; "  # noqa: E731
+                                      "New-Item -ItemType Directory -Force '%s' | Out-Null; & ($env:SystemRoot+'\\System32\\tar.exe') -xf $f -C '%s'; if ($LASTEXITCODE) { throw '풀지 못했습니다' }; Remove-Item $f; ") % (f, u, a, h, to, to)
+        q = d.replace("'", "''")
+        return ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", "$ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'; 'Roslyn 서버 받는 중 (66MB)'; New-Item -ItemType Directory -Force '%s' | Out-Null; " % q
+                + (("'.NET 10 런타임 받는 중 (35MB)'; " + get(rt, q + "\\net.zip", "SHA512", NET_SHA[r], q + "\\dotnet")) if net else "") + get(pkg, q + "\\ls.zip", "SHA256", RLS_SHA[r], q) + "'끝 — 작업대에서 다시 읽기를 누르세요'"]
+    q = d.replace("'", "'\\''")
+    sha = lambda f, n, h: "(sha%dsum \"%s\" 2>/dev/null || shasum -a %d \"%s\") | grep -q %s" % (n, f, n, f, h)  # noqa: E731
+    return ["sh", "-c", "set -e; d='%s'; mkdir -p \"$d/dotnet\"; " % q + (("curl -fL '%s' -o \"$d/net.tgz\"; %s; tar -xzf \"$d/net.tgz\" -C \"$d/dotnet\"; rm \"$d/net.tgz\"; " % (rt, sha("$d/net.tgz", 512, NET_SHA[r]))) if net else "")
+            + "curl -fL '%s' -o \"$d/ls.zip\"; %s; (unzip -qo \"$d/ls.zip\" -d \"$d\" || python3 -m zipfile -e \"$d/ls.zip\" \"$d\" || tar -xf \"$d/ls.zip\" -C \"$d\"); rm \"$d/ls.zip\"; echo 끝" % (pkg, sha("$d/ls.zip", 256, RLS_SHA[r]))]
+
+
+SERVERS["csharp"] = [{"name": "Roslyn", "cmd": ["dotnet"], "install": ["powershell" if IS_WIN else "sh"], "show": "Microsoft Roslyn 서버(66MB)와 필요하면 .NET 10 런타임(35MB)을 받아서 ~/.local/roslyn-ls 에 풀기"}]
+NET_SDK = ".NET SDK(무료, dotnet.microsoft.com)"
 NEEDS = {"npm": "Node.js(무료, nodejs.org)", "pip": "Python", "go": "Go(무료, go.dev)", "rustup": "rustup(무료, rustup.rs)"}
 # 스스로 디스크를 지켜보지 않는 서버 — 작업대 밖(claude·git)에서 바뀐 파일을 여기서 알려 준다
 WATCH = {"go": (".go", "go.mod", "go.sum", "go.work"), "java": (".java", "pom.xml", ".gradle", ".gradle.kts", "gradle.properties", "libs.versions.toml")}
@@ -157,7 +231,7 @@ def _search_path():
                 pass
     else:
         dirs += ["/opt/homebrew/bin", "/usr/local/bin", os.path.join(home, ".npm-global", "bin"), os.path.join(home, ".local", "bin")]
-    dirs += _go_bins() + [os.path.join(cargo_home(), "bin")]
+    dirs += _go_bins() + [os.path.join(cargo_home(), "bin")] + [x for x in (net_sdk(),) if x]
     seen, out = set(), []
     for d in dirs:
         if d and d not in seen:
@@ -305,6 +379,9 @@ def find(group):
     if group == "java":
         v = next((x for x in jdks() if x[0] >= jdt_need()), None)
         return dict(SERVERS["java"][0], path=os.path.join(v[1], "bin", "java.exe" if IS_WIN else "java")) if v and jdt_home() else None
+    if group == "csharp":
+        v = net_run()
+        return dict(SERVERS["csharp"][0], path=v) if v and net_sdk() and rls_at() else None
     for s in SERVERS.get(group) or []:
         p = rust_at("rust-analyzer") if group == "rust" else shutil.which(s["cmd"][0], path=sp)
         if p:
@@ -328,6 +405,8 @@ def status():
                       "need": NEEDS.get(tool, "") if tool and not shutil.which(tool, path=_search_path()) else ""}
             if g == "java" and not any(n >= jdt_need() for n, _ in jdks()):
                 out[g]["need"] = JDT_JDK
+            if g == "csharp" and not net_sdk():
+                out[g]["need"] = NET_SDK
     return out
 
 
@@ -336,7 +415,7 @@ def install_cmd(group):
     first = next((x for x in SERVERS.get(group) or [] if x["install"]), None)
     if not first:
         raise ValueError("설치할 언어 서버가 없는 언어입니다")
-    cmd = list(first["install"])
+    cmd = _rls_install() if group == "csharp" else list(first["install"])
     p = shutil.which(cmd[0], path=_search_path())
     if not p:
         raise ValueError("%s 이(가) 없어 설치할 수 없습니다 — 먼저 %s 를 깔아 주세요" % (cmd[0], NEEDS.get(cmd[0], cmd[0])))
@@ -391,6 +470,9 @@ class Session:
                 argv, self.data = _jdt_argv(s["path"], root_path, {getattr(x, "data", "") for x in _LIVE})
         env = dict(os.environ)
         env["PATH"] = _search_path()
+        if group == "csharp":                                  # 이 앱이 죽으면 서버도 스스로 끝난다
+            argv = [rls_at(), "--stdio", "--logLevel", "Warning", "--clientProcessId", str(os.getpid())]
+            env.update({"DOTNET_CLI_TELEMETRY_OPTOUT": "1", "DOTNET_NOLOGO": "1", "DOTNET_gcServer": "0"})     # 서버용 쓰레기 줍기는 메모리를 코어 수만큼 더 쓴다
         for k in ("CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_SSE_PORT"):
             env.pop(k, None)
         try:
