@@ -35,6 +35,7 @@ import prback
 import procs
 import rectorprev
 import remote
+import rusttool
 import selfrev
 import sessmap
 import specdoc
@@ -588,6 +589,23 @@ class Ide4:
     def do_go_src(self, d):
         """표준 라이브러리·받아 둔 모듈의 원본 — 읽기만(작업 폴더 밖이지만 Go 가 쓰는 두 자리만)."""
         return gotool.src(self.root(d), str(d.get("full") or ""))
+
+    def do_rs_info(self, d):
+        return rusttool.info(self.root(d))
+
+    def do_rs_format(self, d):
+        """코드 정리 — rustfmt (rusttool.py). 글만 돌려준다."""
+        return rusttool.fmt(self.root(d), self._jsp(d), str(d.get("text") or ""))
+
+    def do_rs_tests(self, d):
+        return rusttool.tests(str(d.get("text") or ""))
+
+    def do_rs_test(self, d):
+        return rusttool.test_of(self.root(d), self._jsp(d), str(d.get("text") or ""), int(d.get("line") or 1))
+
+    def do_rs_src(self, d):
+        """표준 라이브러리·받아 둔 크레이트의 원본 — 읽기만(작업 폴더 밖이지만 cargo 가 쓰는 자리만)."""
+        return rusttool.src(self.root(d), str(d.get("full") or ""))
 
     def _jsp(self, d):
         p = str(d.get("path") or "").replace("\\", "/")

@@ -48,7 +48,9 @@ SERVERS["ts"] = [
 VUE_PKG = "@vue/typescript-plugin"
 SERVERS["vue"] = [{"name": "Vue", "cmd": ["vtsls"], "install": ["npm", "install", "-g", "@vtsls/language-server", VUE_PKG, "--registry", NPM_REG]}]
 SERVERS["go"] = [{"name": "gopls", "cmd": ["gopls"], "install": ["go", "install", "golang.org/x/tools/gopls@latest"]}]
-NEEDS = {"npm": "Node.js(무료, nodejs.org)", "pip": "Python", "go": "Go(무료, go.dev)"}
+# Rust — rustup 만 깔면 rust-analyzer 라는 이름은 늘 있지만 속이 비어 있다(부르면 오류) → 진짜가 있는지 find() 가 따로 본다. rust-src 는 표준 라이브러리로 가기에 필요
+SERVERS["rust"] = [{"name": "rust-analyzer", "cmd": ["rust-analyzer"], "install": ["rustup", "component", "add", "rust-analyzer", "rust-src", "rustfmt", "clippy"]}]
+NEEDS = {"npm": "Node.js(무료, nodejs.org)", "pip": "Python", "go": "Go(무료, go.dev)", "rustup": "rustup(무료, rustup.rs)"}
 # 스스로 디스크를 지켜보지 않는 서버 — 작업대 밖(claude·git)에서 바뀐 파일을 여기서 알려 준다
 WATCH = {"go": (".go", "go.mod", "go.sum", "go.work")}
 WATCH_SKIP = {"node_modules", ".git", "vendor", "dist", "build", ".svn", ".idea", ".cache"}
@@ -71,6 +73,48 @@ def _go_bins():
     return out + ([os.path.join(os.environ.get("ProgramFiles") or "C:\\Program Files", "Go", "bin")] if IS_WIN else ["/usr/local/go/bin"])
 
 
+def cargo_home():
+    return os.environ.get("CARGO_HOME") or os.path.join(os.path.expanduser("~"), ".cargo")
+
+
+def rustup_home():
+    return os.environ.get("RUSTUP_HOME") or os.path.join(os.path.expanduser("~"), ".rustup")
+
+
+def _toolchain():
+    """rustup 이 기본으로 쓰는 판의 폴더 이름 · 모르면 ""."""
+    try:
+        with open(os.path.join(rustup_home(), "settings.toml"), encoding="utf-8", errors="replace") as f:
+            m = re.search(r'^default_toolchain\s*=\s*"([^"]+)"', f.read(20000), re.M)
+        return m.group(1) if m else ""
+    except OSError:
+        return ""
+
+
+def rust_at(name):
+    """그 이름의 진짜 실행 파일 — 기본 판의 것, 다른 판의 것, rustup 과 상관없이 깐 것 순서. 없으면 ""."""
+    tc, ext = os.path.join(rustup_home(), "toolchains"), ".exe" if IS_WIN else ""
+    try:
+        ds = sorted(os.listdir(tc))
+    except OSError:
+        ds = []
+    for d in sorted(ds, key=lambda d: d != _toolchain()):
+        p = os.path.join(tc, d, "bin", name + ext)
+        if os.path.isfile(p):
+            return p
+    p = shutil.which(name, path=_search_path())
+    if not p:
+        return ""
+    up = os.path.join(os.path.dirname(p), "rustup" + ext)      # rustup 옆에 있는 것은 이름만 있는 껍데기
+    return "" if os.path.isfile(up) or os.path.basename(os.path.realpath(p)).startswith("rustup") else p
+
+
+def rust_has(name):
+    """기본 판(없으면 rustup 밖)에 그 도구가 있나 — cargo 가 부를 때 쓰는 것과 같은 판만 본다."""
+    d = _toolchain()
+    return os.path.isfile(os.path.join(rustup_home(), "toolchains", d, "bin", name + (".exe" if IS_WIN else ""))) if d else bool(rust_at(name))
+
+
 def _search_path():
     """PATH + 흔히 깔리는 곳(메신저를 허브·exe 로 띄우면 PATH 가 짧을 수 있다)."""
     dirs = os.environ.get("PATH", "").split(os.pathsep)
@@ -91,7 +135,7 @@ def _search_path():
                 pass
     else:
         dirs += ["/opt/homebrew/bin", "/usr/local/bin", os.path.join(home, ".npm-global", "bin"), os.path.join(home, ".local", "bin")]
-    dirs += _go_bins()
+    dirs += _go_bins() + [os.path.join(cargo_home(), "bin")]
     seen, out = set(), []
     for d in dirs:
         if d and d not in seen:
@@ -119,7 +163,7 @@ def find(group):
     if group == "vue" and not vue_at():
         return None
     for s in SERVERS.get(group) or []:
-        p = shutil.which(s["cmd"][0], path=sp)
+        p = rust_at("rust-analyzer") if group == "rust" else shutil.which(s["cmd"][0], path=sp)
         if p:
             return dict(s, path=p)
     return None

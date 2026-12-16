@@ -604,7 +604,7 @@ async function renamePreview(ed) {
   let more = false;
   try {
     const v = R.kind === 'remote' ? { items: [{ path: f.path }] } : await get('/api/ide/find', { root: R.key, q: old, mode: 'text', case: 1, word: 1, re: '' }); more = v.more || v.cut;
-    const web = LSP_GROUP[f.r.lang] === 'ts' ? /\.([mc]?[jt]sx?|vue|svelte|astro|html?|json|mdx?)$/i : f.r.lang === 'go' ? /\.(go|tmpl|gohtml|gotmpl|ya?ml|json|md)$/i : null;                  // JS·TS 이름을 PHP 의 같은 글자와 섞지 않는다
+    const web = LSP_GROUP[f.r.lang] === 'ts' ? /\.([mc]?[jt]sx?|vue|svelte|astro|html?|json|mdx?)$/i : f.r.lang === 'go' ? /\.(go|tmpl|gohtml|gotmpl|ya?ml|json|md)$/i : f.r.lang === 'rust' ? /\.(rs|toml|md)$/i : null;                  // JS·TS 이름을 PHP 의 같은 글자와 섞지 않는다
     for (const p of new Set([f.path].concat(v.items.map(i => i.path).filter(p => !web || web.test(p))))) {
       const g = await loadFile(R, p, true); if (!g || !g.model) continue;
       if (!tabs.some(x => x.id === fid(R.path, p)) && !isDirty(g)) await refreshQuiet(g);
@@ -1067,7 +1067,7 @@ async function phpRenameVar(R, f, pos, old) {                               // �
 /* 줄 위 표시 — ↑ 부모 · ↓ 구현 n */
 let phLensOn = store.get('phLens', 1), phLensEv = null;
 function phSetup() {                                                       // loadMonaco 가 편집기를 만든 뒤 부른다
-  vueSetup(); phFixSetup(); sqSetup(); fwSetup(); pvSetup(); jsSetup(); goSetup(); phLensEv = new monaco.Emitter();
+  vueSetup(); phFixSetup(); sqSetup(); fwSetup(); pvSetup(); jsSetup(); goSetup(); rsSetup(); phLensEv = new monaco.Emitter();
   monaco.editor.registerCommand('dnc.ph.down', (_a, R, sym) => x4('ph.impl', { root: R.key, sym }).then(v => phGo(R, v.list, '구현·재정의 ' + v.list.length)).catch(e => toast(e.message)));
   monaco.editor.registerCommand('dnc.ph.up', (_a, R, sym) => x4('ph.impl', { root: R.key, sym }).then(v => phGo(R, v.up, '부모 쪽 정의 ' + v.up.length)).catch(e => toast(e.message)));
   monaco.languages.registerCodeLensProvider('php', { onDidChange: phLensEv.event, async provideCodeLenses(model) {
@@ -1147,8 +1147,8 @@ function setWhole(m, text) {                                                  //
 }
 async function fmtCode(ed) {                                                  // 코드 정리(Ctrl+Alt+L) — 프로젝트 규칙이 있으면 그대로, 없으면 편집기·언어 서버가
   const f = fileOfModel(ed.getModel()), R = jsRoot(f);
-  if (R && (JS_FMT.test(f.path) || /\.go$/i.test(f.path))) {
-    const ver = f.model.getVersionId(); let v; try { v = await x4(/\.go$/i.test(f.path) ? 'go.format' : 'js.format', { root: R.key, path: f.path, text: f.model.getValue().replace(/\r\n/g, '\n') }); } catch (e) { toast(e.message); return; }
+  if (R && (JS_FMT.test(f.path) || /\.(go|rs)$/i.test(f.path))) {
+    const ver = f.model.getVersionId(); let v; try { v = await x4(/\.go$/i.test(f.path) ? 'go.format' : /\.rs$/i.test(f.path) ? 'rs.format' : 'js.format', { root: R.key, path: f.path, text: f.model.getValue().replace(/\r\n/g, '\n') }); } catch (e) { toast(e.message); return; }
     if (v.tool) { if (f.model.isDisposed() || f.model.getVersionId() !== ver) { toast('그사이 글이 바뀌었습니다 — 다시 불러 주세요'); return; } toast(setWhole(f.model, v.text) ? v.tool + ' 로 정리했습니다' : v.tool + ' — 고칠 것이 없습니다'); return; }
   }
   ed.trigger('dnc', 'editor.action.formatDocument', {});
@@ -1190,7 +1190,7 @@ STATUS_EXTRA.push(sp => {
   s.onclick = () => { if (!on) esAsk(R); else if (confirm('이 폴더에서 ESLint 를 끌까요?' + (f.esErr ? '\n\n지금 오류: ' + f.esErr : ''))) { store.set('eslint:' + R.path, 0); Object.values(files).forEach(esScan); loadStatus(); } };
 });
 async function jsTest(ed) {                                                   // 시험 ↔ 소스(Ctrl+Shift+T), 없으면 만들기
-  const f = fileOfModel((ed || editor).getModel()), R = jsRoot(f); if (!R) return; const at = { root: R.key, path: f.path }, api = f.r.lang === 'go' ? 'go.' : 'js.';
+  const f = fileOfModel((ed || editor).getModel()), R = jsRoot(f); if (!R) return; if (f.r.lang === 'rust') return rsTest(f, R, ed || editor); const at = { root: R.key, path: f.path }, api = f.r.lang === 'go' ? 'go.' : 'js.';
   let v; try { v = await x4(api + 'test', at); } catch (e) { toast(e.message); return; }
   const go = p => openFile(p, false, 1, R), nm = p => p.split('/').pop(); if (v.list.length === 1) return go(v.list[0]);
   const xs = v.list.map(p => ({ label: nm(p), sub: p, run: () => go(p) }));
@@ -1217,7 +1217,7 @@ function jsSetup() {
 }
 X4('JS·TS — 이 폴더에서 ESLint 켜기·끄기', '설정 파일이 코드라서 폴더마다 정합니다', () => { const f = cur && files[cur.id], R = jsRoot(f) || localRoot(); if (!R) return; if (!esOk(R)) { esAsk(R); return; } store.set('eslint:' + R.path, 0); Object.values(files).forEach(esScan); loadStatus(); toast('ESLint 를 껐습니다'); });
 X4('JS·TS — 이 파일을 ESLint 로 고치기', '프로젝트 규칙 · 스스로 고칠 수 있는 것만', () => esFixAll(editor));
-X4('JS·TS·Go — 테스트로 가기 · 만들기', 'Ctrl+Shift+T', () => jsTest(editor));
+X4('JS·TS·Go·Rust — 테스트로 가기 · 만들기', 'Ctrl+Shift+T', () => jsTest(editor));
 /* ===== Go(12-16, 서버 gotool.py) — gopls 는 ide.html 의 언어 서버 다리로, 여기는 golangci-lint · 시험 · 원본 보기 ===== */
 const goOk = R => store.get('golint:' + R.path, null), goRes = {}, goKey = f => f.rootPath + '|' + f.path.split('/').slice(0, -1).join('/');
 const goDir = p => p.split('/').slice(0, -1).join('/');
@@ -1227,12 +1227,13 @@ function goRunCmd(path) {                                                      /
 }
 async function goTests(R, path, name) {                                        // 시험 파일 하나, 또는 시험 하나
   const f = files[fid(R.path, path)]; if (f && isDirty(f)) await save(f, false, true);
+  if (/\.rs$/i.test(path)) return openTests(R, 'cargo', path + (name ? '::' + name : ''));
   openTests(R, 'go', name ? (goDir(path) || '.') + '::' + name : path);
 }
-async function goSrc(uri, sel) {                                               // 작업 폴더 밖의 정의 — 표준 라이브러리·받아 둔 모듈만, 읽기 전용
+async function goSrc(uri, sel) {                                               // 작업 폴더 밖의 정의(Go·Rust) — 표준 라이브러리·받아 둔 모듈만, 읽기 전용
   const f = cur && files[cur.id], R = jsRoot(f) || localRoot(); if (!R) return; const full = uri.fsPath, id = 'gosrc::' + full;
   let t = tabs.find(x => x.id === id);
-  if (!t) { let v; try { v = await x4('go.src', { root: R.key, full }); } catch (e) { toast(e.message); return; } t = { kind: 'view', id, root: R.key, rootPath: R.path, tab: v.name, label: full + ' — 읽기 전용', model: monaco.editor.createModel(v.text, 'go') }; tabs.push(t); }
+  if (!t) { let v; try { v = await x4(/\.rs$/.test(full) ? 'rs.src' : 'go.src', { root: R.key, full }); } catch (e) { toast(e.message); return; } t = { kind: 'view', id, root: R.key, rootPath: R.path, tab: v.name, label: full + ' — 읽기 전용', model: monaco.editor.createModel(v.text, /\.rs$/.test(full) ? 'rust' : 'go') }; tabs.push(t); }
   await show(t); const l = sel && (sel.startLineNumber || sel.lineNumber); if (l) { editor.revealLineInCenter(l); editor.setPosition({ lineNumber: l, column: sel.startColumn || sel.column || 1 }); } editor.focus();
 }
 function goPaint(f) {
@@ -1276,6 +1277,38 @@ function goSetup() {
   } });
 }
 X4('Go — 이 폴더에서 golangci-lint 켜기·끄기', '저장할 때 그 패키지를 검사', () => { const f = cur && files[cur.id], R = jsRoot(f) || localRoot(); if (!R) return; if (!goOk(R)) goAsk(R); else { goOff(R); toast('golangci-lint 를 껐습니다'); } });
+/* ===== Rust(12-16, 서버 rusttool.py) — rust-analyzer 는 ide.html 의 언어 서버 다리로(clippy 밑줄도 그쪽), 여기는 켜기 묻기 · 시험 · 실행 ===== */
+const rsOk = f => !!store.get('ralsp:' + f.rootPath, null);
+async function rsInit(s) {                                                      // 켜기 전에 — 프로젝트가 작업 폴더 바로 위가 아니면 어디 있는지, clippy 가 있는지
+  const c = JSON.parse(JSON.stringify(LSP_CFG.rust)); s.cfg = c; let v; try { v = await x4('rs.info', { root: s.root }); } catch (_) { return; }
+  if (v.projects.length) c['rust-analyzer'].linkedProjects = v.projects; if (v.clippy) c['rust-analyzer'].check.command = 'clippy';
+}
+function rsAsk(f) {
+  const R = jsRoot(f); if (!R || !confirm('「' + R.name + '」 에서 rust-analyzer 를 켤까요?\n\n이 서버는 프로젝트의 build.rs 와 매크로를 내 PC 에서 돌립니다. 믿는 프로젝트만 켜세요. 크레이트를 아직 안 받았으면 받습니다.')) return;
+  store.set('ralsp:' + R.path, 1); for (const g of Object.values(files)) if (g.model && g.r && g.r.lang === 'rust' && g.rootPath === R.path && !g.lsp) lspOpen(g); loadStatus();
+}
+function rsOff(R) { store.set('ralsp:' + R.path, 0); const s = lspSess[R.path + '|rust']; if (s) { s.state = 'off'; try { s.ws.close(); } catch (_) {} } setTimeout(() => { lspDraw(); loadStatus(); }, 300); }
+function rsRunCmd(path) {                                                       // main 이 있는 파일만 — 나머지는 ''(그 파일의 시험을 돌린다)
+  const m = /^(?:(.+)\/)?(?:(src)\/main|src\/bin\/([^/]+?)(?:\/main)?|examples\/([^/]+?)(?:\/main)?)\.rs$/.exec(path); if (!m) return '';
+  return 'cargo run' + (m[1] ? ' --manifest-path "' + m[1] + '/Cargo.toml"' : '') + (m[3] ? ' --bin ' + m[3] : m[4] ? ' --example ' + m[4] : '');
+}
+async function rsTest(f, R, ed) {                                               // Ctrl+Shift+T — 시험이 같은 파일에 있어 그 줄로 오간다, 없으면 파일 끝에 틀
+  let v; try { v = await x4('rs.test', { root: R.key, path: f.path, text: f.model.getValue(), line: ed.getPosition().lineNumber }); } catch (e) { toast(e.message); return; }
+  const jump = n => { ed.revealLineInCenter(n); ed.setPosition({ lineNumber: n, column: ed.getModel().getLineFirstNonWhitespaceColumn(n) || 1 }); ed.focus(); }; if (v.go) return jump(v.go);
+  const go = p => openFile(p, false, 1, R), xs = v.list.map(p => ({ label: p.split('/').pop(), sub: p, run: () => go(p) })); if (!v.make && xs.length === 1) return go(v.list[0]);
+  if (v.make) xs.push({ label: '＋ 이 파일 끝에 시험 만들기', sub: 'mod tests', run: () => { const m = f.model, n = m.getLineCount(), c = m.getLineMaxColumn(n); ed.pushUndoStop(); ed.executeEdits('dnc', [{ range: new monaco.Range(n, c, n, c), text: v.make }]); ed.pushUndoStop(); jump(Math.min(n + 6, m.getLineCount())); toast('시험 틀을 붙였습니다 — #[ignore] 를 지우고 채우세요'); } });
+  if (!xs.length) { toast('이 파일의 시험이나 소스를 찾지 못했습니다'); return; }
+  const i = await phPick(v.list.length ? '어느 것으로 갈까요' : v.me + ' 의 시험', xs); if (i) i.run();
+}
+function rsSetup() {
+  monaco.editor.registerCommand('dnc.rs.run', (_a, R, p) => runCfg({ name: p.split('/').pop(), cmd: rsRunCmd(p) }, R));
+  monaco.languages.registerCodeLensProvider('rust', { async provideCodeLenses(model) {   // 시험 함수와 main 위의 「▶」
+    const none = { lenses: [], dispose() {} }, f = fileOfModel(model), R = jsRoot(f), s = R && model.getValue(); if (!R || !/#\[|fn main\b/.test(s)) return none; let v; try { v = await x4('rs.tests', { text: s }); } catch (_) { return none; }
+    if (model.isDisposed()) return none; const at = (l, id, title, a) => ({ range: new monaco.Range(l, 1, l, 1), command: { id, title, arguments: [R, f.path].concat(a) } });
+    return { lenses: v.tests.map(t => at(t[0], 'dnc.go.test', '▶ 돌리기', [t[1]])).concat(v.main && rsRunCmd(f.path) ? [at(v.main, 'dnc.rs.run', '▶ 실행', [])] : []), dispose() {} };
+  } });
+}
+X4('Rust — 이 폴더에서 rust-analyzer 켜기·끄기', '프로젝트의 build.rs·매크로를 돌립니다', () => { const f = cur && files[cur.id], R = jsRoot(f) || localRoot(); if (!R) return; if (store.get('ralsp:' + R.path, null)) { rsOff(R); toast('rust-analyzer 를 껐습니다'); } else if (f && f.r && f.r.lang === 'rust') rsAsk(f); else toast('.rs 파일을 열고 켜 주세요'); });
 /* ===== Vue 단일 파일(12-16) — 이동·타입·오류·이름 바꾸기는 vtsls 의 Vue 플러그인이, 색칠·구조·태그와 속성 완성은 여기서 ===== */
 function vueSetup() {
   const L = monaco.languages; if (L.getLanguages().some(x => x.id === 'vue')) return;
@@ -1385,13 +1418,13 @@ function lsCallsDraw(t) {
   };
   kids(t.me, t.body, 0, [t.me.uri + ':' + t.me.selectionRange.start.line]);
 }
-const LS_WHEN = "editorLangId == 'typescript' || editorLangId == 'javascript' || editorLangId == 'python' || editorLangId == 'vue' || editorLangId == 'go'", LS_TS = "editorLangId == 'typescript' || editorLangId == 'javascript' || editorLangId == 'vue' || editorLangId == 'go'";
+const LS_WHEN = "editorLangId == 'typescript' || editorLangId == 'javascript' || editorLangId == 'python' || editorLangId == 'vue' || editorLangId == 'go' || editorLangId == 'rust'", LS_TS = "editorLangId == 'typescript' || editorLangId == 'javascript' || editorLangId == 'vue' || editorLangId == 'go'";
 const lsActions = ed => { const M = monaco.KeyMod, C = monaco.KeyCode, A = (id, label, key, when, run, o) => ed.addAction({ id: 'dnc-ls-' + id, label, keybindings: [key], precondition: when, contextMenuGroupId: 'navigation', contextMenuOrder: o, run });
   A('impl', '구현으로 가기', M.CtrlCmd | M.Alt | M.Shift | C.KeyB, LS_WHEN, e => e.trigger('dnc', 'editor.action.goToImplementation', {}), 1.5);
   A('type', '타입의 정의로 가기', M.CtrlCmd | M.Shift | C.KeyB, LS_WHEN, e => e.trigger('dnc', 'editor.action.goToTypeDefinition', {}), 1.6);
   A('calls', '호출 계층 — 누가 부르나', M.CtrlCmd | M.Alt | C.KeyH, LS_WHEN, lspCalls, 1.7);
   A('imports', 'import 정리(안 쓰는 것 빼고 정렬)', M.CtrlCmd | M.Alt | C.KeyO, LS_TS, e => e.trigger('dnc', 'editor.action.organizeImports', {}), 1.8);
-  A('test', '테스트로 가기 · 만들기', M.CtrlCmd | M.Shift | C.KeyT, LS_TS, jsTest, 1.9); };
+  A('test', '테스트로 가기 · 만들기', M.CtrlCmd | M.Shift | C.KeyT, LS_TS + " || editorLangId == 'rust'", jsTest, 1.9); };
 const phActions = ed => (lsActions(ed), sqType(ed), fwType(ed), PH_CMDS).forEach(([id, label, fn, keys], i) => ed.addAction({ id: 'dnc-ph-' + id, label, keybindings: keys(), precondition: "editorLangId == 'php'", contextMenuGroupId: i < 4 ? 'navigation' : '1_modification', contextMenuOrder: 1.5 + i / 10, run: e => fn(e) }));
 
 /* ===== PHP 문자열 안의 SQL (12-15) — 색칠 · 표·칸 자동 완성 · 없는 이름 알림 (서버 phpsql.py). DB 는 폴더마다 고르고 구조만 읽는다(SQL 은 돌리지 않음) ===== */
