@@ -529,7 +529,7 @@ def git_info(root_path):
 
 
 def git_commit(root_path, message):
-    """바뀐 것 전부 add -A → commit. 작업대의 「커밋」 단추(확인 창 뒤)만 부른다."""
+    """바뀐 것 전부 add -A → commit. 골라 커밋(commitpick.py)이 합치기·리베이스 도중에만 부른다."""
     message = str(message or "").strip()
     if not message:
         raise ValueError("커밋 메시지를 적어 주세요")
@@ -604,8 +604,9 @@ def stage_text(root_path, rel, text, encoding="utf-8", bom=False, eol="lf"):
     if p.returncode != 0 or len(sha) < 40:
         raise ValueError("git hash-object 실패: %s" % p.stderr.decode("utf-8", "replace")[-300:])
     _c, ls, _ = _g(root_path, "ls-files", "-s", "--", rel)
+    pre = _g(root_path, "rev-parse", "--show-prefix")[1]            # --cacheinfo 는 저장소 맨 위부터의 경로를 받는다
     mode = ls.split()[0] if ls else ("100755" if not IS_WIN and os.access(full, os.X_OK) else "100644")
-    code, _o, err = _g(root_path, "update-index", "--add", "--cacheinfo", "%s,%s,%s" % (mode, sha, rel))
+    code, _o, err = _g(root_path, "update-index", "--add", "--cacheinfo", "%s,%s,%s" % (mode, sha, pre + rel))
     _GIT.pop(root_path, None)
     if code != 0:
         raise ValueError("받기 실패: %s" % err[-300:])
@@ -1618,7 +1619,7 @@ def ai_prompt(kind, d):
 
 
 def ai_commit_prompt(root_path):
-    """커밋 메시지 제안 — 작업대 커밋은 add -A 라, 마지막 커밋 대비 모든 바뀜(새 파일 포함)을 본다."""
+    """커밋 메시지 제안 — 마지막 커밋 대비 모든 바뀜(새 파일 포함). 고른 것만 볼 때는 commitpick.ai_prompt."""
     rc, _, _ = _g(root_path, "rev-parse", "--verify", "-q", "HEAD")
     base = ["HEAD"] if rc == 0 else ["--cached"]
     _, stat, _ = _g(root_path, "diff", *base, "--stat")
@@ -1638,10 +1639,14 @@ def ai_commit_prompt(root_path):
         except (OSError, ValueError):
             pass
     body = diff[:AI_DIFF_MAX] + ("\n… (diff 가 길어 잘랐습니다)" if len(diff) > AI_DIFF_MAX else "")
+    return ai_commit_ask(log, stat + (("\n새 파일: " + ", ".join(news)) if news else ""), body + "\n" + "\n\n".join(extra))
+
+
+def ai_commit_ask(log, stat, body):
     return ("아래 바뀐 내용으로 git 커밋 메시지를 하나 써 주세요. 최근 커밋 메시지들의 언어·말투·형식을 따르세요.\n"
             "답은 메시지만 — 따옴표·코드 블록·머리말 없이. 첫 줄은 무엇을 왜 바꿨는지 요약, 필요하면 빈 줄 뒤 본문 몇 줄.\n\n"
-            "[최근 커밋 메시지]\n%s\n\n[바뀐 파일]\n%s\n%s\n\n[diff]\n%s\n%s"
-            % (log or "(없음)", stat, ("새 파일: " + ", ".join(news)) if news else "", body, "\n\n".join(extra)))
+            "[최근 커밋 메시지]\n%s\n\n[바뀐 파일]\n%s\n\n[diff]\n%s"
+            % (log or "(없음)", stat, body))
 
 
 def ai_code(text):

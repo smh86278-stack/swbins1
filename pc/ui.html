@@ -1823,7 +1823,7 @@ function drawInfo(t) {
   box.append(kv);
   if (t.job && state.local) {
     const live = ['sent', 'queued', 'running'].includes(t.status), pf = live && progKey === t.key ? prog : hist[t.key];
-    if (pf && pf.id === t.job) { if (pf.files && pf.files.length) box.append(diffable(filesBox(pf.files), t, pf, live)); const rb = !live && revertBtn(t, pf); if (rb) box.append(rb); }
+    if (pf && pf.id === t.job) { if (pf.files && pf.files.length) box.append(diffable(filesBox(pf.files), t, pf, live)); const rb = !live && revertBtn(t, pf); if (rb) box.append(rb); if (!live && pf.files && pf.files.length && t.status === 'done') box.append(testBox(t)); }
     else if (!live) infoFiles(t);
   }
   else { const ff = footFiles(t); if (ff.length) box.append(filesBox(ff)); }
@@ -1901,6 +1901,20 @@ function critMarks(t, crit) {                              // 마지막 답의 �
     const why = l.split(/\s+[—-]\s+/).slice(1).join(' — ');
     return { c, m: /^\s*[✅✔☑]/.test(l) ? 'ok' : 'no', why };
   });
+}
+function testLine(t) {                                     // 마지막 답의 「시험: ✅ 통과 — …」 줄(chat-protocol 「고친 뒤 시험 밝히기」) → {m, label, why} · 없으면 null
+  const last = [...t.msgs].reverse().find(m => m.bot && m.text);
+  for (const l of last ? last.text.split('\n').reverse() : []) {
+    const m = /^\s*(?:[-*]\s+)?\**시험\**\s*[:：]\**\s*(✅|❌|⬜|☐)?\uFE0F?\s*(통과|실패|안 함)\**\s*(?:[—–-]+\s*(.*))?$/.exec(l);
+    if (m) return { m: m[2] === '통과' ? 'ok' : m[2] === '실패' ? 'no' : '', label: m[2], why: m[3] || '' };
+  }
+  return null;
+}
+function testBox(t) {                                      // 고친 파일이 있는 끝난 대화 — 시험 결과, 안 밝혔으면 그렇다고
+  const r = testLine(t), ul = el('ul', 'crit'), li = el('li', ''), tx = el('div', '', r ? r.label : '시험 결과를 밝히지 않았습니다');
+  if (r && r.why) tx.append(el('small', '', r.why));
+  li.append(el('span', 'm ' + (r ? r.m : ''), r && r.m === 'ok' ? '✓' : r && r.m === 'no' ? '✕' : '☐'), tx); ul.append(li);
+  const box = el('div', ''); box.append(el('div', 'sec', '시험'), ul); return box;
 }
 const filesWant = new Set();                               // 상세 패널이 바뀐 파일을 받으러 간 대화
 async function infoFiles(t) {

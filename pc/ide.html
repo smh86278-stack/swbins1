@@ -466,6 +466,11 @@ header .ib,header a.ib,.tbar .ib,#hunkBar .ib{white-space:nowrap;flex:none}
 .planlines .pl{display:flex;gap:8px;cursor:pointer;padding:0 6px} .planlines .pl:hover{background:color-mix(in srgb,var(--spine) 10%,transparent)} .planlines .pl.has{background:color-mix(in srgb,#e0a92e 14%,transparent)}
 .planlines .pl.h .tx{font-weight:700} .planlines .n{flex:none;width:3em;text-align:right;color:var(--muted);user-select:none} .planlines .tx{white-space:pre-wrap;word-break:break-word}
 .planlines .pn{margin:0 6px 2px 4.2em;padding:2px 8px;border-left:3px solid #e0a92e;font-family:'Malgun Gothic',sans-serif} .planall{width:100%;margin-top:6px;box-sizing:border-box}
+.cmBox .cb{display:flex;flex-direction:column;gap:8px} .cm-l{overflow:auto;min-height:60px;max-height:38vh;border:1px solid var(--line)}
+.cm-f{display:flex;gap:8px;align-items:center;padding:3px 8px;border-bottom:1px solid var(--line)} .cm-f:last-child{border-bottom:0} .cm-f.off .p,.cm-f.off .n{opacity:.5}
+.cm-f .p{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:12px var(--mono);cursor:pointer;direction:rtl;text-align:left} .cm-f .p:hover{text-decoration:underline}
+.cm-f .g{flex:none;width:1.2em;text-align:center;font:700 11px var(--mono)} .cm-f .n{flex:none;font:11.5px var(--mono);color:var(--muted);min-width:7em;text-align:right} .cm-f select{font-size:11.5px;background:var(--solid);color:var(--text);border:1px solid var(--line)}
+.cmBox button.ok{border:1px solid var(--spine);font-weight:700;color:var(--text)} .cm-b{display:flex;gap:6px;align-items:center;flex-wrap:wrap} .cm-b .grow{flex:1} .cm-s.big{color:var(--bad);font-weight:700} .cm-n{color:var(--muted)} .cmBox textarea{font:13px var(--mono);padding:6px 8px;border:1px solid var(--line);background:var(--solid);color:var(--text);outline:none;resize:vertical} .cmBox textarea:focus{border-color:var(--spine)}
 .ccBox .ok{color:var(--muted)} .ccBox .err{color:#b3412f;white-space:pre-wrap} .ccBox a{color:inherit}
 #askBox[hidden]{display:none} #askBox .ab{background:var(--solid);color:var(--text);border:1px solid var(--line);box-shadow:0 8px 30px rgba(0,0,0,.25);width:min(620px,92vw);padding:12px 14px;display:grid;gap:8px}
 #askMsg{font-size:12.5px;white-space:pre-wrap;max-height:40vh;overflow:auto} #askIn{font:13px var(--mono);padding:6px 8px;border:1px solid var(--line);background:var(--solid);color:var(--text);outline:none;resize:vertical;min-height:30px}
@@ -634,7 +639,7 @@ header .ib,header a.ib,.tbar .ib,#hunkBar .ib{white-space:nowrap;flex:none}
     <li><b>충돌</b>(&lt;&lt;&lt;&lt;&lt;&lt;&lt; … &gt;&gt;&gt;&gt;&gt;&gt;&gt;)이 있는 파일은 칸마다 색이 들고 위에 <b>내 것 받기 · 들어온 것 받기 · 둘 다</b>가 뜹니다. 다 풀고 저장하면 git 에 해결로 표시할지 묻습니다.</li>
     <li><b>로컬 기록</b>은 작업대에서 저장할 때 덮어쓰기 전 원본입니다. 골라서 지금과 나란히 보고 <b>이 판으로 되돌리기</b>를 누를 수 있습니다(저장은 직접).</li>
     <li><b>자동 완성·정의로 가기·설명·오류 밑줄</b>은 Python(pyright)·PHP(intelephense) 언어 서버가 이 PC 에 있을 때 켜집니다. 없으면 아래 상태 줄 오른쪽 <b>「자동 완성 켜기」</b>로 터미널에서 무료로 설치합니다(Node.js 필요). JS·TS 는 처음부터 됩니다. 작업 폴더 밖 파일(표준 라이브러리 등)의 정의는 열지 않습니다.</li>
-    <li>diff 의 <b>받기</b>는 그 덩어리를 git 에 올려 두는 것(stage)입니다 — 파일은 그대로이고, 왼쪽이 「받은 것까지」로 바뀌어 남은 덩어리만 보입니다. 커밋 단추는 받기와 상관없이 바뀐 것을 모두 담습니다. <b>버리기</b>는 왼쪽 내용으로 되돌리고 바로 저장합니다(원본은 위 백업에, Ctrl+Z 로도 되살림).</li></ul>
+    <li>diff 의 <b>받기</b>는 그 덩어리를 git 에 올려 두는 것(stage)입니다 — 파일은 그대로이고, 왼쪽이 「받은 것까지」로 바뀌어 남은 덩어리만 보입니다. 받은 덩어리가 있으면 커밋 창이 그것만 골라 둔 채 열립니다(없으면 모두 고름). <b>버리기</b>는 왼쪽 내용으로 되돌리고 바로 저장합니다(원본은 위 백업에, Ctrl+Z 로도 되살림).</li></ul>
   <p class="r"><button class="ib" id="helpX">닫기</button></p></div></div>
 <div id="toast"></div>
 <div id="askBox" hidden><div class="ab"><div id="askMsg"></div><textarea id="askIn" rows="1" spellcheck="false"></textarea><input id="askPw" type="password" hidden autocomplete="off"><div class="abb"><span class="g" id="askTip"></span><button class="ib" id="askOk">확인</button><button class="ib" id="askNo">그만</button></div></div></div>
@@ -953,7 +958,7 @@ async function openDiff(path, git) {
 /* ---------- ⓒ diff 덩어리별 받기·버리기 ----------
    왼쪽 = 「받은 것」(git index — 받은 덩어리가 없으면 마지막 커밋과 같음), 오른쪽 = 지금 파일.
    받기 = 그 덩어리를 왼쪽에 합친 글을 index 에 올림(stage, 파일은 그대로) · 버리기 = 오른쪽 그 덩어리를 왼쪽 내용으로 되돌리고 저장.
-   커밋 단추는 여전히 add -A 라, 받기는 「봤음」 표시 — 남은 덩어리만 보이게 하는 것. */
+   커밋 창(ide4.js openCommit)은 받은 것이 있으면 그것만 골라 둔다. */
 let hkIdx = 0, hkDeco = null;
 const hunks = () => (cur && cur.kind === 'diff' && diffEd && diffEd.getLineChanges()) || [];
 const hkRange = (s, e) => e === 0 ? [s, s] : [s - 1, e];                  // 줄 번호 → 배열 조각 [a, b) — e=0 은 「s 줄 뒤에 빈 자리」
@@ -999,7 +1004,7 @@ function hunkGo(d) {
 async function hunkOk(all) {
   const t = cur; if (!t || t.kind !== 'diff') return;
   const f = files[t.id], hs = hunks(); if (!f || !f.model || !hs.length) return;
-  if (/\?$/.test(t.base.encoding)) { toast('왼쪽 파일 인코딩을 알 수 없어 받기를 하지 않습니다 — 커밋으로 넣어 주세요'); return; }
+  if (/\?$/.test(t.base.encoding)) { toast('왼쪽 파일 인코딩을 알 수 없어 받기를 하지 않습니다 — 커밋 창에서 파일째 골라 주세요'); return; }
   if (isDirty(f)) { await save(f); if (isDirty(f)) return; }                // 받기는 저장된 내용 기준
   const h = hs[Math.min(hkIdx, hs.length - 1)];
   const text = all ? f.model.getValue(monaco.editor.EndOfLinePreference.LF) : spliceHunk(t.orig.getLinesContent(), h, f.model.getLinesContent(), true).join('\n');
@@ -4950,7 +4955,7 @@ function drawActs() {
   if (!g.git) return;
   add('⎇ ' + g.branch, '브랜치 바꾸기·새로 만들기 (Ctrl+Shift+`)', () => quickOpen('branch'));
   add('로그', 'git 로그 — 그래프·커밋마다 바뀐 파일 (Alt+9)', () => openLog());
-  add('커밋' + (g.dirty ? ' ' + g.dirty : ''), '바뀐 파일을 모두 커밋(git add -A → commit) — 메시지를 묻고, 훅은 그대로 돕니다', doCommit);
+  add('커밋' + (g.dirty ? ' ' + g.dirty : ''), '커밋할 파일·덩어리를 골라 커밋 — 줄 수를 보고 메시지를 적습니다. 훅은 그대로 돕니다', doCommit);
   add('올리기' + (g.ahead ? ' ↑' + g.ahead : ''), (g.upstream ? g.upstream : 'origin/' + g.branch + '(처음 올림)') + ' 로 push — 확인 창을 거칩니다', doPush);
   if (root.kind === 'task' || root.kind === 'worktree') {
     add('합치기', '이 작업의 변경을 커밋하고 원래 폴더의 지금 브랜치에 --no-ff 로 합친 뒤 작업 공간을 지웁니다', () => doWt('merge'));
@@ -4969,21 +4974,7 @@ async function newTask() {
   toast('만들었습니다 — ' + r.branch + (r.copied || r.links ? ' (무시 파일 ' + r.copied + '개 복사·' + r.links + '개 연결)' : ''));
   if (nr && termOk && hasClaude) await openT({ root: nr.key, cmd: 'claude' });
 }
-async function doCommit() {
-  const g = info4[root.key] || {};
-  if (!g.dirty) { toast('커밋할 바뀐 것이 없습니다'); return; }
-  const list = (g.files || []).slice(0, 12).map(f => '  ' + (f.git === '?' ? 'U' : f.git) + ' ' + f.path).join('\n') + (g.dirty > 12 ? '\n  … ' + (g.dirty - 12) + '개 더' : '');
-  let msg = await askText('「' + g.branch + '」 에 파일 ' + g.dirty + '개를 커밋합니다(git add -A):\n' + list + '\n\n커밋 메시지' + (hasClaude ? ' — 비워 두고 확인하면 AI 가 제안합니다' : '') + ':', '', { multi: true });
-  if (msg === '' && hasClaude) {
-    toast('claude 가 커밋 메시지를 쓰는 중… (오른쪽 「AI」 칸)');
-    const v = await aiRun({ kind: 'commit', root: root.key }, { kind: 'commit', q: g.branch + ' · 파일 ' + g.dirty + '개' });
-    if (v.state !== 'done' || !v.text) { alert('제안을 받지 못했습니다 — ' + (v.err || '빈 답')); return; }
-    msg = await askText('AI 가 제안한 커밋 메시지 — 고쳐서 확인하면 커밋합니다(git add -A):', v.text, { multi: true });
-  }
-  if (!msg || !msg.trim()) return;
-  try { const r = await task({ act: 'commit', root: root.key, message: msg }); toast('커밋했습니다 — ' + r.commit); fireEvent('commit', root.key, ''); } catch (e) { alert(e.message); }
-  dirCache = {}; drawTree(); if (sidePane === 'chg') loadChanges(); loadInfo();
-}
+const doCommit = () => openCommit();                       // 골라 커밋 창 — ide4.js
 async function doPush() {
   await loadInfo();
   const g = info4[root.key] || {};

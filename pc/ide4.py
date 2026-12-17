@@ -9,6 +9,7 @@ import threading
 import time
 
 import agenttask
+import commitpick
 import covread
 import cronmon
 import depgraph
@@ -97,6 +98,19 @@ class Ide4:
         r = self.lh.undelete(self.root(d), str(d.get("path") or ""), str(d.get("ref") or ""))
         self.log("[작업대] 지운 파일 되살림 %s" % r["path"])
         return r
+
+    # ------------------------------------------------------ 골라 커밋 (12-17)
+    def do_cm_list(self, d):
+        return commitpick.listing(self.root(d))
+
+    def do_cm_commit(self, d):
+        r = commitpick.commit(self.root(d), d.get("message"), d.get("files"))
+        self.log("[작업대] 커밋 %s · 파일 %d개 · %s" % (r["commit"], r["n"], self.root(d)))
+        return r
+
+    def do_cm_ai(self, d):
+        r = self.root(d)
+        return {"id": self.ai(commitpick.ai_prompt(r, d.get("files")), r, "commit", tools=(), turns=2).id}
 
     # ------------------------------------------------------ ⑤ 커버리지
     def do_cov(self, d):

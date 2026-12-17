@@ -2003,3 +2003,96 @@ function glDraw(t) {
   load();
 }
 X4('GitLab MR — 목록 · 폴더로 열기 · 실패 로그', '토큰은 이 PC 에만(읽기 권한)', openGitlab);
+
+/* ===== 골라 커밋 (12-17, 서버 commitpick.py) — 파일마다 · 받은 덩어리만 · 고른 만큼의 크기 안내 ===== */
+const cmKeep = {};                                         // 폴더 → {msg, set: {경로: {on, part, sig}}} — 덩어리를 고르러 창을 닫아도 남는다
+/* 크기 — 「100줄쯤이 적당, 1000줄은 보통 너무 큼, 200줄도 파일 50개에 퍼지면 너무 큼」 · 파일째 지운 것은 한 줄로 친다(구글 코드 리뷰 안내). 안내만 하고 막지 않는다 */
+function cmSize(fs) {                                      // fs: [{git, n, part, gen, usePart}]
+  let add = 0, del = 0, read = 0, gen = 0, bin = 0;
+  for (const f of fs) {
+    const n = f.usePart ? f.part : f.n; if (!n) { bin++; continue; }
+    add += n[0]; del += n[1];
+    if (f.gen) gen++; else read += f.git === 'D' && !f.usePart ? 1 : n[0] + n[1];
+  }
+  const big = read > 1000 || (read >= 200 && fs.length - gen >= 50);
+  return { add, del, read, gen, bin, level: big ? 2 : read > 100 ? 1 : 0,
+    say: !fs.length ? '' : big ? '한 번에 보기엔 너무 큽니다 — 일마다 나눠 커밋하는 게 좋습니다' : read > 100 ? '100줄을 넘었습니다 — 정리와 기능처럼 다른 일이 섞였으면 나눠 담으세요' : '알맞은 크기' };
+}
+async function openCommit() {
+  const R = localRoot(); if (!R) return; if (document.querySelector('.cmBox')) return;
+  let v; try { v = await x4('cm.list', { root: R.key }); } catch (e) { toast(e.message); return; }
+  if (!v.files.length && !v.busy) { toast('커밋할 바뀐 것이 없습니다'); loadInfo(); return; }
+  if (document.querySelector('.cmBox')) return;
+  const keep = cmKeep[R.path] = cmKeep[R.path] || { msg: '', set: {} }, anyGot = v.files.some(f => f.staged), prev = document.activeElement;
+  for (const f of v.files) {                                // 손댄 적 있으면 그대로, 아니면 받은 것이 있을 땐 그것만 · 없으면 모두
+    const sig = f.git + f.staged + f.both, k = keep.set[f.path];
+    if (k && k.sig === sig) { f.on = k.on; f.usePart = k.part; } else { f.on = !anyGot || f.staged; f.usePart = f.both; }
+    if (v.busy) { f.on = true; f.usePart = false; }
+  }
+  const box = el('div', 'ccBox cmBox'), cb = el('div', 'cb'), hd = el('div', 'hd'), list = el('div', 'cm-l'), bar = el('div', 'cm-b'), ft = el('div', 'cm-b'), ta = el('textarea');
+  const x = pBtn('닫기', 'Esc — 적던 메시지와 고른 것은 남습니다', () => close()), size = el('span', 'cm-s'), note = el('div', 'cm-n');
+  hd.append(el('b', '', '커밋 — ' + R.name + ' · ⎇ ' + v.branch), x);
+  ta.rows = 5; ta.placeholder = '커밋 메시지'; ta.value = keep.msg; ta.spellcheck = false; ta.oninput = () => { keep.msg = ta.value; foot(); };
+  const remember = f => { keep.set[f.path] = { on: f.on, part: f.usePart, sig: f.git + f.staged + f.both }; };
+  const picked = () => v.files.filter(f => f.on), send = () => picked().map(f => ({ path: f.path, part: !!f.usePart }));
+  const close = () => { box.remove(); document.removeEventListener('keydown', esc, true); try { prev && prev.focus && prev.focus(); } catch (e) {} };
+  const esc = e => { if (e.key === 'Escape' && !e.isComposing && !document.querySelector('#askBox:not([hidden])')) { e.stopPropagation(); e.preventDefault(); close(); } };
+  let busy = false;
+  const ok = pBtn('커밋', 'Ctrl+Enter', () => go()), ai = pBtn('AI 가 메시지 쓰기', '고른 것만 claude 에게 보여 주고 메시지를 받습니다', () => write());
+  ok.classList.add('ok'); ai.hidden = !hasClaude;
+  const foot = () => {
+    const p = picked(), s = cmSize(p);
+    size.className = 'cm-s' + (s.level === 2 ? ' big' : '');
+    size.textContent = p.length + ' / ' + v.files.length + '개 · +' + s.add + ' −' + s.del + '줄' + (s.say ? ' · ' + s.say : '');
+    size.title = '기준: 구글 코드 리뷰 안내 — 100줄쯤이 적당, 1000줄은 보통 너무 큼.\n파일째 지운 것은 한 줄로 칩니다.' + (s.gen ? '\n자동으로 만든 파일 ' + s.gen + '개(잠금 파일·vendor 등)는 크기에서 뺐습니다.' : '') + (s.bin ? '\n그림·이진·큰 파일 ' + s.bin + '개는 줄 수를 세지 않았습니다.' : '');
+    const dirty = new Set(Object.values(files).filter(f => f.rootPath === R.path && isDirty(f)).map(f => f.path)), un = p.filter(f => dirty.has(f.path) && !f.usePart).length;
+    note.textContent = [v.busy ? v.busy + ' 중이라 모두 담아 커밋합니다' : anyGot ? '받은 덩어리가 있어 그것만 골라 두었습니다' : '', un ? '저장 안 한 파일 ' + un + '개는 마지막으로 저장한 내용이 들어갑니다' : ''].filter(Boolean).join(' · ');
+    note.hidden = !note.textContent;
+    ok.disabled = busy || !ta.value.trim() || !(p.length || v.busy); ai.disabled = busy || !p.length; ok.textContent = p.length ? p.length + '개 커밋' : '커밋';
+  };
+  const draw = () => {
+    list.replaceChildren();
+    for (const f of v.files.slice(0, 500)) {
+      const r = el('div', 'cm-f' + (f.on ? '' : ' off')), ck = el('input'), p = el('span', 'p'), nn = () => { const n = f.usePart ? f.part : f.n; return n ? '+' + n[0] + ' −' + n[1] : '이진·큼'; }, n = el('span', 'n', nn());
+      ck.type = 'checkbox'; ck.checked = f.on; ck.disabled = !!v.busy; ck.setAttribute('aria-label', f.path);
+      ck.onchange = () => { f.on = ck.checked; r.classList.toggle('off', !f.on); remember(f); foot(); };
+      p.append(el('bdi', '', f.path)); p.title = f.path + '\n누르면 차이를 봅니다(창은 닫히고 고른 것은 남습니다)'; p.onclick = () => { close(); openDiff(f.path, f.git); };
+      r.append(ck, el('span', 'g ' + (f.git === '?' ? 'q' : f.git), f.git === '?' ? 'U' : f.git), p);
+      if (f.both && !v.busy) {
+        const s = el('select'); s.append(new Option('받은 덩어리만', '1'), new Option('파일 전체', '')); s.value = f.usePart ? '1' : '';
+        s.onchange = () => { f.usePart = !!s.value; f.on = ck.checked = true; r.classList.remove('off'); n.textContent = nn(); remember(f); foot(); }; r.append(s);
+      } else if (f.git === 'M' && !f.staged && !v.busy) r.append(pBtn('덩어리 고르기', '차이를 열어 담을 덩어리만 「받기」(Alt+Y) 한 뒤 다시 커밋을 누르세요', () => { close(); openDiff(f.path, f.git); toast('담을 덩어리에서 「받기」(Alt+Y) → 다시 「커밋」'); }));
+      r.append(n); list.append(r);
+    }
+    if (v.files.length > 500) list.append(el('div', 'cm-f', '… ' + (v.files.length - 500) + '개 더 — 고르기는 모두/없음으로만'));
+    foot();
+  };
+  const all = fn => () => { for (const f of v.files) { f.on = fn(f); if (f.on && f.both) f.usePart = fn !== every; remember(f); } draw(); }, every = () => true;
+  if (!v.busy) { bar.append(pBtn('모두', '파일 전체를 모두', all(every)), pBtn('없음', '', all(() => false))); if (anyGot) bar.append(pBtn('받은 것만', '', all(f => f.staged))); }
+  bar.append(size);
+  const write = async () => {
+    busy = true; ai.textContent = 'claude 가 쓰는 중…'; foot(); const was = ta.value;
+    try {
+      const r = await x4('cm.ai', { root: R.key, files: send() }); let s;
+      do { await new Promise(z => setTimeout(z, 700)); s = await get('/api/ide/ai', { id: r.id }); } while (s.state === 'running' && box.isConnected);
+      if (box.isConnected) { if (s.state !== 'done' || !s.text) throw new Error('제안을 받지 못했습니다 — ' + (s.err || '빈 답')); if (ta.value === was || confirm('그 사이 적은 메시지를 AI 제안으로 바꿀까요?')) { ta.value = keep.msg = s.text.trim(); ta.focus(); } }
+    } catch (e) { toast(e.message); }
+    busy = false; ai.textContent = 'AI 가 메시지 쓰기'; foot();
+  };
+  const go = async () => {
+    if (ok.disabled) return; busy = true; foot(); let r;
+    try { r = await x4('cm.commit', { root: R.key, message: ta.value, files: send() }); } catch (e) { busy = false; foot(); alert(e.message); return; }
+    delete cmKeep[R.path]; close(); if (r.warn) alert(r.warn);
+    toast('커밋했습니다 — ' + r.commit + (r.left ? ' · 남은 파일 ' + r.left + '개' : '')); fireEvent('commit', R.key, '');
+    for (const t of tabs.filter(t => t.kind === 'diff' && t.root === R.key && t.orig)) {   // 열린 차이의 왼쪽을 새 커밋으로 — 옛 글에 대고 「받기」 하면 방금 커밋한 것이 되돌아간다
+      try { const b = await get('/api/ide/base', { root: t.root, path: t.path }); t.orig.setValue(b.text || ''); t.base.staged = !!b.staged; t.isNew = !!b.new; } catch (e) {}
+    }
+    if (cur && cur.kind === 'diff') { hkIdx = 0; info(); hunkDraw(); }
+    dirCache = {}; drawTree(); if (sidePane === 'chg') loadChanges(); loadInfo();
+  };
+  ta.onkeydown = e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.isComposing) { e.preventDefault(); go(); } };
+  ft.append(el('span', 'grow'), ai, ok); cb.append(hd, bar, list, note, ta, ft); box.append(cb); document.body.append(box);
+  box.onmousedown = e => { if (e.target === box) close(); }; document.addEventListener('keydown', esc, true);
+  draw(); ta.focus();
+}
+X4('커밋 — 파일·덩어리 골라 담기', '고른 만큼의 줄 수와 크기 안내', openCommit);
