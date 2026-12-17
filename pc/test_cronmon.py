@@ -42,13 +42,16 @@ class CronTest(unittest.TestCase):
             os.makedirs(os.path.join(r, "batch"))
             open(os.path.join(r, "batch", "a.php"), "w").close()
             now = datetime.now()
+            now = now.replace(minute=now.minute // 10 * 10 + 7)                  # 10분 일의 차례 바로 뒤(3분)엔 「기다림」 이라 늘 차례 7분 뒤로 본다
+            at = now.timestamp()
             with open(os.path.join(r, "ok.log"), "w") as f:
                 f.write("done 0 errors\n")
             with open(os.path.join(r, "bad.log"), "w") as f:
                 f.write("PHP Fatal error: x\n")
             with open(os.path.join(r, "old.log"), "w") as f:
                 f.write("x\n")
-            os.utime(os.path.join(r, "old.log"), (time.time() - 7300, time.time() - 7300))
+            for n, s in (("ok.log", 5), ("bad.log", 5), ("old.log", 7300)):
+                os.utime(os.path.join(r, n), (at - s, at - s))
             with open(os.path.join(r, "crontab"), "w", encoding="utf-8") as f:
                 f.write("MAILTO=\n# 주문 모으기\n* * * * * php /srv/app/batch/a.php go >> ok.log\n* * * * * php b.php >> bad.log\n*/10 * * * * php c.php >> old.log\n* * * * * php d.php\n* * * * * php e.php >> no.log\n@reboot x\n99 * * * * y\n")
             v = cm.local(r, now)["jobs"]

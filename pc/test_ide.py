@@ -145,6 +145,7 @@ class Ide(unittest.TestCase):
     # ---- 3단계: 저장 · 찾기 ----
     def test_write_keeps_encoding_eol_and_backs_up(self):
         put(os.path.join(self.root, "w.php"), "<?php\r\n// 한글\r\n".encode("cp949"))
+        os.utime(os.path.join(self.root, "w.php"), (1700000000, 1700000000))                             # 빠른 PC 에선 쓰기 둘이 같은 시각으로 찍힌다
         r = ide.read_file(self.root, "w.php")
         self.assertEqual((r["encoding"], r["eol"]), ("cp949", "crlf"))
         bk = os.path.join(self.tmp, "bk")
