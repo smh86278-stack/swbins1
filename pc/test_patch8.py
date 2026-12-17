@@ -39,7 +39,10 @@ class SetupCmdTest(unittest.TestCase):
     def test_run(self):
         tmp = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, tmp, True)
-        note = runner.run_setup("echo first&& echo 마지막 줄" if runner.IS_WIN else "echo first; echo 마지막 줄", tmp)
+        # 영어 윈도우의 cmd echo 는 한글을 스스로 ? 로 바꾼다 — git·npm 처럼 UTF-8 로 쓰는 명령으로 본다
+        with open(os.path.join(tmp, "say.py"), "w", encoding="utf-8") as f:
+            f.write("import sys\nsys.stdout.buffer.write('첫 줄\\n마지막 줄\\n'.encode('utf-8'))\n")
+        note = runner.run_setup('"%s" say.py' % sys.executable, tmp)
         self.assertIn("성공", note)
         self.assertTrue(note.endswith("마지막 줄"), note)
         self.assertIn("실패(3)", runner.run_setup("exit 3", tmp))
