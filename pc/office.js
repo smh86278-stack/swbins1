@@ -64,9 +64,9 @@
     treadmill: [['cheer', 'done'], 'squat', '🏃', 4, '', '달리기'], shelf: [['thinking', 'ok'], 'peek', '📖', 2.4, 'read', '책 고르는 중'],
   };
   const USE_NAME = { fridge: '냉장고', vending: '자판기', cooler: '정수기', counter: '싱크대', arcade: '오락기', printer: '프린터', treadmill: '러닝머신', shelf: '책장' };
-  const TALL = new Set(['bob', 'bun', 'glasses', 'hoodie']);   // 12-16 새로 그린 6등신 사람 — 머리가 작아 더 크게(.tall) 보이고, 뛸 때도 새 걷기 그림. 동물은 통통한 새 그림(아래 크기로)
-  const SEATED_ART = new Set([...TALL, 'koala', 'otter', 'shiba', 'penguin']);   // 12-16 새로 그린 그림 — 마시기·읽기가 앉은 모습
-  const CH_SIZE = { penguin: 0.9, otter: 0.94, shiba: 0.94, koala: 0.96 };   // 12-08 그림은 모두 칸에 꽉 차 동물이 사람보다 컸다 — RPG 지도에선 사람 키에 맞춰 줄인다
+  const TALL = new Set(['bob', 'bun', 'glasses', 'hoodie', 'chief', 'sales', 'design', 'fixer']);   // 12-16 새로 그린 6등신 사람 — 머리가 작아 더 크게(.tall) 보이고, 뛸 때도 새 걷기 그림. 동물은 통통한 새 그림(아래 크기로)
+  const SEATED_ART = new Set([...TALL, 'koala', 'otter', 'shiba', 'penguin', 'cat', 'tanuki', 'bear', 'rabbit']);   // 12-16 새로 그린 그림 — 마시기·읽기가 앉은 모습
+  const CH_SIZE = { penguin: 0.9, otter: 0.94, shiba: 0.94, koala: 0.96, cat: 0.94, tanuki: 0.96, rabbit: 0.94 };   // 12-08 그림은 모두 칸에 꽉 차 동물이 사람보다 컸다 — RPG 지도에선 사람 키에 맞춰 줄인다
   const rnd = (a, b) => a + Math.random() * (b - a), pick = a => a[Math.floor(Math.random() * a.length)];
   const today = ts => ts && new Date(ts * 1000).toDateString() === new Date().toDateString();
   const E = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
@@ -222,7 +222,8 @@
       }
     }
     let off = null, level = 0, floors = [], timer = 0, slow = 0, nowT = 0, last = performance.now(), raf = 0, lastLv = 0, art = {};
-    const chars = ((opts.emo && opts.emo()) || { chars: [] }).chars;
+    const emo = (opts.emo && opts.emo()) || { chars: [] }, ONLY = new Set((emo.room_chars || []).map(c => c.id));
+    const chars = [...emo.chars, ...(emo.room_chars || [])];   // 12-17 room_chars = 사무실에만 나오는 직원(이모티콘 고르는 창에는 없음)
     const allTeam = chars.map((c, i) => ({ c, i, floor: 0, gx: 6 + (i % 2) * 0.6, gy: 2.4 + i * 0.35, key: null, role: null, desk: -1, event: null, eventUntil: 0,
       room: 'work', until: 0, path: [], face: 'hi', faceAt: 0, el: null, wait: 0, art: false, pose: '', zy: null, spot: null }));
     const team = allTeam.slice(0, 4);                     // 12-09 레벨업 = 기업 성장 — 회사 단계(off.stage.staff)만큼만 출근한다. 소기업 4명에서 시작
@@ -234,7 +235,10 @@
       team.splice(0, team.length, ...allTeam.slice(0, n));
       return true;
     }
-    const src = (c, f) => '/emotes/' + c.id + '/' + f + '.png';
+    // 사무실 전용 직원은 표정이 7가지 — 나머지 이모티콘 이름은 가까운 표정으로
+    const FACE7 = { hi: 'hi', laugh: 'laugh', sleepy: 'sleepy', surprised: 'surprised', thinking: 'thinking', sad: 'sad', cheer: 'cheer',
+      congrats: 'laugh', heart: 'laugh', wow: 'surprised', question: 'thinking', seen: 'thinking', sorry: 'sad', please: 'sad', no: 'sad', important: 'cheer', angry: 'cheer', best: 'cheer' };
+    const src = (c, f) => '/emotes/' + c.id + '/' + (ONLY.has(c.id) ? FACE7[f] || 'hi' : f) + '.png';
     let BODY = {};                                        // 12-03 그림 방 전신 그림 — 캐릭터마다 있는 자세(room-<자세>.png)
     fetch('/emotes/room-sprites.json').then(r => r.ok ? r.json() : {}).then(j => { BODY = j || {}; for (const id in BODY) for (const k of BODY[id]) ready('/emotes/' + id + '/room-' + k + '.png'); }).catch(() => {});
     fetch('/emotes/props/props.json').then(r => r.ok ? r.json() : {}).then(j => { art = j || {}; if (floors.length) build(); }).catch(() => {});

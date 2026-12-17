@@ -33,6 +33,40 @@
    "name": "똥머리"
   }
  ],
+ "room_chars": [
+  {
+   "id": "cat",
+   "name": "고양이"
+  },
+  {
+   "id": "sales",
+   "name": "영업"
+  },
+  {
+   "id": "rabbit",
+   "name": "토끼"
+  },
+  {
+   "id": "chief",
+   "name": "부장님"
+  },
+  {
+   "id": "tanuki",
+   "name": "너구리"
+  },
+  {
+   "id": "design",
+   "name": "디자이너"
+  },
+  {
+   "id": "bear",
+   "name": "곰"
+  },
+  {
+   "id": "fixer",
+   "name": "시설"
+  }
+ ],
  "emotes": [
   {
    "id": "like",

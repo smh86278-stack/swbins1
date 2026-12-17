@@ -3131,7 +3131,7 @@ QUESTS = [("q3", "오늘 일 3건 끝내기", 20), ("q10", "오늘 일 10건 끝
 
 
 # 12-09 레벨업 = 기업 성장(사용자 「현재는 소기업이어야해」) — 층은 Lv 마다 하나씩(10층까지), 회사 단계마다 직원이 는다(대기업 = 모두)
-OFFICE_STAGES = [(1, "소기업", 4), (4, "중소기업", 5), (8, "중견기업", 6), (15, "대기업", 99)]
+OFFICE_STAGES = [(1, "소기업", 4), (4, "중소기업", 7), (8, "중견기업", 11), (15, "대기업", 99)]
 
 
 def office_stage(lv):
@@ -3211,7 +3211,8 @@ def office_state():
     if not isinstance(st, dict) or not isinstance(st.get("seen"), dict):
         st = {"since": time.time(), "seen": {}, "bonus": {}}
     st.setdefault("bonus", {})
-    chars = [c.get("id") for c in (_read_local(os.path.join(EMOTE_DIR, "emotes.json"), {}) or {}).get("chars") or []]
+    emo = _read_local(os.path.join(EMOTE_DIR, "emotes.json"), {}) or {}
+    chars = [c.get("id") for c in (emo.get("chars") or []) + (emo.get("room_chars") or [])]      # room_chars = 사무실에만 나오는 직원(office.js 와 같은 순서)
     threads = BOX.threads()
     changed = False
     for t in threads:
