@@ -67,6 +67,24 @@
    "name": "시설"
   }
  ],
+ "office_order": [
+  "otter",
+  "cat",
+  "glasses",
+  "sales",
+  "chief",
+  "rabbit",
+  "shiba",
+  "bob",
+  "tanuki",
+  "koala",
+  "design",
+  "bun",
+  "bear",
+  "penguin",
+  "hoodie",
+  "fixer"
+ ],
  "emotes": [
   {
    "id": "like",

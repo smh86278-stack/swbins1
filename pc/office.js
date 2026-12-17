@@ -223,7 +223,8 @@
     }
     let off = null, level = 0, floors = [], timer = 0, slow = 0, nowT = 0, last = performance.now(), raf = 0, lastLv = 0, art = {};
     const emo = (opts.emo && opts.emo()) || { chars: [] }, ONLY = new Set((emo.room_chars || []).map(c => c.id));
-    const chars = [...emo.chars, ...(emo.room_chars || [])];   // 12-17 room_chars = 사무실에만 나오는 직원(이모티콘 고르는 창에는 없음)
+    const ORD = emo.office_order || [], at = c => { const i = ORD.indexOf(c.id); return i < 0 ? 99 : i; };   // 출근 순서 — 회사 단계마다 앞에서부터
+    const chars = [...emo.chars, ...(emo.room_chars || [])].sort((a, b) => at(a) - at(b));   // 12-17 room_chars = 사무실에만 나오는 직원(이모티콘 고르는 창에는 없음)
     const allTeam = chars.map((c, i) => ({ c, i, floor: 0, gx: 6 + (i % 2) * 0.6, gy: 2.4 + i * 0.35, key: null, role: null, desk: -1, event: null, eventUntil: 0,
       room: 'work', until: 0, path: [], face: 'hi', faceAt: 0, el: null, wait: 0, art: false, pose: '', zy: null, spot: null }));
     const team = allTeam.slice(0, 4);                     // 12-09 레벨업 = 기업 성장 — 회사 단계(off.stage.staff)만큼만 출근한다. 소기업 4명에서 시작

@@ -3212,7 +3212,9 @@ def office_state():
         st = {"since": time.time(), "seen": {}, "bonus": {}}
     st.setdefault("bonus", {})
     emo = _read_local(os.path.join(EMOTE_DIR, "emotes.json"), {}) or {}
-    chars = [c.get("id") for c in (emo.get("chars") or []) + (emo.get("room_chars") or [])]      # room_chars = 사무실에만 나오는 직원(office.js 와 같은 순서)
+    chars = [c.get("id") for c in (emo.get("chars") or []) + (emo.get("room_chars") or [])]      # room_chars = 사무실에만 나오는 직원
+    order = emo.get("office_order") or []
+    chars.sort(key=lambda i: order.index(i) if i in order else 99)                                  # 출근 순서 — office.js 와 같게
     threads = BOX.threads()
     changed = False
     for t in threads:
