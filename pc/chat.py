@@ -3857,6 +3857,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     return self._send(200, ide.head_text(ide_root(arg("root")), arg("path")))
                 if u.path == "/api/ide/log":                                         # Ⓘ2 커밋 목록 {root, path?, skip, all}
                     return self._send(200, ide.git_log(ide_root(arg("root")), arg("path"), int(arg("skip") or 0) if arg("skip").isdigit() else 0, arg("all") == "1"))
+                if u.path == "/api/ide/rework":                                      # 12-18 달마다 되돌림·고침 커밋(DORA 어림) {root, months}
+                    return self._send(200, ide.git_rework(ide_root(arg("root")), int(arg("months")) if arg("months").isdigit() else 6))
                 if u.path == "/api/ide/commit":                                      # Ⓘ2 커밋 하나 — 메시지·바뀐 파일 {root, sha}
                     return self._send(200, ide.git_commit_info(ide_root(arg("root")), arg("sha")))
                 if u.path == "/api/ide/at":                                          # Ⓘ2 그 판의 파일 {root, rev, path}

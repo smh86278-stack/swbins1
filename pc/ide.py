@@ -5,6 +5,7 @@
 여기서는 **등록된 작업 폴더(root) 밖은 못 보게** 경로를 실제 경로(realpath)로 풀어 검사하고, .git 안은 숨긴다.
 """
 import base64
+import datetime
 import difflib
 import hashlib
 import os
@@ -718,6 +719,63 @@ def git_log(root_path, path="", skip=0, all_refs=False, n=200):
             break
         rows.append({"g": g.rstrip(), "sha": sha, "a": a, "t": int(t or 0), "refs": refs, "s": s})
     return {"rows": rows, "more": cnt > n}
+
+
+REWORK_REVERT = re.compile(r"(?i)^(revert\b|되돌림|원복)|(되돌림|원복|되돌렸\w*|되돌린다)\s*$")
+REWORK_FIX = re.compile(r"(?i)\b(hot ?fix(es|ed)?|bug ?fix(es|ed)?|fix(es|ed)?)\b|고침|고쳤|버그|핫픽스|오류 수정|장애")
+
+
+def rework_kind(subj):
+    """커밋 제목 → 'revert' | 'fix' | ''. 기능 설명에 「되돌리기」「고침」이 섞이는 일이 많아 제목의 첫 마디
+    (— · ( · : 앞)만 본다. 「되돌림: …」「Revert "…"」처럼 그 낱말로 시작하면 제목 전체를 본다."""
+    s = str(subj or "").strip()
+    if re.search(r"(?i)reverts commit [0-9a-f]{7}", s):
+        return "revert"
+    head = s if re.match(r"(?i)(revert|되돌림|원복|fix|hotfix|bugfix)\b\s*:?", s) else re.split(r" — | - |\(|: ", s, 1)[0].strip()
+    if REWORK_REVERT.search(head) or re.match(r"(?i)(revert\b|되돌림|원복)", s):
+        return "revert"
+    return "fix" if REWORK_FIX.search(head) else ""
+
+
+def git_rework(root_path, months=6, today=None):
+    """달마다 커밋 수·되돌린 커밋·고친 커밋 — DORA 의 변경 실패율·재작업률(dora.dev/guides/dora-metrics)을 커밋 메시지로 어림한 것.
+    병합 커밋은 뺀다. 가르기는 rework_kind(되돌림이 먼저 — 되돌림 커밋은 고침으로 다시 세지 않는다). → {months: [{m, n, revert, fix}], since}
+    DORA 는 이 수를 목표로 삼지 말라고 한다 — 화면도 「추이 보기」로만 보여 준다."""
+    if _g(root_path, "rev-parse", "--git-dir")[0] != 0:
+        raise ValueError("git 저장소가 아닙니다")
+    months = max(1, min(int(months or 6), 24))
+    d = today or datetime.date.today()
+    y, m = d.year, d.month - (months - 1)
+    while m < 1:
+        y, m = y - 1, m + 12
+    since = datetime.date(y, m, 1)
+    keys = []
+    for i in range(months):
+        mm = m + i
+        keys.append("%04d-%02d" % (y + (mm - 1) // 12, (mm - 1) % 12 + 1))
+    box = {k: {"m": k, "n": 0, "revert": 0, "fix": 0} for k in keys}
+    # --since 는 날짜가 거꾸로 된 커밋(리베이스·체리픽)을 만나면 일찍 멈춘다 — 최근 2만 개를 받아 여기서 거른다(커밋한 날 기준)
+    code, out, err = _g(root_path, "log", "--no-merges", "-n", "20000", "--format=%ct" + _SEP + "%s", timeout=60)
+    if code != 0:
+        if "does not have any commits" in err:
+            return {"months": [box[k] for k in keys], "since": since.isoformat()}
+        raise ValueError("git log 실패: %s" % err[-300:])
+    for line in out.split("\n"):
+        if _SEP not in line:
+            continue
+        t, subj = line.split(_SEP, 1)
+        try:
+            k = datetime.date.fromtimestamp(int(t)).strftime("%Y-%m")
+        except (ValueError, OSError):
+            continue
+        if k not in box:
+            continue
+        b = box[k]
+        b["n"] += 1
+        kind = rework_kind(subj)
+        if kind:
+            b[kind] += 1
+    return {"months": [box[k] for k in keys], "since": since.isoformat()}
 
 
 def git_commit_info(root_path, sha):

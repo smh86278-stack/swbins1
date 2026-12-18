@@ -243,3 +243,83 @@ class Ide(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Rework(unittest.TestCase):
+    """12-18 달마다 되돌림·고침 커밋(DORA 어림)과 로그 「배포 앞뒤」 견주기."""
+
+    @unittest.skipUnless(shutil.which("git"), "git 없음")
+    def test_git_rework_months(self):
+        import datetime
+        tmp = tempfile.mkdtemp()
+        try:
+            def g(*a, when=None):
+                env = dict(os.environ)
+                if when:
+                    env["GIT_AUTHOR_DATE"] = env["GIT_COMMITTER_DATE"] = when
+                subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *a], cwd=tmp, check=True, capture_output=True, env=env)
+            g("init", "-q")
+            today = datetime.date.today()
+            this = today.replace(day=1)
+            last = (this - datetime.timedelta(days=1)).replace(day=1)
+            old = datetime.date(today.year - 3, 1, 15)                                 # 6달 밖 — 세지 않는다
+            for i, (subj, d) in enumerate([("기능 더함", this), ("Revert \"기능 더함\"", this), ("로그인 오류 고침", this),
+                                           ("fix: 빈 값", last), ("문서", last), ("오래된 것", old)]):
+                put(os.path.join(tmp, "f%d.txt" % i), "x")
+                g("add", ".")
+                g("commit", "-q", "-m", subj, when=d.isoformat() + "T12:00:00")
+            r = ide.git_rework(tmp, 6, today=today)
+            ms = {m["m"]: m for m in r["months"]}
+            self.assertEqual(len(r["months"]), 6)
+            self.assertEqual(list(ms)[-1], today.strftime("%Y-%m"))
+            self.assertEqual((ms[this.strftime("%Y-%m")]["n"], ms[this.strftime("%Y-%m")]["revert"], ms[this.strftime("%Y-%m")]["fix"]), (3, 1, 1))
+            self.assertEqual((ms[last.strftime("%Y-%m")]["n"], ms[last.strftime("%Y-%m")]["fix"]), (2, 1))
+            self.assertEqual(sum(m["n"] for m in r["months"]), 5)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_rework_words(self):
+        k = ide.rework_kind
+        self.assertEqual(k('Revert "기능 더함"'), "revert")
+        self.assertEqual(k("결제 변경 원복"), "revert")
+        self.assertEqual(k("되돌림: 서명 그림 버리기(5ba0442)"), "revert")
+        self.assertEqual(k("pets.css 줄바꿈 되돌림(LF) — 앞 커밋에서 뒤집혔던 것"), "revert")
+        self.assertEqual(k("토큰 탭 — 월별 이력 되돌림"), "")                 # 기능 설명 속 낱말은 세지 않는다
+        self.assertEqual(k("D&C 체크포인트 — 되돌리기 직전 상태"), "")
+        self.assertEqual(k("prefix 정리"), "")                                 # fix 는 낱말로만
+        self.assertEqual(k("hotfix: 주문 0원"), "fix")
+        self.assertEqual(k("로그인 오류 고침"), "fix")
+        self.assertEqual(k("작업대 — 오류 줄 고침 단추 더함"), "")
+
+    @unittest.skipUnless(shutil.which("node"), "node 없음")
+    def test_log_compare_new_and_up(self):
+        src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "ide.html"), encoding="utf-8").read()
+        js = []
+        for name in ("tlLevel", "tlSig", "tlCompare"):
+            i = src.index("function " + name + "(")
+            j = src.index("\n}\n", i) + 3
+            js.append(src[i:j])
+        js = "\n".join(js) + r"""
+const T = Date.parse('2026-12-18T10:00:00Z'), mk = (min, text) => ({ at: T + min * 60e3, text, lv: tlLevel(text) });
+const ents = [];
+for (let i = 0; i < 300; i++) ents.push(mk(-300 + i, 'INFO 요청 ' + i));
+for (let i = 0; i < 3; i++) ents.push(mk(-200 + i, "ERROR DB 연결 끊김 id=" + i));
+ents.push(mk(-100, "PHP Warning: Undefined index 'a' in /x/a.php on line 12"));
+for (let i = 0; i < 50; i++) ents.push(mk(1 + i * 0.1, 'INFO 요청 ' + i));
+for (let i = 0; i < 4; i++) ents.push(mk(2 + i, "ERROR 주문 저장 실패 order=" + (900 + i)));
+for (let i = 0; i < 3; i++) ents.push(mk(3 + i, "ERROR DB 연결 끊김 id=" + (50 + i)));
+ents.push(mk(4, "PHP Warning: Undefined index 'b' in /x/a.php on line 99"));
+const c = tlCompare({ base: { mode: 'time', at: T }, ents }, T + 3600e3);
+console.log(JSON.stringify({ rows: c.rows.map(r => [r.kind, r.lv, r.a, r.b]), nb: c.nb, na: c.na,
+  same: tlSig("ERROR DB 연결 끊김 id=1") === tlSig("ERROR DB 연결 끊김 id=77"),
+  now: tlCompare({ base: { mode: 'now', at: T }, ents: [Object.assign(mk(-1, 'ERROR 옛 오류'), { pre: 1 }), mk(-1, 'ERROR 옛 오류'), { at: null, text: 'ERROR 시각 없음', lv: 'err' }] }).rows.map(r => [r.kind, r.a]) }));
+"""
+        out = subprocess.run(["node", "-e", js], capture_output=True, text=True, encoding="utf-8", timeout=30)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        import json
+        r = json.loads(out.stdout)
+        self.assertTrue(r["same"])                                       # 숫자만 다른 줄은 같은 종류
+        self.assertEqual(r["rows"][0], ["new", "err", 4, 0])             # 주문 저장 실패 — 배포 뒤 처음
+        self.assertIn(["up", "err", 3, 3], r["rows"])                    # DB 끊김 — 줄 수에 견줘 3배
+        self.assertNotIn("warn", [x[1] for x in r["rows"] if x[0] == "new"])   # 따옴표 안·줄 번호만 다른 경고는 새것 아님
+        self.assertEqual(r["now"], [["new", 1]])                         # 「지금부터」 — 표시 전 줄(pre)은 앞, 시각 없는 줄도 뒤로 셈

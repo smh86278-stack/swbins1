@@ -234,7 +234,9 @@ main{grid-row:2;display:grid;grid-template-rows:32px minmax(0,1fr) auto;min-widt
 /* Ⓘ3 실행 · 테스트 · 미리 보기 */
 #testView{position:absolute;inset:0;display:grid;grid-template-rows:auto minmax(0,1fr);grid-template-columns:minmax(0,1fr);background:var(--solid)} #testView>*{min-width:0} #testView .lbar{flex-wrap:wrap}
 #testView[hidden],#prevFrame[hidden],#dbView[hidden],#setView[hidden],#tailView[hidden]{display:none}
-#tailView{position:absolute;inset:0;display:grid;grid-template-rows:auto minmax(0,1fr);background:var(--solid)}
+#tailView{position:absolute;inset:0;display:grid;grid-template-rows:auto auto minmax(0,1fr);background:var(--solid)}#tailView>.lbar{grid-row:1}#tlCmpBox{grid-row:2}#tlBody{grid-row:3}
+#tlCmpBox{border-bottom:1px solid var(--line);padding:6px 10px;font-size:12px;max-height:40vh;overflow:auto}#tlCmpBox .cv{font-weight:600}#tlCmpBox .cv.bad{color:var(--gdel)}#tlCmpBox .cv.ok{color:var(--gadd)}#tlCmpBox .cs{color:var(--muted);font-size:11px;margin:2px 0 4px}#tlCmpBox .cr{display:flex;gap:8px;align-items:baseline;padding:1px 0;cursor:pointer;font:11.5px/1.5 var(--mono)}#tlCmpBox .cr:hover{background:color-mix(in srgb,var(--line) 35%,transparent)}#tlCmpBox .cb{flex:none;min-width:5.5em;font-weight:600}#tlCmpBox .cb.new{color:var(--gdel)}#tlCmpBox .cb.up{color:var(--gmod)}#tlCmpBox .cn{flex:none;color:var(--muted);min-width:6em}#tlCmpBox .cx{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rw-t{border-collapse:collapse;font:12px var(--mono);margin:6px 0}.rw-t td,.rw-t th{padding:2px 10px 2px 0;text-align:right}.rw-t th{color:var(--muted);font-weight:normal}.rw-t td:first-child,.rw-t th:first-child{text-align:left}.rw-bar{display:inline-block;height:8px;vertical-align:middle;background:var(--gdel);opacity:.7}.rw-bar.fx{background:var(--gmod)}
 #tailView .lbar{flex-wrap:wrap}#tailView .lbar b{flex:none}
 #tlSrc{display:flex;gap:4px;flex-wrap:wrap;min-width:0}.tl-chip{font:11px var(--mono);border:1px solid;border-radius:9px;padding:0 7px;cursor:default}.tl-chip.bad{text-decoration:line-through}
 #tlLv{display:flex;gap:2px}.tl-lvb{font-size:11px;opacity:.45}.tl-lvb.on{opacity:1}.tl-lvb.lv-err.on{color:var(--gdel)}.tl-lvb.lv-warn.on{color:var(--gmod)}
@@ -498,10 +500,10 @@ header .ib,header a.ib,.tbar .ib,#hunkBar .ib{white-space:nowrap;flex:none}
     <div id="hunkBar" hidden aria-label="바뀐 덩어리"><b id="hkPos">—</b><button class="ib" id="hkPrev" title="앞 덩어리 (Alt+↑)">↑</button><button class="ib" id="hkNext" title="다음 덩어리 (Alt+↓)">↓</button>
       <button class="ib ok" id="hkOk" title="이 덩어리 받기 — git 에 올려 두고(stage) 왼쪽으로 넘깁니다. 파일은 그대로 (Alt+Y)">✓ 받기</button><button class="ib no" id="hkNo" title="이 덩어리 버리기 — 왼쪽 내용으로 되돌리고 저장합니다. Ctrl+Z 로 되살림 (Alt+N)">✕ 버리기</button>
       <button class="ib" id="rvBtn" title="리뷰 댓글 — 줄에 우클릭 「리뷰 댓글 달기」(Ctrl+Alt+C)로 모아 두고 여기서 한 번에 claude 로">💬 리뷰</button><span class="grow"></span><button class="ib ok" id="hkOkAll" title="남은 덩어리를 모두 받기">모두 받기</button><button class="ib no" id="hkNoAll" title="남은 덩어리를 모두 버리고 저장">모두 버리기</button><button class="ib" id="hkReset" title="받은 덩어리를 모두 git 에서 내립니다 — 파일 내용은 그대로">받은 것 되돌리기</button></div><div id="revBar" hidden><span id="revLbl"></span><button class="ib" id="revRestore" title="오른쪽 지금 파일을 이 판(왼쪽) 내용으로 바꿉니다 — 저장은 직접(Ctrl+S), Ctrl+Z 로 되돌림">이 판으로 되돌리기</button><button class="ib" id="revLog" title="이 커밋을 로그에서 보기">로그에서 보기</button></div>
-    <div id="logView" hidden><div class="lbar"><b id="logTitle">로그</b><label id="logAllL"><input type="checkbox" id="logAll"> 모든 브랜치</label><input id="logQ" type="search" placeholder="메시지·이름·번호로 거르기" autocomplete="off"><button class="ib" id="logReload" title="다시 읽기">다시 읽기</button></div>
+    <div id="logView" hidden><div class="lbar"><b id="logTitle">로그</b><label id="logAllL"><input type="checkbox" id="logAll"> 모든 브랜치</label><input id="logQ" type="search" placeholder="메시지·이름·번호로 거르기" autocomplete="off"><button class="ib" id="logReload" title="다시 읽기">다시 읽기</button><button class="ib" id="logRw" title="달마다 커밋·되돌린 커밋·고친 커밋 — DORA 변경 실패율·재작업률을 메시지로 어림">달마다 되돌림</button></div>
       <div class="lbody"><div id="logList"></div><div id="logDetail"></div></div></div><div id="dbView" hidden><div class="lbar"><b>DB</b><span id="dbSrc"></span><label class="dbw" title="끄면 읽기 전용(SQLite mode=ro · MySQL READ ONLY 트랜잭션)"><input type="checkbox" id="dbWrite"> 쓰기 허용</label><button class="ib" id="dbReload" title="표 목록 다시">↻</button><button class="ib" id="dbRun" title="실행 — Ctrl+Enter (고른 부분만)">▶ 실행</button><button class="ib" id="dbCsv" title="결과를 CSV 로 복사">CSV 복사</button><button class="ib" id="dbEr" title="ER 다이어그램 — 표·관계(FK·이름으로 추정)">ER</button><span id="dbStat"></span></div>
       <div class="dbody"><div id="dbTables"></div><div class="dmain"><textarea id="dbSql" spellcheck="false" placeholder="SELECT … — Ctrl+Enter 실행 (고른 부분만 돌림)"></textarea><div id="dbEdit" hidden><b>✎</b><span class="g" id="dbEdInfo"></span><button class="ib" id="dbAddRow" title="빈 줄 더하기 — 비워 둔 칸은 기본값">＋ 줄</button><button class="ib" id="dbDelRow" title="# 칸을 눌러 고른 줄 지우기 (Delete)">− 고른 줄</button><button class="ib" id="dbUndo" title="아직 안 적용한 바꾸기 모두 버리기">되돌리기</button><button class="ib" id="dbApply" title="바꾼 것을 한 트랜잭션으로 — 문장을 먼저 보여 줌">적용</button></div><div id="dbGrid"></div></div></div></div>
-    <div id="tailView" hidden><div class="lbar"><b>로그</b><span id="tlSrc"></span><button class="ib" id="tlAdd" title="파일 더 붙이기 — 여러 파일을 시각 순서로 합쳐 봅니다">＋ 파일</button><span id="tlLv"></span><input id="tlQ" type="search" placeholder="거르기 — 낱말 · -빼기 · /정규식/i" autocomplete="off"><button class="ib" id="tlFollow" title="새 줄을 따라 맨 아래로 — 위로 올리면 멈춥니다">⏵ 따라가는 중</button><button class="ib" id="tlMore" title="파일 앞쪽 256KB 더 읽기">↑ 앞쪽</button><button class="ib" id="tlClear" title="화면만 비우기 — 파일은 그대로, 이제부터 붙는 줄만">비우기</button><span id="tlStat"></span></div><div id="tlBody"></div></div><div id="pnView" hidden></div><div id="stView" hidden><div class="lbar"><b>정적 분석</b><select id="stTool" title="도구 — 설정 파일(phpstan.neon·psalm.xml)이 있는 쪽이 먼저"><option value="phpstan">PHPStan</option><option value="psalm">Psalm</option></select><input id="stLv" type="number" min="0" max="10" title="PHPStan 레벨(0~10) — 설정 파일이 없을 때만. 옛 코드는 0 부터"><button class="ib" id="stRun" title="작업 폴더 전체 다시 — 설정 파일의 paths, 없으면 src·app·lib">▶ 돌리기</button><label title="PHP 파일을 저장하면 그 파일만 다시 돌려 결과를 갈아 끼웁니다"><input type="checkbox" id="stAuto"> 저장하면 그 파일만</label><input id="stQ" type="search" placeholder="거르기 — 파일·메시지·식별자(정규식)" autocomplete="off"><button class="ib" id="stAll" title="보이는 문제(60개까지)를 claude 터미널 입력 칸에">claude 로 고치기</button><button class="ib" id="stCopy">복사</button><button class="ib" id="stBase" title="지금 오류를 baseline 파일에 적어 두고 다음부터 새 오류만">지금 오류를 baseline 으로</button><span id="stStat"></span></div><div id="stList"></div></div><div id="shView" hidden><div class="lbar"><b>API 모양</b><button class="ib" id="shSpec" title="OpenAPI(JSON·YAML) 옛 판·새 판 비교">OpenAPI 두 판 비교</button><button class="ib" id="shResetAll" title="지켜본 모양을 모두 잊고 다음 응답부터 새 기준">모두 잊기</button><span id="shStat"></span></div><div class="ic-body"><div id="shList"></div><div id="shDet"></div></div></div><div id="icView" hidden><div class="lbar"><b>가로채기</b><button class="ib" id="icRun" title="이 PC(127.0.0.1)에서만 받습니다">▶ 켜기</button><input id="icPort" type="number" min="1024" max="65535" title="포트"><input id="icTarget" type="text" placeholder="넘겨줄 서버 — 예: https://api.mall.example (앱의 API 주소를 아래 주소로 바꾸면 여기로 넘김)" autocomplete="off"><label title="요청을 붙잡아 두고 고쳐 보내기·버리기 — 5분 지나면 그대로"><input type="checkbox" id="icBrk"> 멈춤</label><input id="icRx" type="text" placeholder="멈출 조건(정규식, 비우면 모두) — 예: POST .*/orders" autocomplete="off"><label title="자체 서명 인증서의 개발 서버도 넘김"><input type="checkbox" id="icInsec"> 인증서 무시</label><button class="ib" id="icClear">기록 비우기</button><button class="ib" id="icHelp">쓰는 법</button><span id="icStat"></span></div><div class="ic-body"><div id="icLog"></div><div id="icDet"></div></div></div><div id="webView" hidden><div class="lbar"><button class="ib" id="wbBack" title="뒤로">◀</button><button class="ib" id="wbFwd" title="앞으로">▶</button><button class="ib" id="wbReload" title="다시 읽기(Ctrl+R 은 작업대가 다시 읽힙니다)">⟳</button><input id="wbUrl" spellcheck="false" title="이 PC 의 개발 서버 주소 — http://127.0.0.1:포트/…"><select id="wbW" title="칸 너비 — 폰·태블릿 화면 흉내"><option value="">전체</option><option>1280</option><option>1024</option><option>768</option><option>390</option></select><label title="파일을 저장하면 다시 읽기"><input type="checkbox" id="wbAuto"> 저장하면 새로</label><button class="ib" id="wbPick" title="페이지에서 요소를 눌러 고르면 선택자·HTML·스타일을 claude 로">🎯 고르기</button><button class="ib" id="wbOut" title="기본 브라우저로 열기">↗</button></div><div id="wbWrap"></div></div><div id="mockView" hidden><div class="lbar"><b>Mock API</b><button class="ib" id="mkRun" title="이 PC(127.0.0.1)에서만 받습니다">▶ 켜기</button><input id="mkPort" type="number" min="1024" max="65535" title="포트"><a id="mkUrl" href="#" title="눌러서 주소 복사"></a><input id="mkProxy" type="text" placeholder="맞는 규칙이 없으면 넘겨줄 진짜 서버 — 예: https://api.example.com (비우면 404)" autocomplete="off"><label title="브라우저에서 부를 수 있게 Access-Control-Allow-* 를 붙이고 OPTIONS 를 통과"><input type="checkbox" id="mkCors"> CORS</label><button class="ib" id="mkAdd" title="새 규칙">＋ 규칙</button><button class="ib" id="mkClear" title="받은 요청 기록·맞은 횟수 비우기">기록 비우기</button><span id="mkStat"></span></div><div class="mk-body"><div id="mkRules"></div><div id="mkEdit"></div><div id="mkLogBox"><div id="mkLog"></div><div id="mkDet"></div></div></div></div><div id="setView" hidden><div id="setBody"></div></div><div id="testView" hidden><div class="lbar"><b>테스트</b><select id="testKind" title="테스트 도구"><option>unittest</option><option>pytest</option><option>phpunit</option><option>vitest</option><option>jest</option><option>go</option><option>cargo</option><option>gradle</option><option>maven</option><option>dotnet</option></select>
+    <div id="tailView" hidden><div class="lbar"><b>로그</b><span id="tlSrc"></span><button class="ib" id="tlAdd" title="파일 더 붙이기 — 여러 파일을 시각 순서로 합쳐 봅니다">＋ 파일</button><span id="tlLv"></span><input id="tlQ" type="search" placeholder="거르기 — 낱말 · -빼기 · /정규식/i" autocomplete="off"><button class="ib" id="tlFollow" title="새 줄을 따라 맨 아래로 — 위로 올리면 멈춥니다">⏵ 따라가는 중</button><button class="ib" id="tlMore" title="파일 앞쪽 256KB 더 읽기">↑ 앞쪽</button><button class="ib" id="tlCmp" title="배포 앞뒤 견주기 — 기준 시각(지금·커밋·직접) 뒤에 새로 생기거나 늘어난 오류만 (SRE 카나리 분석처럼)">배포 앞뒤</button><button class="ib" id="tlClear" title="화면만 비우기 — 파일은 그대로, 이제부터 붙는 줄만">비우기</button><span id="tlStat"></span></div><div id="tlCmpBox" hidden></div><div id="tlBody"></div></div><div id="pnView" hidden></div><div id="stView" hidden><div class="lbar"><b>정적 분석</b><select id="stTool" title="도구 — 설정 파일(phpstan.neon·psalm.xml)이 있는 쪽이 먼저"><option value="phpstan">PHPStan</option><option value="psalm">Psalm</option></select><input id="stLv" type="number" min="0" max="10" title="PHPStan 레벨(0~10) — 설정 파일이 없을 때만. 옛 코드는 0 부터"><button class="ib" id="stRun" title="작업 폴더 전체 다시 — 설정 파일의 paths, 없으면 src·app·lib">▶ 돌리기</button><label title="PHP 파일을 저장하면 그 파일만 다시 돌려 결과를 갈아 끼웁니다"><input type="checkbox" id="stAuto"> 저장하면 그 파일만</label><input id="stQ" type="search" placeholder="거르기 — 파일·메시지·식별자(정규식)" autocomplete="off"><button class="ib" id="stAll" title="보이는 문제(60개까지)를 claude 터미널 입력 칸에">claude 로 고치기</button><button class="ib" id="stCopy">복사</button><button class="ib" id="stBase" title="지금 오류를 baseline 파일에 적어 두고 다음부터 새 오류만">지금 오류를 baseline 으로</button><span id="stStat"></span></div><div id="stList"></div></div><div id="shView" hidden><div class="lbar"><b>API 모양</b><button class="ib" id="shSpec" title="OpenAPI(JSON·YAML) 옛 판·새 판 비교">OpenAPI 두 판 비교</button><button class="ib" id="shResetAll" title="지켜본 모양을 모두 잊고 다음 응답부터 새 기준">모두 잊기</button><span id="shStat"></span></div><div class="ic-body"><div id="shList"></div><div id="shDet"></div></div></div><div id="icView" hidden><div class="lbar"><b>가로채기</b><button class="ib" id="icRun" title="이 PC(127.0.0.1)에서만 받습니다">▶ 켜기</button><input id="icPort" type="number" min="1024" max="65535" title="포트"><input id="icTarget" type="text" placeholder="넘겨줄 서버 — 예: https://api.mall.example (앱의 API 주소를 아래 주소로 바꾸면 여기로 넘김)" autocomplete="off"><label title="요청을 붙잡아 두고 고쳐 보내기·버리기 — 5분 지나면 그대로"><input type="checkbox" id="icBrk"> 멈춤</label><input id="icRx" type="text" placeholder="멈출 조건(정규식, 비우면 모두) — 예: POST .*/orders" autocomplete="off"><label title="자체 서명 인증서의 개발 서버도 넘김"><input type="checkbox" id="icInsec"> 인증서 무시</label><button class="ib" id="icClear">기록 비우기</button><button class="ib" id="icHelp">쓰는 법</button><span id="icStat"></span></div><div class="ic-body"><div id="icLog"></div><div id="icDet"></div></div></div><div id="webView" hidden><div class="lbar"><button class="ib" id="wbBack" title="뒤로">◀</button><button class="ib" id="wbFwd" title="앞으로">▶</button><button class="ib" id="wbReload" title="다시 읽기(Ctrl+R 은 작업대가 다시 읽힙니다)">⟳</button><input id="wbUrl" spellcheck="false" title="이 PC 의 개발 서버 주소 — http://127.0.0.1:포트/…"><select id="wbW" title="칸 너비 — 폰·태블릿 화면 흉내"><option value="">전체</option><option>1280</option><option>1024</option><option>768</option><option>390</option></select><label title="파일을 저장하면 다시 읽기"><input type="checkbox" id="wbAuto"> 저장하면 새로</label><button class="ib" id="wbPick" title="페이지에서 요소를 눌러 고르면 선택자·HTML·스타일을 claude 로">🎯 고르기</button><button class="ib" id="wbOut" title="기본 브라우저로 열기">↗</button></div><div id="wbWrap"></div></div><div id="mockView" hidden><div class="lbar"><b>Mock API</b><button class="ib" id="mkRun" title="이 PC(127.0.0.1)에서만 받습니다">▶ 켜기</button><input id="mkPort" type="number" min="1024" max="65535" title="포트"><a id="mkUrl" href="#" title="눌러서 주소 복사"></a><input id="mkProxy" type="text" placeholder="맞는 규칙이 없으면 넘겨줄 진짜 서버 — 예: https://api.example.com (비우면 404)" autocomplete="off"><label title="브라우저에서 부를 수 있게 Access-Control-Allow-* 를 붙이고 OPTIONS 를 통과"><input type="checkbox" id="mkCors"> CORS</label><button class="ib" id="mkAdd" title="새 규칙">＋ 규칙</button><button class="ib" id="mkClear" title="받은 요청 기록·맞은 횟수 비우기">기록 비우기</button><span id="mkStat"></span></div><div class="mk-body"><div id="mkRules"></div><div id="mkEdit"></div><div id="mkLogBox"><div id="mkLog"></div><div id="mkDet"></div></div></div></div><div id="setView" hidden><div id="setBody"></div></div><div id="testView" hidden><div class="lbar"><b>테스트</b><select id="testKind" title="테스트 도구"><option>unittest</option><option>pytest</option><option>phpunit</option><option>vitest</option><option>jest</option><option>go</option><option>cargo</option><option>gradle</option><option>maven</option><option>dotnet</option></select>
         <input type="text" id="testTarget" placeholder="대상 — 비우면 모두 (파일·모듈·이름)" autocomplete="off"><button class="ib" id="testRun" title="돌리기 (Ctrl+Shift+F10 은 지금 파일)">▶ 돌리기</button><button class="ib" id="testFailed" title="실패한 것만 다시">실패만 다시</button><button class="ib" id="testStop" title="멈추기">■ 멈추기</button><span id="testState"></span></div>
       <div class="lbody"><div id="testList"></div><div id="testDetail"></div></div></div>
     <iframe id="prevFrame" title="미리 보기" sandbox="" hidden></iframe><iframe id="chatFrame" title="대화" hidden></iframe>
@@ -3841,6 +3843,7 @@ async function tlOlder(t) {
     let r; try { r = await get('/api/ide/logtail', { path: s.path, before: s.start }); } catch (e) { toast(e.message); continue; }
     s.start = r.start; s.more = r.more;
     const add = tlParse(s, r.text, true);
+    if (t.base && t.base.mode === 'now') for (const x of add) x.pre = 1;
     const mine = t.ents.filter(x => x.src === s), rest = t.ents.filter(x => x.src !== s);
     t.ents = add.concat(mine, rest);
   }
@@ -3890,6 +3893,7 @@ function tlShow(t) {
 }
 function tlDraw(t) {
   t.dirty = false;
+  tlCmpDraw(t);
   const src = $('#tlSrc'); src.replaceChildren();
   for (const s of t.srcs) {
     const c = el('span', 'tl-chip' + (s.err ? ' bad' : ''), s.name); c.style.borderColor = s.color; c.style.color = s.color;
@@ -3952,10 +3956,142 @@ async function logItems(q) {
   for (const x of v.list) out.push({ label: '× 목록에서 빼기 — ' + tlFile(x.path), sub: ' ' + x.path + ' (파일은 그대로)', run: async () => { try { await post('/api/ide/logs', { del: x.path }); toast('뺐습니다'); } catch (e) { toast(e.message); } } });
   return out.filter(i => qoHit(q, i.label, i.sub || ''));
 }
+/* ---------- 12-18 배포 앞뒤 견주기 — 기준(지금 표시·커밋 시각·직접 적은 시각) 뒤에 처음 나온 오류 종류와, 줄 수에 견줘 3배 넘게 는 종류만.
+   Google SRE workbook 「Canarying Releases」(2018): 새 판의 오류 비율을 옛 판과 견주고 멀면 멈춘다 — 여기선 한 로그의 앞·뒤를 견준다.
+   같은 종류 = 시각·숫자·따옴표 안·16진수를 지운 첫 줄. 앞쪽이 적게 읽혔으면 「↑ 앞쪽」을 더 읽으라고 알린다. */
+function tlSig(s) {
+  let x = String(s).split('\n')[0].slice(0, 400);
+  x = x.replace(/\d{4}[-/.]\d\d[-/.]\d\d[ T]\d\d:\d\d:\d\d(?:[.,]\d+)?(?:Z|[+-]\d\d:?\d\d)?/g, '')
+    .replace(/\d\d[-/]\w{3}[-/]\d{4}[ :]\d\d:\d\d:\d\d(?: [+-]\d{4})?/g, '')
+    .replace(/\w{3} \w{3} +\d{1,2} \d\d:\d\d:\d\d(?:\.\d+)? \d{4}/g, '')
+    .replace(/'[^']{0,200}'|"[^"]{0,200}"/g, "'…'").replace(/0x[0-9a-f]+|\b[0-9a-f]{8,}\b/gi, '#').replace(/\d+/g, '#')
+    .replace(/^[\s\[\]#:.,\-]+/, '').replace(/\s+/g, ' ').trim();
+  return x.slice(0, 160);
+}
+function tlCompare(t, now) {
+  const b = t.base, after = e => b.mode === 'now' ? !e.pre : e.at != null && e.at >= b.at;
+  const bef = new Map(), aft = new Map();
+  let nb = 0, na = 0, eb = 0, ea = 0, oldest = null, timed = 0;
+  for (const e of t.ents) {
+    if (e.mark) continue;
+    if (b.mode !== 'now' && e.at == null) continue;
+    timed++;
+    const A = after(e);
+    if (A) na++; else { nb++; if (e.at != null && (oldest == null || e.at < oldest)) oldest = e.at; }
+    if (e.lv !== 'err' && e.lv !== 'warn') continue;
+    if (e.lv === 'err') { if (A) ea++; else eb++; }
+    const k = e.lv + '|' + tlSig(e.text), m = A ? aft : bef;
+    const v = m.get(k) || { n: 0, lv: e.lv, ent: e, sig: k.slice(k.indexOf('|') + 1) }; v.n++; v.ent = e; m.set(k, v);
+  }
+  const rows = [];
+  for (const [k, v] of aft) {
+    const p = bef.get(k), pn = p ? p.n : 0;
+    if (!pn) { rows.push({ kind: 'new', lv: v.lv, a: v.n, b: 0, sig: v.sig, ent: v.ent }); continue; }
+    const ratio = nb && na ? (v.n / na) / (pn / nb) : 0;
+    if (v.n >= 3 && ratio >= 3) rows.push({ kind: 'up', lv: v.lv, a: v.n, b: pn, x: ratio, sig: v.sig, ent: v.ent });
+  }
+  rows.sort((x, y) => (x.kind === y.kind ? 0 : x.kind === 'new' ? -1 : 1) || (x.lv === y.lv ? 0 : x.lv === 'err' ? -1 : 1) || y.a - x.a);
+  return { rows, nb, na, eb, ea, oldest, timed, thin: nb < 200 || (b.mode !== 'now' && oldest != null && b.at - oldest < Math.max(3600e3, (now || Date.now()) - b.at)) };
+}
+function tlCmpDraw(t) {
+  const box = $('#tlCmpBox');
+  if (!t.base) { box.hidden = true; return; }
+  box.hidden = false; box.replaceChildren();
+  const c = tlCompare(t), b = t.base, pct = (x, n) => n ? (x / n * 100).toFixed(x / n < 0.1 ? 2 : 1) + '%' : '—';
+  const head = el('div', 'lbar');
+  const nNew = c.rows.filter(r => r.kind === 'new' && r.lv === 'err').length, nUp = c.rows.filter(r => r.kind === 'up' && r.lv === 'err').length;
+  const rateUp = c.nb && c.na >= 50 && c.ea >= 5 && (c.ea / c.na) >= 2 * Math.max(c.eb / c.nb, 1e-9);
+  let verdict, cls;
+  if (b.mode !== 'now' && !c.timed) { verdict = '이 로그 줄에서 시각을 찾지 못해 시각으로는 견줄 수 없습니다 — 「지금부터」로 표시하면 표시 뒤 줄과 견줍니다'; cls = ''; }
+  else if (!c.na) { verdict = '기준 뒤 줄이 아직 없습니다 — 새 줄이 붙으면 바로 견줍니다'; cls = ''; }
+  else if (nNew || nUp || rateUp) { verdict = (nNew ? '새 오류 ' + nNew + '종' : '') + (nUp ? (nNew ? ' · ' : '') + '늘어난 오류 ' + nUp + '종' : '') + (rateUp ? ((nNew || nUp) ? ' · ' : '') + '오류 비율 ' + pct(c.eb, c.nb) + ' → ' + pct(c.ea, c.na) : '') + ' — 이 배포를 먼저 의심해 보세요'; cls = 'bad'; }
+  else { verdict = '기준 뒤에 새로 생기거나 늘어난 오류가 없습니다'; cls = 'ok'; }
+  head.append(el('span', 'cv ' + cls, verdict));
+  const x = el('button', 'ib', '기준 바꾸기'); x.onclick = () => { tlAddTo = t; quickOpen('tlbase'); };
+  const off = el('button', 'ib', '× 끄기'); off.onclick = () => { t.base = null; tlDraw(t); };
+  head.append(el('span', 'g', ''), x, off); head.style.padding = '0'; head.style.border = '0';
+  box.append(head);
+  box.append(el('div', 'cs', '기준 ' + b.label + ' · 앞 ' + c.nb.toLocaleString() + '줄(오류 ' + pct(c.eb, c.nb) + ')' + (c.oldest ? ' — ' + new Date(c.oldest).toLocaleString() + ' 부터' : '') +
+    ' · 뒤 ' + c.na.toLocaleString() + '줄(오류 ' + pct(c.ea, c.na) + ')' + (c.thin && t.srcs.some(s => s.more) ? ' · 앞쪽을 적게 읽어 「새로」가 많이 나올 수 있습니다 — ↑ 앞쪽으로 더 읽기' : '') + ' · 줄을 누르면 그 종류만 거릅니다'));
+  for (const r of c.rows.slice(0, 12)) {
+    const d = el('div', 'cr');
+    d.append(el('span', 'cb ' + r.kind, r.kind === 'new' ? (r.lv === 'err' ? '새 오류' : '새 경고') : '×' + r.x.toFixed(r.x < 10 ? 1 : 0) + (r.lv === 'err' ? ' 오류' : ' 경고')),
+      el('span', 'cn', r.kind === 'new' ? r.a + '번' : r.b + ' → ' + r.a + '번'), el('span', 'cx', r.sig || r.ent.text.split('\n')[0]));
+    d.title = r.ent.text.slice(0, 2000);
+    d.onclick = () => { t.q = tlKey(r.ent.text); $('#tlQ').value = t.q; t.follow = false; tlDraw(t); };
+    box.append(d);
+  }
+  if (c.rows.length > 12) box.append(el('div', 'cs', '그 밖 ' + (c.rows.length - 12) + '종'));
+}
+async function tlSetBase(t, b) {
+  if (b.mode === 'now') {
+    for (const e of t.ents) e.pre = 1;
+    t.ents.push({ src: t.srcs[0], ts: null, at: b.at, text: '── 여기서 배포 표시 ' + new Date(b.at).toLocaleTimeString() + ' — 이 아래가 「뒤」 ──', lv: 'none', seq: ++tlSeq, mark: 1 });
+  }
+  t.base = b; t.dirty = true;
+  if (b.mode !== 'now') {                                       // 기준보다 앞쪽이 모자라면 조금 더 읽는다(뒤 길이만큼, 최대 8번)
+    const span = Math.max(3600e3, Date.now() - b.at);
+    for (let i = 0; i < 8 && t.srcs.some(s => s.more); i++) {
+      const old = t.ents.reduce((m, e) => e.at != null && (m == null || e.at < m) ? e.at : m, null);
+      if (old != null && old <= b.at - span) break;
+      await tlOlder(t);
+    }
+  }
+  if (cur === t) tlDraw(t);
+}
+async function tlBaseItems(q) {
+  const t = tlAddTo, out = [];
+  if (!t || !tabs.includes(t)) return out;
+  if (t.base) out.push({ label: '× 견주기 끄기', sub: ' 지금 기준: ' + t.base.label, run: () => { t.base = null; tlDraw(t); } });
+  out.push({ label: '지금부터 — 이제 배포합니다', sub: ' 지금까지 읽은 줄이 「앞」, 이제 붙는 줄이 「뒤」 (시각이 없는 로그도 됨)', run: () => tlSetBase(t, { mode: 'now', at: Date.now(), label: '지금 표시(' + new Date().toLocaleTimeString() + ')' }) });
+  out.push({ label: '시각 직접 적기', sub: ' 예: 2026-12-18 14:30 · 14:30(오늘)', run: async () => {
+    const d = new Date(Date.now() - 3600e3), pad = n => String(n).padStart(2, '0');
+    const v = await askText('배포한 시각 (YYYY-MM-DD HH:MM 또는 HH:MM)', d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()));
+    if (v == null) return;
+    let m = /^\s*(?:(\d{4})-(\d{1,2})-(\d{1,2})[ T])?(\d{1,2}):(\d{2})\s*$/.exec(v), at;
+    if (m) { const n = new Date(); at = new Date(m[1] ? +m[1] : n.getFullYear(), m[1] ? m[2] - 1 : n.getMonth(), m[1] ? +m[3] : n.getDate(), +m[4], +m[5]).getTime(); }
+    if (!m || isNaN(at)) { toast('시각을 읽지 못했습니다 — 2026-12-18 14:30 처럼'); return; }
+    tlSetBase(t, { mode: 'time', at, label: new Date(at).toLocaleString() });
+  } });
+  if (root && root.kind !== 'remote') {
+    try {
+      const v = await get('/api/ide/log', { root: root.key, path: '', skip: 0 });
+      for (const r of v.rows.filter(r => r.sha).slice(0, 15))
+        out.push({ label: r.s || r.sha.slice(0, 7), sub: ' ' + new Date(r.t * 1000).toLocaleString() + ' · ' + r.sha.slice(0, 7) + ' · ' + r.a, note: '커밋', run: () => tlSetBase(t, { mode: 'time', at: r.t * 1000, label: '커밋 ' + r.sha.slice(0, 7) + '(' + new Date(r.t * 1000).toLocaleString() + ')' }) });
+    } catch (e) {}
+  }
+  return out.filter(i => qoHit(q, i.label, i.sub || ''));
+}
+$('#tlCmp').onclick = () => { if (cur && cur.kind === 'tail') { tlAddTo = cur; quickOpen('tlbase'); } };
+/* 12-18 달마다 되돌림 — DORA(dora.dev/guides/dora-metrics, 2026-01) 변경 실패율·재작업률을 커밋 메시지로 어림. 목표로 삼지 말고 추이만 본다. */
+$('#logRw').onclick = async () => {
+  const t = cur; if (!t || t.kind !== 'log') return;
+  const box = $('#logDetail'); t.sel = null; box.replaceChildren(el('div', 'more', '세는 중…'));
+  let v; try { v = await get('/api/ide/rework', { root: t.root, months: 6 }); } catch (e) { box.replaceChildren(el('div', 'more', e.message)); return; }
+  const tb = el('table', 'rw-t'), hr = el('tr');
+  for (const h of ['달', '커밋', '되돌림', '고침', '']) hr.append(el('th', '', h));
+  tb.append(hr);
+  let N = 0, R = 0, F = 0;
+  const pct = (x, n) => n ? (x / n * 100).toFixed(1) + '%' : '—';
+  for (const m of v.months) {
+    N += m.n; R += m.revert; F += m.fix;
+    const tr = el('tr'), bar = el('td');
+    const r1 = el('span', 'rw-bar'); r1.style.width = (m.n ? m.revert / m.n * 200 : 0) + 'px';
+    const f1 = el('span', 'rw-bar fx'); f1.style.width = (m.n ? m.fix / m.n * 200 : 0) + 'px';
+    bar.style.textAlign = 'left'; bar.append(r1, f1);
+    tr.append(el('td', '', m.m), el('td', '', String(m.n)), el('td', '', m.revert + ' (' + pct(m.revert, m.n) + ')'), el('td', '', m.fix + ' (' + pct(m.fix, m.n) + ')'), bar);
+    tb.append(tr);
+  }
+  const sum = el('tr'); sum.append(el('th', '', '6달'), el('th', '', String(N)), el('th', '', R + ' (' + pct(R, N) + ')'), el('th', '', F + ' (' + pct(F, N) + ')'), el('th', '', ''));
+  tb.append(sum);
+  box.replaceChildren(el('b', '', '달마다 되돌림 · 고침 — ' + t.rootPath.split(/[\\/]/).pop()), tb,
+    el('div', 'more', '병합 커밋은 빼고, 커밋 제목의 첫 마디(— 앞)가 Revert·되돌림·원복 이면 「되돌림」, fix·hotfix·고침·버그 면 「고침」으로 셉니다(제목으로 가른 어림 — 기능 설명 속 낱말은 세지 않음). ' +
+      'DORA 의 변경 실패율·재작업률을 본뜬 것이고, DORA 는 이 수를 목표로 삼지 말라고 합니다 — 달이 갈수록 오르는지만 보세요.'));
+};
 $('#tlQ').oninput = () => { if (cur && cur.kind === 'tail') { cur.q = $('#tlQ').value; tlDraw(cur); } };
 $('#tlFollow').onclick = () => { if (cur && cur.kind === 'tail') { cur.follow = !cur.follow; tlDraw(cur); } };
 $('#tlMore').onclick = () => { if (cur && cur.kind === 'tail') tlOlder(cur); };
-$('#tlClear').onclick = () => { if (cur && cur.kind === 'tail') { cur.ents = []; for (const s of cur.srcs) { s.lastEnt = null; s.more = false; } cur.pick = null; tlDraw(cur); } };
+$('#tlClear').onclick = () => { if (cur && cur.kind === 'tail') { cur.base = null; cur.ents = []; for (const s of cur.srcs) { s.lastEnt = null; s.more = false; } cur.pick = null; tlDraw(cur); } };
 $('#tlAdd').onclick = () => { if (cur && cur.kind === 'tail') { tlAddTo = cur; quickOpen('logs'); } };
 $('#tlBody').onscroll = () => { const t = cur; if (!t || t.kind !== 'tail') return; const b = $('#tlBody'), end = b.scrollHeight - b.scrollTop - b.clientHeight < 24; if (end !== t.follow) { t.follow = end; $('#tlFollow').classList.toggle('on', end); $('#tlFollow').textContent = end ? '⏵ 따라가는 중' : '⏸ 멈춤 — 맨 아래로'; } };
 
@@ -5089,7 +5225,7 @@ async function loadStatus() {
 }
 /* 빨리 열기 상자 하나로 — file(Ctrl+P, 비우면 최근) · recent(Ctrl+E) · cmd(Ctrl+Shift+P, 「>」) · bm(Shift+F11) · 「:줄」 */
 let qoItems = [], qoSel = 0, qoSeq = 0, qoT = 0, qoMode = 'file';
-const QO_HINT = { file: '파일 이름 — 비워 두면 최근 파일 · > 명령 · :줄 번호', recent: '최근 파일 — 이름으로 거르기', cmd: '명령 — 이름으로 찾기 (작업대 · 편집기)', bm: '북마크 — 거르기', branch: '브랜치 — 고르면 바꿉니다(확인 창)', stash: 'stash — 넣어 두기·꺼내기', hist: '로컬 기록 — 저장 때 덮어쓰기 전 원본', run: '실행 — 구성·추천·지금 파일', rundel: '지울 실행 구성', mysql: 'MySQL 연결 — 암호는 열 때마다', logs: '로그 — 넣어 둔 파일·폴더 · 새로 넣기', ask: '이름' };
+const QO_HINT = { file: '파일 이름 — 비워 두면 최근 파일 · > 명령 · :줄 번호', recent: '최근 파일 — 이름으로 거르기', cmd: '명령 — 이름으로 찾기 (작업대 · 편집기)', bm: '북마크 — 거르기', branch: '브랜치 — 고르면 바꿉니다(확인 창)', stash: 'stash — 넣어 두기·꺼내기', hist: '로컬 기록 — 저장 때 덮어쓰기 전 원본', run: '실행 — 구성·추천·지금 파일', rundel: '지울 실행 구성', mysql: 'MySQL 연결 — 암호는 열 때마다', logs: '로그 — 넣어 둔 파일·폴더 · 새로 넣기', tlbase: '배포 앞뒤 — 기준 시각 고르기', ask: '이름' };
 let qoAsk = null;                                                             // Ⓘ8 이름 묻기 {hint, cb}
 function askName(hint, def, cb) {
   qoAsk = { hint, cb }; quickOpen('ask');
@@ -5259,8 +5395,8 @@ async function qoFind() {
     qoDraw(); return;
   }
   if (mode === 'cmd') { qoItems = cmdItems().filter(c => qoHit(q, c.label, c.sub, c.tip || '')).slice(0, 80); qoSel = 0; qoDraw(); if (!qoItems.length) $('#qoList').append(el('div', 'more', '없습니다')); return; }
-  if (mode === 'branch' || mode === 'stash' || mode === 'hist' || mode === 'run' || mode === 'rundel' || mode === 'mysql' || mode === 'logs') {
-    const xs = mode === 'logs' ? await logItems(q) : mode === 'mysql' ? mysqlItems(q) : mode === 'hist' ? await histItems(q) : mode === 'run' || mode === 'rundel' ? await runItems(q, mode === 'rundel') : await refItems(mode, q);
+  if (mode === 'branch' || mode === 'stash' || mode === 'hist' || mode === 'run' || mode === 'rundel' || mode === 'mysql' || mode === 'logs' || mode === 'tlbase') {
+    const xs = mode === 'tlbase' ? await tlBaseItems(q) : mode === 'logs' ? await logItems(q) : mode === 'mysql' ? mysqlItems(q) : mode === 'hist' ? await histItems(q) : mode === 'run' || mode === 'rundel' ? await runItems(q, mode === 'rundel') : await refItems(mode, q);
     if (seq !== qoSeq) return;
     qoItems = xs.slice(0, 200); qoSel = 0; qoDraw(); if (!qoItems.length) $('#qoList').append(el('div', 'more', '없습니다'));
     return;
