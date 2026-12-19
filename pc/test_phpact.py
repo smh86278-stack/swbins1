@@ -201,6 +201,63 @@ class PhpVerTest(unittest.TestCase):
             phpver.MAXR = old
             shutil.rmtree(d, ignore_errors=True)
 
+    def test_report_and_copy_leave_source(self):
+        """12-19 옛 PHP 진단에서 옮긴 보고서·고친 사본 — 원본 폴더는 바이트 하나 안 바뀐다."""
+        base = tempfile.mkdtemp(prefix="pcopy-")
+        d, out = os.path.join(base, "src"), os.path.join(base, "out")
+        try:
+            make(d, {"a.php": "<?php\r\nis_long($a);\r\n$b = $r[name];\r\n", "sub/ok.php": "<?php echo 1;\n", "note.txt": "x"})
+            with open(os.path.join(d, "old.php"), "wb") as f:
+                f.write("<?php\r\n// 한글 주석\r\nis_long($가);\r\n".encode("cp949"))
+            def snap():
+                got = {}
+                for a, _ds, ns in os.walk(d):
+                    for n in ns:
+                        with open(os.path.join(a, n), "rb") as f:
+                            got[os.path.relpath(os.path.join(a, n), d)] = f.read()
+                return got
+            before = snap()
+            c = phpver.Check()
+            with self.assertRaises(ValueError):
+                c.copy_fixed(d, out)                                                     # 검사 전
+            g = self.wait(c, d, "8.6")
+            self.assertIn("is_long()", g)
+            page = c.report(d)
+            self.assertIn("<h1>PHP 8.6로 올리면", page)
+            self.assertIn("is_long()", page)
+            self.assertIn("a.php:2", page)
+            self.assertIn("안 쓰는 것 같은 코드", phpver.report_html(d, c.run[d], {"items": [{"g": "maybe", "kind": "함수", "name": "old_fn", "path": "a.php", "line": 3}]}))
+            with self.assertRaises(ValueError):
+                c.copy_fixed(d, os.path.join(d, "fixed"))                                # 원본 안
+            os.makedirs(os.path.join(base, "full"))
+            open(os.path.join(base, "full", "x"), "w").close()
+            with self.assertRaises(ValueError):
+                c.copy_fixed(d, os.path.join(base, "full"))                              # 빈 폴더가 아님
+            x = c.copy_fixed(d, out)
+            self.assertEqual((x["files"], x["left"]), (2, []))
+            self.assertGreaterEqual(x["n"], 3)
+            self.assertEqual(sorted(os.listdir(out)), ["a.php", "old.php"])               # 바뀐 파일만
+            with open(os.path.join(out, "old.php"), "rb") as f:
+                self.assertEqual(f.read(), "<?php\r\n// 한글 주석\r\nis_int($가);\r\n".encode("cp949"))
+            with open(os.path.join(out, "a.php"), "rb") as f:
+                self.assertEqual(f.read(), b"<?php\r\nis_int($a);\r\n$b = $r['name'];\r\n")
+            self.assertEqual(snap(), before)                                             # 원본 그대로 · 폴더에 새 파일 없음
+        finally:
+            shutil.rmtree(base, ignore_errors=True)
+
+    def test_skipped_files_in_report(self):
+        d, old = tempfile.mkdtemp(prefix="pskip-"), phpver.ide.READ_MAX
+        try:
+            phpver.ide.READ_MAX = 40
+            make(d, {"big.php": "<?php\n" + "// 길다\n" * 20, "a.php": "<?php is_long(1);"})
+            c = phpver.Check()
+            self.wait(c, d, "8.6")
+            self.assertEqual([x[0] for x in c.run[d]["skip"]], ["big.php"])
+            self.assertIn("못 읽은 파일 1개", c.report(d))
+        finally:
+            phpver.ide.READ_MAX = old
+            shutil.rmtree(d, ignore_errors=True)
+
     def test_editor(self):
         pj = {"min": "", "poly": ()}
         t = "<? // 😀\n$a = $r[name]; ?>\n<? foo(&$x); ?>"

@@ -45,6 +45,14 @@ import specdoc
 import usagemeter
 
 
+def _open(path):
+    """이 PC 에서 파일·폴더를 기본 프로그램으로 연다(보고서는 늘 쓰던 브라우저로). 못 열면 조용히 — 경로는 화면에 따로 보인다."""
+    try:
+        os.startfile(path)  # noqa: S606 — 이 앱이 방금 만든 파일·폴더만
+    except (OSError, AttributeError):
+        pass
+
+
 class Ide4:
     def __init__(self, localdata, ide_root, ide_roots, terms, log, ai, blocked, rsp=lambda key: None):
         self.localdata, self.ide_root, self.ide_roots, self.terms, self.log = localdata, ide_root, ide_roots, terms, log
@@ -539,6 +547,43 @@ class Ide4:
         v = self.pv.fix(r, str(d.get("rule") or ""), os.path.join(self.localdata, "ide-backup"))
         self.log("[작업대] PHP 버전 검사 고침 %s — %d곳 · 파일 %d" % (d.get("rule"), v["n"], v["files"]))
         return v
+
+    def do_pv_copy(self, d):
+        """고친 사본 — 뜻이 같은 것을 모두 고친 파일만 다른 빈 폴더에. 원본은 그대로(12-19 옛 PHP 진단에서 옮김)."""
+        r = self.root(d)
+        v = self.pv.copy_fixed(r, str(d.get("dest") or ""))
+        self.log("[작업대] PHP 버전 검사 고친 사본 %s → %s — %d곳 · 파일 %d" % (r, v["dest"], v["n"], v["files"]))
+        if d.get("open") and v["files"]:
+            _open(v["dest"])
+        return v
+
+    def do_pv_report(self, d):
+        """보고서 한 장(HTML) — LOCALDATA\\php-report 에 저장하고 연다. 작업 폴더에는 아무것도 쓰지 않는다(12-19 옛 PHP 진단에서 옮김)."""
+        r = self.root(d)
+        dead = None
+        try:
+            x = self.php.index(r)
+            if x.state == "on":                                # 색인이 있을 때만 「안 쓰는 코드」 절을 넣는다(없으면 만드는 데 오래 걸린다)
+                dead = phpdead.find(x.refresh())
+        except Exception as e:  # noqa: BLE001 — 보고서 본문은 그대로 낸다
+            self.log("[작업대] 보고서 — 안 쓰는 코드 건너뜀: %s" % e)
+        page = self.pv.report(r, dead)
+        out = os.path.join(self.localdata, "php-report")
+        os.makedirs(out, exist_ok=True)
+        name = re.sub(r"[^\w.-]+", "_", os.path.basename(os.path.normpath(r)))[:40] or "php"
+        p = os.path.join(out, "%s-PHP%s-%s.html" % (name, self.pv.run[r]["hi"], time.strftime("%Y%m%d-%H%M%S")))
+        with open(p, "w", encoding="utf-8") as f:
+            f.write(page)
+        if d.get("open", True):
+            _open(p)
+        return {"path": p, "dead": len((dead or {}).get("items") or [])}
+
+    def do_pv_reports(self, d):
+        """보고서 폴더 열기."""
+        out = os.path.join(self.localdata, "php-report")
+        os.makedirs(out, exist_ok=True)
+        _open(out)
+        return {"path": out}
 
     def do_ph_move(self, d):
         """클래스를 다른 네임스페이스로 — 바꿀 자리만 (phpmove.py)."""

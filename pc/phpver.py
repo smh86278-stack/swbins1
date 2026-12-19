@@ -325,6 +325,18 @@ EXT = (".php", ".inc", ".phtml")
 MAXF, MAXR = 30000, 400
 
 
+def _rel(p, root):
+    return os.path.relpath(p, root).replace("\\", "/")
+
+
+def _why(e):
+    if isinstance(e, PermissionError):
+        return "백신이 막았거나 읽을 권한이 없음"
+    if isinstance(e, OSError):
+        return e.strerror or "읽지 못함"
+    return "읽다가 멈춤(%s)" % type(e).__name__
+
+
 class Check:
     """폴더 전체 검사 하나 — 뒤에서 돌고 화면이 진행을 물어본다. 파일마다 결과를 기억해 다시 볼 땐 바뀐 것만."""
 
@@ -336,7 +348,7 @@ class Check:
         r = self.run.get(root)
         if r and r["state"] == "running":
             return
-        r = self.run[root] = {"state": "running", "n": 0, "all": 0, "hi": hi, "t": time.time(), "rows": {}, "err": "", "bad": 0}
+        r = self.run[root] = {"state": "running", "n": 0, "all": 0, "hi": hi, "t": time.time(), "rows": {}, "err": "", "bad": 0, "skip": [], "byfile": {}}
         threading.Thread(target=self._go, args=(root, hi, r), daemon=True, name="phpver").start()
 
     def _go(self, root, hi, r):
@@ -360,13 +372,15 @@ class Check:
                     st = os.stat(p)
                     sig = (st.st_mtime_ns, st.st_size)
                     if st.st_size > ide.READ_MAX:
+                        r["skip"].append((_rel(p, root), "너무 큼(%dMB 넘음)" % (ide.READ_MAX // 1048576)))
                         continue
                     old = memo[2].get(p)
                     if not old or old[0] != sig:
                         text = self._text(p)
                         old = memo[2][p] = (sig, oldphp.decl(phpsql.php_tokens(text)) if "<?" in text else None)
-                except (OSError, IndexError, RecursionError):
+                except (OSError, IndexError, RecursionError) as e:
                     r["bad"] += 1
+                    r["skip"].append((_rel(p, root), _why(e)))
                     continue
                 if old[1]:
                     decls[p] = old
@@ -380,11 +394,14 @@ class Check:
                     try:
                         text = self._text(p)
                         old = memo[1][p] = ((sig, ws), [(k, v, u, m, bool(fx), text.count("\n", 0, a) + 1, text[text.rfind("\n", 0, a) + 1:].split("\n", 1)[0].strip()[:200]) for a, _b, k, v, u, _n, m, fx in oldphp.both(text, hi, mine, W, d, pj["min"], pj["poly"])])
-                    except (OSError, IndexError, RecursionError):              # 읽는 사이에 바뀌거나 백신이 막은 파일
+                    except (OSError, IndexError, RecursionError) as e:         # 읽는 사이에 바뀌거나 백신이 막은 파일
                         r["bad"] += 1
+                        r["skip"].append((_rel(p, root), _why(e)))
                         continue
-                rel = os.path.relpath(p, root).replace("\\", "/")
+                rel = _rel(p, root)
                 for k, v, u, m, fx, ln, src in old[1]:
+                    c = r["byfile"].setdefault(rel, {})
+                    c[k] = c.get(k, 0) + 1
                     g = r["rows"].setdefault((k, v, u), {"kind": k, "ver": v, "rule": u, "msg": m, "n": 0, "fix": 0, "list": [], "files": set()})
                     g["n"] += 1
                     g["fix"] += fx
@@ -392,7 +409,7 @@ class Check:
                         g["files"].add(rel)
                     if len(g["list"]) < MAXR:
                         g["list"].append([rel, ln, src])
-            r["W"], r["n"] = W, len(fs)
+            r["W"], r["n"], r["php"] = W, len(fs), len(decls)
             r["state"] = "done"
         except Exception as e:  # noqa: BLE001
             r.update(state="error", err=str(e)[:300])
@@ -430,3 +447,153 @@ class Check:
                 ide.write_file(root, rel, s, v["mtime_ns"], v.get("encoding") or "utf-8", bool(v.get("bom")), v.get("eol") or "lf", backup)
                 files, n = files + 1, n + got
         return {"files": files, "n": n}
+
+    def copy_fixed(self, root, dest, tick=None):
+        """뜻이 같은 것을 모두 고친 **사본**을 dest 에 — 바뀐 파일만. 원본 폴더는 건드리지 않는다(옛 「옛 PHP 진단」의 고친 사본). → {files, n, left, dest}
+        dest 는 원본 밖의 빈(또는 없는) 폴더. 글자 방식을 그대로 되돌릴 수 없는 파일(UTF-8·CP949 가 섞인 것)은 손대지 않고 left 에."""
+        import oldphp
+        r = self.run.get(root)
+        if not r or r["state"] != "done":
+            raise ValueError("먼저 검사하세요")
+        root, dest = os.path.abspath(root), os.path.abspath(str(dest or "").strip().strip('"'))
+        if not dest or dest == os.path.abspath(os.sep) or len(dest) < 4:
+            raise ValueError("사본을 담을 폴더를 고르세요")
+        try:
+            inside = os.path.commonpath([os.path.normcase(root), os.path.normcase(dest)]) == os.path.normcase(root)
+        except ValueError:                                                 # 드라이브가 다르다
+            inside = False
+        if inside:
+            raise ValueError("사본은 원본 폴더 밖에 만드세요")
+        if os.path.isdir(dest) and os.listdir(dest):
+            raise ValueError("빈 폴더를 고르세요: " + dest)
+        if os.path.exists(dest) and not os.path.isdir(dest):
+            raise ValueError("폴더가 아닙니다: " + dest)
+        pj, made, W, hi = project(root), self.mine(root), r["W"], r["hi"]
+        fs = []
+        for d, ds, ns in os.walk(root):
+            ds[:] = [x for x in ds if x not in SKIP]
+            fs += [os.path.join(d, f) for f in ns if f.lower().endswith(EXT)]
+        nf, n, left = 0, 0, []
+        for i, p in enumerate(sorted(fs)):
+            if tick and i % 50 == 0:
+                tick(i, len(fs))
+            try:
+                if os.path.getsize(p) > ide.READ_MAX:
+                    continue
+                with open(p, "rb") as f:
+                    raw = f.read()
+            except OSError:
+                left.append(_rel(p, root))
+                continue
+            v = ide.decode(raw)
+            s0 = s = v.get("text") or ""
+            if "<?" not in s:
+                continue
+            got = 0
+            try:
+                for _ in range(6):                                         # 겹친 것은 다음 바퀴에
+                    s, k = oldphp.swap(s, oldphp.both(s, hi, lambda q: q in W.fns or made(q), W, None, pj["min"], pj["poly"]))
+                    got += k
+                    if not k:
+                        break
+            except (IndexError, RecursionError):
+                left.append(_rel(p, root))
+                continue
+            if s == s0:
+                continue
+            enc, bom = v.get("encoding"), b"\xef\xbb\xbf" if v.get("bom") else b""
+            try:
+                same = enc in ("utf-8", "cp949") and bom + s0.encode(enc) == raw
+                out = bom + s.encode(enc) if same else b""
+            except UnicodeError:
+                same = False
+            if not same:
+                left.append(_rel(p, root))
+                continue
+            q = os.path.join(dest, os.path.relpath(p, root))
+            os.makedirs(os.path.dirname(q), exist_ok=True)
+            with open(q, "wb") as f:
+                f.write(out)
+            nf, n = nf + 1, n + got
+        return {"files": nf, "n": n, "left": left, "dest": dest}
+
+    def report(self, root, dead=None):
+        """검사 결과를 HTML 한 장으로(옛 「옛 PHP 진단」 보고서) — 인쇄·메일로 건네기용. dead 는 phpdead.find 결과(없으면 그 절을 뺀다)."""
+        r = self.run.get(root)
+        if not r or r["state"] != "done":
+            raise ValueError("먼저 검사하세요")
+        return report_html(root, r, dead)
+
+
+# ---------------------------------------------------------------- 보고서 (옛 php-check 에서 옮김, 12-19)
+KIND = {"gone": ("없어짐", "고치지 않으면 멈추거나 아예 안 불립니다"), "new": ("아직 없음", "composer.json 이 허락하는 낮은 버전에서 멈춥니다"),
+        "chg": ("뜻이 바뀜", "멈추지 않고 결과가 달라져 더 찾기 어렵습니다"), "sec": ("보안", "버전과 상관없이 지금 위험한 곳입니다"),
+        "env": ("서버 설정", "서버 설정이나 확장에 따라 달라집니다"), "dep": ("없어질 것", "지금은 돌지만 다음 버전에서 없어집니다")}
+ORDER = ("gone", "new", "chg", "sec", "env", "dep")
+CSS = """*{box-sizing:border-box}body{margin:0;background:#f4f5f2;color:#1d2421;font:15px/1.65 "Malgun Gothic","Apple SD Gothic Neo",sans-serif}
+main{max-width:960px;margin:0 auto;padding:40px 24px 80px;background:#fff;min-height:100vh}h1{font-size:26px;line-height:1.35;margin:0 0 6px;word-break:keep-all}h2{font-size:18px;margin:40px 0 10px;padding-top:18px;border-top:2px solid #1d2421}
+p{margin:6px 0;word-break:keep-all}.k{color:#5d6863;font-size:13.5px}table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid #dfe3df;vertical-align:top}th{font-size:13px;color:#5d6863;font-weight:600}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}.t{display:inline-block;min-width:64px;font-size:13px;font-weight:700;white-space:nowrap}.gone,.new{color:#b3261e}.chg{color:#9a4b00}.sec{color:#7a2a86}.env{color:#215d8f}.dep{color:#5d6863}
+details{border-bottom:1px solid #dfe3df}summary{cursor:pointer;padding:10px 4px;display:flex;gap:12px;align-items:baseline}summary:hover{background:#f4f5f2}summary b{flex:1;overflow-wrap:anywhere}summary .n{white-space:nowrap;font-variant-numeric:tabular-nums}
+.l{padding:2px 4px 14px 80px}.l div{font-size:13px;margin:3px 0;overflow-wrap:anywhere}code{font:12.5px/1.5 Consolas,monospace;background:#f4f5f2;padding:1px 4px}.l .m{font-size:14px;margin-bottom:8px}
+@media print{main{padding:0}body{background:#fff}details{break-inside:avoid}}@media(max-width:600px){.l{padding-left:4px}main{padding:24px 14px}}"""
+JOSA = re.compile(r"(?<=[A-Za-z0-9)>&*}\]'?]) (은\(는\)|이\(가\)|을\(를\)|으로|에서|부터|까지|에만|로|은|는|을|를|의|이|가|와|과|도|나|에|만)(?=[\s,.…—)(]|$)")
+
+
+def tidy(s):
+    """사람이 읽는 글 — 「PHP 8.0 부터」 를 「PHP 8.0부터」 로. 코드에는 쓰지 않는다."""
+    return JOSA.sub(r"\1", s)
+
+
+def report_html(root, r, dead=None):
+    import html
+    e = html.escape
+    rows = sorted(r["rows"].values(), key=lambda g: (ORDER.index(g["kind"]), num(g["ver"] or 0), -g["n"]))
+    sums = {k: sum(g["n"] for g in rows if g["kind"] == k) for k in ORDER}
+    fs = lambda k: sum(1 for c in r["byfile"].values() if c.get(k))  # noqa: E731
+    auto = sum(g["fix"] for g in rows)
+    name, hi, stop = os.path.basename(os.path.normpath(root)) or root, r["hi"], sums["gone"] + sums["new"]
+    if stop:
+        head = "PHP %s로 올리면 %s곳에서 멈춥니다" % (hi, format(stop, ","))
+    elif sums["chg"] or sums["env"] or sums["sec"]:
+        head = "PHP %s에서 멈추는 곳은 없지만 확인할 곳이 있습니다" % hi
+    else:
+        head = "PHP %s로 올려도 멈추는 곳을 찾지 못했습니다" % hi
+    o = ["<!doctype html><html lang='ko'><meta charset='utf-8'><meta name='viewport' content='width=device-width'><title>%s — PHP %s 검사</title><style>%s</style><main>" % (e(name), e(hi), CSS)]
+    o.append("<h1>%s</h1><p class='k'>%s · PHP 파일 %s개 · %s</p>" % (e(head), e(root), format(r.get("php", r["all"]), ","), time.strftime("%Y-%m-%d %H:%M")))
+    o.append("<table><tr><th>갈래</th><th>뜻</th><th class='n'>곳</th><th class='n'>파일</th></tr>")
+    o += ["<tr><td><span class='t %s'>%s</span></td><td>%s</td><td class='n'>%s</td><td class='n'>%s</td></tr>" % (k, KIND[k][0], KIND[k][1], format(sums[k], ","), format(fs(k), ",")) for k in ORDER if sums[k] or k != "new"]
+    o.append("</table>")
+    skip = r.get("skip") or []
+    if skip:
+        o.append("<h2><span class='sec'>못 읽은 파일 %s개</span></h2><p>아래 파일은 이 보고서에 들어 있지 않습니다. 백신이 막은 파일이라면 누가 몰래 올린 해킹 파일(웹셸)일 수 있으니 먼저 확인하세요.</p><div class='l' style='padding-left:4px'>" % format(len(skip), ","))
+        o += ["<div>%s — %s</div>" % (e(a), e(b)) for a, b in skip[:50]]
+        o.append("</div>")
+    if rows:
+        o.append("<h2>자동으로 고칠 곳과 사람이 볼 곳</h2><p>모두 %s곳 가운데 <b>%s곳은 자동</b>으로 바꿀 수 있고(뜻이 그대로인 것만), <b>%s곳은 사람이</b> 보고 고쳐야 합니다.</p>" % (format(sum(sums.values()), ","), format(auto, ","), format(sum(sums.values()) - auto, ",")))
+    for k in ORDER:
+        rs = [g for g in rows if g["kind"] == k]
+        if not rs:
+            continue
+        o.append("<h2><span class='%s'>%s</span> — %s</h2>" % (k, KIND[k][0], KIND[k][1]))
+        for g in rs:
+            o.append("<details><summary><span class='t %s'>%s</span><b>%s</b><span class='n'>%s곳%s</span></summary><div class='l'><div class='m'>%s</div>" % (k, "PHP " + g["ver"] if g["ver"] else "지금", e(tidy(g["rule"])), format(g["n"], ","), " · 자동 %s" % format(g["fix"], ",") if g["fix"] else "", e(tidy(g["msg"]))))
+            o += ["<div>%s:%d <code>%s</code></div>" % (e(x[0]), x[1], e(x[2])) for x in g["list"]]
+            if g["n"] > len(g["list"]):
+                o.append("<div class='k'>… %s곳 더</div>" % format(g["n"] - len(g["list"]), ","))
+            o.append("</div></details>")
+    worst = sorted(r["byfile"].items(), key=lambda x: (-x[1].get("gone", 0) - x[1].get("new", 0), -sum(x[1].values()), x[0]))[:15]
+    if worst:
+        ks = [k for k in ORDER if sums[k]]
+        o.append("<h2>먼저 볼 파일</h2><table><tr><th>파일</th>%s</tr>" % "".join("<th class='n'>%s</th>" % KIND[k][0] for k in ks))
+        o += ["<tr><td style='overflow-wrap:anywhere'>%s</td>%s</tr>" % (e(p), "".join("<td class='n'>%s</td>" % (c.get(k) or "") for k in ks)) for p, c in worst]
+        o.append("</table>")
+    items = [x for x in (dead or {}).get("items") or [] if x.get("g") != "look"]
+    if items:
+        o.append("<h2>안 쓰는 것 같은 코드</h2><p>이름이 만든 자리 말고는 어떤 파일에도 안 나오는 함수·클래스·메서드 %s개입니다. 지우면 고칠 것도 줄어듭니다.</p><p class='k'>이름을 이어 붙여 부르거나 이 폴더 밖에서 부르면 여기 잘못 올 수 있습니다 — 지우기 전에 확인하세요.</p><details><summary><b>목록 보기</b><span class='n'>%s개</span></summary><div class='l'>" % (format(len(items), ","), format(len(items), ",")))
+        o += ["<div>%s:%d <code>%s</code> %s</div>" % (e(x["path"]), x["line"], e(x["name"]), e(x["kind"])) for x in items[:300]]
+        o.append("</div></details>")
+    o.append("<h2>이 보고서가 못 보는 것</h2><p>코드를 돌리지 않고 글로만 읽었습니다. 변수의 타입을 알아야 하는 것(글과 숫자 견주기, count()에 배열이 아닌 값, null을 넘기는 자리)과 서버 설정, DB 버전은 시험 서버에서 돌려 봐야 합니다. 보안은 한 문장 안에서 바로 보이는 것만 찾으니, 여기 없다고 안전한 것은 아닙니다.</p>")
+    o.append("<p class='k'>%s초 걸림 · 코드는 이 PC 밖으로 나가지 않았습니다 · D&amp;C 작업대 PHP 버전 검사</p>" % r.get("sec", ""))
+    o.append("<script>addEventListener('beforeprint',()=>document.querySelectorAll('details').forEach(d=>d.open=true))</script>")                # 인쇄할 땐 다 펼쳐서
+    return "".join(o) + "</main></html>"

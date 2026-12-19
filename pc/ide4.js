@@ -1767,9 +1767,17 @@ async function openPhpVer() { const R = localRoot(); if (R) await openPanel('pv'
 async function pvDraw(t) {
   const stat = el('span', 'k', ''), sel = el('select'), go = pBtn('검사', '이 폴더의 PHP 를 모두 봅니다(vendor 빼고)', () => run()), lb = el('label'), ck = el('input');
   ck.type = 'checkbox'; ck.checked = !store.get('pvOff'); ck.onchange = () => { store.set('pvOff', ck.checked ? '' : '1'); Object.values(files).forEach(pvScan); }; lb.append(ck, ' 편집기에도 표시');
-  sel.setAttribute('aria-label', '목표 PHP 버전'); t.bar.append(el('b', '', '올릴 버전'), sel, go, lb, stat);
+  // 12-19 옛 「옛 PHP 진단」 앱을 여기로 합침 — 보고서 한 장(HTML, 인쇄·건네기용)과 고친 사본(원본은 그대로)
+  const rep = pBtn('보고서', '검사 결과를 HTML 한 장으로 저장하고 엽니다 — 인쇄하거나 건네기 좋게. 작업 폴더에는 아무것도 쓰지 않습니다', async () => {
+    try { const x = await x4('pv.report', { root: t.R.key }); toast('보고서를 열었습니다 — ' + x.path); } catch (e) { toast(e.message); } });
+  const cp = pBtn('고친 사본', '뜻이 같은 것을 모두 고친 파일만 다른 빈 폴더에 만듭니다 — 원본은 그대로', async () => {
+    let p; try { const r = await post('/api/pick-folder', { title: '고친 사본을 담을 빈 폴더(원본 폴더 밖)', start: '' }); p = r.manual ? await askText('고친 사본을 담을 빈 폴더 경로(원본 폴더 밖)', '') : r.path; } catch (e) { toast(e.message); return; }
+    if (!p || !p.trim()) return;
+    cp.disabled = true; try { const x = await x4('pv.copy', { root: t.R.key, dest: p.trim(), open: true }); toast(x.files ? '파일 ' + x.files + '개 · ' + x.n + '곳을 고쳐 ' + x.dest + ' 에 담았습니다' + (x.left.length ? ' · 글자 방식이 섞여 손대지 않은 파일 ' + x.left.length + '개' : '') : '자동으로 고칠 곳이 없습니다'); } catch (e) { toast(e.message); } cp.disabled = false; });
+  const more = pBtn('보고서 폴더', '저장한 보고서들이 있는 폴더를 엽니다', async () => { try { await x4('pv.reports', { root: t.R.key }); } catch (e) { toast(e.message); } });
+  sel.setAttribute('aria-label', '목표 PHP 버전'); t.bar.append(el('b', '', '올릴 버전'), sel, go, rep, cp, more, lb, stat);
   const show_ = () => {
-    const v = t.v, B = t.body; if (!v) return; B.replaceChildren();
+    const v = t.v, B = t.body; if (!v) return; B.replaceChildren(); rep.disabled = cp.disabled = v.state !== 'done';
     if (!sel.options.length) { for (const x of v.vers) { const o = el('option', '', 'PHP ' + x); o.value = x; sel.append(o); } sel.value = pvHi(); sel.onchange = () => { store.set('pvHi', sel.value); Object.values(files).forEach(pvScan); run(); }; }
     const p = v.project; B.append(el('div', 'pn-t k', p.con ? 'composer.json 의 PHP 는 「' + p.con + '」 — 가장 낮은 ' + (p.min || '?') + ' 에 없는 함수·문법을 봅니다' + (p.poly.length ? '(polyfill ' + p.poly.join(' · ') + ' 은 빼고)' : '') : 'composer.json 에 PHP 버전이 없어 「아직 없음」 은 보지 않습니다'));
     if (v.state === 'running') { stat.textContent = v.n + '/' + v.all + ' 파일…'; return; }

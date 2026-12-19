@@ -309,7 +309,7 @@ def scan(text, ts, hi, mine=lambda n: False, consts=frozenset()):
 
 
 def both(text, hi, mine, W, d=None, lo="", poly=()):
-    """옛 것(여기) + 8.x(phpver) 를 한 줄로 — [(시작, 끝, 갈래, 버전, 묶음, 이름, 말, 고칠 글)]. d 를 주면 폴더를 알아야 하는 것도. 작업대와 옛 PHP 진단이 같이 쓴다."""
+    """옛 것(여기) + 8.x(phpver) 를 한 줄로 — [(시작, 끝, 갈래, 버전, 묶음, 이름, 말, 고칠 글)]. d 를 주면 폴더를 알아야 하는 것도. 작업대의 편집기·폴더 검사·보고서·고친 사본이 같이 쓴다(옛 PHP 진단은 12-19 작업대로 합침)."""
     ts = phpsql.php_tokens(text)
     old = scan(text, ts, hi, mine, W.con) + (W.scan(text, ts, d, hi) if d else [])
     seen, at, out = {r[:2] for r in old}, [t[2] for t in ts], []
