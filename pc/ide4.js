@@ -848,6 +848,23 @@ ON_LOAD.push(f => {
   if (f.r.lang !== 'php' || !f.model || /^ssh:/.test(f.rootPath || '') || phWarm[f.rootPath]) return;
   phWarm[f.rootPath] = 1; x4('ph.warm', { root: f.root }).catch(() => { delete phWarm[f.rootPath]; });
 });
+/* 12-19 F12 정의로 가기 — PHP 는 색인이 먼저(회사 .inc 몰 소스 300곳: 색인 67% · intelephense 1%, .php 는 둘 다 97~98%·같은 곳 99%).
+   색인이 아직 만드는 중이거나 모르면 null — 그때는 언어 서버에 묻는다 */
+async function phIdxDef(model, pos) {
+  const f = Object.values(files).find(x => x.model === model); if (!f || !f.r || f.r.big) return null;
+  const R = roots.find(x => x.path === f.rootPath); if (!R || R.kind === 'remote' || /^ssh:/.test(f.rootPath || '')) return null;
+  const w = model.getWordAtPosition(pos); if (!w) return null;
+  let v; try { if ((await x4('ph.warm', { root: R.key })).state !== 'on') return null;
+    v = await x4('ph.sym', { root: R.key, path: f.path, line: pos.lineNumber, col: w.startColumn + (w.word[0] === '$' ? 1 : 0), word: w.word, text: model.getValue() }); } catch (_) { return null; }
+  if (!v.sym || !v.at || !v.at.length) return null;
+  const out = [];
+  for (const p of v.at.slice(0, 12)) {                                       // 순위는 서버(_rank)가 — 이 파일·include 한 파일이 먼저. 나머지는 12곳까지만 읽는다
+    if (!p.path || p.path === '<php>') continue;                            // PHP 내장 — 열 파일이 없다
+    const g = await loadFile(R, p.path, true); if (!g || !g.model) continue;
+    const c = Math.max(1, p.col || 1); out.push({ uri: g.model.uri, range: new monaco.Range(p.line, c, p.line, c) });
+  }
+  return out.length ? out : null;
+}
 /* 고르기 창 — items {label, sub, note}. multi 면 체크해서 여러 개 → 배열, 아니면 하나 */
 function phPick(title, items, multi) {
   return new Promise(res => {

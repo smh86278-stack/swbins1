@@ -637,6 +637,18 @@ def low(s):
     return s.lower().lstrip("\\")
 
 
+def _worktree(d):
+    """git 워크트리 폴더인가 — .git 이 파일이고 gitdir 이 …/worktrees/… (서브모듈은 …/modules/… 라 그대로 둔다)."""
+    g = os.path.join(d, ".git")
+    if not os.path.isfile(g):
+        return False
+    try:
+        with open(g, encoding="utf-8", errors="replace") as h:
+            return "/worktrees/" in h.read(600).replace("\\", "/")
+    except OSError:
+        return False
+
+
 class Index(phptype.Types):
     """작업 폴더 하나의 PHP 색인."""
 
@@ -648,6 +660,7 @@ class Index(phptype.Types):
         self.gen = 0
         self.state = "new"
         self.cls = self.kids = self.fns = {}
+        self.bg = None                                         # 뒤에서 도는 새로 고침(F12 가 기다리지 않게)
         self.cfile = os.path.join(store, "ix-%s.json.gz" % hashlib.sha1(os.path.normcase(root).encode()).hexdigest()[:16])
 
     # ------------------------------------------------------ 만들기
@@ -658,6 +671,10 @@ class Index(phptype.Types):
             try:
                 es = list(os.scandir(d))
             except OSError:
+                continue
+            # 12-19 안에 든 git 워크트리(.git 이 파일, gitdir …/worktrees/…)는 같은 저장소의 또 한 벌 — 빼야 정의가 겹치지 않고 한도(6만)에 안 걸린다
+            # (C:\link-workspace 는 .wt-link-* 아홉 벌 9만 개로 잘리고 454초 걸렸다). 워크트리는 작업대가 따로 연다. 이미 읽은 목록으로 보니 stat 이 늘지 않는다
+            if rel and any(e.name == ".git" for e in es) and _worktree(d):
                 continue
             for e in es:
                 try:
@@ -674,9 +691,9 @@ class Index(phptype.Types):
                 break
         return out
 
-    def refresh(self, force=False):
+    def refresh(self, force=False, age=4):
         with self.lock:
-            if not force and self.state == "on" and time.time() - self.t < 4:
+            if not force and self.state == "on" and time.time() - self.t < age:
                 return self
             if self.state == "new":
                 try:
@@ -875,6 +892,24 @@ class Index(phptype.Types):
         names 가 {파일: 이름들} 이면 파일마다 다른 이름을 찾는다(한꺼번에 많이 물을 때 — phpdead)."""
         per = names if isinstance(names, dict) else None
         ws = [] if per else sorted({n.lower() for n in names})
+        # 12-19 F12 를 같은 파일에서 거듭 누르면 같은 글을 매번 php 로 다시 읽었다(665KB 몰 소스 0.24초) — 글이 같으면 지난 답을 쓴다
+        mk = None
+        if not per and texts and files and len(files) == 1 and files[0] in texts:
+            mk = (files[0], hashlib.sha1(texts[files[0]].encode("utf-8", "replace")).hexdigest(), tuple(ws), self.gen)
+            memo = getattr(self, "_occ_memo", None)
+            if memo is None:
+                memo = self._occ_memo = {}
+            if mk in memo:
+                return json.loads(memo[mk])
+        if mk:
+            out = self._occ(per, ws, files, texts)
+            if len(self._occ_memo) >= 6:
+                self._occ_memo.pop(next(iter(self._occ_memo)))
+            self._occ_memo[mk] = json.dumps(out)
+            return out
+        return self._occ(per, ws, files, texts)
+
+    def _occ(self, per, ws, files, texts):
         files = list(per) if per else files
         fs = [f for f in (files or self.f) if f != BUILTIN and f in self.f and any(" %s " % w in self.f[f][1].get("names", "") for w in ws)] if files is None else [f for f in files if f in self.f]
         rq = []
@@ -961,7 +996,20 @@ class Php:
 
     def sym(self, root, d):
         """커서 밑 이름 → {sym, defs} — 저장 안 한 글(text)도 본다. 타입을 모르면 sym 이 없고 화면이 언어 서버에 묻는다."""
-        x = self.index(root).refresh()
+        x = self.index(root)
+        if x.state == "on":                                   # 12-19 F12 — 큰 폴더는 다시 훑고 잇기만 1~4초. 지금 색인으로 바로 답하고 새로 고침은 뒤에서(지금 파일은 text 로 늘 최신)
+            if time.time() - x.t >= 30 and not getattr(x, "bg", None):
+                def bg():
+                    try:
+                        x.refresh()
+                    except Exception:  # noqa: BLE001
+                        pass
+                    finally:
+                        x.bg = None
+                x.bg = threading.Thread(target=bg, daemon=True, name="php-index-bg")
+                x.bg.start()
+        else:
+            x.refresh()
         path, line, col, word = str(d.get("path") or ""), int(d.get("line") or 0), int(d.get("col") or 0), str(d.get("word") or "").lstrip("$")
         text = d.get("text")
         for o in x.occ([word], [path], {path: text} if isinstance(text, str) else None).get(path) or []:
@@ -990,9 +1038,32 @@ class Php:
                 if r:
                     s = {"cls": x.key(r[0]), "kind": "m", "name": r[1]["n"]}
             if s:
-                return {"sym": s, "at": self._where(x, s)}
+                return {"sym": s, "at": self._rank(x, path, text, self._where(x, s))}
             return {"sym": None, "k": k}
         return {"sym": None, "k": ""}
+
+    INC_RX = re.compile(r"""\b(?:include|require)(?:_once)?\s*\(?\s*[^;]*?["']([^"';]+\.(?:php|inc|phtml|module))["']""", re.I)
+
+    @classmethod
+    def _rank(cls, x, path, text, at):
+        """12-19 같은 이름 정의가 여럿(옛 몰 소스는 파일마다 setResult 따위를 따로 둔다) — 이 파일 → include 한 파일 → 같은 폴더 → 나머지.
+        이 파일·include 한 파일에 있으면 그것만 준다(PhpStorm 도 그 범위를 먼저 본다)."""
+        if len(at) < 2:
+            return at
+        mine = [a for a in at if a["path"] == path]
+        if mine:
+            return mine
+        if not isinstance(text, str):
+            try:
+                text = b"\n".join(x.lines(path)[0]).decode("utf-8", "replace")
+            except Exception:  # noqa: BLE001
+                text = ""
+        inc = {m.group(1).replace("\\", "/").rsplit("/", 1)[-1].lower() for m in cls.INC_RX.finditer(text or "")}
+        got = [a for a in at if a["path"].rsplit("/", 1)[-1].lower() in inc]
+        if got:
+            return got
+        d = path.rsplit("/", 1)[0] if "/" in path else ""
+        return sorted(at, key=lambda a: (a.get("lib", False), (a["path"].rsplit("/", 1)[0] if "/" in a["path"] else "") != d, a["path"]))
 
     @staticmethod
     def _where(x, s):

@@ -903,13 +903,15 @@ async function loadFile1(id, r, path, quiet) {
   const f = { root: r.key, rootPath: r.path, path, r: res, model: null, saved: 0 };
   if (!res.binary) {
     await loadMonaco();
-    f.model = monaco.editor.createModel(res.text, res.lang || 'plaintext', monaco.Uri.from({ scheme: 'dnc', path: '/' + encodeURIComponent(r.path) + '/' + path }));
+    // 12-19 큰 파일(2MB~20MB) — 색칠·언어 서버를 끄고 연다(PhpStorm 도 2.5MB 부터 코드 분석을 끔). 고치고 저장하는 건 그대로
+    if (res.big && !quiet) toast('큰 파일(' + (res.size / 1048576).toFixed(1) + 'MB)이라 색칠·자동 완성·정의 찾기를 끄고 열었습니다');
+    f.model = monaco.editor.createModel(res.text, res.big ? 'plaintext' : (res.lang || 'plaintext'), monaco.Uri.from({ scheme: 'dnc', path: '/' + encodeURIComponent(r.path) + '/' + path }));
     f.saved = f.model.getAlternativeVersionId();
     let raf = 0; f.model.onDidChangeContent(() => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; drawTabs(); info(); }); clearTimeout(f.edT); f.edT = setTimeout(() => { bmSync(f); bpSync(f); conflictPaint(f); if (cur && files[cur.id] === f) blameSoon(); if (sidePane === 'sym' && cur && files[cur.id] === f) symDraw(); }, 700); });
   }
   files[id] = f;
   ecApply(f); bmPaint(f); bpPaint(f); conflictPaint(f); stPaint(f); ON_LOAD.forEach(fn => fn(f));
-  if (f.model) lspOpen(f);                                 // ⓓ 언어 서버가 있으면 알려 준다(기다리지 않음)
+  if (f.model && !res.big) lspOpen(f);                     // ⓓ 언어 서버가 있으면 알려 준다(기다리지 않음) — 큰 파일은 안 보냄
   return f;
 }
 function dropFile(id) {                                    // 어느 탭도 안 쓰면 model 을 버린다
@@ -1324,6 +1326,7 @@ function lspSetup() {
           activeSignature: as, activeParameter: r.activeParameter != null ? r.activeParameter : (r.signatures[as].activeParameter || 0) }, dispose() {} };
       } });
     L.registerDefinitionProvider(lang, { async provideDefinition(model, pos) {
+      if (lang === 'php' && typeof phIdxDef === 'function') { const d = await phIdxDef(model, pos); if (d) return d; }   // 12-19 PHP 는 색인 먼저(.inc 몰 소스는 언어 서버가 거의 모름)
       const f = await lspReady(model); if (!f) return null;
       let r; try { r = await lspReq(f.lsp, 'textDocument/definition', { textDocument: { uri: f.lspUri }, position: lspPos(pos) }); } catch (_) { return null; }
       const out = [];

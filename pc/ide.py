@@ -25,7 +25,9 @@ import usagemeter
 IS_WIN = os.name == "nt"
 _NOWIN = 0x08000000 if IS_WIN else 0
 LIST_MAX = 3000                          # 한 폴더에 보여 줄 항목 수
-READ_MAX = 2 * 1024 * 1024               # 읽기 한도(바이트)
+READ_MAX = 2 * 1024 * 1024               # 읽기 한도(바이트) — diff·git 보기·기록 등
+OPEN_MAX = 20 * 1024 * 1024              # 편집기로 열기·저장 한도 — PhpStorm 기본(idea.max.content.load.filesize 20MB)과 같게(12-19, 예전 2MB)
+BIG_FILE = 2 * 1024 * 1024               # 이보다 크면 「큰 파일」 — 화면이 색칠·언어 서버를 끈다(PhpStorm 은 2.5MB 부터 코드 분석 끔)
 HIDE = {".git"}
 
 
@@ -136,11 +138,13 @@ def read_file(root_path, rel):
         raise ValueError("파일이 아닙니다")
     st = os.stat(full)
     base = {"path": str(rel or "").replace("\\", "/").strip("/"), "size": st.st_size, "mtime": int(st.st_mtime), "mtime_ns": str(st.st_mtime_ns)}
-    if st.st_size > READ_MAX:
-        raise ValueError("파일이 너무 큽니다(%dKB — 2MB 까지)" % (st.st_size // 1024))
+    if st.st_size > OPEN_MAX:
+        raise ValueError("파일이 너무 큽니다(%.1fMB — %dMB 까지). 로그라면 「로그 보기」로 여세요" % (st.st_size / 1048576, OPEN_MAX // 1048576))
     with open(full, "rb") as f:
         raw = f.read()
     out = dict(base, **decode(raw))
+    if st.st_size > BIG_FILE:
+        out["big"] = True
     try:
         ec = editorconfig(root_path, full)
         if ec:
@@ -316,8 +320,8 @@ def _encode(text, encoding="utf-8", bom=False, eol="lf", old=None):
         if old is None:
             raise ValueError("인코딩이 섞인 파일이라 이 일은 할 수 없습니다")
         data = _encode_mixed(text, old, bom, eol)
-        if len(data) > READ_MAX:
-            raise ValueError("2MB 넘게는 저장하지 않습니다")
+        if len(data) > OPEN_MAX:
+            raise ValueError("%dMB 넘게는 저장하지 않습니다" % (OPEN_MAX // 1048576))
         return data
     if eol == "crlf":
         text = text.replace("\n", "\r\n")
@@ -328,8 +332,8 @@ def _encode(text, encoding="utf-8", bom=False, eol="lf", old=None):
             raise ValueError("CP949 로 저장할 수 없는 글자가 있습니다: %r" % text[e.start:e.end])
     else:
         data = (b"\xef\xbb\xbf" if bom else b"") + text.encode("utf-8")
-    if len(data) > READ_MAX:
-        raise ValueError("2MB 넘게는 저장하지 않습니다")
+    if len(data) > OPEN_MAX:
+        raise ValueError("%dMB 넘게는 저장하지 않습니다" % (OPEN_MAX // 1048576))
     return data
 
 
@@ -415,12 +419,129 @@ def _walk(root_path):
             yield (fn if rel_d == "." else rel_d + "/" + fn), os.path.join(d, fn)
 
 
+_GITREPO = {}                              # root → (시각, git 작업 폴더 안인가)
+GIT_FIND_TIMEOUT = 30
+
+
+def _in_git(root_path):
+    hit = _GITREPO.get(root_path)
+    if hit and time.time() - hit[0] < 60:
+        return hit[1]
+    try:
+        p = subprocess.run(["git", "-C", root_path, "rev-parse", "--is-inside-work-tree"], capture_output=True,
+                           timeout=10, creationflags=_NOWIN)
+        ok = p.returncode == 0 and p.stdout.strip() == b"true"
+    except (OSError, subprocess.SubprocessError):
+        ok = False
+    _GITREPO[root_path] = (time.time(), ok)
+    return ok
+
+
+def _git_find_names(root_path, q):
+    """git ls-files(추적 + 무시 안 된 새 파일) 로 이름 찾기 → find() 와 같은 모양 · git 이 안 되면 None."""
+    try:
+        p = subprocess.run(["git", "-c", "core.quotepath=off", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+                           cwd=root_path, capture_output=True, timeout=GIT_FIND_TIMEOUT, creationflags=_NOWIN)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if p.returncode != 0:
+        return None
+    ql, items, seen = q.lower(), [], set()
+    for raw in p.stdout.split(b"\0"):
+        if not raw:
+            continue
+        rp = raw.decode("utf-8", "replace")
+        if rp in seen or ql not in rp.lower():
+            continue
+        seen.add(rp)
+        items.append({"path": rp, "hit": ql in rp.rsplit("/", 1)[-1].lower()})
+    items.sort(key=lambda x: (not x["hit"], len(x["path"])))
+    return {"items": items[:FIND_MAX], "more": len(items) > FIND_MAX, "cut": False, "via": "git"}
+
+
+def _git_find_text(root_path, q, case=False, word=False, regex=False):
+    """git grep(여러 갈래·.gitignore 따름·새 파일 포함) 으로 내용 찾기 → find() 와 같은 모양 · git 이 안 되면 None.
+    한국 회사 소스는 CP949 가 흔해서 영문이 아닌 글은 UTF-8·CP949 두 모양을 함께 찾는다(-f 패턴 파일)."""
+    import tempfile as _tf
+    args = ["grep", "-n", "--column", "-I", "-z", "--untracked", "--no-color"]
+    if not case:
+        args.append("-i")
+    if word:
+        args.append("-w")
+    pats = [q.encode("utf-8")]
+    if regex:
+        args.append("-P")
+    else:
+        args.append("-F")
+        if not q.isascii():
+            try:
+                cp = q.encode("cp949")
+                if cp not in pats:
+                    pats.append(cp)
+            except UnicodeEncodeError:
+                pass
+    fd, pf = _tf.mkstemp(prefix="dnc-find-")
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(b"\n".join(pats) + b"\n")
+        p = subprocess.Popen(["git", "-c", "core.quotepath=off"] + args + ["-f", pf, "--", "."], cwd=root_path,
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, creationflags=_NOWIN)
+        items, more, t0, buf = [], False, time.time(), b""
+        try:
+            while True:
+                chunk = p.stdout.read(65536)
+                if not chunk:
+                    break
+                buf += chunk
+                *lines, buf = buf.split(b"\n")
+                for ln in lines:
+                    parts = ln.split(b"\0", 3)
+                    if len(parts) < 4:
+                        continue
+                    path, lno, col, text = parts
+                    try:
+                        line = text.decode("utf-8")
+                    except UnicodeDecodeError:
+                        line = text.decode("cp949", "replace")
+                    items.append({"path": path.decode("utf-8", "replace"), "line": int(lno), "col": int(col),
+                                  "text": line.strip()[:200]})
+                    if len(items) >= FIND_MAX:
+                        more = True
+                        break
+                if more or time.time() - t0 > GIT_FIND_TIMEOUT:
+                    break
+        finally:
+            cut = not more and p.poll() is None and time.time() - t0 > GIT_FIND_TIMEOUT
+            if p.poll() is None:
+                p.kill()
+            err = p.stderr.read().decode("utf-8", "replace").strip()
+            p.wait()
+            p.stdout.close()
+            p.stderr.close()
+        if p.returncode not in (0, 1) and not items and not more and not cut:
+            if regex and err:
+                raise ValueError("정규식이 틀렸습니다 — " + err.splitlines()[-1][:200])
+            return None                     # git 이 못 함 — 예전 방식으로
+        return {"items": items, "more": more, "cut": cut, "via": "git"}
+    finally:
+        try:
+            os.remove(pf)
+        except OSError:
+            pass
+
+
 def find(root_path, q, mode="name", case=False, word=False, regex=False):
     """이름 찾기(경로에 q, 이름에 들어 있으면 앞으로) · 내용 찾기(줄마다, 기본은 대소문자 무시) → {items, more, cut}.
-    내용 찾기 옵션 — case: 대소문자 구분 · word: 낱말 단위 · regex: 정규식(파이썬 re)."""
+    내용 찾기 옵션 — case: 대소문자 구분 · word: 낱말 단위 · regex: 정규식.
+    git 저장소면 git ls-files·git grep 으로(빠르고 .gitignore 를 따름), 아니면 폴더를 직접 훑는다.
+    (예전엔 늘 직접 훑어, 무시 파일이 많은 저장소에서 6초 끊김 뒤 0건이 나왔다 — 2026-12-19 잼)"""
     q = str(q or "") if regex else str(q or "").strip()
     if len(q.strip()) < (1 if mode == "name" else 2):
         return {"items": [], "more": False}
+    if _in_git(root_path):
+        r = _git_find_names(root_path, q) if mode == "name" else _git_find_text(root_path, q, case, word, regex)
+        if r is not None:
+            return r
     if mode != "name" and (case or word or regex):
         return _find_re(root_path, q, case, word, regex)
     ql, t0, items, more, cut = q.lower(), time.time(), [], False, False

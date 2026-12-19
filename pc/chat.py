@@ -1623,6 +1623,7 @@ def worktrees_list():
 
 def worktree_cleanup(data):
     """{job, force} — 그 작업의 worktree 를 지운다. 안 합친 커밋·안 커밋 파일이 있으면 force 일 때만."""
+    _ROOTS_CACHE[0] = 0.0
     j = job_read(data.get("job"))
     wt = (j or {}).get("wt")
     if not isinstance(wt, dict):
@@ -1686,6 +1687,7 @@ def _same_dir(p):
 def folder_action(data):
     """폴더 열기 {act: add, path} · 목록에서 빼기 {act: remove, path}. 이 앱 설정(config.json)에만 적는다 — 폴더와 파일은 그대로.
     메신저가 혼자 쓰는 PC 면 일을 맡길 때 고르는 폴더(run_dirs)에, 게이트웨이 설정을 따르는 PC 면 작업대에만(ide_dirs)."""
+    _ROOTS_CACHE[0] = 0.0                                       # 폴더 목록이 바뀐다 — 작업대가 담아 둔 목록을 버린다
     own = read_json(OWN_CFG) or {}
     dirs = dict(own.get("run_dirs") or {}) if isinstance(own.get("run_dirs"), dict) else {}
     extra = list(own.get("ide_dirs") or []) if isinstance(own.get("ide_dirs"), list) else []
@@ -1888,8 +1890,19 @@ def ide_oauth(data):
     return r
 
 
+_ROOTS_CACHE = [0.0, []]
+
+
 def ide_root(key):
-    r = next((x for x in ide_roots() if x["key"] == key), None)
+    # 12-19 작업대 요청마다(읽기·찾기·F12…) 폴더 목록을 새로 만들면 작업 기록 JSON 200여 개를 읽어 50~160ms 가 붙었다 — 5초 담아 둔다.
+    # 목록에 없는 key 면 바로 새로 만든다(방금 연 폴더도 곧장 된다)
+    now = time.time()
+    rs = _ROOTS_CACHE[1] if now - _ROOTS_CACHE[0] < 5 else None
+    r = next((x for x in rs or [] if x["key"] == key), None)
+    if r is None:
+        rs = ide_roots()
+        _ROOTS_CACHE[:] = [now, rs]
+        r = next((x for x in rs if x["key"] == key), None)
     if r and r["kind"] == "remote":
         raise ValueError("원격(SSH) 폴더에서는 아직 안 되는 기능입니다 — 파일·찾기·바뀐 파일·diff·저장·터미널만 됩니다")
     if not r:

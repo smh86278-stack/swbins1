@@ -61,9 +61,16 @@ class Ide(unittest.TestCase):
         self.assertEqual(ide.lang_of("b.php"), "php")
 
     def test_too_big(self):
-        put(os.path.join(self.root, "big.txt"), b"a" * (ide.READ_MAX + 1))
-        with self.assertRaises(ValueError):
+        # 12-19: 2MB 넘어도 20MB(PhpStorm 기본)까지는 연다 — 「큰 파일」 표시로 화면이 색칠·언어 서버를 끈다
+        put(os.path.join(self.root, "mid.sql"), b"select 1;\n" * (ide.BIG_FILE // 10 + 1))
+        r = ide.read_file(self.root, "mid.sql")
+        self.assertTrue(r.get("big"))
+        self.assertEqual(r["text"].count("\n"), ide.BIG_FILE // 10 + 1)
+        self.assertFalse(ide.read_file(self.root, "a.py").get("big"))
+        put(os.path.join(self.root, "big.txt"), b"a" * (ide.OPEN_MAX + 1))
+        with self.assertRaises(ValueError) as cm:
             ide.read_file(self.root, "big.txt")
+        self.assertIn("20MB", str(cm.exception))
 
     def test_roots_dedupe_and_missing(self):
         r = ide.roots([("기본", self.root, "folder"), ("@같은", self.root + os.sep, "folder"), ("없음", os.path.join(self.tmp, "nope"), "folder")])
@@ -211,6 +218,32 @@ class Ide(unittest.TestCase):
         self.assertEqual([(x["path"], x["line"]) for x in hits], [("src/b.php", 1)])                      # CP949 파일 안도
         self.assertEqual([x["path"] for x in ide.find(self.root, "PRINT", "text")["items"]], ["a.py"])   # 대소문자 무시
         self.assertEqual(ide.find(self.root, "x", "text")["items"], [])                                  # 한 글자 내용 찾기는 안 함
+
+    @unittest.skipUnless(shutil.which("git"), "git 없음")
+    def test_find_in_git_repo(self):
+        # git 저장소면 git grep·ls-files — .gitignore 를 따르고, 무시 파일이 아무리 많아도 끊기지 않는다(12-19 잼: 예전엔 6초 끊김 0건)
+        root = os.path.join(self.tmp, "repo")
+        put(os.path.join(root, ".gitignore"), "junk/\n")
+        put(os.path.join(root, "app", "main.py"), "def find(x):\n    return '자동화'\n")
+        put(os.path.join(root, "legacy", "old.php"), "<?php echo '자동화 한글'; ?>\n".encode("cp949"))
+        put(os.path.join(root, "new_untracked.txt"), "def find( 새 파일\n")
+        for i in range(300):
+            put(os.path.join(root, "junk", "%03d.py" % i), "def find(junk)\n")
+        subprocess.run(["git", "init", "-q", root], check=True)
+        subprocess.run(["git", "-C", root, "add", ".gitignore", "app", "legacy"], check=True)
+        r = ide.find(root, "def find(", "text")
+        self.assertEqual(r.get("via"), "git")
+        self.assertEqual(sorted((x["path"], x["line"], x["col"]) for x in r["items"]),
+                         [("app/main.py", 1, 1), ("new_untracked.txt", 1, 1)])     # 무시한 junk/ 은 빼고, 새 파일은 넣음
+        r = ide.find(root, "자동화", "text")
+        self.assertEqual(sorted(x["path"] for x in r["items"]), ["app/main.py", "legacy/old.php"])   # CP949 파일도
+        self.assertIn("한글", [x for x in r["items"] if x["path"] == "legacy/old.php"][0]["text"])
+        self.assertEqual([x["path"] for x in ide.find(root, "DEF FIND", "text", case=True)["items"]], [])
+        self.assertEqual(len(ide.find(root, r"def\s+find\(", "text", regex=True)["items"]), 2)
+        with self.assertRaises(ValueError):
+            ide.find(root, "(unclosed", "text", regex=True)
+        names = [x["path"] for x in ide.find(root, "py")["items"]]
+        self.assertEqual(names, ["app/main.py"])                                       # 이름 찾기도 junk/ 빼기
 
 
     def test_log_read_tail_follow_before_rotate(self):                                                  # 2차 ② 로그 보기
