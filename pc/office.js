@@ -292,7 +292,10 @@
       if (mv) {                                                          // 12-10 방향마다 두 장(왼발·오른발) 번갈아 — 그림 있을 때만(사용자 「앞뒷 옆모습 걷는 모션」)
         const side = p.hurry && ok('run') && !TALL.has(p.c.id) ? '' : 'walkside', diag = { dd: 'walkfdiag', ud: 'walkbdiag' }[p.dir];   // 12-11 대각선(비스듬한 앞·뒤) — 그림 없으면 옆모습
         let w = p.dir === 'down' ? 'walkfront' : p.dir === 'up' ? 'walkback' : diag && ok(diag + '1') && ok(diag + '2') ? diag : side;
-        if (w && ok(w + '1') && ok(w + '2')) return w + (1 + Math.floor(nowT * (p.hurry ? 6 : 3.5) + p.i * 0.5) % 2);
+        if (w && ok(w + '1') && ok(w + '2')) {                          // 12-18 걸음 주기 여러 장(디딤·내려앉음·엇갈림·올라섬 …) — 있는 만큼 돌리고, 한 걸음 시간은 그대로
+          let n = 2; while (n < 12 && ok(w + (n + 1))) n++;
+          return w + (1 + Math.floor((nowT * (p.hurry ? 6 : 3.5) + p.i * 0.5) * n / 2) % n);
+        }
       }
       if (mv && p.dir === 'down' && ok('walkfront')) return 'walkfront';     // 12-09 화면 아래로 = 다가오는 앞모습, 위로 = 멀어지는 뒷모습
       if (mv && p.dir === 'up' && ok('walkback')) return 'walkback';
