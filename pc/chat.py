@@ -3138,12 +3138,16 @@ def edit_saved(data):
 
 # 🏢 사무실(12-02) — 끝낸 일로 건물을 키우는 게임. 끝난 한 바퀴(대화+마지막 시각)를 한 번씩만 세어 경험치를 쌓는다(이 PC 에만)
 OFFICE_PATH = os.path.join(LOCALDATA, "office.json")
-ROOMS = [("work", "업무방"), ("pantry", "탕비실"), ("lounge", "휴게실"), ("arcade", "오락실"), ("garden", "옥상 정원"),
-         ("meeting", "회의실"), ("nap", "낮잠방"), ("karaoke", "노래방"), ("gym", "헬스장"), ("library", "서재")]
+ROOM_TYPES = [("work", "업무방"), ("pantry", "탕비실"), ("lounge", "휴게실"), ("arcade", "오락실"), ("garden", "옥상 정원"),
+              ("meeting", "회의실"), ("nap", "낮잠방"), ("karaoke", "노래방"), ("gym", "헬스장"), ("library", "서재")]
+MAX_FLOORS = 100                           # 12-18 사용자 「최종층은 100층」 — 11층부터는 같은 방 종류를 돌려 쓰고 이름에 몇 번째인지만 붙인다(그림·가구는 종류별 한 벌)
+ROOMS = [(ROOM_TYPES[i % len(ROOM_TYPES)][0],
+          ROOM_TYPES[i % len(ROOM_TYPES)][1] + ("" if i < len(ROOM_TYPES) else " %d" % (i // len(ROOM_TYPES) + 1)))
+         for i in range(MAX_FLOORS)]
 QUESTS = [("q3", "오늘 일 3건 끝내기", 20), ("q10", "오늘 일 10건 끝내기", 50), ("clean", "오류 없이 5건", 20), ("empty", "답할 것 비우기", 10)]
 
 
-# 12-09 레벨업 = 기업 성장(사용자 「현재는 소기업이어야해」) — 층은 Lv 마다 하나씩(10층까지), 회사 단계마다 직원이 는다(대기업 = 모두)
+# 12-09 레벨업 = 기업 성장(사용자 「현재는 소기업이어야해」) — 층은 Lv 마다 하나씩(100층까지), 회사 단계마다 직원이 는다(대기업 = 모두)
 OFFICE_STAGES = [(1, "소기업", 4), (4, "중소기업", 7), (8, "중견기업", 11), (15, "대기업", 99)]
 
 
@@ -3283,7 +3287,8 @@ def office_state():
            ("사흘 연속", "3일 이어서 일함", 1 if streak >= 3 else None), ("한 주 연속", "7일 이어서 일함", 1 if streak >= 7 else None),
            ("야근왕", "밤 10시 넘어 끝낸 일", next((x["at"] for x in seen if x["ok"] and time.localtime(x["at"]).tm_hour >= 22), None)),
            ("번개", "5분 안에 끝낸 일", next((x["at"] for x in seen if x["ok"] and 0 < x["dur"] <= 300), None)),
-           ("3층 건물", "Lv 3", 1 if lv >= 3 else None), ("5층 건물", "Lv 5", 1 if lv >= 5 else None), ("10층 건물", "Lv 10", 1 if lv >= 10 else None)]
+           ("3층 건물", "Lv 3", 1 if lv >= 3 else None), ("5층 건물", "Lv 5", 1 if lv >= 5 else None), ("10층 건물", "Lv 10", 1 if lv >= 10 else None),
+           ("50층 건물", "Lv 50", 1 if lv >= 50 else None), ("100층 건물", "Lv 100 — 최종층", 1 if lv >= 100 else None)]
     pets = {}
     for x in seen:
         if x.get("pet"):

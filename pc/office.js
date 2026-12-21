@@ -208,7 +208,14 @@
     function drawTabs() {                                // 층 탭 — 그 층에 있는 캐릭터 얼굴을 작게. 아직 못 연 층은 🔒
       const rooms = off ? off.rooms : [{ id: 'work', name: '업무방' }];
       tabs.replaceChildren();
+      const many = floors.length > 12;                    // 12-21 최종층 100층 — 층이 많으면 지금 층 둘레만 탭으로, 나머지는 점프 목록(처음·끝 층은 늘 보인다)
+      if (many) {
+        const sel = E('select', 'of-tab of-jump'); sel.title = '층 바로 가기';
+        floors.forEach((x, i) => { const o = E('option', '', (i + 1) + 'F ' + rooms[i].name); o.value = String(i); if (i === curFloor) o.selected = true; sel.append(o); });
+        sel.onchange = () => showFloor(+sel.value); tabs.append(sel);
+      }
       floors.forEach((x, i) => {
+        if (many && Math.abs(i - curFloor) > 4 && i !== 0 && i !== floors.length - 1) { if (Math.abs(i - curFloor) === 5) tabs.append(E('span', 'of-tab gap', '…')); return; }
         const b = E('button', 'of-tab' + (i === curFloor ? ' on' : '')), who = E('span', 'who');
         b.append(E('b', '', (i + 1) + 'F'), E('span', '', ' ' + rooms[i].name));
         for (const p of team) if (p.floor === i && p.el && !p.el.classList.contains('ride')) { const im = E('img'); im.src = src(p.c, p.face); im.alt = p.c.name; im.title = p.c.name; who.append(im); }
