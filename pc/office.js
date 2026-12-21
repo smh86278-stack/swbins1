@@ -204,7 +204,7 @@
       wrap.scrollTo({ left: Math.max(0, left), behavior: smooth ? 'smooth' : 'auto' });
     }
     const ro = new ResizeObserver(fit); ro.observe(wrap);
-    function showFloor(f) { if (opts.mini) f = 0; curFloor = f; if (!opts.mini) try { localStorage.setItem('dnc-office-floor', String(f)); } catch (e) {} ensureFloor(f); ensureFloor(f - 1); ensureFloor(f + 1); floors.forEach((x, i) => { if (x.el) x.el.hidden = i !== f; }); fit(); drawTabs(); }
+    function showFloor(f) { if (opts.mini) f = 0; curFloor = f; if (!opts.mini) try { localStorage.setItem('dnc-office-floor', String(f)); } catch (e) {} ensureFloor(f); ensureFloor(f - 1); ensureFloor(f + 1); showCrowd(f); floors.forEach((x, i) => { if (x.el) x.el.hidden = i !== f; }); fit(); drawTabs(); }
     function drawTabs() {                                // 층 탭 — 그 층에 있는 캐릭터 얼굴을 작게. 아직 못 연 층은 🔒
       const rooms = off ? off.rooms : [{ id: 'work', name: '업무방' }];
       tabs.replaceChildren();
@@ -232,6 +232,17 @@
     const emo = (opts.emo && opts.emo()) || { chars: [] }, ONLY = new Set((emo.room_chars || []).map(c => c.id));
     const ORD = emo.office_order || [], at = c => { const i = ORD.indexOf(c.id); return i < 0 ? 99 : i; };   // 출근 순서 — 회사 단계마다 앞에서부터
     const chars = [...emo.chars, ...(emo.room_chars || [])].sort((a, b) => at(a) - at(b));   // 12-17 room_chars = 사무실에만 나오는 직원(이모티콘 고르는 창에는 없음)
+    // 12-21 사무실 주민(인물 1000명) — emotes.json 의 crowd 규칙 한 줄로 색만 다른 직원을 만들어 층마다 산다. 그 층을 보고 있을 때만 DOM·걷기를 돌린다(안 보는 층은 비용 0)
+    const crowdDef = [], CR = emo.crowd;
+    if (CR && CR.bases && CR.bases.length) {
+      const B = CR.bases, H = CR.hues || [30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330], T = CR.tones || [0], f1 = CR.first_floor || 2, nf = (CR.last_floor || 100) - f1 + 1;
+      const HN = { 30: '주황', 60: '노란', 90: '연두', 120: '초록', 150: '청록', 180: '하늘', 210: '파란', 240: '남색', 270: '보라', 300: '자주', 330: '분홍' }, nm = id => (chars.find(c => c.id === id) || {}).name || id;
+      for (let k = 0; k < (CR.count || 0); k++) {
+        const base = B[k % B.length], hue = H[Math.floor(k / B.length) % H.length], tone = T[Math.floor(k / (B.length * H.length)) % T.length];
+        crowdDef.push({ id: 'cr' + k, name: (tone < 0 ? '짙은 ' : tone > 0 ? '옅은 ' : '') + (HN[hue] || hue + '°') + ' ' + nm(base) + ' ' + (k + 1), base, hue, tone, home: f1 - 1 + k % nf, k });
+      }
+    }
+    let crowdLive = [], crowdFloor = -1;
     const allTeam = chars.map((c, i) => ({ c, i, floor: 0, gx: 6 + (i % 2) * 0.6, gy: 2.4 + i * 0.35, key: null, role: null, desk: -1, event: null, eventUntil: 0,
       room: 'work', until: 0, path: [], face: 'hi', faceAt: 0, el: null, wait: 0, art: false, pose: '', zy: null, spot: null }));
     const team = allTeam.slice(0, 4);                     // 12-09 레벨업 = 기업 성장 — 회사 단계(off.stage.staff)만큼만 출근한다. 소기업 4명에서 시작
@@ -380,7 +391,7 @@
         bldg.replaceChildren(l); return;
       }
       const lv = off ? off.lv : 1, rooms = off ? off.rooms : [{ id: 'work', name: '업무방' }], n = Math.min(rooms.length, off ? off.floors || rooms.length : 1);   // 12-09 다시 Lv 마다 한 층(기업 성장, 사용자) — 12-06 엔 모든 층을 열어 뒀었다
-      bldg.replaceChildren(); floors = [];
+      bldg.replaceChildren(); floors = []; crowdLive = []; crowdFloor = -1;
       const mk = f => {                                   // 12-21 층은 보거나 누가 들어갈 때 만든다(100층 건물 — 자리표시만 먼저 두고 그림·가구는 나중에)
         if (floors[f] && !floors[f].stub) return;
         const r = rooms[f], fl = E('div', 'of-room r-' + r.id), box = E('div', 'of-box-in'), ra = ROOM_ART[r.id];
@@ -639,12 +650,38 @@
       drawTabs();
     }
 
+    function showCrowd(f) {                              // 이 층에 사는 주민을 세운다 — 층을 옮기면 앞 층 주민은 치운다
+      if (crowdFloor === f) return;
+      for (const p of crowdLive) if (p.el) p.el.remove();
+      crowdLive = []; crowdFloor = f;
+      const fl = floors[f]; if (!crowdDef.length || opts.mini || !fl || fl.stub || !fl.nav) return;
+      const nav = fl.nav, spots = nav.spots || [];
+      for (const d of crowdDef) {
+        if (d.home !== f) continue;
+        const p = { c: d, i: d.k, floor: f, gx: 0, gy: 0, path: [], wait: 0, zy: null, spot: null, pose: '', art: nav.art, el: null, key: null, role: null, until: nowT + rnd(0.5, 9), crowd: true };
+        petEl(p); p.bub.hidden = true; p.el.onclick = e => e.stopPropagation(); p.el.ondblclick = null; p.el.title = d.name;
+        const sp = spots.length ? pick(spots) : [nav.door[0], nav.door[1]]; [p.gx, p.gy] = [sp[0], sp[1]]; if (spots.length) { p.spot = sp; p.pose = sp[2] || ''; p.zy = sp[3] != null ? sp[3] : null; }
+        fl.box.append(p.el); put(p); crowdLive.push(p);
+      }
+    }
+    function crowdTick(dt) {
+      const nav = floors[crowdFloor] && floors[crowdFloor].nav, list = nav && nav.spots;
+      for (const p of crowdLive) {
+        if (!moving(p) && nowT > p.until && list && list.length) { const sp = pick(list); p.path = [{ route: [sp[0], sp[1]] }]; p.spot = sp; p.pose = ''; p.zy = null; p.hurry = false; p.until = nowT + rnd(6, 22); }
+        stepPath(p, dt);
+        const mv = moving(p), wk = mv && nowT >= p.wait;
+        p.el.classList.toggle('walk', wk); p.el.dataset.d = wk ? p.dir || 'side' : '';
+        const bp = bodyPose(p, mv, ''); p.el.classList.toggle('body', !!bp); p.el.classList.toggle('tall', !!bp && TALL.has(AID(p.c)));
+        if (bp) { const u = '/emotes/' + AID(p.c) + '/room-' + bp + '.png' + vk(p.c); if (p.want !== u) { p.want = u; ready(u).then(im => { if (p.want === u) p.im.src = im && im.src || u; }); } }
+      }
+    }
     function tick(t) {
       raf = requestAnimationFrame(tick);
       const dt = Math.min(0.1, (t - last) / 1000); last = t; nowT += dt;
       if ((timer -= dt) <= 0) { timer = 1; sync(); }
       if ((slow -= dt) <= 0) { slow = 10; refresh(); }
       if (follow && follow.floor !== curFloor && floors[follow.floor] && !follow.el.classList.contains('ride')) showFloor(follow.floor);   // 따라가는 캐릭터가 층을 옮기면 화면도
+      if (crowdLive.length) crowdTick(dt);
       for (const p of team) {
         if (!p.el) continue;
         if (p.event && nowT > p.eventUntil) p.event = null;

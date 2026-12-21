@@ -206,5 +206,6 @@
    "name": "안녕",
    "emoji": "👋"
   }
- ]
+ ],
+ "crowd": {"bases": ["otter", "koala", "shiba", "glasses", "bob", "penguin", "hoodie", "bun", "cat", "sales", "rabbit", "chief", "tanuki", "design", "bear", "fixer"], "count": 984, "first_floor": 2, "last_floor": 100, "tones": [0, -1, 1]}
 }
