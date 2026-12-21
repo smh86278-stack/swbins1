@@ -261,7 +261,7 @@
     const vk = c => c.hue != null || c.tone ? '#h' + Math.round(c.hue || 0) + '_' + (c.tone || 0) + (c.gray ? '_1' : '') : '';   // 그림 주소 꼬리표 — ready·clean 이 알아보고 한 번만 칠해 둔다
     const src = (c, f) => '/emotes/' + AID(c) + '/' + (ONLY.has(AID(c)) ? FACE7[f] || 'hi' : f) + '.png' + vk(c);
     let BODY = {};                                        // 12-03 그림 방 전신 그림 — 캐릭터마다 있는 자세(room-<자세>.png)
-    fetch('/emotes/room-sprites.json').then(r => r.ok ? r.json() : {}).then(j => { BODY = j || {}; for (const id in BODY) for (const k of BODY[id]) ready('/emotes/' + id + '/room-' + k + '.png'); }).catch(() => {});
+    fetch('/emotes/room-sprites.json').then(r => r.ok ? r.json() : {}).then(j => { BODY = j || {}; for (const id in BODY) for (const k of BODY[id]) { if (LITE && /^walk/.test(k)) continue; ready('/emotes/' + id + '/room-' + k + '.png'); } }).catch(() => {});
     fetch('/emotes/props/props.json').then(r => r.ok ? r.json() : {}).then(j => { art = j || {}; if (floors.length) build(); }).catch(() => {});
     fetch('/emotes/rooms/rooms.json').then(r => r.ok ? r.json() : {}).then(j => { ROOM_ART = j || {}; roomsIn = true; build(); scatter(); }).catch(() => { roomsIn = true; build(); scatter(); });
 
@@ -337,6 +337,7 @@
       if (SEATED_ART.has(AID(p.c)) && (a === 'drink' || a === 'read')) return ok('stand');   // 12-16 새 마시기·읽기는 앉은 그림 — 서 있을 땐 서기
       return (a && ok(a)) || ok('stand');
     }
+    const LITE = !!(window.matchMedia && matchMedia('(pointer:coarse)').matches);   // 폰: 걷기 그림 800여 장(디코드 220MB)을 한꺼번에 받지 않고 보일 때만
     const READY = new Map();                              // 전신 그림 미리 받기 — 받고 풀어 둔 것만 화면에 넣는다
     const setSrc = (im, u) => { if (TINT_RE.test(u)) clean(u).then(d => { im.src = d; }); else im.src = u; };   // 색 변형 직원은 칠한 그림으로
     const TINT_RE = /#h(-?\d+)_(-?\d+)(?:_(\d))?$/;
