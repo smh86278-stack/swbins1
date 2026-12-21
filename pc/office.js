@@ -204,7 +204,7 @@
       wrap.scrollTo({ left: Math.max(0, left), behavior: smooth ? 'smooth' : 'auto' });
     }
     const ro = new ResizeObserver(fit); ro.observe(wrap);
-    function showFloor(f) { if (opts.mini) f = 0; curFloor = f; if (!opts.mini) try { localStorage.setItem('dnc-office-floor', String(f)); } catch (e) {} floors.forEach((x, i) => { x.el.hidden = i !== f; }); fit(); drawTabs(); }
+    function showFloor(f) { if (opts.mini) f = 0; curFloor = f; if (!opts.mini) try { localStorage.setItem('dnc-office-floor', String(f)); } catch (e) {} ensureFloor(f); ensureFloor(f - 1); ensureFloor(f + 1); floors.forEach((x, i) => { if (x.el) x.el.hidden = i !== f; }); fit(); drawTabs(); }
     function drawTabs() {                                // 층 탭 — 그 층에 있는 캐릭터 얼굴을 작게. 아직 못 연 층은 🔒
       const rooms = off ? off.rooms : [{ id: 'work', name: '업무방' }];
       tabs.replaceChildren();
@@ -228,7 +228,7 @@
         l.title = '일 1건 = 경험치 10 · 퀘스트 보상도 쌓인다'; tabs.append(l);
       }
     }
-    let off = null, level = 0, floors = [], timer = 0, slow = 0, nowT = 0, last = performance.now(), raf = 0, lastLv = 0, art = {};
+    let ensureFloor = () => {}, off = null, level = 0, floors = [], timer = 0, slow = 0, nowT = 0, last = performance.now(), raf = 0, lastLv = 0, art = {};
     const emo = (opts.emo && opts.emo()) || { chars: [] }, ONLY = new Set((emo.room_chars || []).map(c => c.id));
     const ORD = emo.office_order || [], at = c => { const i = ORD.indexOf(c.id); return i < 0 ? 99 : i; };   // 출근 순서 — 회사 단계마다 앞에서부터
     const chars = [...emo.chars, ...(emo.room_chars || [])].sort((a, b) => at(a) - at(b));   // 12-17 room_chars = 사무실에만 나오는 직원(이모티콘 고르는 창에는 없음)
@@ -347,7 +347,8 @@
       }
       const lv = off ? off.lv : 1, rooms = off ? off.rooms : [{ id: 'work', name: '업무방' }], n = Math.min(rooms.length, off ? off.floors || rooms.length : 1);   // 12-09 다시 Lv 마다 한 층(기업 성장, 사용자) — 12-06 엔 모든 층을 열어 뒀었다
       bldg.replaceChildren(); floors = [];
-      for (let f = 0; f < n; f++) {
+      const mk = f => {                                   // 12-21 층은 보거나 누가 들어갈 때 만든다(100층 건물 — 자리표시만 먼저 두고 그림·가구는 나중에)
+        if (floors[f] && !floors[f].stub) return;
         const r = rooms[f], fl = E('div', 'of-room r-' + r.id), box = E('div', 'of-box-in'), ra = ROOM_ART[r.id];
         const dy = ra && !ra.top ? Math.max(0, Math.ceil(-ra.y)) : 0;       // 방 그림은 벽이 높아 위로 넘친다 — 그만큼 층을 키운다
         const fw = ra && ra.top ? ra.w : BW, fh = ra && ra.top ? ra.h : BH;   // 12-05 넓은 층은 그림 크기 그대로
@@ -384,7 +385,7 @@
               floors[f].props.push({ el: c, kind: p.kind, f: '/emotes/rooms/' + p.f, f2: p.f2 ? '/emotes/rooms/' + p.f2 : '', at: [p.x + p.w / 2, p.y + p.h + 12], busy: null });
             }
           }
-          continue;
+          return;
         }
         box.append(shell(r.id));
         for (const p of PROPS[r.id] || []) {
@@ -397,9 +398,12 @@
           else { el = boxEl(p); el.style.zIndex = Math.round(kind === 'rug' ? 1 : z); }
           box.append(el);
         }
-      }
+      };
+      for (let f = 0; f < n; f++) floors[f] = { stub: true, room: rooms[f].id };
+      ensureFloor = f => { if (f >= 0 && f < n) mk(f); };
       for (const p of team) {
         if (p.floor >= n) { p.floor = 0; p.path = []; }
+        ensureFloor(p.floor);
         const nav = floors[p.floor].nav;
         if (p.art !== nav.art) { [p.gx, p.gy] = nav.door; p.path = []; p.pose = ''; p.zy = null; p.spot = null; p.until = 0; }   // 좌표 종류가 바뀐 층(그림이 나중에 왔을 때) — 엘리베이터 앞에서 다시
         const moved = p.art !== nav.art; p.art = nav.art;
@@ -415,6 +419,7 @@
       p.path = []; p.pose = ''; p.zy = null; p.spot = spot || null;
       p.hurry = !!p.key || floor !== p.floor;             // 12-09 일 받으러·다른 층으로 갈 땐 뛰고, 방 안에서 쉬러 갈 땐 천천히 걷는다
       if (floor !== p.floor) {                            // 12-09 문 앞 → 문 열림 → 안으로 → (다른 층) 문 열리고 걸어 나옴
+        ensureFloor(floor);
         const a = floors[p.floor], b = floors[floor];
         p.path.push({ route: a.nav.door });
         if (a.elev) p.path.push({ open: 1 }, { gx: a.nav.door[0], gy: a.nav.door[1] - 40 });
@@ -438,7 +443,7 @@
         p.path.shift(); p.el.classList.add('ride'); p.wait = nowT + (el0 ? 1.55 : 1.1);
         if (el0) { const f0 = floors[p.floor]; clearTimeout(f0.elevT); f0.elevT = setTimeout(() => el0.classList.remove('open'), 450); }   // 안으로 사라지면 문 닫힘
         setTimeout(() => {
-          p.floor = s.floor; const fl = floors[p.floor], el = p.el;
+          p.floor = s.floor; ensureFloor(s.floor); const fl = floors[p.floor], el = p.el;
           if (fl) { const d = fl.nav.door; [p.gx, p.gy] = fl.elev ? [d[0], d[1] - 40] : d; p.art = fl.nav.art; fl.box.append(el); put(p); if (fl.elev) openElev(fl, 1700); }
           setTimeout(() => el.classList.remove('ride'), fl && fl.elev ? 250 : 0);
         }, t);
@@ -560,7 +565,7 @@
       for (let tries = 0; ; tries++) {
         // 12-03 반쯤은 같은 방 안에서 다른 자리로(왔다 갔다), 나머지는 다른 층으로 놀러 간다
         const here = floors[p.floor] && (fs.includes(p.floor) || floors[p.floor].nav.top) && floors[p.floor].nav.spots && Math.random() < 0.5;   // 12-05 넓은 1층도 그 안에선 쉬지만, 다른 층으로 갈 땐 위층으로
-        const fi = here ? p.floor : pick(fs.length ? fs : [0]), room = floors[fi].room, nav = floors[fi].nav;
+        const fi = here ? p.floor : pick(fs.length ? fs : [0]); ensureFloor(fi); const room = floors[fi].room, nav = floors[fi].nav;
         const list = nav.spots || (nav.art ? [nav.door] : SPOTS[room]) || [[4, 3]];
         const last = tries >= 8;                                 // 여러 번 안 맞으면 규칙 없이(멈춰 서 있지 않게)
         const ok = q => last || (roomOk(q[4] || room) && !(alone && GROUP[q[4] || room]));
