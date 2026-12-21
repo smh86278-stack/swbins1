@@ -218,7 +218,7 @@
         if (many && Math.abs(i - curFloor) > 4 && i !== 0 && i !== floors.length - 1) { if (Math.abs(i - curFloor) === 5) tabs.append(E('span', 'of-tab gap', '…')); return; }
         const b = E('button', 'of-tab' + (i === curFloor ? ' on' : '')), who = E('span', 'who');
         b.append(E('b', '', (i + 1) + 'F'), E('span', '', ' ' + rooms[i].name));
-        for (const p of team) if (p.floor === i && p.el && !p.el.classList.contains('ride')) { const im = E('img'); im.src = src(p.c, p.face); im.alt = p.c.name; im.title = p.c.name; who.append(im); }
+        for (const p of team) if (p.floor === i && p.el && !p.el.classList.contains('ride')) { const im = E('img'); setSrc(im, src(p.c, p.face)); im.alt = p.c.name; im.title = p.c.name; who.append(im); }
         const names = team.filter(p => p.floor === i).map(p => p.c.name);
         b.title = (i + 1) + '층 ' + rooms[i].name + (names.length ? ' — ' + names.join(', ') : ' — 비어 있음') + (i < 10 ? ' (숫자 ' + ((i + 1) % 10) + ')' : '');
         b.append(who); b.onclick = () => showFloor(i); tabs.append(b);
@@ -246,7 +246,9 @@
     // 사무실 전용 직원은 표정이 7가지 — 나머지 이모티콘 이름은 가까운 표정으로
     const FACE7 = { hi: 'hi', laugh: 'laugh', sleepy: 'sleepy', surprised: 'surprised', thinking: 'thinking', sad: 'sad', cheer: 'cheer',
       congrats: 'laugh', heart: 'laugh', wow: 'surprised', question: 'thinking', seen: 'thinking', sorry: 'sad', please: 'sad', no: 'sad', important: 'cheer', angry: 'cheer', best: 'cheer' };
-    const src = (c, f) => '/emotes/' + c.id + '/' + (ONLY.has(c.id) ? FACE7[f] || 'hi' : f) + '.png';
+    const AID = c => c.base || c.id;                      // 12-21 색만 다른 직원(변형)은 원본 그림 폴더를 쓴다 — emotes.json 에 {id, name, base, hue, tone}
+    const vk = c => c.hue != null || c.tone ? '#h' + Math.round(c.hue || 0) + '_' + (c.tone || 0) : '';   // 그림 주소 꼬리표 — ready·clean 이 알아보고 한 번만 칠해 둔다
+    const src = (c, f) => '/emotes/' + AID(c) + '/' + (ONLY.has(AID(c)) ? FACE7[f] || 'hi' : f) + '.png' + vk(c);
     let BODY = {};                                        // 12-03 그림 방 전신 그림 — 캐릭터마다 있는 자세(room-<자세>.png)
     fetch('/emotes/room-sprites.json').then(r => r.ok ? r.json() : {}).then(j => { BODY = j || {}; for (const id in BODY) for (const k of BODY[id]) ready('/emotes/' + id + '/room-' + k + '.png'); }).catch(() => {});
     fetch('/emotes/props/props.json').then(r => r.ok ? r.json() : {}).then(j => { art = j || {}; if (floors.length) build(); }).catch(() => {});
@@ -265,12 +267,14 @@
     const CLEAN = new Map();                              // 사무실에선 스티커 흰 테두리를 깎는다(채팅 이모티콘은 그대로) — 그림마다 한 번
     function clean(url) {
       if (CLEAN.has(url)) return CLEAN.get(url);
+      const tm = TINT_RE.exec(url), from = tm ? url.slice(0, tm.index) : url;
       const pr = new Promise(res => {
         const im = new Image();
         im.onload = () => {
           try {
             const w = im.naturalWidth, h = im.naturalHeight, cv = document.createElement('canvas'); cv.width = w; cv.height = h;
             const cx = cv.getContext('2d'); cx.drawImage(im, 0, 0); const d = cx.getImageData(0, 0, w, h), a = d.data;
+            if (tm) tintPx(a, +tm[1], +tm[2]);
             const white = i => a[i + 3] > 0 && a[i] > 215 && a[i + 1] > 215 && a[i + 2] > 215 && Math.max(a[i], a[i + 1], a[i + 2]) - Math.min(a[i], a[i + 1], a[i + 2]) < 28;
             const clear = i => a[i + 3] < 60;
             for (let pass = 0; pass < 7; pass++) {               // 바깥(투명)에 닿은 흰 칸만 한 겹씩
@@ -285,7 +289,7 @@
             cx.putImageData(d, 0, 0); res(cv.toDataURL());
           } catch (e) { res(url); }
         };
-        im.onerror = () => res(url); im.src = url;
+        im.onerror = () => res(from); im.src = from;
       });
       CLEAN.set(url, pr); return pr;
     }
@@ -294,10 +298,10 @@
     const BODY_TEXT = { eat: '밥 먹는 중', drink: '물 마시는 중', talk: '회의 중', run: '달리는 중', workout: '운동 중', read: '책 읽는 중', sing: '노래 중', dance: '춤추는 중', sleep: '낮잠' };
     const BODY_ACT = { squat: 'workout', read: 'read', sip: 'drink', mash: 'dance', jump: 'wave', stretch: 'wave', wave: 'wave', sway: 'dance' };
     function bodyPose(p, mv, cls) {
-      const fl = floors[p.floor], have = BODY[p.c.id], ok = k => have.includes(k) ? k : '';
+      const fl = floors[p.floor], have = BODY[AID(p.c)], ok = k => have.includes(k) ? k : '';
       if (!have || !fl || !fl.nav.art) return '';
       if (mv) {                                                          // 12-10 방향마다 두 장(왼발·오른발) 번갈아 — 그림 있을 때만(사용자 「앞뒷 옆모습 걷는 모션」)
-        const side = p.hurry && ok('run') && !TALL.has(p.c.id) ? '' : 'walkside', diag = { dd: 'walkfdiag', ud: 'walkbdiag' }[p.dir];   // 12-11 대각선(비스듬한 앞·뒤) — 그림 없으면 옆모습
+        const side = p.hurry && ok('run') && !TALL.has(AID(p.c)) ? '' : 'walkside', diag = { dd: 'walkfdiag', ud: 'walkbdiag' }[p.dir];   // 12-11 대각선(비스듬한 앞·뒤) — 그림 없으면 옆모습
         let w = p.dir === 'down' ? 'walkfront' : p.dir === 'up' ? 'walkback' : diag && ok(diag + '1') && ok(diag + '2') ? diag : side;
         if (w && ok(w + '1') && ok(w + '2')) {                          // 12-18 걸음 주기 여러 장(디딤·내려앉음·엇갈림·올라섬 …) — 있는 만큼 돌리고, 한 걸음 시간은 그대로
           let n = 2; while (n < 12 && ok(w + (n + 1))) n++;
@@ -319,17 +323,47 @@
       }
       if (cls === 'play' && p.room === 'gym') return (v < 0.5 ? ok('run') : ok('workout')) || ok('workout') || ok('stand');
       const a = cls === 'play' ? { gym: 'workout', karaoke: 'sing' }[p.room] || 'dance' : cls === 'wiggle' && p.room === 'karaoke' ? 'sing' : BODY_ACT[cls];
-      if (SEATED_ART.has(p.c.id) && (a === 'drink' || a === 'read')) return ok('stand');   // 12-16 새 마시기·읽기는 앉은 그림 — 서 있을 땐 서기
+      if (SEATED_ART.has(AID(p.c)) && (a === 'drink' || a === 'read')) return ok('stand');   // 12-16 새 마시기·읽기는 앉은 그림 — 서 있을 땐 서기
       return (a && ok(a)) || ok('stand');
     }
     const READY = new Map();                              // 전신 그림 미리 받기 — 받고 풀어 둔 것만 화면에 넣는다
+    const setSrc = (im, u) => { if (TINT_RE.test(u)) clean(u).then(d => { im.src = d; }); else im.src = u; };   // 색 변형 직원은 칠한 그림으로
+    const TINT_RE = /#h(-?\d+)_(-?\d+)$/;
+    function tintPx(a, hue, tone) {                       // 살색(주황~살구) 범위는 두고 나머지 색상만 돌린다 · tone 은 밝기(-1 어둡게 · 1 밝게) — 동물은 잘 되고 사람은 머리·신발 위주(옷이 회색·살색 계열이면 안 변함)
+      for (let i = 0; i < a.length; i += 4) {
+        if (a[i + 3] === 0) continue;
+        const r = a[i] / 255, g = a[i + 1] / 255, b = a[i + 2] / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+        const s = mx === 0 ? 0 : d / mx;
+        if (s <= 0.18 || mx <= 0.12) continue;
+        let h = d === 0 ? 0 : mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h *= 60;
+        if (h >= 8 && h <= 42 && s < 0.62 && mx > 0.55) continue;
+        h = (h + hue + 360) % 360; const v = Math.min(1, mx * (1 + 0.18 * tone)), c = v * s, x = c * (1 - Math.abs((h / 60) % 2 - 1)), m = v - c, k = Math.floor(h / 60) % 6;
+        const R = [c, x, 0, 0, x, c][k], G = [x, c, c, x, 0, 0][k], B = [0, 0, x, c, c, x][k];
+        a[i] = (R + m) * 255; a[i + 1] = (G + m) * 255; a[i + 2] = (B + m) * 255;
+      }
+    }
+    function tinted(url, hue, tone) {                     // 원본 그림을 받아 칠한 그림(Image)을 돌려준다 — 칠하기가 안 되면 원본 그대로
+      return new Promise(res => {
+        const im = new Image();
+        im.onload = () => {
+          try {
+            const w = im.naturalWidth, h = im.naturalHeight, cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+            const cx = cv.getContext('2d'); cx.drawImage(im, 0, 0); const d = cx.getImageData(0, 0, w, h); tintPx(d.data, hue, tone); cx.putImageData(d, 0, 0);
+            const o = new Image(); o.onload = () => res(o); o.onerror = () => res(im); o.src = cv.toDataURL();
+          } catch (e) { res(im); }
+        };
+        im.onerror = () => res(im); im.src = url;
+      });
+    }
     function ready(u) {
+      const tm = TINT_RE.exec(u);
+      if (tm && !READY.has(u)) READY.set(u, tinted(u.slice(0, tm.index), +tm[1], +tm[2]));
       if (!READY.has(u)) { const im = new Image(); im.src = u; READY.set(u, (im.decode ? im.decode() : Promise.resolve()).catch(() => {}).then(() => im)); }
       return READY.get(u);
     }
     function setBody(p, b, f, keep) {
-      const u = '/emotes/' + p.c.id + '/room-' + b + '.png';
-      if (p.want !== u) { p.want = u; ready(u).then(() => { if (p.want === u) p.im.src = u; }); }   // 12-09 다 받은 뒤에 바꾼다 — 바로 넣으면 받는 동안 빈 칸(투명)으로 보였다(사용자)
+      const u = '/emotes/' + AID(p.c) + '/room-' + b + '.png' + vk(p.c);
+      if (p.want !== u) { p.want = u; ready(u).then(im => { if (p.want === u) p.im.src = im && im.src || u; }); }   // 12-09 다 받은 뒤에 바꾼다 — 바로 넣으면 받는 동안 빈 칸(투명)으로 보였다(사용자)
       if (p.face !== f || !p.bubOn) { p.face = f; p.bubOn = true; p.bubUntil = nowT + 2.6; const v = src(p.c, f); p.bubWant = v; clean(v).then(d => { if (p.bubWant === v) p.bub.src = d; }); }
       p.bub.classList.toggle('on', keep || nowT < p.bubUntil);
     }
@@ -337,7 +371,7 @@
       const nav = floors[p.floor] ? floors[p.floor].nav : gridNav(), [x, y, z] = nav.screen(p.gx, p.gy), el = p.el;
       el.style.left = x.toFixed(1) + 'px'; el.style.top = y.toFixed(1) + 'px';
       el.style.zIndex = p.zy != null && !moving(p) ? nav.screen(p.gx, p.zy)[2] : z;
-      const sz = Math.round(58 * nav.scale * (nav.rpg ? CH_SIZE[p.c.id] || 1 : 1)) + 'px'; if (el.style.width !== sz) { el.style.width = sz; el.style.height = sz; }
+      const sz = Math.round(58 * nav.scale * (nav.rpg ? CH_SIZE[AID(p.c)] || 1 : 1)) + 'px'; if (el.style.width !== sz) { el.style.width = sz; el.style.height = sz; }
     }
 
     function build() {                                    // 층 다시 그리기 — Lv 이나 가구 그림이 바뀔 때만
@@ -525,7 +559,7 @@
       card.hidden = !follow; if (!follow) return;
       const p = follow, st = (off && off.pets[p.c.id]) || { lv: 1, today: 0 }, key = [p.face, doing(p), p.key, st.lv, st.today, p.floor].join('|');
       if (card.dataset.k === key) return; card.dataset.k = key;
-      const im = E('img'); im.src = src(p.c, p.face); im.alt = '';
+      const im = E('img'); setSrc(im, src(p.c, p.face)); im.alt = '';
       const tx = E('div', 'ct'); tx.append(E('b', '', p.c.name), E('small', '', ' Lv ' + st.lv + ' · 오늘 ' + st.today + '건 · ' + (p.floor + 1) + '층'), E('div', 'cd', doing(p)));
       const bt = E('div', 'cb');
       if (p.key && !isSess(p.key) && opts.open) { const o = E('button', 'iconbtn', '대화 열기'); o.onclick = () => opts.open(p.key); bt.append(o); }
@@ -647,7 +681,7 @@
           }
         } else if (mv) p.act = null;
         const bp = bodyPose(p, mv, cls); p.bp = bp;
-        p.el.classList.toggle('body', !!bp); p.el.classList.toggle('tall', !!bp && TALL.has(p.c.id));
+        p.el.classList.toggle('body', !!bp); p.el.classList.toggle('tall', !!bp && TALL.has(AID(p.c)));
         if (bp === 'type') p.el.classList.remove('flip');                 // 모니터는 늘 오른쪽 위(밑그림 방은 책상 방향이 같다)
         if (bp) setBody(p, bp, face, fx === '?' || p.event); else { p.bubOn = false; setFace(p, face); }
         p.el.dataset.s = cls; p.el.dataset.p = mv ? '' : p.pose || ''; p.fx.textContent = fx;
@@ -767,7 +801,7 @@
       const tm = E('div', 'of-team');
       for (const p of team) {
         const r = E('button', 'of-mem'), im = E('img'), st = off.pets[p.c.id] || { lv: 1, today: 0 };
-        im.src = src(p.c, p.face || 'hi'); im.alt = ''; im.onerror = () => { im.onerror = null; im.src = src(p.c, 'hi'); };   // 12-06 물 마시는 중 등에서 얼굴이 비던 것
+        setSrc(im, src(p.c, p.face || 'hi')); im.alt = ''; im.onerror = () => { im.onerror = null; setSrc(im, src(p.c, 'hi')); };   // 12-06 물 마시는 중 등에서 얼굴이 비던 것
         const tx = E('div', 'mt'); p.md = E('div', 'md', doing(p)); tx.append(E('b', '', p.c.name + ' '), E('small', '', 'Lv ' + st.lv + ' · 오늘 ' + st.today + '건'), p.md);
         if (p === follow) r.classList.add('sel');
         r.title = '누르면 ' + p.c.name + ' 따라가기' + (p.key ? ' · 두 번 누르면 그 대화' : '');
@@ -781,7 +815,7 @@
       const rc = E('div', 'of-recent');
       for (const x of off.recent) {
         const r = E('button', x.ok ? '' : 'err'), ch = chars.find(c => c.id === x.pet);
-        if (ch) { const im = E('img'); im.src = src(ch, x.ok ? 'done' : 'sad'); r.append(im); }
+        if (ch) { const im = E('img'); setSrc(im, src(ch, x.ok ? 'done' : 'sad')); r.append(im); }
         r.append(E('span', '', x.title || '(제목 없음)')); r.onclick = () => opts.open && opts.open(x.key);
         rc.append(r);
       }
