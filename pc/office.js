@@ -664,7 +664,7 @@
       for (const d of crowdDef) {
         if (d.home !== f) continue;
         const p = { c: d, i: d.k, floor: f, gx: 0, gy: 0, path: [], wait: 0, zy: null, spot: null, pose: '', art: nav.art, el: null, key: null, role: null, face: 'hi', until: nowT + rnd(0.5, 9), crowd: true };
-        petEl(p); p.bub.hidden = true; p.el.onclick = e => { e.stopPropagation(); select(p); }; p.el.ondblclick = null; p.el.title = d.name;   // 누르면 따라가기·카드(이름·층)
+        petEl(p); p.bub.hidden = true; p.el.onclick = e => { e.stopPropagation(); select(p); }; p.el.ondblclick = null; p.el.title = d.name; p.el.classList.add('crowd');   // 누르면 따라가기·카드(이름·층)
         const sp = spots.length ? pick(spots) : [nav.door[0], nav.door[1]]; [p.gx, p.gy] = [sp[0], sp[1]]; if (spots.length) { p.spot = sp; p.pose = sp[2] || ''; p.zy = sp[3] != null ? sp[3] : null; }
         fl.box.append(p.el); put(p); crowdLive.push(p);
       }

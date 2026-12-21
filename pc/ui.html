@@ -197,6 +197,9 @@ aside{display:flex;flex-direction:column;min-height:0;border-right:1px solid var
 .of-pet:not(.walk)[data-s=""][data-p=sit] img:not(.of-bub){animation:ofsitsway 4.6s ease-in-out infinite;animation-delay:calc(var(--ph,0) * -1s)}
 .of-pet.walk img:not(.of-bub){animation:ofstep calc(.46s / var(--spd,1)) ease-in-out infinite;animation-delay:calc(var(--ph,0) * -.1s)}
 .of-pet.walk::before{animation:ofshadow calc(.46s / var(--spd,1)) ease-in-out infinite;animation-delay:calc(var(--ph,0) * -.1s)}
+/* 12-21 주민(990명) — 서 있을 땐 숨쉬기·그림자 블러를 빼서 모바일에서도 가볍게(걸을 땐 그대로) */
+.of-pet.crowd:not(.walk) img:not(.of-bub){animation:none!important}
+.of-pet.crowd::before{filter:none;background:rgba(0,0,0,.22)}
 .of-pet[data-s=type] img:not(.of-bub){animation:oftype2 calc(.7s / var(--spd,1)) ease-in-out infinite;animation-delay:calc(var(--ph,0) * -1s)}
 .of-pet[data-s=nap] img:not(.of-bub){animation:ofnap2 3.6s ease-in-out infinite;animation-delay:calc(var(--ph,0) * -1s)}
 .of-pet[data-s=wave] img:not(.of-bub){animation:ofwave .9s ease-in-out infinite}
