@@ -575,7 +575,7 @@
       const p = follow, st = (off && off.pets[p.c.id]) || { lv: 1, today: 0 }, key = [p.face, doing(p), p.key, st.lv, st.today, p.floor].join('|');
       if (card.dataset.k === key) return; card.dataset.k = key;
       const im = E('img'); setSrc(im, src(p.c, p.face)); im.alt = '';
-      const tx = E('div', 'ct'); tx.append(E('b', '', p.c.name), E('small', '', ' Lv ' + st.lv + ' · 오늘 ' + st.today + '건 · ' + (p.floor + 1) + '층'), E('div', 'cd', doing(p)));
+      const tx = E('div', 'ct'); tx.append(E('b', '', p.c.name), E('small', '', p.crowd ? ' 주민 · ' + (p.floor + 1) + '층 ' + ((off && off.rooms[p.floor]) || {}).name : ' Lv ' + st.lv + ' · 오늘 ' + st.today + '건 · ' + (p.floor + 1) + '층'), E('div', 'cd', doing(p)));
       const bt = E('div', 'cb');
       if (p.key && !isSess(p.key) && opts.open) { const o = E('button', 'iconbtn', '대화 열기'); o.onclick = () => opts.open(p.key); bt.append(o); }
       const x = E('button', 'iconbtn', '그만 따라가기'); x.onclick = () => select(p); bt.append(x);
@@ -658,12 +658,13 @@
       if (crowdFloor === f) return;
       for (const p of crowdLive) if (p.el) p.el.remove();
       crowdLive = []; crowdFloor = f;
+      if (follow && follow.crowd) { follow = null; drawCard(); }   // 따라가던 주민은 그 층을 떠나면 놓는다
       const fl = floors[f]; if (!crowdDef.length || opts.mini || !fl || fl.stub || !fl.nav) return;
       const nav = fl.nav, spots = nav.spots || [];
       for (const d of crowdDef) {
         if (d.home !== f) continue;
-        const p = { c: d, i: d.k, floor: f, gx: 0, gy: 0, path: [], wait: 0, zy: null, spot: null, pose: '', art: nav.art, el: null, key: null, role: null, until: nowT + rnd(0.5, 9), crowd: true };
-        petEl(p); p.bub.hidden = true; p.el.onclick = e => e.stopPropagation(); p.el.ondblclick = null; p.el.title = d.name;
+        const p = { c: d, i: d.k, floor: f, gx: 0, gy: 0, path: [], wait: 0, zy: null, spot: null, pose: '', art: nav.art, el: null, key: null, role: null, face: 'hi', until: nowT + rnd(0.5, 9), crowd: true };
+        petEl(p); p.bub.hidden = true; p.el.onclick = e => { e.stopPropagation(); select(p); }; p.el.ondblclick = null; p.el.title = d.name;   // 누르면 따라가기·카드(이름·층)
         const sp = spots.length ? pick(spots) : [nav.door[0], nav.door[1]]; [p.gx, p.gy] = [sp[0], sp[1]]; if (spots.length) { p.spot = sp; p.pose = sp[2] || ''; p.zy = sp[3] != null ? sp[3] : null; }
         fl.box.append(p.el); put(p); crowdLive.push(p);
       }
@@ -675,7 +676,7 @@
         stepPath(p, dt);
         const mv = moving(p), wk = mv && nowT >= p.wait;
         p.el.classList.toggle('walk', wk); p.el.dataset.d = wk ? p.dir || 'side' : '';
-        const bp = bodyPose(p, mv, ''); p.el.classList.toggle('body', !!bp); p.el.classList.toggle('tall', !!bp && TALL.has(AID(p.c)));
+        const bp = bodyPose(p, mv, ''); p.bp = bp; p.el.classList.toggle('body', !!bp); p.el.classList.toggle('tall', !!bp && TALL.has(AID(p.c)));
         if (bp) { const u = '/emotes/' + AID(p.c) + '/room-' + bp + '.png' + vk(p.c); if (p.want !== u) { p.want = u; ready(u).then(im => { if (p.want === u) p.im.src = im && im.src || u; }); } }
       }
     }
