@@ -239,7 +239,7 @@
       const HN = { 30: '주황', 60: '노란', 90: '연두', 120: '초록', 150: '청록', 180: '하늘', 210: '파란', 240: '남색', 270: '보라', 300: '자주', 330: '분홍' }, nm = id => (chars.find(c => c.id === id) || {}).name || id;
       for (let k = 0; k < (CR.count || 0); k++) {
         const base = B[k % B.length], hue = H[Math.floor(k / B.length) % H.length], tone = T[Math.floor(k / (B.length * H.length)) % T.length];
-        crowdDef.push({ id: 'cr' + k, name: (tone < 0 ? '짙은 ' : tone > 0 ? '옅은 ' : '') + (HN[hue] || hue + '°') + ' ' + nm(base) + ' ' + (k + 1), base, hue, tone, home: f1 - 1 + k % nf, k });
+        crowdDef.push({ id: 'cr' + k, name: (tone < 0 ? '짙은 ' : tone > 0 ? '옅은 ' : '') + (HN[hue] || hue + '°') + ' ' + nm(base) + ' ' + (k + 1), base, hue, tone, gray: (CR.humans || []).includes(base) ? 1 : 0, home: f1 - 1 + k % nf, k });
       }
     }
     let crowdLive = [], crowdFloor = -1;
@@ -258,7 +258,7 @@
     const FACE7 = { hi: 'hi', laugh: 'laugh', sleepy: 'sleepy', surprised: 'surprised', thinking: 'thinking', sad: 'sad', cheer: 'cheer',
       congrats: 'laugh', heart: 'laugh', wow: 'surprised', question: 'thinking', seen: 'thinking', sorry: 'sad', please: 'sad', no: 'sad', important: 'cheer', angry: 'cheer', best: 'cheer' };
     const AID = c => c.base || c.id;                      // 12-21 색만 다른 직원(변형)은 원본 그림 폴더를 쓴다 — emotes.json 에 {id, name, base, hue, tone}
-    const vk = c => c.hue != null || c.tone ? '#h' + Math.round(c.hue || 0) + '_' + (c.tone || 0) : '';   // 그림 주소 꼬리표 — ready·clean 이 알아보고 한 번만 칠해 둔다
+    const vk = c => c.hue != null || c.tone ? '#h' + Math.round(c.hue || 0) + '_' + (c.tone || 0) + (c.gray ? '_1' : '') : '';   // 그림 주소 꼬리표 — ready·clean 이 알아보고 한 번만 칠해 둔다
     const src = (c, f) => '/emotes/' + AID(c) + '/' + (ONLY.has(AID(c)) ? FACE7[f] || 'hi' : f) + '.png' + vk(c);
     let BODY = {};                                        // 12-03 그림 방 전신 그림 — 캐릭터마다 있는 자세(room-<자세>.png)
     fetch('/emotes/room-sprites.json').then(r => r.ok ? r.json() : {}).then(j => { BODY = j || {}; for (const id in BODY) for (const k of BODY[id]) ready('/emotes/' + id + '/room-' + k + '.png'); }).catch(() => {});
@@ -285,7 +285,7 @@
           try {
             const w = im.naturalWidth, h = im.naturalHeight, cv = document.createElement('canvas'); cv.width = w; cv.height = h;
             const cx = cv.getContext('2d'); cx.drawImage(im, 0, 0); const d = cx.getImageData(0, 0, w, h), a = d.data;
-            if (tm) tintPx(a, +tm[1], +tm[2]);
+            if (tm) tintPx(a, +tm[1], +tm[2], +tm[3] || 0);
             const white = i => a[i + 3] > 0 && a[i] > 215 && a[i + 1] > 215 && a[i + 2] > 215 && Math.max(a[i], a[i + 1], a[i + 2]) - Math.min(a[i], a[i + 1], a[i + 2]) < 28;
             const clear = i => a[i + 3] < 60;
             for (let pass = 0; pass < 7; pass++) {               // 바깥(투명)에 닿은 흰 칸만 한 겹씩
@@ -339,27 +339,31 @@
     }
     const READY = new Map();                              // 전신 그림 미리 받기 — 받고 풀어 둔 것만 화면에 넣는다
     const setSrc = (im, u) => { if (TINT_RE.test(u)) clean(u).then(d => { im.src = d; }); else im.src = u; };   // 색 변형 직원은 칠한 그림으로
-    const TINT_RE = /#h(-?\d+)_(-?\d+)$/;
-    function tintPx(a, hue, tone) {                       // 살색(주황~살구) 범위는 두고 나머지 색상만 돌린다 · tone 은 밝기(-1 어둡게 · 1 밝게) — 동물은 잘 되고 사람은 머리·신발 위주(옷이 회색·살색 계열이면 안 변함)
+    const TINT_RE = /#h(-?\d+)_(-?\d+)(?:_(\d))?$/;
+    function tintPx(a, hue, tone, gray) {                 // 살색(주황~살구) 범위는 두고 나머지 색상만 돌린다 · tone 은 밝기(-1 어둡게 · 1 밝게) · gray(사람) 는 회색·남색처럼 채도 낮은 옷·머리도 그 색으로 물들인다(동물은 안 함)
       for (let i = 0; i < a.length; i += 4) {
         if (a[i + 3] === 0) continue;
         const r = a[i] / 255, g = a[i + 1] / 255, b = a[i + 2] / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
-        const s = mx === 0 ? 0 : d / mx;
-        if (s <= 0.18 || mx <= 0.12) continue;
+        if (mx <= 0.12) continue;
+        const s = d / mx;
         let h = d === 0 ? 0 : mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h *= 60;
-        if (h >= 8 && h <= 42 && s < 0.62 && mx > 0.55) continue;
-        h = (h + hue + 360) % 360; const v = Math.min(1, mx * (1 + 0.18 * tone)), c = v * s, x = c * (1 - Math.abs((h / 60) % 2 - 1)), m = v - c, k = Math.floor(h / 60) % 6;
+        if (h >= 8 && h <= 42 && s > 0.18 && s < 0.62 && mx > 0.55) continue;
+        let s2 = s;
+        if (gray && s < 0.34 && mx > 0.14 && mx < 0.9) { h = hue; s2 = Math.max(s, 0.5 * Math.min(1, (0.34 - s) / 0.16)); }
+        else if (s <= 0.18) continue;
+        else h = (h + hue + 360) % 360;
+        const v = Math.min(1, mx * (1 + 0.18 * tone)), c = v * s2, x = c * (1 - Math.abs((h / 60) % 2 - 1)), m = v - c, k = Math.floor(h / 60) % 6;
         const R = [c, x, 0, 0, x, c][k], G = [x, c, c, x, 0, 0][k], B = [0, 0, x, c, c, x][k];
         a[i] = (R + m) * 255; a[i + 1] = (G + m) * 255; a[i + 2] = (B + m) * 255;
       }
     }
-    function tinted(url, hue, tone) {                     // 원본 그림을 받아 칠한 그림(Image)을 돌려준다 — 칠하기가 안 되면 원본 그대로
+    function tinted(url, hue, tone, gray) {                     // 원본 그림을 받아 칠한 그림(Image)을 돌려준다 — 칠하기가 안 되면 원본 그대로
       return new Promise(res => {
         const im = new Image();
         im.onload = () => {
           try {
             const w = im.naturalWidth, h = im.naturalHeight, cv = document.createElement('canvas'); cv.width = w; cv.height = h;
-            const cx = cv.getContext('2d'); cx.drawImage(im, 0, 0); const d = cx.getImageData(0, 0, w, h); tintPx(d.data, hue, tone); cx.putImageData(d, 0, 0);
+            const cx = cv.getContext('2d'); cx.drawImage(im, 0, 0); const d = cx.getImageData(0, 0, w, h); tintPx(d.data, hue, tone, gray); cx.putImageData(d, 0, 0);
             const o = new Image(); o.onload = () => res(o); o.onerror = () => res(im); o.src = cv.toDataURL();
           } catch (e) { res(im); }
         };
@@ -368,7 +372,7 @@
     }
     function ready(u) {
       const tm = TINT_RE.exec(u);
-      if (tm && !READY.has(u)) READY.set(u, tinted(u.slice(0, tm.index), +tm[1], +tm[2]));
+      if (tm && !READY.has(u)) READY.set(u, tinted(u.slice(0, tm.index), +tm[1], +tm[2], +tm[3] || 0));
       if (!READY.has(u)) { const im = new Image(); im.src = u; READY.set(u, (im.decode ? im.decode() : Promise.resolve()).catch(() => {}).then(() => im)); }
       return READY.get(u);
     }
