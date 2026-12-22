@@ -1495,7 +1495,7 @@ const OF_ST = { '보내는 중': 'sent', '전송됨': 'sent', '일하는 중': '
 const OF_ROOMS = [['work', '업무방'], ['pantry', '탕비실'], ['lounge', '휴게실'], ['arcade', '오락실'], ['garden', '옥상 정원'],
   ['meeting', '회의실'], ['nap', '낮잠방'], ['karaoke', '노래방'], ['gym', '헬스장'], ['library', '서재']];
 const OF_QUESTS = [['q3', '오늘 일 3건 끝내기', 20], ['q10', '오늘 일 10건 끝내기', 50], ['clean', '오류 없이 5건', 20], ['empty', '답할 것 비우기', 10]];
-const OF_STAGES = [[1, '소기업', 4], [4, '중소기업', 5], [8, '중견기업', 6], [15, '대기업', 99]];   // 12-09 = chat.py OFFICE_STAGES(레벨업 = 기업 성장)
+const OF_STAGES = [[1, '소기업', 4], [4, '중소기업', 7], [8, '중견기업', 11], [15, '대기업', 99]];   // 12-09 = chat.py OFFICE_STAGES(레벨업 = 기업 성장)
 function ofStage(lv) {
   let i = 0; OF_STAGES.forEach((s, k) => { if (lv >= s[0]) i = k; });
   const n = OF_STAGES[i + 1];
