@@ -51,6 +51,14 @@ class Progress(unittest.TestCase):
         self.assertEqual(steps[2]["result"], "x")
         self.assertEqual(steps[3]["detail"], "✓ a\n▶ b")
 
+    def test_read_files(self):
+        """12-11 칸반 카드 「파일」 — Read 만 읽은 파일로, 처음 순서·횟수"""
+        self.assertEqual(chat.read_file("Read", {"file_path": "C:/a.py"}), "C:/a.py")
+        self.assertIsNone(chat.read_file("Edit", {"file_path": "C:/a.py"}))
+        self.assertIsNone(chat.read_file("Read", "x"))
+        steps = [{"read": "b.py"}, {"read": None}, {"read": "a.py"}, {"read": "b.py"}]
+        self.assertEqual(chat.read_files(steps), [{"path": "b.py", "n": 2}, {"path": "a.py", "n": 1}])
+
     def test_detail_edit_and_clip(self):
         self.assertEqual(chat.tool_detail("Edit", {"file_path": "a.py", "old_string": "x = 1", "new_string": "x = 2\ny = 3"}),
                          "a.py\n- x = 1\n+ x = 2\n+ y = 3")
@@ -284,6 +292,35 @@ class LocalMarks(unittest.TestCase):
         self.assertEqual((t["title"], t["title0"]), ("새 이름", "끝난 일"))
         self.assertEqual(chat.rename_thread("T1", "")["title"], "끝난 일")
         self.assertNotIn("title0", next(x for x in chat.BOX.threads() if x["key"] == "T1"))
+
+    def test_held_edit(self):
+        """예약·맡아 둔 말 — 고치기(글·시각), 취소하고 되돌리기."""
+        self.addCleanup(setattr, chat, "HELD_PATH", chat.HELD_PATH)
+        chat.HELD_PATH = os.path.join(self.tmp, "held.json")
+        now, long = time.time(), "가" * 900
+        chat.save_held({"new:a": [{"id": "a", "ts": now, "until": now + 600, "sched": True, "data": {"text": long, "folder": "web"}}],
+                        "T1": [{"id": "b", "ts": now, "data": {"text": "둘"}}, {"id": "c", "ts": now, "data": {"text": "셋"}, "say": True}]})
+        act = lambda k, i, **d: chat.hold_action(dict(d, key=k, id=i))
+        self.assertEqual(act("new:a", "a", get=True)["text"], long)          # 목록에는 400자까지만 — 고칠 때는 전문
+        act("new:a", "a", text="바꾼 글", at=now + 900)
+        x = chat.load_held()["new:a"][0]
+        self.assertEqual((x["data"], x["until"]), ({"text": "바꾼 글", "folder": "web"}, now + 900))
+        for bad in ({"text": "  "}, {"at": now - 5}, {"at": now + 40 * 86400}):
+            with self.assertRaises(ValueError):
+                act("new:a", "a", **bad)
+        with self.assertRaises(ValueError):
+            act("T1", "b", at=now + 60)                                      # 예약이 아닌 말에는 시각이 없다
+        with self.assertRaises(ValueError):
+            act("T1", "c", text="늦음")                                       # 이미 전하는 중
+        self.assertEqual(chat.load_held()["new:a"][0]["data"]["text"], "바꾼 글")
+        act("T1", "b"); act("new:a", "a")
+        self.assertNotIn("new:a", chat.load_held())
+        act("T1", "b", undo=True); act("new:a", "a", undo=True)
+        h = chat.load_held()
+        self.assertEqual([x["id"] for x in h["T1"]], ["b", "c"])
+        self.assertEqual(h["new:a"][0]["until"], now + 900)
+        with self.assertRaises(ValueError):
+            act("new:a", "a", undo=True)                                     # 두 번 되돌려 두 통이 되지 않게
 
 
 class SendFiles(unittest.TestCase):

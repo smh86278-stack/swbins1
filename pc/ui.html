@@ -1447,6 +1447,7 @@ function ctxMenu(x, y, items) {
   ctxClose();
   const back = document.activeElement, m = el('div', 'ctxm'); m.setAttribute('role', 'menu');
   for (const it of items) {
+    if (it === 0) continue;                                // 지금은 해당 없는 줄
     if (!it) { m.append(el('hr')); continue; }
     const [name, fn, o = {}] = it, b = el('button', o.bad ? 'bad' : ''); b.setAttribute('role', 'menuitem'); b.append(el('span', '', name)); if (o.key) b.append(el('small', '', o.key));
     b.onclick = e => { e.stopPropagation(); ctxClose(); fn(); }; m.append(b);
@@ -1522,7 +1523,6 @@ async function deleteThreads(keys) {                       // 메일은 그대�
   const live = rest.filter(t => ['queued', 'running'].includes(t.status)), held = rest.filter(t => (t.held || []).length), why = [];   // 보통은 묻지 않는다 — 목록에서 빼도 계속 벌어지는 일이 있을 때만
   if (live.length) why.push('· 일하는 중인 대화 ' + live.length + '개 — 지워도 일은 계속되고, 답은 목록에 안 보입니다');
   if (held.length) why.push('· 보내려고 맡아 둔 말이 있는 대화 ' + held.length + '개 — 그 말은 그대로 보내집니다');
-  if (plan.length) why.push('· 아직 안 보낸 예약 ' + plan.length + '개 — 보내지 않고 취소합니다(되돌릴 수 없음)');
   if (why.length && !confirm((ts.length > 1 ? ts.length + '개를' : '「' + ts[0].title + '」 대화를') + ' 지울까요?\n\n' + why.join('\n'))) return;
   const ks = rest.map(t => t.key), all = ts.map(t => t.key);
   try {
@@ -1532,7 +1532,7 @@ async function deleteThreads(keys) {                       // 메일은 그대�
   state.threads = state.threads.filter(t => !all.includes(t.key)); picked.clear(); pickOn = false; pickLast = null;
   if (all.includes(sel)) showNew(); else drawList();
   const msg = (ts.length > 1 ? '대화 ' + ts.length + '개를' : '「' + (ts[0].title.length > 24 ? ts[0].title.slice(0, 24) + '…' : ts[0].title) + '」 대화를') + ' 지웠습니다';
-  if (ks.length) toastUndo(msg, async () => { await api('/api/hide', { keys: ks, undo: true }); toast('되살렸습니다'); poll(true); }); else toast(msg);
+  toastUndo(!ks.length ? '예약을 취소했습니다' : msg, async () => { if (ks.length) await api('/api/hide', { keys: ks, undo: true }); for (const t of plan) for (const h of t.held || []) await api('/api/held', { key: t.key, id: h.id, undo: true }); toast('되살렸습니다'); poll(true); });
   poll();
 }
 async function archiveThreads(keys, on) {
@@ -1562,7 +1562,7 @@ function itemMenu(t, x, y) {
   if (pickOn && picked.size > 1 && picked.has(t.key)) return ctxMenu(x, y, [[picked.size + '개 보관', () => archiveThreads([...picked], true)], [picked.size + '개 지우기', () => deleteThreads([...picked]), { bad: true, key: 'Delete' }], null, ['고르기 그만', pickEnd, { key: 'Esc' }]]);
   const plan = t.status === 'scheduled', urg = async on => { try { await api('/api/urgent', { key: t.key, on }); poll(true); } catch (e) { toast(e.message); } };
   ctxMenu(x, y, [['열기', () => openThread(t.key), { key: 'Enter' }]].concat(plan ? [] : [['이름 바꾸기', () => renameThread(t.key), { key: 'F2' }], [t.urgent ? '급건 표시 빼기' : '급건으로 표시', () => urg(!t.urgent)], [t.archived ? '보관 풀기' : '보관', () => archiveThreads([t.key], !t.archived)]],
-    [['여러 개 고르기', () => pickOne(t.key), { key: 'Ctrl+누르기' }], null, [plan ? '예약 취소' : '지우기', () => deleteThreads([t.key]), { bad: true, key: 'Delete' }], ['지운 대화 보기', hiddenShow]]));
+    [['여러 개 고르기', () => pickOne(t.key), { key: 'Ctrl+누르기' }], null, plan && t.held && t.held[0] ? ['예약 고치기', () => heldEdit(t.key, t.held[0].id)] : 0, [plan ? '예약 취소' : '지우기', () => deleteThreads([t.key]), { bad: true, key: 'Delete' }], ['지운 대화 보기', hiddenShow]]));
 }
 document.addEventListener('keydown', e => {
   if (e.isComposing || e.altKey || document.querySelector('dialog[open],.ctxm')) return;
@@ -2160,16 +2160,31 @@ function heldRow(t, h, i, n) {
   if (i > 0) act('↑', '한 칸 앞으로', { move: -1 });
   if (i < n - 1) act('↓', '한 칸 뒤로', { move: 1 });
   if (!(i === 0 && h.go)) act('지금 끼워 넣기', '맨 앞으로 옮기고, 하던 일이 있으면 멈추게 한 뒤 이 말을 먼저 보냅니다', { jump: true }, r => r.stopped ? '하던 일을 멈추게 했습니다 — 멈추면 이 말을 먼저 보냅니다' : '맨 앞으로 옮겼습니다');
-  act('취소', '맡아 둔 이 말을 보내지 않습니다', {}, '대기 중인 말을 지웠습니다');
+  heldEdits(t, h, meta, '맡아 둔 이 말을 보내지 않습니다', '대기 중인 말을 지웠습니다');
   row.append(b, meta); return row;
 }
-/* ⏰ 예약한 말 — 그 시각에 보낸다 · 지금 보내기 · 취소 */
+/* 맡아 둔 말·예약에 붙는 「고치기」「취소」 — 취소는 되돌릴 수 있다 */
+function heldEdits(t, h, meta, why, msg) {
+  const ed = el('button', '', '고치기'), no = el('button', '', '취소'); ed.title = h.sched ? '보낼 말과 시각을 고칩니다' : '보낼 말을 고칩니다'; no.title = why;
+  ed.onclick = () => heldEdit(t.key, h.id);
+  no.onclick = async () => { try { await api('/api/held', { key: t.key, id: h.id }); toastUndo(msg, async () => { await api('/api/held', { key: t.key, id: h.id, undo: true }); toast('되돌렸습니다'); poll(true); }); poll(true); } catch (e) { toast(e.message); } };
+  if (!h.say) meta.append(ed); meta.append(no);
+}
+async function heldEdit(key, id) {
+  try {
+    const w = await api('/api/held', { key, id, get: true }), v = w.sched ? await askWhen('', w) : await askText('보낼 말 고치기 — Ctrl+Enter 로 저장', w.text, true); if (v == null) return;
+    const now = w.sched ? { text: v.text, at: v.at } : { text: v }, was = w.sched ? { text: w.text, at: w.until } : { text: w.text };
+    await api('/api/held', Object.assign({ key, id }, now)); poll(true);
+    toastUndo(w.sched ? '고쳤습니다 — ⏰ ' + hm(v.at) + ' 에 보냅니다' : '고쳤습니다', async () => { await api('/api/held', Object.assign({ key, id }, was)); poll(true); });
+  } catch (e) { toast(e.message); }
+}
+/* ⏰ 예약한 말 — 그 시각에 보낸다 · 지금 보내기 · 고치기 · 취소 */
 function schedRow(t, h) {
   const row = el('div', 'row me held'), b = el('div', 'bubble', h.text || '(빈 메시지)'), meta = el('div', 'meta', '⏰ ' + hm(h.until) + ' 에 보냄' + (t.no ? '' : ' — 새 대화로'));
   const act = (label, title, body, msg, ask) => { const x = el('button', '', label); x.title = title; x.onclick = async () => { if (ask && !confirm(ask)) return; try { await api('/api/held', Object.assign({ key: t.key, id: h.id }, body)); toast(msg); poll(true); } catch (e) { toast(e.message); } }; meta.append(x); };
   const live = ['sent', 'queued', 'running'].includes(t.status);
   act('지금 보내기', live ? '하던 일을 멈추게 하고 이 말을 먼저 보냅니다' : '기다리지 않고 바로 보냅니다', { jump: true }, '곧 보냅니다', live ? '지금 하던 일을 멈추고 이 말을 먼저 보낼까요?' : '');
-  act('취소', '예약한 이 말을 보내지 않습니다', {}, '예약을 취소했습니다');
+  heldEdits(t, h, meta, '예약한 이 말을 보내지 않습니다', '예약을 취소했습니다');
   row.append(b, meta); return row;
 }
 /* ① 이 작업 전으로 되돌리기 — 그 작업이 바꾼 파일만(작업 뒤 또 고친 파일은 건너뜀), 커밋·브랜치는 그대로 */
@@ -5228,24 +5243,25 @@ function drawerOpen(t) {
   };
   box.append(tabs, body); draw();
 }
-/* ⏰ 예약 보내기 — 언제 보낼지 묻는다. 고른 시각(초), 취소면 null */
-function askWhen(what) {
+/* ⏰ 예약 보내기 — 언제 보낼지 묻는다. 고른 시각(초), 취소면 null. was({text, until}) 를 주면 고치기 — {text, at} 을 돌려준다 */
+function askWhen(what, was) {
   return new Promise(done => {
     const d = document.createElement('dialog'); d.className = 'fwd';
     const f = el('form'), inp = el('input'), quick = el('div', 'fq2'), acts = el('div', 'fa'), no = el('button', 'ghost', '취소'), ok = el('button', 'send', '예약');
     no.type = 'button'; ok.type = 'submit'; inp.type = 'datetime-local';
     const loc = x => new Date(x.getTime() - x.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
     const at = (h, mi, day) => { const x = new Date(); x.setDate(x.getDate() + (day || 0)); x.setHours(h, mi, 0, 0); return x; };
-    const def = new Date(Date.now() + 3600e3); def.setMinutes(Math.ceil(def.getMinutes() / 5) * 5, 0, 0); inp.value = loc(def); inp.min = loc(new Date());
+    const def = new Date(Date.now() + 3600e3); def.setMinutes(Math.ceil(def.getMinutes() / 5) * 5, 0, 0); inp.value = loc(was ? new Date(was.until * 1000) : def); inp.min = loc(new Date());
+    const ta = was ? el('textarea') : null; if (ta) { ta.value = was.text; ta.setAttribute('aria-label', '보낼 말'); ta.style.cssText = 'display:block;width:calc(100% - 28px);box-sizing:border-box;min-height:110px;resize:vertical;font:inherit;padding:8px;margin:8px 14px;border:1px solid var(--field);background:var(--bg);color:var(--text)'; ok.textContent = '저장'; }
     for (const [label, v] of [['30분 뒤', new Date(Date.now() + 30 * 60e3)], ['1시간 뒤', new Date(Date.now() + 3600e3)], ['오늘 18:00', at(18, 0)], ['내일 09:00', at(9, 0, 1)], ['내일 14:00', at(14, 0, 1)], ['월요일 09:00', at(9, 0, ((8 - new Date().getDay()) % 7) || 7)]]) {
       if (v.getTime() <= Date.now() + 60e3) continue;
       const b = el('button', 'ghost', label); b.type = 'button'; b.onclick = () => { inp.value = loc(v); inp.focus(); }; quick.append(b);
     }
     acts.append(no, ok);
-    f.append(el('div', 'fh', '⏰ 예약 보내기'), el('div', 'fq', what), quick, inp, el('p', 'fn', '이 PC 의 메신저가 그 시각에 보냅니다 — 메신저가 꺼져 있었으면 켜지자마자 보내요. 보낼 때까지 대화에 「⏰」로 보이고 취소할 수 있어요.'), acts);
+    f.append(el('div', 'fh', was ? '⏰ 예약 고치기' : '⏰ 예약 보내기'), ta || el('div', 'fq', what), quick, inp, el('p', 'fn', '이 PC 의 메신저가 그 시각에 보냅니다 — 메신저가 꺼져 있었으면 켜지자마자 보내요. 보낼 때까지 대화에 「⏰」로 보이고, 고치거나 취소할 수 있어요.'), acts);
     d.append(f); document.body.append(d);
     let val = null;
-    f.onsubmit = e => { e.preventDefault(); const ms = new Date(inp.value).getTime(); if (!ms || ms < Date.now() + 60e3) return toast('지금부터 1분 넘게 뒤인 시각을 고르세요'); val = Math.floor(ms / 1000); d.close(); };
+    f.onsubmit = e => { e.preventDefault(); const ms = new Date(inp.value).getTime(); if (!ms || ms < Date.now() + 60e3) return toast('지금부터 1분 넘게 뒤인 시각을 고르세요'); if (ta && !ta.value.trim()) return toast('보낼 말을 쓰세요'); val = Math.floor(ms / 1000); if (ta) val = { text: ta.value, at: val }; d.close(); };
     no.onclick = () => d.close();
     d.onclose = () => { d.remove(); done(val); };
     d.showModal(); ok.focus();

@@ -1411,6 +1411,51 @@ def hold_cancel(key, hid):
     return {"ok": True, "held": n}
 
 
+HELD_GONE = {}                                       # 방금 취소한 말 {id: (key, 자리, 말)} — 화면의 「되돌리기」용, 메신저를 다시 켜면 잊는다
+
+
+def hold_edit(key, hid, data):
+    """맡아 둔 말·예약 고치기 — {get} 전문 보기(목록에는 400자까지만 실린다) · {text, at} 바꾸기 · {undo} 취소한 것 되살리기."""
+    with HELD_LOCK:
+        h = load_held()
+        items = h.setdefault(key, [])
+        x = next((y for y in items if y.get("id") == hid), None)
+        if data.get("undo"):
+            gone = HELD_GONE.get(hid)
+            if not gone or gone[0] != key or x:
+                raise ValueError("되돌릴 것이 없습니다")
+            if gone[2].get("sched") and float(gone[2].get("until") or 0) <= time.time():
+                raise ValueError("예약한 시각이 이미 지나 되돌리지 않았습니다")
+            items.insert(min(gone[1], len(items)), gone[2])
+            HELD_GONE.pop(hid)
+        elif not x:
+            raise ValueError("이미 보냈거나 지운 말입니다")
+        elif data.get("get"):
+            d = x.get("data") or {}
+            return {"ok": True, "text": str(d.get("text") or ""), "until": x.get("until"), "sched": bool(x.get("sched"))}
+        else:
+            if x.get("say"):
+                raise ValueError("이미 전하는 중인 말은 고칠 수 없습니다")
+            d = dict(x.get("data") or {})
+            if data.get("text") is not None:
+                d["text"] = str(data["text"]).strip()
+                if not d["text"] and (key.startswith("new:") or not (d.get("files") or d.get("picks"))):
+                    raise ValueError("보낼 말이 없습니다")
+            if data.get("at") is not None:
+                at = float(data["at"])
+                if not x.get("sched"):
+                    raise ValueError("시각은 예약한 말만 바꿀 수 있습니다")
+                if not time.time() < at <= time.time() + SCHED_MAX:
+                    raise ValueError("예약은 지금부터 30일 안쪽으로만 할 수 있습니다")
+                x["until"] = at
+                x.pop("tries", None)
+            x["data"] = d
+        save_held(h)
+        n = len(items)
+    BOX.version += 1
+    return {"ok": True, "held": n}
+
+
 def held_paused(t, items):
     """오류로 끝난 대화의 대기열은 멈춘다 — 실패한 일 위에 다음 지시를 쌓지 않게. 한도 재전송·「이어서 보내기」·「지금 끼워 넣기」 한 것은 통과."""
     return bool(items) and (t or {}).get("status") == "error" and not (items[0].get("limit") or items[0].get("go"))
@@ -1422,8 +1467,18 @@ def hold_action(data):
     key, hid = str(data.get("key") or ""), data.get("id")
     if data.get("say"):
         return hold_say(key, hid)
+    if data.get("get") or data.get("undo") or data.get("text") is not None or data.get("at") is not None:
+        return hold_edit(key, hid, data)
     if not (data.get("move") or data.get("jump") or data.get("resume")):
-        return hold_cancel(key, hid)
+        with HELD_LOCK:
+            was = next(((key, i, dict(x)) for i, x in enumerate(load_held().get(key, [])) if x.get("id") == hid), None)
+        r = hold_cancel(key, hid)
+        if was:
+            was[2].pop("say", None)
+            HELD_GONE[hid] = was
+            while len(HELD_GONE) > 50:
+                HELD_GONE.pop(next(iter(HELD_GONE)))
+        return r
     stop = False
     with HELD_LOCK:
         h = load_held()
