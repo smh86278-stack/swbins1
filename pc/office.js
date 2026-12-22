@@ -271,7 +271,23 @@
     const vk = c => c.hue != null || c.tone ? '#h' + Math.round(c.hue || 0) + '_' + (c.tone || 0) + (c.gray ? '_1' : '') : '';   // 그림 주소 꼬리표 — ready·clean 이 알아보고 한 번만 칠해 둔다
     const src = (c, f) => '/emotes/' + AID(c) + '/' + (ONLY.has(AID(c)) ? FACE7[f] || 'hi' : f) + '.png' + vk(c);
     let BODY = {};                                        // 12-03 그림 방 전신 그림 — 캐릭터마다 있는 자세(room-<자세>.png)
-    fetch('/emotes/room-sprites.json').then(r => r.ok ? r.json() : {}).then(j => { BODY = j || {}; for (const id in BODY) for (const k of BODY[id]) { if (LITE && /^walk/.test(k)) continue; ready('/emotes/' + id + '/room-' + k + '.png'); } }).catch(() => {});
+    // 12-22 미리 받기는 천천히 — 850장을 한꺼번에 불러 연결(6개)을 다 차지하는 바람에 「인원」·방 배경이 15초쯤 늦게 떴다.
+    // 사무실 자료와 보는 층 그림이 다 뜬 뒤에 두 장씩: 다른 층 배경 → 출근한 직원 → 나머지. 급한 그림은 ready() 가 바로 받는다
+    let gone = false;
+    const WARM_N = 2;
+    function warm(t0 = performance.now()) {
+      if (gone) return;
+      const fl = floors[curFloor], shown = off && fl && fl.box && [...fl.box.querySelectorAll('img')].every(im => im.complete);
+      if (!shown && performance.now() - t0 < 8000) { setTimeout(() => warm(t0), 200); return; }
+      const mine = team.map(p => AID(p.c)), ids = [...mine, ...Object.keys(BODY).filter(id => !mine.includes(id))], jobs = [];
+      if (!opts.mini && off) off.rooms.slice(0, floors.length).map((r, i) => [Math.abs(i - curFloor), ROOM_ART[r.id]]).sort((a, b) => a[0] - b[0])
+        .forEach(([d, ra]) => { if (d && ra && ra.file) jobs.push('/emotes/rooms/' + ra.file); });
+      for (const id of ids) for (const walk of LITE ? [false] : [false, true]) for (const k of BODY[id] || []) if (/^walk/.test(k) === walk) jobs.push('/emotes/' + id + '/room-' + k + '.png');
+      let i = 0;
+      const next = () => { if (!gone && i < jobs.length) ready(jobs[i++]).then(next, next); };
+      for (let n = 0; n < WARM_N; n++) next();
+    }
+    fetch('/emotes/room-sprites.json').then(r => r.ok ? r.json() : {}).then(j => { BODY = j || {}; warm(); }).catch(() => {});
     fetch('/emotes/props/props.json').then(r => r.ok ? r.json() : {}).then(j => { art = j || {}; if (floors.length) build(); }).catch(() => {});
     fetch('/emotes/rooms/rooms.json').then(r => r.ok ? r.json() : {}).then(j => { ROOM_ART = j || {}; roomsIn = true; build(); scatter(); }).catch(() => { roomsIn = true; build(); scatter(); });
 
@@ -881,7 +897,7 @@
     build();
     refresh();
     raf = requestAnimationFrame(tick);
-    return { stop() { cancelAnimationFrame(raf); ro.disconnect(); document.removeEventListener('keydown', onKey, true); host.replaceChildren(); } };
+    return { stop() { gone = true; cancelAnimationFrame(raf); ro.disconnect(); document.removeEventListener('keydown', onKey, true); host.replaceChildren(); } };
   }
   window.Office = { mount };
 })();
