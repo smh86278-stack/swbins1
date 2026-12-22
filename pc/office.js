@@ -219,7 +219,8 @@
         const b = E('button', 'of-tab' + (i === curFloor ? ' on' : '')), who = E('span', 'who');
         b.append(E('b', '', (i + 1) + 'F'), E('span', '', ' ' + rooms[i].name));
         for (const p of team) if (p.floor === i && p.el && !p.el.classList.contains('ride')) { const im = E('img'); setSrc(im, src(p.c, p.face)); im.alt = p.c.name; im.title = p.c.name; who.append(im); }
-        const names = team.filter(p => p.floor === i).map(p => p.c.name);
+        const live = opts.mini ? 0 : crowdHere(i).length, names = team.filter(p => p.floor === i).map(p => p.c.name);
+        if (live) { who.append(E('small', '', '+' + live)); names.push('주민 ' + live + '명'); }   // 12-22 위쪽 「인원」과 맞게 — 주민만 있는 층이 「비어 있음」이던 것
         b.title = (i + 1) + '층 ' + rooms[i].name + (names.length ? ' — ' + names.join(', ') : ' — 비어 있음') + (i < 10 ? ' (숫자 ' + ((i + 1) % 10) + ')' : '');
         b.append(who); b.onclick = () => showFloor(i); tabs.append(b);
       });
@@ -415,6 +416,7 @@
         box.style.cssText = 'position:absolute;left:0;top:' + dy + 'px;width:' + fw + 'px;height:' + fh + 'px';
         fl.append(box, E('div', 'of-plate', (f + 1) + 'F ' + r.name));
         if (ra && ra.tint) fl.style.setProperty('--tint', ra.tint);           // 방 조명색을 캐릭터에도
+        fl.hidden = f !== curFloor;                        // 12-22 누가 다른 층에 들어가 새로 만들어진 층이 보던 층 아래에 같이 보이던 것
         bldg.append(fl); floors[f] = { el: fl, box, room: r.id, w: fw, h: fh + dy, nav: ra && ra.walk ? artNav(ra) : gridNav() };
         if (ra) {                                                           // 그림 한 장이 벽·바닥·가구 — 상자는 안 그린다
           const im = E('img', 'of-art'); im.src = '/emotes/rooms/' + ra.file; im.alt = ''; im.draggable = false;
@@ -816,7 +818,7 @@
       chip('일하는 중', run, run ? 'on' : '', run ? () => { const p = workers.find(q => q.status === 'running') || workers[0]; if (p && follow !== p) select(p); else showFloor(0); } : null, '일하는 캐릭터 따라가기');
       chip('답 기다림', wait, wait ? 'warn' : '', wait && opts.open ? () => opts.open(waiting[0].key) : null, '답을 기다리는 대화 열기');
       chip('오늘 끝냄', off ? off.today.done : 0, '', () => { const r = side.querySelector('.of-recent'); if (r) r.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, '최근 끝낸 일 보기');
-      if (off && !opts.mini) chip('인원', team.length + crowdTotal());   // 직원 + 주민(회사 단계만큼)
+      if (off && !opts.mini) { chip('인원', team.length + crowdTotal()); chips.lastChild.title = '직원 ' + team.length + '명 + 층마다 사는 주민 ' + crowdTotal() + '명'; }   // 직원 + 주민(회사 단계만큼)
       chip('연속', (off ? off.streak : 0) + '일');
       const en = E('span', 'of-chip energy'); en.append(E('small', '', '기운'), E('b', '', '●'.repeat(4 - level) + '○'.repeat(level) + ' ' + LEVEL_TEXT[level])); chips.append(en);
       const nm = E('button', 'iconbtn' + (root.classList.contains('names') ? ' on' : ''), '이름표'); nm.title = '캐릭터 이름 늘 보이기 (N)'; nm.onclick = () => names(!root.classList.contains('names'));
