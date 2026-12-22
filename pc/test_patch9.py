@@ -66,6 +66,15 @@ class DangerGuardTest(unittest.TestCase):
         self.assertIsNotNone(self.run_hook("Remove-Item x", None, "PowerShell"))
         self.assertIsNone(self.run_hook("anything", None, "Read"))
 
+    def test_other_spellings(self):
+        """2026-12-22 — 같은 명령을 다르게 적어 비켜 가던 것과, 명령을 돌리는 Monitor 도구."""
+        for cmd in ('/bin/rm -rf x', '"rm" -rf x', 'r""m -rf x', '\\rm -rf x', "bash -c 'rm -rf x'", 'find . -name a -delete'):
+            self.assertIsNotNone(self.run_hook(cmd), cmd)
+        self.assertIsNotNone(self.run_hook("rm -rf x", None, "Monitor"))
+        for cmd in ('echo ok', 'git commit -m "고침"', 'ls src/farm', 'find . -name "*.py"', 'python -c "print(1)"'):
+            self.assertIsNone(self.run_hook(cmd), cmd)
+        self.assertTrue(dx.danger_name("/bin/rm -rf x") and dx.danger_name("find . -delete"))
+
     def test_py_same_names(self):
         self.assertTrue(dx.danger_name("git push origin main"))
         self.assertTrue(dx.danger_name("rtk rm -rf x"))

@@ -72,7 +72,8 @@ def diff_file(folder, job_id, path):
 
 # ------------------------------------------------------------------ ③ 위험 작업 — danger-guard.js 와 같은 판정(권한 질문 문구용)
 DANGER_PY = [
-    (r"(^|[\s;&|(])(rm|rmdir|unlink|shred)(\s|$)", "파일·폴더 지우기"),
+    (r"(^|[\s;&|(`{/])(rm|rmdir|unlink|shred)(\.exe)?(\s|$)", "파일·폴더 지우기"),
+    (r"\bfind\s[^\n]*\s-delete\b", "파일·폴더 지우기"),
     (r"(^|[\s;&|(])(del|erase|rd)\s+", "파일·폴더 지우기"),
     (r"\bremove-item\b|(^|[\s;&|(])ri\s+", "파일·폴더 지우기"),
     (r"\bgit(?:\s+(?:-[cC]\s+\S+|--?[\w-]+(?:=\S+)?))*\s+push\b", "git push(원격에 올리기)"),

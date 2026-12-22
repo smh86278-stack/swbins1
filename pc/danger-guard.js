@@ -16,7 +16,8 @@ const fs = require('fs');
 const G = String.raw`\bgit(?:\s+(?:-[cC]\s+\S+|--?[\w-]+(?:=\S+)?))*\s+`;
 const gre = (rest) => new RegExp(G + rest, 'i');
 const DANGER = [
-  [/(^|[\s;&|(])(rm|rmdir|unlink|shred)(\s|$)/i, '파일·폴더 지우기'],
+  [/(^|[\s;&|(`{/])(rm|rmdir|unlink|shred)(\.exe)?(\s|$)/i, '파일·폴더 지우기'],
+  [/\bfind\s[^\n]*\s-delete\b/i, '파일·폴더 지우기'],
   [/(^|[\s;&|(])(del|erase|rd)\s+/i, '파일·폴더 지우기'],
   [/\bremove-item\b|(^|[\s;&|(])ri\s+/i, '파일·폴더 지우기'],
   [gre(String.raw`push\b`), 'git push(원격에 올리기)'],
@@ -37,11 +38,18 @@ function norm(cmd) {
   return String(cmd || '').trim().replace(/^rtk\s+/, '').split(/\s+/).join(' ');
 }
 
+// 같은 명령의 다른 표기를 편다 — "rm" · r""m · \\rm · bash -c 'rm …' (2026-12-22). 실수·꾐을 막는 안전띠이지 모든 길을 막는 벽은 아니다
+function plain(c) {
+  return c.replace(/""|''/g, '').replace(/(["'])([\w.\/\\:-]+)\1/g, '$2').replace(/(^|[\s;&|(])\\(?=\w)/g, '$1')
+    .replace(/\b((?:ba|z|da)?sh|cmd|powershell|pwsh)((?:\.exe)?\s[^"']*)["']/gi, '$1$2 ');
+}
+
 // 위험한 명령이면 [이름], 아니면 ''
 function danger(cmd) {
   const c = norm(cmd);
   if (!c) return '';
-  for (const [re, name] of DANGER) if (re.test(c)) return name;
+  const p = plain(c);
+  for (const [re, name] of DANGER) if (re.test(c) || re.test(p)) return name;
   return '';
 }
 
@@ -63,7 +71,7 @@ function deny(why) {
 
 function decide(d, allow) {
   if (!d || typeof d !== 'object') return deny('훅 입력을 읽지 못했습니다');
-  if (d.tool_name !== 'Bash' && d.tool_name !== 'PowerShell') return null;
+  if (!['Bash', 'PowerShell', 'Monitor'].includes(d.tool_name)) return null;
   const cmd = (d.tool_input || {}).command;
   const why = danger(cmd);
   if (!why) return null;

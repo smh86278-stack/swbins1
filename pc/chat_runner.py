@@ -2299,7 +2299,7 @@ def guard_settings(tools, base, C, say="", strict=False):
         C.write_json(base + ".danger.json", ok)
         dg = hook(_guard_js(C, "danger-guard.js"))
         dg["command"] += ' "%s"' % (base + ".danger.json").replace("\\", "/")
-        pre.append({"matcher": "Bash|PowerShell" if "PowerShell" in tools else "Bash", "hooks": [dg]})
+        pre.append({"matcher": "|".join(["Bash"] + [t for t in ("PowerShell", "Monitor") if t in tools]), "hooks": [dg]})
     reads = any(t in ("Read", "Glob", "Grep") for t in tools)
     if (bash or (reads and not strict)) and not bash_full and _guard_js(C, "bash-guard.js"):
         bh = hook(_guard_js(C, "bash-guard.js"))
