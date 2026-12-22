@@ -7,6 +7,7 @@ Jira 조회(http_get_json)는 가짜 응답으로 바꿔 끼우고, 작업은 �
 import email
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -206,7 +207,9 @@ class JiraWatchTest(unittest.TestCase):
         self.assertEqual((j["jira_key"], j["jira_summary"]), ("PROJ-10", "티켓 10"))
         self.assertEqual((j["workdir"], j["workdir_label"]), (self.work, "link"))   # 게이트웨이 기본 작업 폴더 · @키 이름
         # 자리비움 중엔 파일 도구 없이·git 바꾸기 막고, 사람이 답하면 옛 폴러와 같은 권한(after_*)으로
-        self.assertEqual(j["allowed_tools"], [t for t in jw.GATEWAY_TOOLS if t not in ("Write", "Edit")])
+        self.assertEqual(j["allowed_tools"], jw.away_tools(jw.GATEWAY_TOOLS, self.work))
+        self.assertFalse({"Bash", "Write", "Edit"} & set(j["allowed_tools"]))      # Bash 는 조회 명령 규칙만(2026-12-22)
+        self.assertIn("Bash(git log:*)", j["allowed_tools"])
         self.assertEqual(j["disallowed_tools"], runner.JIRA_DENY + jw.AWAY_DENY)
         self.assertIn("Bash(git push:*)", j["disallowed_tools"])
         self.assertEqual((j["away"], j["after_tools"], j["after_disallowed"]), (True, jw.GATEWAY_TOOLS, runner.JIRA_DENY))
@@ -229,7 +232,9 @@ class JiraWatchTest(unittest.TestCase):
         j = self.r.iter_jobs()[0]
         self.assertEqual((j["status"], j["mode"], j["prompt"].split("\n")[0], j["workdir"]), ("queued", "write", "/jira PROJ-21", self.work))
         self.assertIn(jw.AWAY_NOTE, j["prompt"])
-        self.assertEqual(j["allowed_tools"], [t for t in runner.JIRA_TOOLS if t not in ("Write", "Edit")])
+        self.assertEqual(j["allowed_tools"], jw.away_tools(runner.JIRA_TOOLS, self.work))
+        self.assertNotIn("Bash", j["allowed_tools"])
+        self.assertIn("Skill", j["allowed_tools"])                 # 없으면 '/jira 키' 가 스킬로 펼쳐지지 않는다(SLASH_GUARD)
         self.assertEqual(j["disallowed_tools"], runner.JIRA_DENY + jw.AWAY_DENY)
         self.assertEqual((j["after_tools"], j["after_disallowed"]), (runner.JIRA_TOOLS, runner.JIRA_DENY))
         self.assertTrue(j["mail_subject"].startswith("#cw [Jira 자동화] PROJ-21"))
@@ -253,6 +258,22 @@ class JiraWatchTest(unittest.TestCase):
         (nxt,) = [x for x in self.r.iter_jobs() if x.get("resume_id")]
         self.assertEqual((nxt["allowed_tools"], nxt["disallowed_tools"]), (runner.JIRA_TOOLS, runner.JIRA_DENY))
         self.assertFalse(nxt.get("away"))
+
+    def test_away_rules_fit_both_runners(self):
+        """하위 레포까지 규칙으로 — 메신저(TOOL_RE)·워커(ToolPattern) 표기에 맞아야 잡이 거부되지 않는다."""
+        for r in ("app/api", "solo", "a/b/c", ".wt-x", "bad name"):
+            os.makedirs(os.path.join(self.work, r, ".git"))
+        self.assertEqual(jw.sub_repos(self.work), ["solo", "app/api"])
+        got = jw.away_tools(runner.JIRA_TOOLS, self.work)
+        self.assertIn("Bash(git -C app/api:*)", got)
+        worker = re.compile(r"^[A-Za-z0-9_]+(\([^\"'`\r\n()\\&|^%<>;$]*\))?$")
+        for t in got + jw.AWAY_DENY:
+            self.assertRegex(t, runner.TOOL_RE)
+            self.assertRegex(t, worker)
+        base = os.path.join(self.work, "g")
+        cmd = chat.read_json(runner.guard_settings(got, base, chat, strict=True))["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
+        self.assertTrue(cmd.endswith('g.bash.json"'), cmd)
+        self.assertEqual(sorted(chat.read_json(base + ".bash.json")), sorted(jw.AWAY_BASH + ["git -C solo", "git -C app/api"]))
 
     def test_cost_limit_stops_queueing(self):
         """하루 비용 한도에 닿으면 자리비움이어도 넣지 않고 처리됨으로만 + 이유 알림 — 게이트웨이는 그 설정·작업·지시 실행 기록으로 센다."""

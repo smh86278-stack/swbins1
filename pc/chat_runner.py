@@ -168,7 +168,7 @@ GRANT_CEILING = tuple(WRITE_TOOLS) + (BROWSER_TOOL,) + tuple(JIRA_WRITE)
 GRANT_WRITE = {"Edit", "Write", "NotebookEdit", "Bash", "Skill", "WebFetch", "WebSearch", BROWSER_TOOL} | set(JIRA_WRITE)   # 고르면 대화가 수정 모드가 된다
 GRANT_OPTIONS = ["허용하고 이어서 하기", "허용하지 않음"]
 GRANT_EXTRA = "🔓 막힌 권한 허용하고 이어서 하기"   # Claude 가 먼저 물었을 때 그 선택지 끝에 붙이는 한 줄(grant_pick)
-_SAFE_RULE = re.compile(r"^[^\"'`\r\n()&|^%<>;$\\]{1,200}$")   # TOOL_RE 가 받는 괄호 속 글자(따옴표·줄바꿈·괄호 없음,
+_SAFE_RULE = re.compile(r"^[^\"'`\r\n()&|^%<>;$\\*]{1,200}$")   # TOOL_RE 가 받는 괄호 속 글자(따옴표·줄바꿈·괄호 없음,
 #                                                         cmd.exe·셸이 해석하는 & | ^ % < > ; $ \ 도 없음 — 2026-10-19 보안 점검)
 
 
@@ -1877,6 +1877,10 @@ class Runner:
         tools = guard_tools(tools, C)               # 안전장치 훅을 못 붙이면(node·훅 파일 없음) 그 도구는 뺀다
         # rtk 훅이 Bash 명령을 'rtk <명령>' 으로 다시 쓰므로 Bash(…) 허용 규칙마다 rtk 접두 짝을 더한다
         tools = tools + ["Bash(rtk %s" % t[5:] for t in tools if t.startswith("Bash(") and not t.startswith("Bash(rtk ")]
+        if job.get("away") and not any(t.startswith("Bash") for t in tools):
+            deny = deny + ["Bash"]                    # 훅을 못 붙여 Bash 규칙을 뺐다 — 작업 폴더 설정이 연 명령도 막는다
+        if "Bash" not in tools and not (find_tool("node") and _guard_js(C, "bash-guard.js")):   # 상한을 지킬 훅이 없으면 거부 목록으로
+            deny = deny + [t for t in ("Bash",) + CEIL_TOOLS if t not in deny and not any(x.split("(")[0] == t for x in tools)]
         args += cap_args(cfg)
         args += ["--output-format", "json", "--permission-mode", "dontAsk", "--allowedTools"] + tools
         if deny:
@@ -1912,7 +1916,8 @@ class Runner:
             if mcp:
                 at = args.index("-p")
                 args[at:at] = ["--mcp-config", mcp]          # -p 앞에(--allowedTools 처럼 여러 값을 받는 옵션 뒤에 두지 않는다)
-            guard = guard_settings(tools, os.path.join(logs, jid), C, say=os.path.join(self.jobs_dir, jid))
+            guard = guard_settings(tools, os.path.join(logs, jid), C, say=os.path.join(self.jobs_dir, jid),
+                                   strict=bool(job.get("away")))
             self.update_job(jid, say_ok=say_ready(C))      # 메신저가 「바로 전하기」 를 보일지
             if guard:
                 at = args.index("-p")
@@ -2260,13 +2265,20 @@ def guard_tools(tools, C):
     return tools
 
 
-def guard_settings(tools, base, C, say=""):
+# 작업 폴더의 settings.local.json 허용 목록과 스킬의 allowed-tools 는 --allowedTools 에 더해진다 — 읽기 지시에서도 curl·Write 가 됐다(2026-12-22 잼).
+# Bash 전체가 열린 작업이 아니면 이 도구들도 bash-guard.js 가 그 작업의 목록과 견줘 막는다. 워커 inbox-worker.ps1 $ceilTools 와 같게.
+CEIL_TOOLS = ("Write", "Edit", "MultiEdit", "NotebookEdit", "PowerShell", "Monitor", "WebFetch", "WebSearch")
+
+
+def guard_settings(tools, base, C, say="", strict=False):
     """작업에 거는 안전장치 훅(PreToolUse)의 --settings 파일, 걸 것이 없으면 "". 훅은 node 로 돈다.
     - 브라우저 도구가 있으면 browser-guard.js — 브라우저 동작(matcher mcp__browser__.*), Bash 로 브라우저 직접 조종(matcher Bash).
       보내기·삭제·결제 같은 단추는 사람이 '진행해도 됩니다' 라고 답하기 전엔 막는다.
     - Bash 가 정해진 명령만 허용된 작업(읽기 지시의 Bash(git log:*) 등)이면 bash-guard.js — git 의 파일 쓰기·외부 명령 옵션,
       명령 잇기를 막는다(2026-10-19 보안 점검: git log --output 으로 설정을 써서 아무 명령이나 돌릴 수 있었다).
       Read·Glob·Grep 에도(matcher Read|Glob|Grep) — 비밀 자리와 홈·드라이브 맨 위 통째 검색을 막는다(2026-10-28).
+      그 작업의 도구 목록(tools)도 넘겨, 목록 밖 명령·쓰기 도구·MCP 를 작업 폴더 설정이 열어 둬도 막는다(2026-12-22).
+    strict(Jira 자리비움 잡)면 Bash 규칙 목록을 bash-guard.js 에 넘겨 그 명령만 통과시킨다 — 작업 폴더 설정·스킬이 더 열어 둬도.
     say 에 작업 파일 앞머리(<작업 폴더>/<id>)를 주면 하는 중에 보낸 말을 전하는 say-hook.js 도 건다(steer.py, 12-16).
     guard_tools 를 먼저 거친 목록이어야 한다(훅 파일이 없는 도구는 이미 빠져 있다)."""
     node = (find_tool("node") or "node").replace("\\", "/")
@@ -2288,11 +2300,20 @@ def guard_settings(tools, base, C, say=""):
         dg = hook(_guard_js(C, "danger-guard.js"))
         dg["command"] += ' "%s"' % (base + ".danger.json").replace("\\", "/")
         pre.append({"matcher": "Bash|PowerShell" if "PowerShell" in tools else "Bash", "hooks": [dg]})
-    if bash and not bash_full and _guard_js(C, "bash-guard.js"):
-        pre.append({"matcher": "Bash", "hooks": [hook(_guard_js(C, "bash-guard.js"))]})
+    reads = any(t in ("Read", "Glob", "Grep") for t in tools)
+    if (bash or (reads and not strict)) and not bash_full and _guard_js(C, "bash-guard.js"):
+        bh = hook(_guard_js(C, "bash-guard.js"))
+        if not strict:
+            bh["command"] += " tools:" + base64.b64encode(json.dumps(tools, ensure_ascii=False).encode("utf-8")).decode("ascii")
+            pre.append({"matcher": "|".join(CEIL_TOOLS) + "|mcp__.*", "hooks": [bh]})
+        else:
+            C.write_json(base + ".bash.json", sorted({t[5:-1].replace("rtk ", "", 1).removesuffix(":*")
+                                                      for t in tools if t.startswith("Bash(") and t.endswith(")")}))
+            bh["command"] += ' "%s"' % (base + ".bash.json").replace("\\", "/")
+        pre.append({"matcher": "Bash", "hooks": [bh]})
     # 같은 훅이 읽기 도구의 비밀 자리(메일 암호 설정·.keys·SSH 키·브라우저 로그인 DB)를 막는다 — Bash 전체가 열린 작업은
     # 어차피 무엇이든 읽을 수 있어 붙이지 않는다. node 가 없으면 예전처럼 Read 는 그대로 둔다(읽기 지시가 통째로 죽지 않게).
-    if not bash_full and any(t in ("Read", "Glob", "Grep") for t in tools) and _guard_js(C, "bash-guard.js"):
+    if not bash_full and reads and _guard_js(C, "bash-guard.js"):
         pre.append({"matcher": "Read|Glob|Grep", "hooks": [hook(_guard_js(C, "bash-guard.js"))]})
     hooks = {"PreToolUse": pre} if pre else {}
     if say and say_ready(C):

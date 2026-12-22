@@ -4,6 +4,7 @@
 가짜 IMAP(메모리 메일함)과 가짜 claude(파이썬 스크립트 — 받은 인자·폴더·지시문을 적고 JSON 결과를 낸다)로
 받기 → 실행 → 회신, 이어서 하기(--resume), 선택지 답, 쓰기 확인, 멈춤(자식 프로세스까지), 접수 신호, 막힘을 본다.
 """
+import base64
 import email
 import email.policy
 import email.utils
@@ -616,7 +617,13 @@ class RunnerTest(unittest.TestCase):
         base = os.path.join(self.tmp, "j2")
         pre = chat.read_json(runner.guard_settings(runner.READ_TOOLS, base, chat))["hooks"]["PreToolUse"]
         self.assertEqual([(p["matcher"], os.path.basename(p["hooks"][0]["command"].split('"')[-2])) for p in pre],
-                         [("Bash", "bash-guard.js"), ("Read|Glob|Grep", "bash-guard.js")])   # 읽기 도구 비밀 자리(10-28)
+                         [("|".join(runner.CEIL_TOOLS) + "|mcp__.*", "bash-guard.js"), ("Bash", "bash-guard.js"),      # 목록 밖 도구(12-22)
+                          ("Read|Glob|Grep", "bash-guard.js")])   # 읽기 도구 비밀 자리(10-28)
+        for p in pre[:2]:
+            arg = p["hooks"][0]["command"].split(" tools:")[1]
+            self.assertEqual(json.loads(base64.b64decode(arg)), runner.READ_TOOLS)
+        pre = chat.read_json(runner.guard_settings(["Read", "Glob", "Grep"], base, chat))["hooks"]["PreToolUse"]
+        self.assertIn("Bash", [p["matcher"] for p in pre])          # Bash 규칙이 없는 읽기 작업도 — 작업 폴더 설정이 열 수 있다
         pre = chat.read_json(runner.guard_settings(runner.WRITE_TOOLS + ["mcp__browser"], base, chat))["hooks"]["PreToolUse"]
         self.assertEqual([(p["matcher"], os.path.basename(p["hooks"][0]["command"].split('"')[-2])) for p in pre],
                          [("mcp__browser__.*", "browser-guard.js"), ("Bash", "browser-guard.js"),
