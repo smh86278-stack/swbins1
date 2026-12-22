@@ -56,6 +56,41 @@ class NotesTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.n.rename("새", "셋")
 
+    def test_trash(self):                                              # 12-23 여러 개 지우기·되살리기·완전히 지우기·복사본
+        for n in "가나다":
+            self.n.save(n, "본문 " + n)
+        gone = self.n.remove(["가", "나", "가"])["gone"]
+        self.assertEqual((len(gone), [x["name"] for x in self.n.list()["notes"]], self.n.list()["trash"]), (2, ["다"], 2))
+        self.n.save("가", "새 글")
+        g2 = self.n.remove("가")["gone"]                                   # 같은 초에 같은 이름을 또 지워도 둘 다 남는다
+        self.assertEqual(sorted(x["name"] for x in self.n.trash_list()["items"]), ["가", "가", "나"])
+        self.n.save("가", "또 새 글")
+        self.assertEqual(self.n.restore(gone + g2)["names"], ["가 (2)", "나", "가 (3)"])   # 있는 것은 안 덮는다
+        self.assertEqual([self.n.read(x)["text"] for x in ("가", "가 (2)", "가 (3)")], ["또 새 글", "본문 가", "새 글"])
+        with self.assertRaises(ValueError):                                 # 하나라도 없으면 아무것도 안 지운다
+            self.n.remove(["나", "없음"])
+        self.assertTrue(self.n.read("나")["exists"])
+        for bad in ("../나.md", "나.md", "", None):
+            with self.assertRaises(ValueError):
+                self.n.purge([bad])
+            with self.assertRaises(ValueError):
+                self.n.restore([bad])
+        self.assertEqual(self.n.purge(self.n.remove("나")["gone"])["count"], 1)
+        self.assertEqual(self.n.trash_list()["items"], [])
+        self.assertEqual([self.n.copy("다")["name"], self.n.copy("다")["name"]], ["다 복사본", "다 복사본 (2)"])
+
+    @unittest.skipUnless(os.name == "nt", "윈도 파일 잠금")
+    def test_busy_file(self):                                          # 잠깐 열려 있던 파일은 기다렸다 바꾸고, 계속이면 까닭을 말한다
+        import threading
+        self.n.save("옛", "x"); self.n.save("다른", "[[옛]]")
+        f = open(os.path.join(self.d, "notes", "다른.md"), "rb")
+        threading.Timer(0.2, f.close).start()
+        self.assertEqual(self.n.rename("옛", "새")["changed"], 1)
+        self.assertEqual(self.n.read("다른")["text"], "[[새]]")
+        with open(os.path.join(self.d, "notes", "새.md"), "rb"), self.assertRaisesRegex(ValueError, "다른 프로그램"):
+            self.n.remove("새")
+        self.assertTrue(self.n.read("새")["exists"])
+
     def test_conflict(self):
         r = self.n.save("x", "1")
         p = os.path.join(self.d, "notes", "x.md")

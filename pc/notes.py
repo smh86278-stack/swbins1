@@ -15,9 +15,21 @@ EXT = ".md"
 MAX_TEXT = 1_000_000                  # 노트 하나 1MB — 이보다 크면 메모가 아니라 파일이다
 BAD = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
 LINK = re.compile(r"\[\[([^\[\]|#\n]+)(#[^\[\]|\n]*)?(\|[^\[\]\n]*)?\]\]")
+TRASHED = re.compile(r"^(.+)\.(\d{8}-\d{6})(?:-\d+)?\.md$")                 # .trash 안 파일 — <이름>.<지운 때>[-n].md
 TASK = re.compile(r"^(\s*(?:[-*+]|\d+[.)])\s+)\[([ xX])\]\s?(.*)$")          # - [ ] 할 일 — 2 = 표시, 3 = 글
 QUERY = re.compile(r"^\{\{\s*(?:query|쿼리)\s+(.+?)\s*\}\}$", re.I)           # {{query #태그}} 줄
 RESERVED = {"CON", "PRN", "AUX", "NUL", *("COM%d" % i for i in range(1, 10)), *("LPT%d" % i for i in range(1, 10))}
+
+
+def _move(src, dst):
+    """os.replace — 백신·옵시디언이 그 순간 열어 두면 윈도가 막는다. 1초쯤 다시 해 보고 그래도 안 되면 알린다."""
+    for i in range(12):
+        try:
+            return os.replace(src, dst)
+        except PermissionError:
+            if i == 11:
+                raise ValueError("다른 프로그램이 이 노트를 쓰고 있습니다 — 잠시 뒤 다시 해 주세요")
+            time.sleep(0.02 * (i + 1))
 
 
 def safe_name(name):
@@ -97,7 +109,7 @@ class Notes:
                     it["hit"] = line[:120]
             out.append(it)
         out.sort(key=lambda x: -x["mtime"])
-        return {"notes": out}
+        return {"notes": out, "trash": len(self._trash())}
 
     def read(self, name):
         real = self._find(name)
@@ -140,7 +152,7 @@ class Notes:
         tmp = p + ".tmp"
         with open(tmp, "w", encoding="utf-8", newline="") as f:
             f.write(text)
-        os.replace(tmp, p)
+        _move(tmp, p)
         return {"ok": True, "name": real, "mtime": os.stat(p).st_mtime}
 
     def rename(self, old, new):
@@ -154,7 +166,7 @@ class Notes:
         other = self._find(new)
         if other is not None and other != real:
             raise ValueError("같은 이름의 노트가 이미 있습니다")
-        os.replace(os.path.join(self.dir, real + EXT), os.path.join(self.dir, new + EXT))
+        _move(os.path.join(self.dir, real + EXT), os.path.join(self.dir, new + EXT))
         want, changed = real.casefold(), 0
 
         def sub(m):
@@ -171,15 +183,88 @@ class Notes:
                 self.save(n, got); changed += 1
         return {"ok": True, "name": new, "changed": changed}
 
-    def remove(self, name):
+    def remove(self, names):
+        """하나(이름) 또는 여러 개(목록)를 .trash 로 → gone = 되살릴 때 쓸 휴지통 파일 이름들."""
+        reals = []
+        for n in names if isinstance(names, list) else [names]:
+            real = self._find(n)
+            if real is None:
+                raise ValueError("없는 노트입니다")
+            if real not in reals:
+                reals.append(real)
+        if not reals:
+            raise ValueError("지울 노트가 없습니다")
+        trash = os.path.join(self.dir, ".trash")
+        os.makedirs(trash, exist_ok=True)
+        gone, base = [], time.strftime("%Y%m%d-%H%M%S")
+        for real in reals:
+            tid, k = "%s.%s%s" % (real, base, EXT), 2
+            while os.path.exists(os.path.join(trash, tid)):            # 같은 초에 같은 이름을 또 지워도 앞의 것을 덮지 않게
+                tid = "%s.%s-%d%s" % (real, base, k, EXT); k += 1
+            _move(os.path.join(self.dir, real + EXT), os.path.join(trash, tid))
+            gone.append(tid)
+        return {"ok": True, "gone": gone}
+
+    # ---------- 12-23 휴지통 — 저절로 비우지 않는다(사람이 「완전히 지우기」 할 때만)
+    def _trash(self):
+        try:
+            names = os.listdir(os.path.join(self.dir, ".trash"))
+        except OSError:
+            return []
+        return [n for n in names if TRASHED.match(n)]
+
+    def _tid(self, tid):
+        tid = str(tid or "")
+        if BAD.search(tid) or tid not in self._trash():
+            raise ValueError("휴지통에 없습니다 — 다시 불러 주세요")
+        return os.path.join(self.dir, ".trash", tid)
+
+    def trash_list(self):
+        out = []
+        for tid in self._trash():
+            m = TRASHED.match(tid)
+            try:
+                with open(os.path.join(self.dir, ".trash", tid), encoding="utf-8-sig", errors="replace") as f:
+                    text = f.read()
+                at = time.mktime(time.strptime(m.group(2), "%Y%m%d-%H%M%S"))
+            except (OSError, ValueError, OverflowError):
+                continue
+            out.append({"id": tid, "name": m.group(1), "at": at, "summary": self._summary(text)})
+        out.sort(key=lambda x: -x["at"])
+        return {"items": out}
+
+    def _free(self, name):
+        """안 쓰는 이름 — 있으면 「이름 (2)」."""
+        n, k = name, 2
+        while self._find(n) is not None:
+            tail = " (%d)" % k
+            n = name[:80 - len(tail)].rstrip() + tail; k += 1
+        return n
+
+    def restore(self, tids):
+        """휴지통에서 되살리기 — 그 사이 같은 이름이 생겼으면 「이름 (2)」 로(덮어쓰지 않음)."""
+        srcs = [self._tid(t) for t in (tids if isinstance(tids, list) else [tids])]
+        if not srcs:
+            raise ValueError("되살릴 노트가 없습니다")
+        names = []
+        for p in srcs:
+            n = self._free(safe_name(TRASHED.match(os.path.basename(p)).group(1)))
+            _move(p, os.path.join(self.dir, n + EXT))
+            names.append(n)
+        return {"ok": True, "names": names}
+
+    def purge(self, tids):
+        """휴지통에서 완전히 지우기 — 되돌릴 수 없다(화면이 먼저 묻는다)."""
+        srcs = [self._tid(t) for t in (tids if isinstance(tids, list) else [tids])]
+        for p in srcs:
+            os.remove(p)
+        return {"ok": True, "count": len(srcs)}
+
+    def copy(self, name):
         real = self._find(name)
         if real is None:
             raise ValueError("없는 노트입니다")
-        trash = os.path.join(self.dir, ".trash")
-        os.makedirs(trash, exist_ok=True)
-        dst = os.path.join(trash, "%s.%s%s" % (real, time.strftime("%Y%m%d-%H%M%S"), EXT))
-        os.replace(os.path.join(self.dir, real + EXT), dst)
-        return {"ok": True}
+        return self.save(self._free(real[:76].rstrip() + " 복사본"), self._text(real))
 
     def zip_all(self, dst):
         """노트 전부를 zip 하나로(.trash 는 빼고)."""
@@ -321,6 +406,7 @@ class Notes:
 
     def action(self, data):
         """POST /api/notes 한 곳으로 — {list:q} · {read:name} · {save:{name,text,base}} · {rename:{from,to}} · {remove:name}
+        · {trash:1} · {restore:[휴지통 파일]} · {purge:[휴지통 파일]} · {copy:name}(12-23, remove 도 목록으로 여러 개)
         · {tasks:1} · {toggle:{name,line,text,on}} · {query:q} · {link:{target,name}}(12-14)."""
         data = data if isinstance(data, dict) else {}
         if "tasks" in data:
@@ -343,6 +429,14 @@ class Notes:
         if isinstance(data.get("rename"), dict):
             r = data["rename"]
             return self.rename(r.get("from"), r.get("to"))
+        if "trash" in data:
+            return self.trash_list()
+        if "restore" in data:
+            return self.restore(data.get("restore"))
+        if "purge" in data:
+            return self.purge(data.get("purge"))
+        if "copy" in data:
+            return self.copy(data.get("copy"))
         if "remove" in data:
             return self.remove(data.get("remove"))
         raise ValueError("잘못된 요청")

@@ -24,6 +24,16 @@
 .nt-item:hover{border-color:var(--line)}.nt-item.on{border-color:var(--rule);background:var(--solid)}
 .nt-item b{display:block;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .nt-item small{display:block;font-size:11.5px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nt-row{position:relative}.nt-row .nt-item:focus-visible{outline:2px solid var(--spine);outline-offset:-2px}
+.nt-act{position:absolute;right:4px;top:4px;display:flex;opacity:0;pointer-events:none;background:var(--solid);border:1px solid var(--line)}
+.nt-row:hover .nt-act,.nt-row:focus-within .nt-act{opacity:1;pointer-events:auto}
+.nt-act button{border:0;background:none;color:var(--muted);font:inherit;font-size:12px;line-height:1;min-width:26px;height:24px;padding:0;margin:0;cursor:pointer}
+.nt-act button:hover,.nt-act button:focus-visible{color:var(--text);background:var(--soft)}.nt-act .nt-del:hover{color:var(--bad)}
+@media (hover:none){.nt-row .nt-item{padding-right:44px}.nt-act{top:6px;opacity:1;pointer-events:auto;border:0;background:none}.nt-act button{min-width:34px;height:34px}.nt-act .nt-del{display:none}}
+.nt-item.pick{border-color:var(--spine);background:color-mix(in srgb,var(--spine) 12%,transparent)}
+.nt-pick{position:sticky;top:-6px;z-index:3;display:flex;gap:6px;align-items:center;padding:6px 4px;margin:-6px -2px 4px;background:var(--bg);border-bottom:1px solid var(--line);font-size:12px}.nt-pick b{margin-right:auto}
+.nt-tr{display:flex;gap:6px;align-items:center;padding:7px 2px;border-bottom:1px solid var(--line)}.nt-tr>div{flex:1;min-width:0}
+.nt-tr b{display:block;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.nt-tr small{display:block;font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .nt-ed{flex:1;min-width:0;display:flex;flex-direction:column;position:relative}
 .nt-head{display:flex;align-items:center;gap:6px;padding:8px 14px 6px;border-bottom:1px solid var(--line)}
 .nt-name{flex:1;min-width:0;border:1px solid transparent;background:none;color:var(--text);font-family:var(--display);font-size:20px;padding:2px 4px}
@@ -174,30 +184,108 @@
     const api = b => opts.api('/api/notes', b), toast = opts.toast || (() => {});
     const root = E('div', 'nt'), top = E('div', 'nt-top'), main = E('div', 'nt-main'), listBox = E('div', 'nt-list'), ed = E('div', 'nt-ed');
     const q = E('input'); q.placeholder = '노트 찾기 — 이름·내용'; q.type = 'search';
-    const bTasks = E('button', 'iconbtn', '할 일 모음'), bToday = E('button', 'iconbtn', '오늘'), bNew = E('button', 'iconbtn', '새 노트'), bAll = E('button', 'iconbtn', '모두 내보내기'), bX = E('button', 'iconbtn', '닫기');
+    const bTasks = E('button', 'iconbtn', '할 일 모음'), bToday = E('button', 'iconbtn', '오늘'), bNew = E('button', 'iconbtn', '새 노트'), bAll = E('button', 'iconbtn', '모두 내보내기'), bTr = E('button', 'iconbtn', '휴지통'), bX = E('button', 'iconbtn', '닫기');
     bAll.title = '노트 전부를 zip 하나로 — 문서 › D&C 내보내기 폴더에';
     bToday.title = '오늘 노트 — 날짜 이름(Alt+D)'; bNew.title = '새 노트'; bX.title = '노트 닫기';
+    bTr.title = '지운 노트 — 되살리거나 완전히 지우기'; bTr.hidden = true;
     bTasks.title = '모든 노트의 안 끝난 - [ ] 할 일을 한곳에';
-    top.append(E('h2', '', '노트'), q, E('span', 'sp'), bTasks, bToday, bNew, bAll, bX);
+    top.append(E('h2', '', '노트'), q, E('span', 'sp'), bTasks, bToday, bNew, bAll, bTr, bX);
     main.append(listBox, ed); root.append(top, main); host.replaceChildren(root);
 
     let notes = [], names = new Set(), cur = null, mode = 'view', timer = null, dirty = false, saving = null, alive = true;
+    let picked = new Set(), anchor = '', focusTo = '';                // 여러 개 고르기(Ctrl·Shift) · 목록을 다시 그린 뒤 글쇠가 갈 노트
+    const undo = opts.undo || (t => toast(t)), same = (a, b) => a.toLowerCase() === b.toLowerCase();
     const lower = () => new Set(notes.map(n => n.name.toLowerCase()));
     const has = name => names.has(String(name).trim().toLowerCase());
 
     async function loadList() {
-      try { const j = await api({ list: q.value.trim() }); notes = j.notes || []; if (!q.value.trim()) names = lower(); drawList(); }
+      try { const j = await api({ list: q.value.trim() }); notes = j.notes || []; if (!q.value.trim()) names = lower(); bTr.hidden = !j.trash; bTr.textContent = '휴지통 ' + (j.trash || ''); drawList(); }
       catch (e) { listBox.replaceChildren(E('div', 'nt-hint', e.message)); }
     }
     function drawList() {
+      const fr = listBox.contains(document.activeElement) && document.activeElement.closest('.nt-row'), foc = focusTo || (fr && fr.dataset.name) || ''; focusTo = '';
+      picked = new Set([...picked].filter(n => notes.some(x => x.name === n)));
       listBox.replaceChildren();
+      if (picked.size) {
+        const bar = E('div', 'nt-pick'), del = E('button', 'iconbtn', '지우기'), no = E('button', 'iconbtn', '취소');
+        del.onclick = () => removeNotes([...picked]); no.onclick = () => { picked.clear(); drawList(); }; bar.append(E('b', '', picked.size + '개 고름'), del, no); listBox.append(bar);
+      }
       if (!notes.length) { listBox.append(E('div', 'nt-hint', q.value.trim() ? '맞는 노트 없음' : '아직 노트가 없습니다 — 「오늘」이나 「새 노트」')); return; }
       for (const n of notes) {
-        const b = E('button', 'nt-item' + (cur && cur.name.toLowerCase() === n.name.toLowerCase() ? ' on' : ''));
+        const row = E('div', 'nt-row'), acts = E('div', 'nt-act'); row.dataset.name = n.name;
+        const b = E('button', 'nt-item' + (picked.has(n.name) ? ' pick' : '') + (cur && cur.name.toLowerCase() === n.name.toLowerCase() ? ' on' : ''));
         b.append(E('b', '', n.name), E('small', '', (n.hit != null && n.hit ? n.hit : n.summary || '') + ' · ' + when(n.mtime)));
-        b.onclick = () => open(n.name); listBox.append(b);
+        b.onclick = e => {
+          if (e.ctrlKey || e.metaKey) { picked.has(n.name) ? picked.delete(n.name) : picked.add(n.name); anchor = n.name; return drawList(); }
+          if (e.shiftKey) { const i = Math.max(0, notes.findIndex(x => x.name === (anchor || (cur && cur.name)))), k = notes.indexOf(n); for (const x of notes.slice(Math.min(i, k), Math.max(i, k) + 1)) picked.add(x.name); return drawList(); }
+          picked.clear(); anchor = n.name; open(n.name);
+        };
+        b.title = n.name + '\nF2 이름 바꾸기 · Delete 지우기 · Ctrl·Shift 로 여러 개';
+        b.oncontextmenu = e => { e.preventDefault(); menu(n, e.clientX, e.clientY); };
+        b.onkeydown = e => {
+          if (e.key === 'Delete') { e.preventDefault(); removeNotes(picked.has(n.name) ? [...picked] : [n.name]); }
+          else if (e.key === 'F2') { e.preventDefault(); askName(n.name); }
+          else if (e.key === 'Escape' && picked.size) { e.stopPropagation(); picked.clear(); drawList(); }
+          else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const r = e.key === 'ArrowDown' ? row.nextElementSibling : row.previousElementSibling, x = r && r.querySelector('.nt-item'); if (x) x.focus(); }
+        };
+        for (const [t, cls, label, fn] of [['⋯', '', '더 보기', e => { const r = e.currentTarget.getBoundingClientRect(); menu(n, r.left, r.bottom); }], ['✕', 'nt-del', '지우기 — 되돌릴 수 있어요', () => removeNotes([n.name])]]) { const k = E('button', cls, t); k.title = label; k.setAttribute('aria-label', n.name + ' ' + label.split(' —')[0]); k.onclick = fn; acts.append(k); }
+        row.append(acts, b); listBox.append(row);
+      }
+      if (foc) { const r = [...listBox.querySelectorAll('.nt-row')].find(x => x.dataset.name === foc); if (r) r.querySelector('.nt-item').focus({ preventScroll: true }); }
+    }
+    function menu(n, x, y) {
+      if (!opts.menu) return;
+      const many = picked.has(n.name) && picked.size > 1;
+      opts.menu(x, y, many ? [[picked.size + '개 지우기', () => removeNotes([...picked]), { key: 'Delete', bad: true }]] : [
+        ['고치기', async () => { await open(n.name); mode = 'edit'; drawEd(); }], ['이름 바꾸기', () => askName(n.name), { key: 'F2' }],
+        ['복사본 만들기', async () => { await flushSave(); try { const j = await api({ copy: n.name }); await loadList(); open(j.name); } catch (e) { toast(e.message); } }],
+        ['내보내기', () => out({ note: n.name })], null, ['지우기', () => removeNotes([n.name]), { key: 'Delete', bad: true }]]);
+    }
+    /* 지우기 — 묻지 않고 휴지통으로, 「되돌리기」. 고치던 글은 먼저 저장해 휴지통에도 마지막 글이 남는다 */
+    async function removeNotes(list) {
+      if (!list.length) return;
+      await flushSave();
+      const open1 = cur && list.find(n => same(n, cur.name));
+      if (open1 && dirty) return;                                     // 저장을 못 했으면(밖에서 고침 등) 지우지 않는다 — 까닭은 save 가 알렸다
+      const at = notes.findIndex(n => list.includes(n.name)), next = notes.slice(at + 1).concat(notes.slice(0, Math.max(0, at)).reverse()).find(n => !list.includes(n.name));
+      let j; try { j = await api({ remove: list }); } catch (e) { toast(e.message); return loadList(); }
+      if (open1) { cur = null; try { localStorage.removeItem('dnc-note'); } catch (e) {} drawEd(); }
+      picked.clear(); for (const n of list) names.delete(n.toLowerCase());
+      if (listBox.contains(document.activeElement) && next) focusTo = next.name;
+      await loadList(); if (inTrash()) showTrash();
+      undo(list.length > 1 ? '노트 ' + list.length + '개를 지웠습니다' : '「' + list[0] + '」 노트를 지웠습니다', async () => { const r = await api({ restore: j.gone }); if (!alive) return; for (const n of r.names) names.add(n.toLowerCase()); await loadList(); if (open1 && !cur) await open(r.names[list.indexOf(open1)]); else if (inTrash()) showTrash(); });
+    }
+    async function renameNote(from, to) {                            // 다른 노트의 [[링크]] 까지 바뀐다 — 되돌리기도 같은 길로
+      await flushSave();
+      if (dirty) return false;
+      try {
+        const j = await api({ rename: { from, to } }), here = cur && same(cur.name, from); names.delete(from.toLowerCase()); names.add(j.name.toLowerCase());
+        if (here) { cur = null; dirty = false; } focusTo = listBox.contains(document.activeElement) ? j.name : ''; await loadList(); if (here) await open(j.name);
+        return j;
+      } catch (e) { toast(e.message); return false; }
+    }
+    async function renameAct(from, to) {
+      const j = await renameNote(from, to);
+      if (j) undo(j.changed ? '이름을 바꾸고 다른 노트 ' + j.changed + '개의 링크도 고쳤습니다' : '이름을 바꿨습니다', () => renameNote(j.name, from));
+      return j;
+    }
+    async function askName(name) { const t = opts.ask ? await opts.ask('노트 이름 — 다른 노트의 [[링크]] 도 같이 바뀝니다', name) : null; if (t && t.trim() && t.trim() !== name) renameAct(name, t.trim()); }
+    const inTrash = () => !cur && !!body.querySelector('.nt-trash');
+    async function showTrash() {
+      await flushSave(); cur = null; mode = 'view'; head.hidden = true; back.hidden = true; drawList();
+      const w = E('div', 'nt-tasks nt-trash'), list = E('div'), note = E('div', 'nt-none', '지운 노트 — 직접 완전히 지우기 전까지 그대로 둡니다'); w.append(E('h2', '', '휴지통'), note, list); body.replaceChildren(w);
+      let items; try { items = (await api({ trash: 1 })).items; } catch (e) { list.append(E('div', 'nt-none', e.message)); return; }
+      if (!items.length) { note.textContent = '비어 있습니다'; return; }
+      const purge = async (ids, ask) => { if (!confirm(ask + '\n\n이건 되돌릴 수 없습니다.')) return; try { await api({ purge: ids }); } catch (e) { toast(e.message); } await loadList(); showTrash(); };
+      const all = E('button', 'iconbtn', '휴지통 비우기'); all.onclick = () => purge(items.map(x => x.id), '휴지통의 노트 ' + items.length + '개를 완전히 지울까요?'); note.append(' ', all);
+      for (const x of items) {
+        const r = E('div', 'nt-tr'), t = E('div'), bk = E('button', 'iconbtn', '되살리기'), rm = E('button', 'iconbtn', '완전히 지우기');
+        t.append(E('b', '', x.name), E('small', '', when(x.at) + ' 지움' + (x.summary ? ' · ' + x.summary : '')));
+        bk.onclick = async () => { bk.disabled = true; try { const j = await api({ restore: [x.id] }); toast(j.names[0] === x.name ? '되살렸습니다 — ' + x.name : '같은 이름이 있어 「' + j.names[0] + '」 로 되살렸습니다'); } catch (e) { toast(e.message); } await loadList(); showTrash(); };
+        rm.onclick = () => purge([x.id], '「' + x.name + '」 노트를 완전히 지울까요?'); r.append(t, bk, rm); list.append(r);
       }
     }
+    bTr.onclick = showTrash;
 
     async function open(name, tmpl) {
       await flushSave();
@@ -213,7 +301,7 @@
     const bBoard = E('button', 'iconbtn', '🖍 화이트보드'), bMm = E('button', 'iconbtn', '◇ 다이어그램');
     bBoard.title = '손그림 화이트보드를 넣고 바로 그리기 — 노트 안 ```board 블록으로 저장'; bMm.title = 'Mermaid 다이어그램 틀 넣기 — ```mermaid 블록(흐름도·순서도·간트 …)';
     bOut.title = '이 노트를 .md 파일로 — 문서 › D&C 내보내기 폴더에';
-    nameIn.title = '노트 이름 — 바꾸면 다른 노트의 [[링크]] 도 같이 바뀝니다'; bDel.title = '이 노트 지우기(notes\\.trash 로 옮김)';
+    nameIn.title = '노트 이름 — 바꾸면 다른 노트의 [[링크]] 도 같이 바뀝니다'; bDel.title = '이 노트 지우기 — 휴지통에 남고, 되돌릴 수 있어요';
     const body = E('div', 'nt-body'), back = E('div', 'nt-back'), sug = E('div', 'nt-sug'); sug.hidden = true;
     head.append(nameIn, st, bBoard, bMm, bMode, bOut, bDel); ed.append(head, body, back, sug);
     const ta = E('textarea', 'nt-ta'); ta.spellcheck = false;
@@ -427,15 +515,9 @@
     nameIn.onblur = async () => {
       const nv = nameIn.value.trim(); if (!cur || !nv || nv === cur.name) { if (cur) nameIn.value = cur.name; return; }
       if (!cur.exists) { cur.name = nv; queueSave(); return; }
-      await flushSave();
-      try { const j = await api({ rename: { from: cur.name, to: nv } }); toast(j.changed ? '이름을 바꾸고 다른 노트 ' + j.changed + '개의 링크도 고쳤습니다' : '이름을 바꿨습니다');
-        await loadList(); open(j.name); } catch (e) { toast(e.message); nameIn.value = cur.name; }
+      if (!await renameAct(cur.name, nv) && cur) nameIn.value = cur.name;
     };
-    bDel.onclick = async () => {
-      if (!cur || !cur.exists || !confirm('「' + cur.name + '」 노트를 지울까요? (notes\\.trash 에 남습니다)')) return;
-      clearTimeout(timer); timer = null; dirty = false;
-      try { await api({ remove: cur.name }); toast('지웠습니다'); cur = null; try { localStorage.removeItem('dnc-note'); } catch (e) {} drawEd(); loadList(); } catch (e) { toast(e.message); }
-    };
+    bDel.onclick = () => cur && cur.exists && removeNotes([cur.name]);
     function today() {
       const d = new Date(), name = dayName(d), ths = (opts.threads ? opts.threads() : []) || [];
       const done = ths.filter(t => t.status === 'done' && t.ts && new Date(t.ts * 1000).toDateString() === d.toDateString()).slice(0, 20);
