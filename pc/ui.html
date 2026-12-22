@@ -82,6 +82,24 @@ aside{display:flex;flex-direction:column;min-height:0;border-right:1px solid var
 .readall{display:flex;justify-content:space-between;align-items:center;padding:6px 16px;font-size:12px;color:var(--muted);border-bottom:1px solid var(--line)}
 .readall button{font-size:12px;padding:2px 8px}
 .item.saved .last{white-space:pre-wrap;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+/* 12-23 줄 메뉴 · 여러 개 고르기 · 되돌리기 */
+.item{position:relative}
+.item .ract{position:absolute;right:6px;top:5px;display:flex;gap:2px;opacity:0;pointer-events:none;background:var(--solid);border:1px solid var(--line);border-radius:8px;box-shadow:var(--sh,none)}
+.item:hover .ract,.item:focus-within .ract,.item:focus-visible .ract{opacity:1;pointer-events:auto}
+.item .ract button{border:0;background:transparent;color:var(--muted);font:inherit;font-size:12px;line-height:1;padding:0;min-width:26px;height:26px;border-radius:8px;cursor:pointer}
+.item .ract button:hover,.item .ract button:focus-visible{color:var(--text);background:var(--soft)}.item .ract .rdel:hover{color:var(--bad)}
+@media (hover:none){.item .ract{position:static;opacity:1;pointer-events:auto;border:0;background:transparent;box-shadow:none}.item .ract .rdel{display:none}.item .ract button{min-width:34px;height:30px}.item.sel .ract button{color:var(--onspine)}}
+.item.pick{outline:2px solid var(--spine);outline-offset:-2px;background:color-mix(in srgb,var(--spine) 12%,transparent);color:var(--text)}
+.item.pick :is(.time,.last,.no){color:var(--muted)}
+.item .pk{flex:none;width:15px;height:15px;border:1.5px solid var(--field);border-radius:4px;font-size:11px;line-height:12px;text-align:center}
+.item.pick .pk{background:var(--spine);border-color:var(--spine);color:var(--onspine)}
+.pickbar{position:sticky;top:0;z-index:3;display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:7px 12px;background:var(--solid);border-bottom:1px solid var(--line);font-size:12px}
+.pickbar b{margin-right:auto}.pickbar button{padding:3px 10px;font-size:12px}
+.ctxm{position:fixed;z-index:60;min-width:190px;max-width:280px;padding:5px;background:var(--solid);color:var(--text);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 28px rgba(0,0,0,.22)}
+.ctxm button{display:flex;width:100%;gap:14px;justify-content:space-between;border:0;background:transparent;color:inherit;font:inherit;font-size:13px;text-align:left;padding:7px 10px;border-radius:7px;cursor:pointer}
+.ctxm button:hover,.ctxm button:focus-visible{background:var(--soft);outline:none}.ctxm button.bad{color:var(--bad)}.ctxm small{color:var(--muted)}.ctxm hr{border:0;border-top:1px solid var(--line);margin:4px 6px}
+#toast.act{pointer-events:auto}#toast button{margin-left:12px;border:1px solid currentColor;border-radius:999px;background:transparent;color:inherit;font:inherit;font-weight:700;padding:2px 12px;cursor:pointer}
+#tTitle{cursor:text}
 .item.saved .x{border:0;background:transparent;color:var(--muted);padding:0 4px;font-size:14px;line-height:1}
 .item.saved .x:hover{color:var(--bad)}
 .row .mt{display:flex;gap:2px;opacity:0;transition:opacity .12s;align-self:flex-end;margin:0 4px}
@@ -1408,7 +1426,7 @@ const pad = n => String(n).padStart(2, '0');
 const STATUS = { ask: '답할 차례', confirm: '실행 확인', sent: '보냄', queued: '대기', running: '작업 중', done: '완료', error: '오류', scheduled: '예약' };
 let state = { threads: [] }, sel = null, cur = null, filter = 'all', newMode = 'read', folder = '', lastVer = -1, curTs = 0, busy = false;
 
-function toast(t) { const e = $('#toast'); e.textContent = t; e.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('show'), 3200); }
+function toast(t) { const e = $('#toast'); e.classList.remove('act'); e.textContent = t; e.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('show'), 3200); }
 async function api(path, body, again) {
   const opt = body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Token': apiTok }, body: JSON.stringify(body) };
   const r = await fetch(path, opt); let j = {}; try { j = await r.json(); } catch (e) {}
@@ -1416,6 +1434,33 @@ async function api(path, body, again) {
     try { const m = /const TOKEN = '([^']+)'/.exec(await (await fetch('/', { cache: 'no-store' })).text()); if (m) { apiTok = m[1]; return api(path, body, true); } } catch (e) {}
   }
   if (!r.ok) throw new Error(r.status === 403 && j.error === 'forbidden' ? '메신저가 다시 켜졌습니다 — 화면을 새로 고쳐 주세요(F5)' : j.error || ('오류 ' + r.status)); return j;   // 다시 띄우면 접속 토큰이 바뀐다
+}
+let undoNow = null;                                        // 방금 한 일 되돌리기 — 단추 또는 Ctrl+Z(글 쓰는 칸 밖에서), 8초
+function toastUndo(t, fn) {
+  toast(t); const e = $('#toast'), b = el('button', '', '되돌리기'), me = undoNow = async () => { if (undoNow === me) undoNow = null; e.classList.remove('show', 'act'); try { await fn(); } catch (err) { toast(err.message); } };
+  b.onclick = me; e.append(b); e.classList.add('act'); clearTimeout(toast.t);
+  toast.t = setTimeout(() => { e.classList.remove('show', 'act'); if (undoNow === me) undoNow = null; }, 8000);
+}
+/* 오른쪽 단추 메뉴 — [글, 할 일, {key, bad, off}] · null 은 줄. 화살표·Enter·Esc, 밖을 누르면 닫힘 */
+let ctxClose = () => {};
+function ctxMenu(x, y, items) {
+  ctxClose();
+  const back = document.activeElement, m = el('div', 'ctxm'); m.setAttribute('role', 'menu');
+  for (const it of items) {
+    if (!it) { m.append(el('hr')); continue; }
+    const [name, fn, o = {}] = it, b = el('button', o.bad ? 'bad' : ''); b.setAttribute('role', 'menuitem'); b.append(el('span', '', name)); if (o.key) b.append(el('small', '', o.key));
+    b.onclick = e => { e.stopPropagation(); ctxClose(); fn(); }; m.append(b);
+  }
+  document.body.append(m);
+  m.style.left = Math.max(4, Math.min(x, innerWidth - m.offsetWidth - 4)) + 'px'; m.style.top = Math.max(4, Math.min(y, innerHeight - m.offsetHeight - 4)) + 'px';
+  const out = e => { if (!m.contains(e.target)) ctxClose(); };
+  const key = e => { const bs = [...m.querySelectorAll('button')], i = bs.indexOf(document.activeElement);
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); ctxClose(); if (back && back.isConnected) back.focus(); }
+    else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); bs[(i + (e.key === 'ArrowDown' ? 1 : -1) + bs.length) % bs.length].focus(); }
+    else if (e.key === 'Tab') ctxClose(); };
+  ctxClose = () => { m.remove(); document.removeEventListener('mousedown', out, true); document.removeEventListener('keydown', key, true); removeEventListener('blur', ctxClose); ctxClose = () => {}; };
+  document.addEventListener('mousedown', out, true); document.addEventListener('keydown', key, true); addEventListener('blur', ctxClose);
+  m.querySelector('button').focus();
 }
 function when(ts) {
   const d = new Date(ts * 1000), now = new Date();
@@ -1438,6 +1483,7 @@ function drawList() {
   const nU = state.threads.filter(t => t.unread && !t.archived).length;
   $('#cntUnread').textContent = nU; $('#cntUnread').hidden = !nU;
   if (filter === 'saved') { drawSaved(box); drawBoard(); return; }
+  if (pickOn) { for (const k of [...picked]) if (!state.threads.some(t => t.key === k)) picked.delete(k); box.append(pickBar()); }
   if (filter === 'unread' && nU) {
     const bar = el('div', 'readall'), ra = el('button', 'ghost', '모두 읽음');
     ra.onclick = async () => { try { await api('/api/read', { all: true }); state.threads.forEach(t => t.unread = false); drawList(); toast('모두 읽음으로 했습니다'); } catch (e) { toast(e.message); } };
@@ -1453,6 +1499,81 @@ function drawList() {
   for (const t of show) box.append(itemBtn(t));
   drawBoard();
 }
+/* ---------- 12-23 대화 지우기 · 이름 · 여러 개 고르기 — 줄 끝 ⋯ ✕, 오른쪽 단추, Delete, Ctrl·Shift+누르기. 확인 창 대신 되돌리기 ---------- */
+let pickOn = false, pickLast = null; const picked = new Set();
+const listKeys = () => [...document.querySelectorAll('#list .item[data-key]')].map(b => b.dataset.key);
+function pickEnd() { pickOn = false; pickLast = null; picked.clear(); drawList(); }
+function pickOne(key, range) {
+  const ks = listKeys(), a = ks.indexOf(pickLast), b = ks.indexOf(key); pickOn = true;
+  if (range && a >= 0 && b >= 0) for (const k of ks.slice(Math.min(a, b), Math.max(a, b) + 1)) picked.add(k);
+  else { if (picked.has(key)) picked.delete(key); else picked.add(key); pickLast = key; }
+  drawList(); const f = document.querySelector('#list .item[data-key="' + CSS.escape(key) + '"]'); if (f) f.focus();
+}
+function pickBar() {
+  const bar = el('div', 'pickbar'), all = el('button', 'ghost', '모두'), arc = el('button', 'ghost', filter === 'archived' ? '보관 풀기' : '보관'), del = el('button', 'ghost', '지우기'), no = el('button', 'ghost', '그만');
+  all.title = '지금 목록에 보이는 대화 모두'; all.onclick = () => { for (const k of listKeys()) picked.add(k); drawList(); };
+  arc.onclick = () => archiveThreads([...picked], filter !== 'archived'); del.onclick = () => deleteThreads([...picked]); no.onclick = pickEnd; no.title = 'Esc';
+  arc.disabled = del.disabled = !picked.size; bar.append(el('b', '', picked.size + '개 고름'), all, arc, del, no); return bar;
+}
+const threadsOf = keys => keys.map(k => state.threads.find(t => t.key === k)).filter(Boolean);
+async function deleteThreads(keys) {                       // 메일은 그대로 두고 이 PC 목록에서만 뺀다
+  const ts = threadsOf(keys), plan = ts.filter(t => t.status === 'scheduled'), rest = ts.filter(t => t.status !== 'scheduled');
+  if (!ts.length) return;
+  const live = rest.filter(t => ['queued', 'running'].includes(t.status)), held = rest.filter(t => (t.held || []).length), why = [];   // 보통은 묻지 않는다 — 목록에서 빼도 계속 벌어지는 일이 있을 때만
+  if (live.length) why.push('· 일하는 중인 대화 ' + live.length + '개 — 지워도 일은 계속되고, 답은 목록에 안 보입니다');
+  if (held.length) why.push('· 보내려고 맡아 둔 말이 있는 대화 ' + held.length + '개 — 그 말은 그대로 보내집니다');
+  if (plan.length) why.push('· 아직 안 보낸 예약 ' + plan.length + '개 — 보내지 않고 취소합니다(되돌릴 수 없음)');
+  if (why.length && !confirm((ts.length > 1 ? ts.length + '개를' : '「' + ts[0].title + '」 대화를') + ' 지울까요?\n\n' + why.join('\n'))) return;
+  const ks = rest.map(t => t.key), all = ts.map(t => t.key);
+  try {
+    if (ks.length) await api('/api/hide', { keys: ks });
+    for (const t of plan) for (const h of t.held || []) await api('/api/held', { key: t.key, id: h.id });
+  } catch (e) { toast(e.message); poll(true); return; }
+  state.threads = state.threads.filter(t => !all.includes(t.key)); picked.clear(); pickOn = false; pickLast = null;
+  if (all.includes(sel)) showNew(); else drawList();
+  const msg = (ts.length > 1 ? '대화 ' + ts.length + '개를' : '「' + (ts[0].title.length > 24 ? ts[0].title.slice(0, 24) + '…' : ts[0].title) + '」 대화를') + ' 지웠습니다';
+  if (ks.length) toastUndo(msg, async () => { await api('/api/hide', { keys: ks, undo: true }); toast('되살렸습니다'); poll(true); }); else toast(msg);
+  poll();
+}
+async function archiveThreads(keys, on) {
+  const ks = threadsOf(keys).filter(t => t.status !== 'scheduled').map(t => t.key); if (!ks.length) return;
+  const put = async v => { for (const k of ks) { await api('/api/archive', { key: k, on: v }); const t = state.threads.find(x => x.key === k); if (t) t.archived = v; if (cur && cur.key === k) { cur.archived = v; drawThread(false); } } drawList(); };
+  try { await put(on); picked.clear(); pickOn = false; drawList(); toastUndo((ks.length > 1 ? ks.length + '개를 ' : '') + (on ? '보관했습니다' : '보관을 풀었습니다'), () => put(!on)); } catch (e) { toast(e.message); }
+}
+async function renameThread(key) {
+  const t = state.threads.find(x => x.key === key); if (!t) return;
+  const was = t.title0 ? t.title : '', v = await askText('대화 이름 — 이 PC 화면에서만 바뀝니다(빈칸이면 원래 이름으로)', t.title); if (v == null || v.trim() === t.title) return;
+  const put = async x => { await api('/api/rename', { key, title: x }); await poll(true); };
+  try { await put(v); toastUndo(v.trim() ? '이름을 바꿨습니다' : '원래 이름으로 돌렸습니다', () => put(was)); } catch (e) { toast(e.message); }
+}
+async function hiddenShow() {                              // 지운 대화 — 하나씩 되살리기
+  let j; try { j = await api('/api/hidden'); } catch (e) { toast(e.message); return; }
+  const d = document.createElement('dialog'), f = el('div', 'dlg'), box = el('div', 'hidl'), x = el('button', 'ghost', '닫기'), acts = el('div', 'acts'); box.style.cssText = 'max-height:55vh;overflow:auto;margin:10px 0'; acts.append(x);
+  f.append(el('b', '', '지운 대화'), el('p', 'hint', '메일함에 아직 있는 최근 것만 나옵니다. 「비우기」로 한꺼번에 치운 것은 명령 팔레트(Ctrl+P)의 「비우기 되돌리기」로.'), box, acts);
+  if (!j.list.length) box.append(el('div', 'hint', '지운 대화가 없습니다'));
+  for (const t of j.list) {
+    const r = el('div', 'hidr'), b = el('button', 'ghost', '되살리기'), tx = el('span', '', (t.no ? 'T' + t.no + ' ' : '') + t.title); r.style.cssText = 'display:flex;gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line);font-size:13px'; tx.style.cssText = 'flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap'; tx.title = t.last;
+    b.onclick = async () => { try { await api('/api/hide', { keys: [t.key], undo: true }); r.remove(); poll(true); } catch (e) { toast(e.message); } };
+    r.append(tx, el('span', 'time', when(t.ts)), b); box.append(r);
+  }
+  d.append(f); document.body.append(d); x.onclick = () => d.close(); d.onclose = () => d.remove(); d.showModal();
+}
+function itemMenu(t, x, y) {
+  if (pickOn && picked.size > 1 && picked.has(t.key)) return ctxMenu(x, y, [[picked.size + '개 보관', () => archiveThreads([...picked], true)], [picked.size + '개 지우기', () => deleteThreads([...picked]), { bad: true, key: 'Delete' }], null, ['고르기 그만', pickEnd, { key: 'Esc' }]]);
+  const plan = t.status === 'scheduled', urg = async on => { try { await api('/api/urgent', { key: t.key, on }); poll(true); } catch (e) { toast(e.message); } };
+  ctxMenu(x, y, [['열기', () => openThread(t.key), { key: 'Enter' }]].concat(plan ? [] : [['이름 바꾸기', () => renameThread(t.key), { key: 'F2' }], [t.urgent ? '급건 표시 빼기' : '급건으로 표시', () => urg(!t.urgent)], [t.archived ? '보관 풀기' : '보관', () => archiveThreads([t.key], !t.archived)]],
+    [['여러 개 고르기', () => pickOne(t.key), { key: 'Ctrl+누르기' }], null, [plan ? '예약 취소' : '지우기', () => deleteThreads([t.key]), { bad: true, key: 'Delete' }], ['지운 대화 보기', hiddenShow]]));
+}
+document.addEventListener('keydown', e => {
+  if (e.isComposing || e.altKey || document.querySelector('dialog[open],.ctxm')) return;
+  if (e.target.closest && e.target.closest('input,textarea,select,[contenteditable]')) return;
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.code === 'KeyZ' && undoNow) { e.preventDefault(); undoNow(); return; }
+  if (e.ctrlKey || e.metaKey) return;
+  if (e.key === 'Escape' && pickOn) { e.preventDefault(); pickEnd(); return; }
+  const it = e.target.closest && e.target.closest('.item[data-key]');
+  if (e.key === 'Delete' && ((pickOn && picked.size) || it)) { e.preventDefault(); deleteThreads(pickOn && picked.size ? [...picked] : [it.dataset.key]); }
+  else if (e.key === 'F2' && it) { e.preventDefault(); renameThread(it.dataset.key); }
+});
 /* ☆ 저장한 말 — 말풍선 북마크 모아 보기. 누르면 그 대화의 그 말로 */
 const REACTS = ['👍', '✅', '👀', '❗', '❓', '❤️', '🎉'];
 let savedCache = null, savedVer = -1;
@@ -1752,7 +1873,15 @@ function itemBtn(t) {                                       // 목록 줄 — �
     for (const g of t.tags) { const c = el('span', 'tagc', '#' + g); c.title = '이 태그가 붙은 대화 찾기'; c.onclick = e => { e.stopPropagation(); tagFind(g); }; tg.append(c); }
     b.append(tg);
   }
-  b.onclick = () => openThread(t.key);
+  b.classList.toggle('pick', picked.has(t.key));
+  if (pickOn) top.prepend(el('span', 'pk', picked.has(t.key) ? '✓' : ''));
+  else {
+    const ra = el('span', 'ract'), mo = el('button', 'rmore', '⋯'), dx = el('button', 'rdel', '✕'); mo.tabIndex = dx.tabIndex = -1; mo.title = '이름 바꾸기 · 보관 · 고르기(오른쪽 단추로도)'; dx.title = t.status === 'scheduled' ? '예약 취소' : '지우기 — 메일은 그대로, 바로 되돌릴 수 있습니다'; mo.setAttribute('aria-label', '메뉴'); dx.setAttribute('aria-label', '지우기');
+    mo.onclick = e => { e.stopPropagation(); const r = mo.getBoundingClientRect(); itemMenu(t, r.left, r.bottom + 2); }; dx.onclick = e => { e.stopPropagation(); deleteThreads([t.key]); };
+    ra.append(mo, dx); top.append(ra);
+  }
+  b.oncontextmenu = e => { e.preventDefault(); const r = b.getBoundingClientRect(); itemMenu(t, e.clientX || r.left + 20, e.clientY || r.bottom); };
+  b.onclick = e => { if (b.closest('#list') && (e.ctrlKey || e.metaKey || e.shiftKey || pickOn)) { if (e.shiftKey && !pickLast) pickLast = sel; return pickOne(t.key, e.shiftKey); } openThread(t.key); };
   return b;
 }
 
@@ -2555,6 +2684,9 @@ function palCmds() {
     ['다음 할 일 제안 받기', '지금 폴더를 읽기 전용으로 둘러보기', nextAsk],
     ['Claude 세션 찾기', '지난 대화 본문까지(터미널·IDE 세션 포함) — 보기·이어 하기', sessFind],
     ['작업 공간 정리', '따로 해 보기 worktree', wtClean, () => !!state.local],
+    ['이 대화 이름 바꾸기', '열린 대화 — 이 PC 화면에서만', () => renameThread(cur.key), () => !!cur],
+    ['지운 대화 보기', '하나씩 되살리기', hiddenShow],
+    ['대화 여러 개 고르기', '골라서 지우기·보관', () => { pickOn = true; document.body.classList.add('list'); drawList(); }],
     ['비우기 — 대화 전체 지우기', '메일은 그대로', () => $('#clearBtn').click()],
     ['비우기 되돌리기', '지우기 전으로', async () => { if (!confirm('지운 대화를 되돌릴까요?')) return; try { await api('/api/clear', { undo: true }); toast('되돌렸습니다'); poll(true); } catch (e) { toast(e.message); } }],
     ['메일함 다시 읽기', '↻', () => $('#refreshBtn').click()],
@@ -4233,25 +4365,14 @@ for (const b of document.querySelectorAll('#filters [data-f]')) b.onclick = () =
 };
 $('#refreshBtn').onclick = () => api('/api/refresh', {}).then(() => { toast('메일함을 다시 읽습니다'); setTimeout(() => poll(true), 2500); });
 $('#backBtn').onclick = $('#newBack').onclick = () => document.body.classList.add('list');
-$('#delBtn').onclick = async () => {                       // 대화 지우기 — 메일은 그대로 두고 목록에서만 뺀다
-  if (!sel || !cur) return;
-  if (!confirm('「' + (cur.title || '이 대화') + '」 대화를 목록에서 지울까요? (메일함의 메일은 그대로 남습니다)')) return;
-  try { await api('/api/hide', {key: sel}); sel = null; cur = null; toast('지웠습니다'); showNew(); poll(true); }
-  catch (e) { toast(e.message); }
-};
-let clearUndoUntil = 0;                                    // 전체 지우기 직후 10초 안에 🧹 를 다시 누르면 되돌린다
+$('#delBtn').onclick = () => { if (sel && cur) deleteThreads([sel]); };
+$('#tTitle').title = '두 번 누르면 이름 바꾸기'; $('#tTitle').ondblclick = () => { if (cur) renameThread(cur.key); };
 $('#clearBtn').onclick = async () => {
   try {
-    if (Date.now() < clearUndoUntil) {                     // 지운 뒤 목록이 바로 안 바뀐 줄 알고 다시 누르면 되돌아가 '지웠다가 다시 생긴다'(2026-10-23) — 묻는다
-      clearUndoUntil = 0;
-      if (!confirm('방금 지운 대화를 되돌릴까요?')) return;
-      await api('/api/clear', {undo: true}); toast('되돌렸습니다'); poll(true); return;
-    }
     if (!confirm('대화를 모두 목록에서 지울까요?\n\n· 메일함의 메일은 그대로 남습니다.\n· 일하는 중인 대화와, 6시간 안의 확인 기다리는 대화는 남깁니다.\n· 지운 대화에 새 글이 오면 다시 보입니다.')) return;
     const r = await api('/api/clear', {});
     sel = null; cur = null; showNew(); poll(true);
-    clearUndoUntil = Date.now() + 10000;
-    toast('지웠습니다' + (r.left ? ' — 남은 대화 ' + r.left + '개' : '') + ' · 되돌리려면 10초 안에 비우기를 다시');
+    toastUndo('지웠습니다' + (r.left ? ' — 남은 대화 ' + r.left + '개' : ''), async () => { await api('/api/clear', {undo: true}); toast('되돌렸습니다'); poll(true); });
   } catch (e) { toast(e.message); }
 };
 

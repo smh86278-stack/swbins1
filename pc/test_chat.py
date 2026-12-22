@@ -261,6 +261,30 @@ class LocalMarks(unittest.TestCase):
         chat.clear_threads(undo=True)
         self.assertEqual(len(chat.BOX.threads()), 3)
 
+        # 12-23 하나·여러 개 지우기, 되살리기, 이름 — 번호를 받기 전에 한 것이 번호를 받은 뒤에도 그대로
+        self.addCleanup(setattr, chat, "TITLES_PATH", chat.TITLES_PATH)
+        chat.TITLES_PATH = os.path.join(self.tmp, "titles.json")
+        keys = lambda: sorted(t["key"] for t in chat.BOX.threads())                # noqa: E731
+        chat.hide_threads(["T1", "m:<c@x>"])
+        self.assertEqual(keys(), ["m:<e@x>"])
+        self.assertEqual([x["key"] for x in chat.hidden_list()["list"]], ["m:<c@x>", "T1"])
+        chat.BOX.msgs["<f@x>"] = {"id": "<f@x>", "thread": 2, "ts": now, "bot": True, "kind": "reply", "status": "done", "mode": "read", "tag": "#c",
+                                  "text": "답", "foot": "", "rest": "", "refs": ["<c@x>"], "ask": None}      # 지운 뒤 번호(T2)를 받음 — 안 되살아난다
+        self.assertEqual(keys(), ["m:<e@x>"])
+        chat.hide_threads(["m:<c@x>"], undo=True)
+        self.assertEqual(keys(), ["T2", "m:<e@x>"])
+        chat.hide_threads("T2")
+        chat.hide_threads(["T2", "T1"], undo=True)
+        self.assertEqual(keys(), ["T1", "T2", "m:<e@x>"])
+        for bad in ([], ["new:1"]):
+            with self.assertRaises(ValueError):
+                chat.hide_threads(bad)
+        chat.rename_thread("T1", "  새   이름 ")
+        t = next(x for x in chat.BOX.threads() if x["key"] == "T1")
+        self.assertEqual((t["title"], t["title0"]), ("새 이름", "끝난 일"))
+        self.assertEqual(chat.rename_thread("T1", "")["title"], "끝난 일")
+        self.assertNotIn("title0", next(x for x in chat.BOX.threads() if x["key"] == "T1"))
+
 
 class SendFiles(unittest.TestCase):
     """메신저 「파일」 — 고른 파일을 지시 메일에 붙이고, 본문·화면에 이름을 남긴다. 받는 쪽이 버릴 형식·큰 것은 미리 막는다."""

@@ -255,6 +255,7 @@ else:                                                      # 맥(리눅스도) �
 OWN_CFG = os.path.join(APPDATA, "config.json")
 LOG_PATH = os.path.join(LOCALDATA, "chat.log")
 HIDDEN_PATH = os.path.join(LOCALDATA, "hidden.json")      # 화면에서 지운 대화(키 목록) — 메일은 그대로, 이 PC 목록에서만 숨긴다
+TITLES_PATH = os.path.join(LOCALDATA, "titles.json")      # 12-23 손으로 바꾼 대화 이름 {key: 이름} — 이 PC 화면에서만
 CLEARED_PATH = os.path.join(LOCALDATA, "cleared.json")    # 전체 지우기 시각 — 그 전에 끝난 대화를 숨긴다(새 글이 오면 다시 보임)
 URGENT_PATH = os.path.join(LOCALDATA, "urgent.json")      # 🔥 급건 표시한 대화(키 목록) — 목록 맨 위
 TEMPLATES_PATH = os.path.join(LOCALDATA, "templates.json")  # 📋 지시 템플릿(제목·본문, {{날짜}} 같은 빈칸) — 이 PC 에만
@@ -861,7 +862,7 @@ def search_threads(threads, q):
         return [t["key"] for t in threads]
     out = []
     for t in threads:
-        hay = " ".join([t.get("title") or "", "t%s" % t["no"] if t.get("no") else ""] +
+        hay = " ".join([t.get("title") or "", t.get("title0") or "", "t%s" % t["no"] if t.get("no") else ""] +
                        [m.get("text") or "" for m in t.get("msgs") or []]).lower()
         if all(w in hay for w in words):
             out.append(t["key"])
@@ -2823,11 +2824,15 @@ class Box:
         with self.lock:
             msgs = [dict(m) for m in self.msgs.values()] + [dict(e) for e in self.echo]
         hidden, urgent, cleared, held = load_hidden(), load_urgent(), load_cleared(), load_held()
-        rd, arch = load_read(), load_archived()
+        rd, arch, names = load_read(), load_archived(), load_titles()
         out = []
         for t in build_threads(msgs, *local_jobs()):
-            if t["key"] in hidden:
+            ids = _thread_ids(t)
+            if hidden & ids:
                 continue
+            name = next((names[k] for k in ids if k in names), "")
+            if name:
+                t["title0"], t["title"] = t["title"], name     # title0 — 메일 제목·찾기에는 원래 이름
             if cleared and (t.get("ts") or 0) <= cleared and not kept_on_clear(t, cleared):
                 continue
             t["urgent"] = t["key"] in urgent
@@ -2850,17 +2855,67 @@ def load_hidden():
         return set()
 
 
-def hide_thread(key):
-    """대화 지우기 — 메일은 지우지 않고 이 PC 화면 목록에서만 뺀다(되살리려면 hidden.json 에서 그 줄을 지운다)."""
-    key = str(key or "").strip()
-    if not key:
-        raise ValueError("지울 대화가 없습니다")
-    keys = load_hidden()
-    keys.add(key)
-    os.makedirs(LOCALDATA, exist_ok=True)
-    with open(HIDDEN_PATH, "w", encoding="utf-8") as f:
-        json.dump(sorted(keys), f, ensure_ascii=False, indent=1)
-    return {"ok": True, "hidden": len(keys)}
+HIDE_LOCK = threading.Lock()
+
+
+def _thread_ids(t):
+    """이 대화를 가리키는 key 들 — 번호를 받기 전(m:메일)에 지우거나 이름을 바꾼 것이 번호(T12)를 받은 뒤에도 그대로 가게."""
+    return {t["key"]} | {"m:" + m["id"] for m in t.get("msgs") or [] if m.get("id")}
+
+
+def hide_threads(keys, undo=False):
+    """대화 지우기(여러 개) — 메일은 그대로, 이 PC 목록에서만 뺀다. undo 면 되살린다(지운 뒤 새 글이 와도 저절로 나오지는 않는다)."""
+    keys = {str(k).strip() for k in (keys if isinstance(keys, list) else [keys]) if str(k or "").strip()}
+    if not keys:
+        raise ValueError("고른 대화가 없습니다")
+    if not undo and any(k.startswith("new:") for k in keys):
+        raise ValueError("아직 안 보낸 예약입니다 — 숨기면 그대로 보내지니 예약을 취소해 주세요")
+    if undo:                                                   # 지울 때와 되살릴 때의 key 가 다를 수 있다(그 사이 번호를 받음)
+        with BOX.lock:
+            msgs = [dict(m) for m in BOX.msgs.values()] + [dict(e) for e in BOX.echo]
+        for t in build_threads(msgs, *local_jobs()):
+            ids = _thread_ids(t)
+            if ids & keys:
+                keys |= ids
+    with HIDE_LOCK:
+        have = load_hidden()
+        have = have - keys if undo else have | keys
+        _write_local(HIDDEN_PATH, sorted(have))
+    BOX.version += 1
+    return {"ok": True, "hidden": len(have)}
+
+
+def hidden_list():
+    """지운 대화 목록(최근 것부터) — 되살리기 화면. 「비우기」로 한꺼번에 치운 것은 빼고 하나씩 지운 것만."""
+    hidden, names, cleared = load_hidden(), load_titles(), load_cleared()
+    with BOX.lock:
+        msgs = [dict(m) for m in BOX.msgs.values()] + [dict(e) for e in BOX.echo]
+    out = []
+    for t in build_threads(msgs, *local_jobs()):
+        ids = _thread_ids(t)
+        if hidden & ids and not (cleared and (t.get("ts") or 0) <= cleared):
+            out.append({"key": t["key"], "no": t.get("no"), "ts": t.get("ts"), "title": next((names[k] for k in ids if k in names), "") or t["title"], "last": str(t.get("last") or "")[:120]})
+    return {"list": sorted(out, key=lambda x: -(x["ts"] or 0))}
+
+
+def load_titles():
+    got = _read_local(TITLES_PATH, {})
+    return {k: v for k, v in got.items() if isinstance(v, str) and v} if isinstance(got, dict) else {}
+
+
+def rename_thread(key, title):
+    """대화 이름 바꾸기 — 이 PC 화면에서만(메일 제목은 그대로). 빈칸이면 원래 이름으로."""
+    title = re.sub(r"\s+", " ", str(title or "")).strip()[:80]
+    t = next((x for x in BOX.threads() if x["key"] == str(key or "")), None)
+    if not t or t["key"].startswith("new:"):
+        raise ValueError("이름을 바꿀 수 없는 대화입니다")
+    with HIDE_LOCK:
+        got = {k: v for k, v in load_titles().items() if k not in _thread_ids(t)}
+        if title and title != (t.get("title0") or t["title"]):
+            got[t["key"]] = title
+        _write_local(TITLES_PATH, got)
+    BOX.version += 1
+    return {"ok": True, "title": title or t.get("title0") or t["title"]}
 
 
 ACTIVE_STATUSES = ("sent", "queued", "running", "confirm")   # 전체 지우기에서 남기는 대화 — 일하는 중이거나 내 확인을 기다린다
@@ -3410,7 +3465,7 @@ def compose(cfg, data, threads):
             body = (",".join(str(p) for p in sorted(set(picks))) + (" " if picks and text else "") + text).strip()
         if not body:
             raise ValueError("보낼 말이 없습니다")
-        subject = "Re: %s [T%d] %s" % (t["tag"] or tag_read, t["no"], t["title"])[:160]
+        subject = "Re: %s [T%d] %s" % (t["tag"] or tag_read, t["no"], t.get("title0") or t["title"])[:160]
         shown = "멈춤" if data.get("stop") else "🔁 다시 실행" if data.get("retry") else ((("☑ " + " ☑ ".join(str(p) for p in sorted(set(picks)))) if picks else "") +
                                                  ("\n" if picks and text else "") + text)
         return subject, body, t.get("reply_to") or "", {"thread": t["no"], "mode": t["mode"], "tag": t["tag"], "text": shown}
@@ -3974,6 +4029,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             saved = {str(x.get("mts")) for x in load_saved() if x["key"] == key}
             return self._send(200, dict(t, reacts=load_reacts().get(key, {}), saved=sorted(saved),
                                         said=steer.load_log(SAID_PATH).get(key, [])))
+        if u.path == "/api/hidden":                                                 # 지운 대화 — 되살리기
+            return self._send(200, hidden_list())
         if u.path == "/api/saved":                                                  # ☆ 저장한 말 목록
             return self._send(200, {"saved": load_saved(), "reacts": REACTS})
         if u.path == "/api/office":                                                 # 🏢 사무실 — Lv·경험치·퀘스트·기록
@@ -4121,7 +4178,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 except ValueError as e:
                     return self._send(200, {"url": data.get("url"), "error": str(e), "skip": True})
             if u.path == "/api/hide":
-                return self._send(200, hide_thread(data.get("key")))
+                return self._send(200, hide_threads(data.get("keys") or data.get("key"), bool(data.get("undo"))))
+            if u.path == "/api/rename":                                             # 대화 이름 {key, title} — 빈칸이면 원래대로
+                return self._send(200, rename_thread(data.get("key"), data.get("title")))
             if u.path == "/api/clear":                                              # 대화 전체 지우기 {undo}
                 return self._send(200, clear_threads(bool(data.get("undo"))))
             if u.path == "/api/revert":                                             # ↶ 이 작업 전으로 되돌리기 {job}
