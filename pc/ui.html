@@ -945,6 +945,23 @@ button.worked:hover{color:var(--text);text-decoration:underline}
 .tcard .trun button:hover{color:var(--text);border-color:var(--field)}
 .bcol .tdrun{width:100%;margin-bottom:6px}
 .dmodal .trpick{display:flex;gap:6px;align-items:flex-start;padding:3px 0}
+/* 12-23 카드 고치기·지우기 — 줄에서 바로 */
+.tcard[data-todo]{position:relative}.tcard[data-todo]:focus-visible{outline:2px solid var(--spine);outline-offset:-2px}
+.tcard .tact{float:right;display:flex;gap:2px;margin:-3px -6px 0 6px;opacity:.55}
+.tcard:hover .tact,.tcard:focus-within .tact{opacity:1}
+.tcard .tact button{border:0;background:transparent;color:var(--muted);font:inherit;font-size:12px;line-height:1;min-width:26px;height:26px;padding:0 4px;margin:0;border-radius:0;cursor:pointer}
+.tcard .tact button:hover,.tcard .tact button:focus-visible{color:var(--text);background:var(--soft)}.tcard .tact .tdel:hover{color:var(--bad)}
+@media (hover:none){.tcard .tact{opacity:1}.tcard .tact button{min-width:34px;height:32px}}
+.tcard .tnote{margin-top:2px;font-size:12px;color:var(--muted);white-space:pre-wrap;word-break:break-word;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.colh .colact{margin-left:auto;border:0;background:transparent;color:var(--muted);font:inherit;font-size:11.5px;padding:0 4px;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+.colh .colact:hover{color:var(--text)}
+.tdform{display:grid;gap:4px;padding:10px 14px}
+.tdform label{font-size:12px;color:var(--muted);margin-top:6px}
+dialog.fwd .tdform :is(input,textarea){width:100%;box-sizing:border-box;font:inherit;font-size:13.5px;padding:7px 8px;border:1px solid var(--field);border-radius:0;background:var(--bg);color:var(--text);margin:0}
+.tdform textarea{min-height:110px;resize:vertical}
+.tdform .two{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:10px}.tdform .two div{display:grid;gap:4px}
+.tdform .err{color:var(--bad);font-size:12.5px;margin:6px 0 0}
+.habit+.hmore{margin-left:-5px;padding:0 5px}
 .tcard.on{box-shadow:inset 4px 0 0 var(--spine);background:color-mix(in srgb,var(--spine) 8%,transparent)}
 .tcard.fin .tt{text-decoration:line-through;color:var(--muted)}
 .tcard.cc .tt{color:var(--muted)}
@@ -2285,12 +2302,13 @@ function drawBoard() {
   $('#boardCols').classList.toggle('todo5', !graphOn);
   if (graphOn) return drawGraph();
   todoLoad(false);
-  const wrap = $('#boardCols'), keep = wrap.scrollTop; wrap.replaceChildren();
+  const wrap = $('#boardCols'), keep = wrap.scrollTop, fc = document.activeElement && document.activeElement.closest('.tcard[data-todo]'), foc = todoNext || (fc && fc.dataset.todo); todoNext = ''; wrap.replaceChildren();
   const list = state.threads.filter(t => !findKeys || findKeys.has(t.key));
-  const mkCol = (name, n) => { const col = el('section', 'bcol'), h = el('div', 'colh'), body = el('div', 'bbody'); h.append(el('b', '', name), el('span', '', String(n))); col.append(h, body); wrap.append(col); return body; };
+  const mkCol = (name, n) => { const col = el('section', 'bcol'), h = el('div', 'colh'), body = el('div', 'bbody'); h.append(el('b', '', name), el('span', '', String(n))); col.append(h, body); wrap.append(col); body.headAct = (t, title, fn) => { const k = el('button', 'colact', t); k.title = title; k.onclick = fn; h.append(k); }; return body; };
   // 할 일 — 재는 중 · 안 끝난 것(목표 시간 넘은 것 먼저 아님, 넣은 순) · 끝낸 것은 「완료」 열로
   const open = todoSt.items.filter(x => !x.done), fin = todoSt.items.filter(x => x.done).sort((a, b) => b.done - a.done);
   const tb = mkCol('할 일', open.length);
+  if ((todoSt.trash || []).length) tb.headAct('지운 것 ' + todoSt.trash.length, '지운 할 일·습관 — 30일 동안 되살릴 수 있어요', todoTrash);
   if (open.some(x => !todoRunBusy(x)) && state.local) { const rb = el('button', 'ghost tdrun', '⑂ 여러 개 따로 돌리기'); rb.title = '고른 할 일을 각각 떨어진 작업 공간(git worktree)에서 동시에 — 끝나면 카드마다 합치기·버리기'; rb.onclick = () => todoRunPick(null); tb.append(rb); }
   const habs = todoSt.habits || [];
   if (habs.length) {                                          // 12-14 습관 — 누르면 오늘 체크/풀기, 오른쪽 단추로 지우기
@@ -2298,10 +2316,14 @@ function drawBoard() {
     for (const h of habs) {
       const k = el('button', 'habit' + (h.today ? ' on' : ''), (h.today ? '✓ ' : '') + h.title);
       if (h.streak) k.append(el('small', '', h.streak + '일'));
-      k.title = '최근 7일 ' + h.week.map(x => x ? '●' : '○').join('') + ' · 연속 ' + h.streak + '일 · 모두 ' + h.total + '일\n누르면 오늘 ' + (h.today ? '체크 풀기' : '했음') + ' · 오른쪽 단추로 지우기';
+      k.title = '최근 7일 ' + h.week.map(x => x ? '●' : '○').join('') + ' · 연속 ' + h.streak + '일 · 모두 ' + h.total + '일\n누르면 오늘 ' + (h.today ? '체크 풀기' : '했음') + ' · 「⋯」 이름 바꾸기·지우기';
       k.onclick = e => { e.stopPropagation(); todoDo({ op: 'habit_check', id: h.id }); };
-      k.oncontextmenu = e => { e.preventDefault(); if (confirm('「' + h.title + '」 습관을 지울까요? 기록도 같이 지워집니다')) todoDo({ op: 'habit_del', id: h.id }); };
-      hb.append(k);
+      const menu = e => { e.preventDefault(); e.stopPropagation(); ctxMenu(e.clientX || k.getBoundingClientRect().left, e.clientY || k.getBoundingClientRect().bottom, [
+        ['이름 바꾸기', async () => { const t = await askText('습관 이름', h.title); if (t && t.trim() && t.trim() !== h.title) todoDo({ op: 'habit_name', id: h.id, title: t }); }],
+        ['지우기', () => todoDel({ op: 'habit_del', id: h.id }, '「' + h.title + '」 습관을 지웠어요'), { bad: true }]]); };
+      const mo = el('button', 'habit hmore', '⋯'); mo.title = '이름 바꾸기·지우기'; mo.setAttribute('aria-label', h.title + ' — 이름 바꾸기·지우기'); mo.onclick = menu;
+      k.oncontextmenu = menu;
+      hb.append(k, mo);
     }
     tb.append(hb);
   }
@@ -2312,12 +2334,14 @@ function drawBoard() {
     const ts = list.filter(t => sts.includes(t.status)).sort((a, b) => (b.urgent ? 1 : 0) - (a.urgent ? 1 : 0));
     const cc = name === '작업 중' ? (todoSt.work || []) : [], dn = name === '완료' ? fin : [];
     const body = mkCol(name, ts.length + cc.length + dn.length);
+    if (dn.length) body.headAct('끝낸 할 일 비우기', '끝낸 할 일을 모두 지웁니다(대화는 그대로) — 되돌릴 수 있어요', () => todoDel({ op: 'clear_done' }, n => '끝낸 할 일 ' + n + '개를 지웠어요'));
     for (const w of cc) { const c = el('div', 'tcard cc'); c.append(el('div', 'tt', w.title || '세션')); c.title = '메신저 밖에서 일하는 Claude Code 세션(작업대 터미널 포함)'; body.append(c); }
     for (const t of ts) body.append(boardItem(t));
     for (const x of dn) body.append(todoCard(x));
     if (!ts.length && !cc.length && !dn.length) body.append(el('div', 'hint', '없음'));
   }
   wrap.scrollTop = keep;
+  if (foc) { const c = wrap.querySelector('.tcard[data-todo="' + foc + '"]'); if (c) c.focus({ preventScroll: true }); }   // 다시 그려도 고르던 카드에 그대로
   $('#todoToday').textContent = todoDur(todoSt.today + todoLive(todoSt.items.find(x => x.since)));
   $('#todoPomos').textContent = todoSt.pomos ? ' · 집중 ' + todoSt.pomos + '번' : '';
 }
@@ -2366,6 +2390,66 @@ async function todoLoad(force) {
 }
 async function todoDo(body) {
   try { const s = await api('/api/todos', body); todoSt = s; todoSkew = Date.now() / 1000 - (s.now || Date.now() / 1000); todoAt = Date.now(); drawBoard(); return s; } catch (e) { toast(e.message); }
+}
+/* 12-23 할 일 고치기·지우기 — 묻지 않고 지우고 「되돌리기」(지운 것은 서버가 30일 둔다) */
+var todoNext = '';                                                             // 지운 뒤 글쇠가 갈 카드
+async function todoDel(body, msg) {
+  const s = await todoDo(body); if (!s) return;
+  const ids = s.gone || []; toastUndo(typeof msg === 'function' ? msg(ids.length) : msg, () => todoDo({ op: 'restore', ids }));
+}
+function todoRemove(x, card) {
+  if (todoRunBusy(x) && !confirm('「' + x.title + '」 은 따로 돌리는 중이에요. 할 일을 지워도 그 일은 계속 돌고, 합치기·버리기는 대화에서 해야 합니다. 지울까요?')) return;
+  if (pomo && pomo.id === x.id) pomoStop();
+  if (card && card === document.activeElement) { const n = [card.nextElementSibling, card.previousElementSibling].find(c => c && c.dataset.todo); todoNext = n ? n.dataset.todo : ''; }
+  todoDel({ op: 'del', id: x.id }, '「' + (x.title.length > 24 ? x.title.slice(0, 24) + '…' : x.title) + '」 을(를) 지웠어요');
+}
+function todoEdit(x) {
+  const d = el('dialog', 'fwd'), f = el('form'), g = el('div', 'tdform'), acts = el('div', 'fa'), no = el('button', 'ghost', '취소'), ok = el('button', 'send', '저장'), err = el('p', 'err');
+  no.type = 'button'; err.setAttribute('role', 'alert'); err.hidden = true;
+  const fld = (label, tag, v, ph, box) => { const i = el(tag), l = el('label', '', label); i.id = 'tdf' + Math.random().toString(36).slice(2, 8); l.htmlFor = i.id; i.value = v; if (ph) i.placeholder = ph; box.append(l, i); return i; };
+  const due0 = x.due ? todoDueText(x) : '';
+  const ti = fld('할 일', 'input', x.title, '', g), no2 = fld('메모', 'textarea', x.note || '', '맡길 때 같이 보냅니다', g);
+  const two = el('div', 'two'), l = el('div'), r = el('div'); two.append(l, r); g.append(two);
+  const du = fld('마감', 'input', due0, '내일 3시 · 금요일 · 12월 20일 — 비우면 없음', l), es = fld('목표 시간(분)', 'input', x.est || '', '없음', r); es.type = 'number'; es.min = 0; es.max = 1440;
+  const ur = fld('주소', 'input', x.url || '', 'https://…', g);
+  ti.maxLength = 300; no2.maxLength = 4000; ur.maxLength = 500; g.append(err); acts.append(no, ok);
+  f.append(el('div', 'fh', '할 일 고치기'), g, acts); d.append(f); document.body.append(d);
+  const bad = (m, i) => { err.textContent = m; err.hidden = false; i.focus(); };
+  f.onsubmit = async e => {
+    e.preventDefault();
+    if (!ti.value.trim()) return bad('할 일을 적어 주세요', ti);
+    if (ur.value.trim() && !/^https?:\/\//i.test(ur.value.trim())) return bad('주소는 http:// 나 https:// 로 시작해야 합니다', ur);
+    const b = { op: 'update', id: x.id }, was = { title: x.title, note: x.note || '', url: x.url || '' }, now = { title: ti.value.trim(), note: no2.value, url: ur.value.trim() };
+    for (const k in now) if (now[k] !== was[k]) b[k] = now[k];                       // 바꾼 칸만 — 지난 마감을 그대로 두면 다시 해석하지 않게
+    if (du.value.trim() !== due0) b.due_text = du.value.trim();
+    if ((+es.value || 0) !== (x.est || 0)) b.est = Math.round(+es.value || 0);
+    if (Object.keys(b).length > 2) { ok.disabled = true; try { todoSt = await api('/api/todos', b); todoAt = Date.now(); } catch (e2) { ok.disabled = false; return bad(e2.message, 'due_text' in b ? du : ti); } }
+    d.close();
+  };
+  no2.onkeydown = e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); f.requestSubmit(); } };
+  no.onclick = () => d.close(); d.onclose = () => { d.remove(); todoNext = x.id; drawBoard(); };
+  d.showModal(); ti.focus(); ti.select();
+}
+function todoMenu(e, x, card) {
+  e.preventDefault(); e.stopPropagation(); const r = card.getBoundingClientRect();
+  ctxMenu(e.clientX || r.left + 20, e.clientY || r.top + 20, [
+    ['고치기', () => todoEdit(x), { key: 'Enter' }],
+    x.done ? 0 : ['마감 정하기', () => { const c = document.querySelector('.tcard[data-todo="' + x.id + '"]'); if (c) todoDueEdit(c, x); }],
+    [x.done ? '다시 할 일로' : '끝냄', () => todoDo({ op: 'done', id: x.id, on: !x.done })],
+    null, ['지우기', () => todoRemove(x, card), { key: 'Delete', bad: true }]]);
+}
+function todoTrash() {
+  const md = dModal('지운 할 일 — 30일 동안 둡니다'), list = el('div', 'dlist'); md.box.append(list);
+  const draw = () => {
+    list.replaceChildren(); const xs = todoSt.trash || [];
+    if (!xs.length) list.append(el('div', 'hint', '지운 것이 없습니다'));
+    for (const t of xs) {
+      const r = el('div', 'drow'), n = el('div'), a = el('div', 'acts'), k = el('button', 'ok', '되살리기');
+      n.append(el('b', '', t.title), el('small', '', (t.kind === 'habit' ? '습관 · ' : '') + when(t.at) + ' 지움'));
+      k.onclick = async () => { k.disabled = true; await todoDo({ op: 'restore', ids: [t.id] }); draw(); }; a.append(k); r.append(n, a); list.append(r);
+    }
+  };
+  draw();
 }
 function todoLive(x) { return x && x.since ? Math.max(0, Math.floor(Date.now() / 1000 - todoSkew - x.since)) : 0; }
 function todoTotal(x) { return (x.spent || 0) + todoLive(x); }
@@ -2445,7 +2529,13 @@ function todoCard(x) {
   const c = el('div', 'tcard' + (x.since ? ' on' : '') + (x.done ? ' fin' : ''));
   const tt = el('div', 'tt');
   if (x.url) { const a = el('a', '', x.title); a.href = x.url; a.target = '_blank'; a.rel = 'noopener'; tt.append(a); } else tt.textContent = x.title;
-  if (x.note) tt.title = x.note;
+  c.dataset.todo = x.id; c.tabIndex = 0;
+  const ta = el('div', 'tact');
+  for (const [t, cls, title, fn] of [['✎', '', '고치기 — 제목·메모·마감·주소 (Enter, 두 번 누르기)', () => todoEdit(x)], ['✕', 'tdel', '지우기 — 되돌릴 수 있어요 (Delete)', () => todoRemove(x, c)]]) { const k = el('button', cls, t); k.title = title; k.setAttribute('aria-label', x.title + ' ' + title.split(' ')[0]); k.onclick = e => { e.stopPropagation(); fn(); }; ta.append(k); }
+  c.ondblclick = e => { if (!e.target.closest('button,a,input,.due')) todoEdit(x); };
+  c.oncontextmenu = e => { if (!e.target.closest('input')) todoMenu(e, x, c); };
+  c.onkeydown = e => { if (e.target !== c || e.isComposing) return; if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); todoEdit(x); } else if (e.key === 'Delete') { e.preventDefault(); e.stopPropagation(); todoRemove(x, c); } };
+  const nt = x.note ? el('div', 'tnote', x.note) : null; if (nt) nt.title = x.note;
   if (x.due && !x.done) {
     const d = el('span', 'due' + todoDueCls(x), todoDueText(x));
     d.title = '마감 ' + new Date(x.due * 1000).toLocaleString('ko-KR') + ' — 눌러서 바꾸기';
@@ -2470,9 +2560,8 @@ function todoCard(x) {
     b('✓', '끝냄 — 완료 열로', () => todoDo({ op: 'done', id: x.id, on: true }));
   } else {
     b('↩', '다시 할 일로', () => todoDo({ op: 'done', id: x.id, on: false }));
-    b('✕', '지우기', () => todoDo({ op: 'del', id: x.id }));
   }
-  c.append(tt); if (runRow) c.append(runRow); c.append(r);
+  c.append(ta, tt); if (nt) c.append(nt); if (runRow) c.append(runRow); c.append(r);
   return c;
 }
 /* 2차 ④ 할 일 → 따로 해 보기(worktree) 병렬 — 할 일마다 떨어진 작업 공간에서 claude, 끝나면 카드에서 합치기(→ 완료)·버리기(→ 다시 할 일).

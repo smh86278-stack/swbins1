@@ -55,6 +55,40 @@ class TodosTest(unittest.TestCase):
         a = self.T.edit({"op": "add", "title": "x"})["items"][0]["id"]
         self.assertEqual(self.T.edit({"op": "del", "id": a})["items"], [])
 
+    def test_trash_and_restore(self):                                           # 12-23 지우기 되돌리기 — 있던 자리·시간까지
+        now = time.mktime((2026, 12, 23, 10, 0, 0, 0, 0, -1))
+        ids = [self.T.edit({"op": "add", "title": t, "parse": False}, now=now)["items"][0]["id"] for t in "라다나가"][::-1]   # 가 나 다 라
+        self.T.edit({"op": "timer", "id": ids[1], "on": True}, now=now)
+        s = self.T.edit({"op": "del", "id": ids[1]}, now=now + 60)
+        self.assertEqual((s["gone"], [x["title"] for x in s["items"]], s["trash"][0]["title"]), ([ids[1]], ["가", "다", "라"], "나"))
+        s = self.T.edit({"op": "restore", "ids": s["gone"]}, now=now + 61)
+        self.assertEqual([x["title"] for x in s["items"]], ["가", "나", "다", "라"])
+        self.assertEqual((s["items"][1]["spent"], s["items"][1]["since"], s["trash"]), (60, None, []))
+        with self.assertRaises(ValueError):                                       # 두 번 되살려도 늘지 않음
+            self.T.edit({"op": "restore", "ids": [ids[1]]}, now=now)
+        for i in (ids[0], ids[2]):
+            self.T.edit({"op": "done", "id": i}, now=now)
+        s = self.T.edit({"op": "clear_done"}, now=now + 8 * 86400)                 # 7일 지나 안 보이던 것도
+        self.assertEqual((s["gone"], [x["title"] for x in s["items"]]), ([ids[0], ids[2]], ["나", "라"]))
+        with self.assertRaises(ValueError):
+            self.T.edit({"op": "clear_done"}, now=now)
+        self.T.edit({"op": "restore", "ids": s["gone"]}, now=now + 8 * 86400)
+        self.assertEqual([x["title"] for x in self.T._load()["items"]], ["가", "나", "다", "라"])
+        s = self.T.edit({"op": "del", "id": ids[3]}, now=now)
+        s = self.T.edit({"op": "del", "id": ids[1]}, now=now + 31 * 86400)          # 30일 지난 것은 버림
+        self.assertEqual([t["title"] for t in s["trash"]], ["나"])
+
+    def test_habit_name_and_undo(self):
+        h = self.T.edit({"op": "habit_add", "title": "물"})["habits"][0]["id"]
+        self.T.edit({"op": "habit_check", "id": h})
+        self.assertEqual(self.T.edit({"op": "habit_name", "id": h, "title": " 물 마시기 "})["habits"][0]["title"], "물 마시기")
+        with self.assertRaises(ValueError):
+            self.T.edit({"op": "habit_name", "id": h, "title": " "})
+        s = self.T.edit({"op": "habit_del", "id": h})
+        self.assertEqual((s["habits"], s["trash"][0]["kind"]), ([], "habit"))
+        s = self.T.edit({"op": "restore", "ids": s["gone"]})
+        self.assertEqual((s["habits"][0]["title"], s["habits"][0]["total"]), ("물 마시기", 1))   # 기록까지
+
     def test_run_link(self):                                                    # 2차 ④ 따로 돌린 메신저 일 잇기·떼기
         a = self.T.edit({"op": "add", "title": "로그인 고치기"})["items"][0]["id"]
         it = self.T.edit({"op": "update", "id": a, "run": "<m1@x>"}, now=100)["items"][0]

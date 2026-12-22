@@ -14,6 +14,7 @@ import time
 import uuid
 
 MAX_TODOS = 500
+TRASH_DAYS, MAX_TRASH = 30, 1000                              # 12-23 지운 할 일·습관은 30일 두었다 버린다(되돌리기)
 
 # ---------- 12-14 자연어 마감(TickTick 에서 기능만) — 「보고서 내일 3시」 → 제목 「보고서」, 마감 내일 15:00
 _WD = "월화수목금토일"
@@ -118,7 +119,8 @@ class Todos:
         log = d.get("log") if isinstance(d.get("log"), dict) else {}
         pomo = d.get("pomo") if isinstance(d.get("pomo"), dict) else {}
         habits = [h for h in (d.get("habits") or []) if isinstance(h, dict) and h.get("id") and isinstance(h.get("title"), str)]
-        return {"items": items, "log": log, "pomo": pomo, "habits": habits}
+        trash = [t for t in (d.get("trash") or []) if isinstance(t, dict) and isinstance(t.get("x"), dict) and t["x"].get("id")]
+        return {"items": items, "log": log, "pomo": pomo, "habits": habits, "trash": trash}
 
     def _save(self, d):
         os.makedirs(os.path.dirname(self.path) or ".", exist_ok=True)
@@ -126,6 +128,18 @@ class Todos:
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(d, f, ensure_ascii=False)
         os.replace(tmp, self.path)
+
+    # ---------- 지운 것
+    @staticmethod
+    def _drop(d, kind, xs, now):
+        """목록에서 빼 휴지통으로(있던 자리도 적어 둔다) → 지운 id 들"""
+        src = d["habits" if kind == "habit" else "items"]
+        gone = [{"at": now, "kind": kind, "pos": src.index(x), "x": x} for x in xs]
+        for x in xs:
+            src.remove(x)
+        d["trash"] = [t for t in d["trash"] if now - float(t.get("at") or 0) < TRASH_DAYS * 86400]
+        d["trash"] = (d["trash"] + gone)[-MAX_TRASH:]
+        return [x["id"] for x in xs]
 
     # ---------- 시간
     @staticmethod
@@ -176,17 +190,34 @@ class Todos:
                 run += 1
             habits.append({"id": h["id"], "title": h["title"], "today": _day(now) in days, "streak": run,
                            "week": [_day(now - i * 86400) in days for i in range(6, -1, -1)], "total": len(days)})
-        return {"items": items, "today": int(today), "now": now, "pomos": int(d["pomo"].get(_day(now), 0)), "habits": habits}
+        return {"items": items, "today": int(today), "now": now, "pomos": int(d["pomo"].get(_day(now), 0)), "habits": habits,
+                "trash": [{"id": t["x"]["id"], "kind": t.get("kind") or "item", "title": str(t["x"].get("title") or ""), "at": t.get("at")}
+                          for t in reversed(d["trash"]) if now - float(t.get("at") or 0) < TRASH_DAYS * 86400]}
 
     # ---------- 바꾸기
     def edit(self, data, now=None):
         now = now or time.time()
         op = data.get("op")
+        gone = []
         with self.lock:
             d = self._load()
             items = d["items"]
             it = next((x for x in items if x["id"] == data.get("id")), None)
-            if op in ("habit_add", "habit_check", "habit_del"):           # 12-14 습관(TickTick 에서 기능만) — 날마다 체크·연속 일수
+            if op == "restore":                                     # 12-23 되돌리기 {ids} — 있던 자리로
+                ids = {str(i) for i in (data.get("ids") or [])}
+                back = [t for t in d["trash"] if t["x"]["id"] in ids]
+                if not back:
+                    raise ValueError("되살릴 것이 없습니다")
+                for t in sorted(back, key=lambda t: int(t.get("pos") or 0)):
+                    dst = d["habits" if t.get("kind") == "habit" else "items"]
+                    if not any(x["id"] == t["x"]["id"] for x in dst):
+                        dst.insert(int(t.get("pos") or 0), t["x"])
+                d["trash"] = [t for t in d["trash"] if t["x"]["id"] not in ids]
+            elif op == "clear_done":                                # 끝낸 것 모두(7일 지나 안 보이는 것도)
+                gone = self._drop(d, "item", [x for x in items if x.get("done")], now)
+                if not gone:
+                    raise ValueError("끝낸 할 일이 없습니다")
+            elif op in ("habit_add", "habit_check", "habit_del", "habit_name"):           # 12-14 습관(TickTick 에서 기능만) — 날마다 체크·연속 일수
                 hs = d["habits"]
                 h = next((x for x in hs if x["id"] == data.get("id")), None)
                 if op == "habit_add":
@@ -204,8 +235,13 @@ class Todos:
                     on = data.get("on", day not in days)
                     days.add(day) if on else days.discard(day)
                     h["days"] = sorted(days)[-1000:]
+                elif op == "habit_name":
+                    title = str(data.get("title") or "").strip()[:100]
+                    if not title:
+                        raise ValueError("습관 이름을 적어 주세요")
+                    h["title"] = title
                 else:
-                    hs.remove(h)
+                    gone = self._drop(d, "habit", [h], now)
             elif op == "add":
                 title = str(data.get("title") or "").strip()
                 if not title:
@@ -260,11 +296,11 @@ class Todos:
                 it["done"] = now if data.get("on", True) else None
             elif op == "del":
                 self._stop(d, it, now)
-                items.remove(it)
+                gone = self._drop(d, "item", [it], now)
             else:
                 raise ValueError("모르는 동작: %s" % op)
             self._save(d)
-        return self.view(now)
+        return dict(self.view(now), gone=gone)
 
     def add_jira(self, issues, now=None):
         """Jira 티켓 → 할 일. 이미 있는 키(끝낸 것 포함)는 건너뛴다. → 더한 개수"""

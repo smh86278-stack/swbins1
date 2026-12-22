@@ -4712,8 +4712,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if u.path == "/api/todos":                                              # 12-11 {op: add·update·timer·done·del·jira}
                 if data.get("op") == "jira":
                     return self._send(200, todos_jira_pull())
-                TODOS.edit(data)
-                return self._send(200, todos_state())
+                gone = TODOS.edit(data)["gone"]
+                return self._send(200, dict(todos_state(), gone=gone))
             if u.path == "/api/templates":                                          # 📋 지시 템플릿 {add:{title,body}} · {remove}
                 return self._send(200, edit_templates(data))
             if u.path == "/api/refresh":
