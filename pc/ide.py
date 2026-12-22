@@ -655,6 +655,10 @@ def git_commit(root_path, message):
     message = str(message or "").strip()
     if not message:
         raise ValueError("커밋 메시지를 적어 주세요")
+    import ideplus                                                       # 12-19 충돌 표시가 남은 파일은 add -A 로 「해결」 되어 버린다 — 먼저 막는다
+    bad = ideplus.marked(root_path, list(git_status(root_path)))
+    if bad:
+        raise ValueError("충돌 표시(<<<<<<< … >>>>>>>)가 남은 파일이 있어 커밋을 막았습니다 — 3단 병합으로 먼저 푸세요: " + ", ".join(bad[:5]))
     code, _o, err = _g(root_path, "add", "-A", timeout=300)
     if code != 0:
         raise ValueError("git add 실패: %s" % err[-300:])

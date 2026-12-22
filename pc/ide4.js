@@ -2121,3 +2121,190 @@ async function openCommit() {
   draw(); ta.focus();
 }
 X4('커밋 — 파일·덩어리 골라 담기', '고른 만큼의 줄 수와 크기 안내', openCommit);
+
+/* ===== 3차(12-19) IDE 수준 — 3단 병합 · .http 데이터 반복 (서버 ideplus.py) ===== */
+(function () {
+  const st = document.createElement('style');
+  st.textContent = '.mg-grid{display:grid;grid-template-columns:1fr 1.15fr 1fr;gap:4px;flex:1;min-height:0;padding:0 4px 4px}.mg-col{display:flex;flex-direction:column;min-width:0;min-height:0;border:1px solid var(--line)}' +
+    '.mg-col>b{font:600 12px var(--sans);padding:3px 8px;background:var(--face);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.mg-ed{flex:1;min-height:0}.mg-body{display:flex;flex-direction:column;overflow:hidden!important;padding:0}' +
+    '.hr-tb{border-collapse:collapse;font:12px var(--mono);margin:6px 12px}.hr-tb td,.hr-tb th{border:1px solid var(--line);padding:2px 6px;white-space:nowrap;max-width:240px;overflow:hidden;text-overflow:ellipsis}.hr-tb th{background:var(--face);font-family:var(--sans)}' +
+    '.hr-tb td.ok{color:var(--gadd)}.hr-tb td.bad{color:#b3412f;font-weight:600}.hr-tb td[data-k]{cursor:pointer}.hr-tb td.on{outline:2px solid var(--accent,#a86f13)}.hr-det{margin:6px 12px;font:12px/1.5 var(--mono);white-space:pre-wrap;word-break:break-all}';
+  document.head.append(st);
+})();
+
+/* 3단 병합 — PhpStorm 「Merge Revisions」·VS Code 병합 편집기처럼 왼쪽 내 것 · 가운데 결과(그 파일 그대로, 고치면 바로 그 파일) · 오른쪽 들어온 것.
+   충돌마다 가운데 위 「내 것 받기 · 들어온 것 받기 · 둘 다 · 기준으로」, 위 막대의 ✨ 는 한쪽만 바뀐 충돌을 한 번에 푼다(기준이 있어야).
+   충돌 표시가 하나라도 남으면 「저장하고 해결 표시」 가 막히고, 커밋도 서버가 막는다(ideplus.marked) */
+async function mergeOpen(R, path) {
+  if (!R || R.kind === 'remote') { toast('이 PC 의 작업 폴더에서만 됩니다'); return; }
+  let v; try { v = await x4('mg.load', { root: R.key, path }); } catch (e) { toast(e.message); return; }
+  const g = await loadFile(R, path, true); if (!g || !g.model) { toast('파일을 열지 못했습니다'); return; }
+  await openPanel('merge:' + R.path + '::' + path, '⇶ ' + path.split('/').pop(), '3단 병합 — ' + path, mgDraw, { R, path, v, g });
+}
+function mergeFromModel(m) { const f = fileOfModel(m), R = f && rootOf(f); if (R) mergeOpen(R, f.path); else toast('작업 폴더의 파일에서 쓸 수 있습니다'); }
+async function mergeList() {
+  const R = localRoot(); if (!R) return;
+  let v; try { v = await x4('mg.list', { root: R.key }); } catch (e) { toast(e.message); return; }
+  if (!v.files.length) { toast('충돌이 남은 파일이 없습니다'); return; }
+  if (v.files.length === 1) return mergeOpen(R, v.files[0]);
+  const i = await phPick('충돌 파일 ' + v.files.length + '개 — 고르면 3단 병합', v.files.map(p => ({ label: p.split('/').pop(), sub: p, p }))); if (i) mergeOpen(R, i.p);
+}
+function mgFind(lines, part) {                                                // 그 판 안에서 이 덩어리 줄들이 처음 나오는 곳(1부터) — 못 찾으면 0
+  if (!part.length) return 0;
+  outer: for (let i = 0; i + part.length <= lines.length; i++) { for (let j = 0; j < part.length; j++) if (lines[i + j] !== part[j]) continue outer; return i + 1; }
+  return 0;
+}
+function mgDraw(t) {
+  (t.eds || []).forEach(e => e.dispose()); (t.mods || []).forEach(m => m.dispose()); (t.subs || []).forEach(s => s.dispose()); t.eds = []; t.mods = []; t.subs = [];
+  const { v, g } = t, m = g.model, lang = m.getLanguageId(), idx = { n: 0 };
+  t.body.className = 'pn-body mg-body';
+  const stat = el('span', 'k', ''), save = pBtn('저장하고 해결 표시', '충돌 표시가 하나도 없어야 됩니다 — 저장한 뒤 git 에 해결로 표시(git add)', () => mgSave(t));
+  const go = d => { const cs = conflicts(m); if (!cs.length) return; idx.n = (idx.n + d + cs.length) % cs.length; mgReveal(t, cs[idx.n]); };
+  const all = how => { const cs = conflicts(m); if (!cs.length) return; if (!confirm('남은 충돌 ' + cs.length + '개를 모두 「' + (how === 'ours' ? v.labels.ours : v.labels.theirs) + '」 로 할까요? (Ctrl+Z 로 되돌릴 수 있음)')) return; for (const c of cs.reverse()) conflictPick(m, c.a, how); };
+  const magic = () => {                                                       // 한쪽만 바뀐 충돌 — 기준과 같은 쪽을 버리고 바뀐 쪽을 받는다(양쪽이 같으면 그것)
+    const cs = conflicts(m).filter(c => c.base); if (!cs.length) { toast(conflicts(m).length ? '기준이 안 보이는 모양입니다 — 「기준까지 보기」 를 먼저 누르세요' : '남은 충돌이 없습니다'); return; }
+    const L = m.getLinesContent(); let n = 0;
+    for (const c of cs.reverse()) {
+      const o = L.slice(c.a, c.base - 1).join('\n'), b = L.slice(c.base, c.mid - 1).join('\n'), th = L.slice(c.mid, c.b - 1).join('\n');
+      const how = o === th ? 'ours' : o === b ? 'theirs' : th === b ? 'ours' : ''; if (how) { conflictPick(m, c.a, how); n++; }
+    }
+    toast(n ? '한쪽만 바뀐 충돌 ' + n + '개를 풀었습니다 — 남은 것은 둘 다 바뀐 곳' : '둘 다 바뀐 충돌만 남아 있습니다 — 직접 골라 주세요');
+  };
+  const diff3 = () => {
+    const cs = conflicts(m); if (!cs.length) { toast('남은 충돌이 없습니다'); return; }
+    if (cs.some(c => c.base)) { toast('이미 기준이 보입니다'); return; }
+    if (v.base == null) { toast('기준 판이 없습니다(양쪽에서 새로 만든 파일)'); return; }
+    if (!confirm('충돌 부분을 「내 것 | 기준 | 들어온 것」 세 칸 모양으로 다시 만듭니다. 이 파일에서 이미 고친 것은 사라집니다(Ctrl+Z 로 되돌릴 수 있음). 할까요?')) return;
+    rfApply(m, v.diff3.replace(/\r\n/g, '\n'));
+  };
+  t.bar.append(el('b', '', '3단 병합'), pBtn('◀ 이전', '이전 충돌', () => go(-1)), pBtn('다음 ▶', '다음 충돌', () => go(1)), pBtn('✨ 한쪽만 바뀐 것 풀기', 'PhpStorm 「Resolve simple conflicts」 처럼 — 기준과 견줘 한쪽만 바뀐 충돌을 바뀐 쪽으로', magic),
+    pBtn('기준까지 보기', '충돌 칸에 공통 조상(기준) 줄을 넣어 보여 줍니다(git merge-file --diff3)', diff3), pBtn('남은 것 모두 내 것', '', () => all('ours')), pBtn('모두 들어온 것', '', () => all('theirs')), save, stat);
+  const grid = el('div', 'mg-grid'), col = (title, tip) => { const c = el('div', 'mg-col'), h = el('b', '', title), d = el('div', 'mg-ed'); h.title = tip || title; c.append(h, d); grid.append(c); return d; };
+  const dl = col('◀ ' + v.labels.ours, '내 쪽 판(git :2) — 읽기만'), dc = col('결과 — ' + t.path + ' (여기를 고칩니다)'), dr = col(v.labels.theirs + ' ▶', '들어온 판(git :3) — 읽기만');
+  t.body.append(grid);
+  const opt = { automaticLayout: true, minimap: { enabled: false }, scrollBeyondLastLine: false, fontSize: +edSet.fontSize || 13, fontFamily: edSet.fontFamily || ED_DEF.fontFamily, glyphMargin: false };
+  const ml = monaco.editor.createModel(v.ours, lang), mr = monaco.editor.createModel(v.theirs, lang); t.mods.push(ml, mr);
+  const el1 = monaco.editor.create(dl, Object.assign({ model: ml, readOnly: true }, opt)), ec = monaco.editor.create(dc, Object.assign({ model: m }, opt)), er = monaco.editor.create(dr, Object.assign({ model: mr, readOnly: true }, opt));
+  t.eds.push(el1, ec, er); t.ec = ec; t.el = el1; t.er = er;
+  let dsL = [], dsR = [], tm = 0;
+  const paint = () => {
+    const cs = conflicts(m), L = m.getLinesContent(), oL = ml.getLinesContent(), tL = mr.getLinesContent(), a = [], b = [];
+    t.where = cs.map(c => { const o = L.slice(c.a, (c.base || c.mid) - 1), th = L.slice(c.mid, c.b - 1), lo = mgFind(oL, o), lt = mgFind(tL, th);
+      if (lo) a.push({ range: new monaco.Range(lo, 1, lo + o.length - 1, 1), options: { isWholeLine: true, className: 'cf-ours', overviewRuler: { color: '#5a9', position: 4 } } });
+      if (lt) b.push({ range: new monaco.Range(lt, 1, lt + th.length - 1, 1), options: { isWholeLine: true, className: 'cf-theirs', overviewRuler: { color: '#58c', position: 4 } } });
+      return { a: c.a, lo: lo || 0, lt: lt || 0 }; });
+    dsL = ml.deltaDecorations(dsL, a); dsR = mr.deltaDecorations(dsR, b);
+    const n = cs.length; stat.textContent = n ? '남은 충돌 ' + n + '개' : '충돌을 다 풀었습니다 — 저장하고 해결 표시'; stat.className = n ? 'k pr-stale' : 'k';
+    save.disabled = n > 0; save.title = n ? '충돌 표시가 ' + n + '개 남아 막혔습니다' : '저장한 뒤 git 에 해결로 표시(git add)';
+  };
+  t.subs.push(m.onDidChangeContent(() => { clearTimeout(tm); tm = setTimeout(paint, 250); }));
+  t.subs.push(ec.onDidChangeCursorPosition(e => { const w = (t.where || []).filter(x => x.a <= e.position.lineNumber).pop(); if (w) { if (w.lo) el1.revealLineInCenterIfOutsideViewport(w.lo); if (w.lt) er.revealLineInCenterIfOutsideViewport(w.lt); } }));
+  paint();
+  const cs = conflicts(m); if (cs.length) setTimeout(() => mgReveal(t, cs[0]), 50);
+}
+function mgReveal(t, c) {
+  t.ec.revealLineInCenter(c.a); t.ec.setPosition({ lineNumber: c.a, column: 1 }); t.ec.focus();
+  const w = (t.where || []).find(x => x.a === c.a); if (w) { if (w.lo) t.el.revealLineInCenter(w.lo); if (w.lt) t.er.revealLineInCenter(w.lt); }
+}
+async function mgSave(t) {
+  const { g, R } = t; if (conflicts(g.model).length) { toast('충돌 표시가 남아 있습니다'); return; }
+  g.hadConflict = false;                                                      // 저장 뒤 묻는 창(conflictSaved) 대신 바로 표시
+  await save(g, true, true); if (isDirty(g)) return;
+  try { await post('/api/ide/git', { root: R.key, act: 'resolve', path: g.path }); } catch (e) { toast(e.message); return; }
+  dirCache = {}; drawTree(); if (sidePane === 'chg') loadChanges(); loadInfo();
+  let left = []; try { left = (await x4('mg.list', { root: R.key })).files; } catch (e) {}
+  tabs = tabs.filter(x => x !== t); (t.eds || []).forEach(e => e.dispose()); (t.mods || []).forEach(m => m.dispose()); (t.subs || []).forEach(s => s.dispose());
+  if (left.length) { toast('해결로 표시했습니다 — 남은 충돌 파일 ' + left.length + '개'); mergeOpen(R, left[0]); }
+  else { toast('충돌을 다 풀었습니다 — 이제 커밋하세요'); await show(tabs.find(x => x.id === fid(R.path, g.path)) || tabs[tabs.length - 1]); }
+}
+X4('3단 병합 — 충돌 파일 풀기', '내 것 · 결과 · 들어온 것 세 칸 · 덩어리마다 받기 · 한쪽만 바뀐 것 자동', mergeList);
+
+/* .http 데이터로 반복 — Postman Collection Runner 의 data file 처럼. CSV 첫 줄(또는 JSON 객체 키)이 {{변수}} 이름, 한 줄마다 파일의 요청을 위에서부터 다 보낸다.
+   데이터 값은 환경보다 먼저(Postman 과 같은 차례). 파일에 「# @data 경로」 를 적어 두면 그것을 기본으로. 결과는 표 — 줄(반복) × 요청 */
+async function httpRunData(m0) {
+  const m = m0 || (editor && editor.getModel()); if (!m || !isHttp(m)) { toast('.http 파일에서 쓸 수 있습니다'); return; }
+  const f = fileOfModel(m), R = f && rootOf(f); if (!R || R.kind === 'remote') { toast('이 PC 작업 폴더의 저장된 .http 파일에서 됩니다'); return; }
+  const { blocks } = httpBlocks(m); if (!blocks.length) { toast('보낼 요청이 없습니다'); return; }
+  const dir = /^\s*(?:#|\/\/)\s*@data\s+(\S+)/m.exec(m.getValue()), here = f.path.split('/').slice(0, -1);
+  const rel = p => { const ps = here.slice(); for (const x of p.replace(/\\/g, '/').split('/')) { if (x === '..') ps.pop(); else if (x && x !== '.') ps.push(x); } return ps.join('/'); };
+  const key = 'httpData::' + f.rootPath + '::' + f.path, def = dir ? rel(dir[1]) : store.get(key, '');
+  const p = await askText('데이터 파일 — CSV(첫 줄 = 변수 이름) 또는 JSON 배열 [{"이름": 값}, …]\n작업 폴더 기준 경로 · .http 에 「# @data 경로」 를 적어 두면 그것이 기본', def); if (!p || !p.trim()) return;
+  let d; try { d = await x4('hr.data', { root: R.key, path: p.trim() }); } catch (e) { toast(e.message); return; }
+  if (!d.rows.length) { toast('데이터 줄이 없습니다'); return; }
+  store.set(key, p.trim());
+  const ex = tabs.find(x => x.id === 'pn::hrun:' + f.rootPath + '::' + f.path); if (ex && ex.busy) { toast('이 파일의 반복이 아직 돌고 있습니다 — 멈추고 다시'); return show(ex); }
+  const t = await openPanel('hrun:' + f.rootPath + '::' + f.path, '▶▶ 반복 ' + f.path.split('/').pop(), '데이터로 반복 — ' + f.path + ' × ' + p.trim(), hrDraw, { m, R, f, data: d, dpath: p.trim(), res: [], blocks, stop: false, delay: store.get('httpDelay', 0), sel: null });
+  hrRun(t);
+}
+async function hrRun(t) {
+  if (!t || t.busy) return;
+  const { m, data } = t, { vars, blocks } = httpBlocks(m); t.blocks = blocks; t.res = []; t.busy = true; t.stop = false; t.t0 = Date.now(); hrPaint(t);
+  for (let i = 0; i < data.rows.length && !t.stop; i++) {
+    const row = data.rows[i], out = [];
+    t.res.push(out);
+    for (const b of blocks) {
+      if (t.stop) break;
+      const c = { name: b.name || '', line: b.start };
+      try {
+        const rq = await httpPrepare(m, b, vars, row); c.rq = rq; if (rq.bodyFile) await httpBodyFile(m, rq);
+        if (rq.ws) throw new Error('WebSocket 요청은 반복에서 뺍니다');
+        const r = await post('/api/ide/http', rq); c.r = r;
+        const a = await httpAfter2(m, b, r, rq); c.a = a;
+        c.ok = a.checks.length ? a.checks.every(x => x.ok) : r.status < 400 && !(rq.gql != null && a.json && a.json.errors);
+      } catch (e) { c.err = e.message; c.ok = false; }
+      out.push(c); if (cur === t) hrPaint(t);
+      if (t.delay > 0) await new Promise(ok => setTimeout(ok, t.delay));
+    }
+  }
+  t.busy = false; t.sec = ((Date.now() - t.t0) / 1000).toFixed(1); if (cur === t) hrPaint(t);
+  const all = t.res.flat(), bad = all.filter(c => !c.ok).length;
+  toast(t.stop ? '멈췄습니다' : bad ? '반복 ' + t.res.length + '번 · 요청 ' + all.length + '개 중 실패 ' + bad : '반복 ' + t.res.length + '번 · 요청 ' + all.length + '개 모두 통과');
+}
+function hrDraw(t) {
+  const dl = el('input'); dl.type = 'number'; dl.min = 0; dl.max = 60000; dl.value = t.delay; dl.title = '요청 사이 쉼(ms) — 받는 쪽 한도(429)를 피할 때'; dl.style.width = '70px'; dl.onchange = () => { t.delay = Math.max(0, +dl.value || 0); store.set('httpDelay', t.delay); };
+  const only = el('label'), ck = el('input'); ck.type = 'checkbox'; ck.checked = !!t.onlyBad; ck.onchange = () => { t.onlyBad = ck.checked; hrPaint(t); }; only.append(ck, ' 실패한 줄만');
+  t.stat = el('span', 'k', '');
+  t.bar.append(el('b', '', '데이터로 반복'), pBtn('▶ 다시', '처음부터 다시', () => hrRun(t)), pBtn('■ 멈추기', '', () => { t.stop = true; }), el('span', 'k', '쉼'), dl, el('span', 'k', 'ms'), only,
+    pBtn('결과 CSV 복사', '줄마다 요청별 상태·ms·통과', () => hrCsv(t)), pBtn('데이터 파일 열기', t.dpath, () => openFile(t.dpath, false, 1, t.R)), t.stat);
+  t.box = el('div'); t.det = el('div', 'hr-det'); t.body.append(t.box, t.det);
+  hrPaint(t);
+}
+function hrPaint(t) {
+  if (!t.box) return;
+  const all = t.res.flat(), bad = all.filter(c => !c.ok).length, ms = all.filter(c => c.r).map(c => c.r.ms);
+  t.stat.textContent = (t.busy ? '도는 중 ' + t.res.length + '/' + t.data.rows.length + ' · ' : '') + '반복 ' + t.res.length + '번 · 요청 ' + all.length + ' · 통과 ' + (all.length - bad) + ' · 실패 ' + bad +
+    (ms.length ? ' · 평균 ' + Math.round(ms.reduce((a, b) => a + b, 0) / ms.length) + 'ms' : '') + (t.sec && !t.busy ? ' · ' + t.sec + '초' : '') + (t.data.cut ? ' · 데이터 ' + t.data.n + '줄 중 앞 1000줄만' : '');
+  const tb = el('table', 'hr-tb'), hd = el('tr'), cols = t.data.cols.slice(0, 4);
+  hd.append(el('th', '', '#'), ...cols.map(c => el('th', '', c)), ...t.blocks.map((b, j) => { const h = el('th', '', (j + 1) + '. ' + (b.name || '요청')); h.title = b.start + '줄'; return h; }));
+  tb.append(hd);
+  t.res.forEach((out, i) => {
+    if (t.onlyBad && out.every(c => c.ok)) return;
+    const tr = el('tr'), row = t.data.rows[i];
+    tr.append(el('td', '', String(i + 1)), ...cols.map(c => { const d = el('td', '', row[c] == null ? '' : String(row[c])); d.title = d.textContent; return d; }));
+    out.forEach((c, j) => {
+      const d = el('td', c.ok ? 'ok' : 'bad', c.err ? '✘ 오류' : (c.ok ? '✔ ' : '✘ ') + c.r.status + ' · ' + c.r.ms + 'ms'); d.dataset.k = i + ':' + j;
+      if (t.sel === d.dataset.k) d.classList.add('on');
+      d.onclick = () => { t.sel = d.dataset.k; hrPaint(t); };
+      tr.append(d);
+    });
+    tb.append(tr);
+  });
+  t.box.replaceChildren(tb);
+  t.det.replaceChildren();
+  if (t.sel) {
+    const [i, j] = t.sel.split(':').map(Number), c = (t.res[i] || [])[j]; if (!c) return;
+    const L = ['#' + (i + 1) + ' · ' + (j + 1) + '. ' + (c.name || '요청') + ' (' + c.line + '줄)', '데이터: ' + JSON.stringify(t.data.rows[i])];
+    if (c.err) L.push('오류: ' + c.err);
+    if (c.rq) L.push(c.rq.method + ' ' + c.rq.url);
+    if (c.r) L.push('HTTP ' + c.r.status + ' ' + c.r.reason + ' · ' + c.r.ms + 'ms · ' + httpSize(c.r.size));
+    if (c.a) { for (const x of c.a.checks) L.push((x.ok ? '✔ ' : '✘ ') + x.expr + (x.ok ? '' : '   ← 실제 ' + x.got)); if (c.a.set.length) L.push('받아 둠: ' + c.a.set.join(', ')); for (const x of c.a.logs || []) L.push('log: ' + x); }
+    if (c.r) L.push('', c.r.body.length > 4000 ? c.r.body.slice(0, 4000) + '…' : c.r.body);
+    t.det.textContent = L.join('\n');
+  }
+}
+function hrCsv(t) {
+  const q = v => /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v, head = ['#'].concat(t.data.cols, t.blocks.flatMap((b, j) => [(j + 1) + '.' + (b.name || '요청') + ' 상태', 'ms', '통과']));
+  const rows = t.res.map((out, i) => [String(i + 1)].concat(t.data.cols.map(c => String(t.data.rows[i][c] == null ? '' : t.data.rows[i][c])), out.flatMap(c => [c.r ? String(c.r.status) : '오류', c.r ? String(c.r.ms) : '', c.ok ? 'Y' : 'N'])));
+  navigator.clipboard.writeText([head].concat(rows).map(r => r.map(q).join(',')).join('\r\n')).then(() => toast('CSV 로 복사했습니다 — 엑셀에 붙여 넣기'), () => toast('복사하지 못했습니다'));
+}
+X4('.http — 데이터 파일로 반복 실행(CSV·JSON)', 'Postman Collection Runner 처럼 줄마다 모든 요청 · 결과 표', () => httpRunData());

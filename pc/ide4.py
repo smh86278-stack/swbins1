@@ -18,6 +18,7 @@ import gitlab
 import gotool
 import ide
 import idehooks
+import ideplus
 import cstool
 import javatool
 import jstool
@@ -382,6 +383,27 @@ class Ide4:
 
     def do_pr_log(self, d):
         return self.procs.tail(str(d.get("id") or ""), int(d.get("at") or 0))
+
+    # ------------------------------------------------------ 3차(12-19) IDE 수준 — 모두 찾기·자동 시험·3단 병합·.http 반복 (ideplus.py)
+    def do_sa_sym(self, d):
+        r = self.root(d)
+        x = self.php.index(r)
+        php = x if x.state == "on" else None                  # 다 만든 PHP 색인이 있으면 PHP 는 거기서, 없으면 git grep 으로 하고 색인은 뒤에서 만들기 시작
+        if php is None and ideplus._in_git(r):
+            self.php.warm(r)
+        return ideplus.symbols(r, d.get("q"), int(d.get("limit") or 60), bool(d.get("vendor")), php, str(d.get("part") or "all"))
+
+    def do_at_related(self, d):
+        return ideplus.related_tests(self.root(d), d.get("kind"), d.get("paths"))
+
+    def do_mg_list(self, d):
+        return {"files": ideplus.unmerged(self.root(d))}
+
+    def do_mg_load(self, d):
+        return ideplus.merge_load(self.root(d), d.get("path"))
+
+    def do_hr_data(self, d):
+        return ideplus.read_data(self.root(d), d.get("path"))
 
     # ------------------------------------------------------ PHP 깊이 — 색인·계층·이름 바꾸기
     def do_ph_warm(self, d):

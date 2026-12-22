@@ -167,5 +167,65 @@ class PhpIndexTest(unittest.TestCase):
                          [("call", "App\\Base\\Client"), ("path", "App\\Mall\\Naver"), ("total", "App\\Base\\Order")])
 
 
+MOCK = {
+    "src/Order.php": """<?php
+namespace App;
+
+interface Priced { public function total(): int; }
+class Order implements Priced { public function total(): int { return 1; } }
+class Other { public function total(): int { return 2; } }
+""",
+    "tests/OrderTest.php": """<?php
+namespace App\\Tests;
+
+use App\\Order;
+use App\\Other;
+use PHPUnit\\Framework\\TestCase;
+
+class OrderTest extends TestCase
+{
+    public function testMock(): void
+    {
+        $m = $this->createMock(Order::class);
+        $m->method('total')->willReturn(3);
+        $m->expects($this->once())->method('total');
+        $o = $this->createStub(Other::class);
+        $o->method('total');
+        $r = make();
+        $this->assertInstanceOf(Order::class, $r);
+        $r->total();
+        $q = make();
+        $this->assertTrue($q instanceof Order);
+        $q->total();
+    }
+}
+""",
+}
+
+
+@unittest.skipUnless(phpindex.php_exe(), "php 없음")
+class PhpMockTest(unittest.TestCase):
+    """12-19 실제 프로젝트(league/commonmark) 이름 바꾸기에서 빠졌던 것 — 시험 대역의 ->method('이름') · assertInstanceOf 뒤의 변수."""
+    @classmethod
+    def setUpClass(cls):
+        cls.d = tempfile.mkdtemp(prefix="phpmk")
+        cls.root = os.path.join(cls.d, "p")
+        for f, s in MOCK.items():
+            p = os.path.join(cls.root, *f.split("/"))
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            with open(p, "w", encoding="utf-8", newline="\n") as h:
+                h.write(s)
+        cls.php = phpindex.Php(os.path.join(cls.d, "store"), lambda *_: None)
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.d, ignore_errors=True)
+
+    def test_mock_and_assert_instance(self):
+        u = self.php.uses(self.root, {"sym": {"cls": "App\\Priced", "kind": "m", "name": "total"}})
+        got = {(o["line"], o["st"]) for o in u["list"] if o["path"] == "tests/OrderTest.php"}
+        self.assertEqual(got, {(13, "sure"), (14, "sure"), (16, "text"), (19, "sure"), (22, "sure")})   # Other 대역은 글자만 · assertInstanceOf · assertTrue(… instanceof …) 뒤 변수는 Order
+
+
 if __name__ == "__main__":
     unittest.main()

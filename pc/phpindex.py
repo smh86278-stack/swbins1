@@ -463,9 +463,12 @@ class P {
             if (($k === T_CASE || $k === T_DEFAULT) && $st && (end($st)['b'] ?? 0) === T_SWITCH && $nx[0] !== T_DOUBLE_ARROW) {
                 $z = count($st) - 1; $l = $this->leave($i); if ($pv[1] !== '{') { if (!$l || $l === T_BREAK) $st[$z]['acc'][] = $V; $V = $l ? $st[$z]['bf'] : self::mg($st[$z]['bf'], $V); }
             }
+            if ($k === T_STRING && $nx[1] === '(' && strcasecmp($x, 'assertInstanceOf') === 0 && isset(NM[$S[$i + 2][0] ?? 0]) && ($S[$i + 3][0] ?? 0) === T_DOUBLE_COLON && strtolower($S[$i + 4][1] ?? '') === 'class' && ($S[$i + 5][1] ?? '') === ',' && ($S[$i + 6][0] ?? 0) === T_VARIABLE && isset($M[$i + 1])) {
+                $due[$this->stop($M[$i + 1] + 1)][] = ['set', $S[$i + 6][1], ['V', $this->cn($S[$i + 2][1])], false];   // 12-19 PHPUnit $this->assertInstanceOf(X::class, $v) — 다음 줄부터 $v 는 X (PHPStan PHPUnit 확장과 같게)
+            }
             if ($k === T_INSTANCEOF && $pv[0] === T_VARIABLE && isset(NM[$nx[0]])) {
                 $q = $S[$i - 2][1] ?? ''; $e = ['V', $this->cn($nx[1])];
-                if ($q === '(' && strtolower($S[$i - 3][1] ?? '') === 'assert') $due[$this->stop($M[$i - 2] + 1)][] = ['set', $pv[1], $e, false];
+                if ($q === '(' && in_array(strtolower($S[$i - 3][1] ?? ''), ['assert', 'asserttrue'], true)) $due[$this->stop($M[$i - 2] + 1)][] = ['set', $pv[1], $e, false];
                 elseif ($q !== '!' && !($q === '(' && ($S[$i - 3][1] ?? '') === '!') && !isset(self::ARW[$S[$i - 2][0] ?? 0]) && $S[$i - 2][0] !== T_DOUBLE_COLON) { $due[$this->stop($i + 2, [T_BOOLEAN_OR, T_LOGICAL_OR, ':'])][] = ['one', $pv[1], $V[$pv[1]] ?? '', $e]; $V[$pv[1]] = $e; }
             }
             if ($k === T_VARIABLE && $i > $pe && $pv[0] !== T_DOUBLE_COLON && !isset(self::ARW[$pv[0]]) && $pv[1] !== '$' && $x !== '$this' && ($nx[1] === '=' || $nx[1] === '[' || $nx[0] === T_COALESCE_EQUAL)) {
@@ -496,6 +499,8 @@ class P {
                 elseif ($c && $st && end($st) && isset(end($st)['c'])) { $q = $i - 1; $pr = false; for ($d = 0; $q > 0; $q--) { $y = $S[$q][1]; if ($y === ')') $d++; if ($y === '(') { if ($d === 0) { $pr = true; break; } $d--; } if ($y === ';' || $y === '}' || $y === '{') break; } if (!$pr) $o[] = ['dp', ...$at, '', $c, $f]; else { $o[] = ['v', ...$at, '', $c, $S[$q - 1][1] ?? '', in_array($pv[0], [T_PUBLIC, T_PROTECTED, T_PRIVATE, T_READONLY], true) || $this->promo($i) ? 1 : 0]; } }
                 else $o[] = ['v', ...$at, '', $c, $f];
             } elseif ($k === T_CONSTANT_ENCAPSED_STRING || $k === T_ENCAPSED_AND_WHITESPACE || $k === T_INLINE_HTML) {
+                // 12-19 시험 대역 — $mock->method('x') · ->expects(…)->method('x') · Mockery ->shouldReceive('x'): 받는 쪽 식을 남겨 대역의 클래스로 가린다
+                if ($k === T_CONSTANT_ENCAPSED_STRING && $pv[1] === '(' && $nx[1] === ')' && isset($L[strtolower($q = substr($x, 1, -1))]) && ($S[$i - 2][0] ?? 0) === T_STRING && in_array(strtolower($S[$i - 2][1]), ['method', 'shouldreceive'], true) && isset(self::ARW[$S[$i - 3][0] ?? 0])) { $o[] = ['mk', $t[2], $t[3] + 1, strlen($q), $this->ex($i - 4)[0], $top('c'), $top('fn')]; continue; }
                 if ($k === T_CONSTANT_ENCAPSED_STRING && isset($L[strtolower($q = substr($x, 1, -1))]) && $pv[1] === ',' && in_array($S[$i - 1 - 1][1] ?? '', ['$this', 'class', 'self'], true) | (($S[$i - 2][0] ?? 0) === T_CLASS) | (($S[$i - 2][0] ?? 0) === T_VARIABLE)) {
                     $z = $S[$i - 2]; $r = $z[0] === T_CLASS ? $this->cx($i - 4)[0] : $this->ex($i - 2)[0];
                     $h = $S[$i - 3][1] ?? ''; if (strtolower($z[1]) === 'class') $h = $S[$i - 5][1] ?? '';
@@ -940,6 +945,27 @@ def vendor(f):
     return f.startswith("vendor/") or "/vendor/" in f
 
 
+MOCK_FN = {"createmock", "createstub", "createpartialmock", "createconfiguredmock", "createtestproxy", "getmockforabstractclass", "getmockfortrait", "getmockbuilder", "mock", "spy", "partialmock", "namedmock", "instancemock"}
+
+
+def mock_of(e):
+    """시험 대역 식 → 대역이 흉내 내는 클래스 이름 · 모르면 ''. $m->expects(…)->method('x') 처럼 이어 부른 것은 앞으로 거슬러 간다."""
+    for _ in range(12):
+        if not isinstance(e, list) or not e:
+            return ""
+        if e[0] == "V" and len(e) > 1:
+            e = e[1]
+            continue
+        if e[0] == "R" and len(e) > 2:
+            a = e[3] if len(e) > 3 else None
+            if str(e[2]).lower() in MOCK_FN and isinstance(a, list) and len(a) > 1 and a[0] == "K" and isinstance(a[1], list) and a[1][:1] == ["C"] and len(a[1]) > 1:
+                return str(a[1][1])
+            e = e[1]
+            continue
+        return ""
+    return ""
+
+
 def short(t):
     return re.sub(r"\\?(?:\w+\\)+(\w+)", r"\1", t or "").replace("\\", "")
 
@@ -1097,7 +1123,7 @@ class Php:
         u = self.uses(root, d)
         x, g = self.index(root), {}
         for o in u["list"]:
-            if o["decl"] or o["k"] in ("u", "s", "d", "na") or o["st"] == "text":
+            if o["decl"] or o["k"] in ("u", "s", "d", "na", "mk") or o["st"] == "text":
                 continue
             k = (o["path"], o["c"], o["fn"])
             e = g.setdefault(k, {"path": o["path"], "cls": o["c"], "fn": o["fn"], "lib": o["lib"], "sure": False, "at": []})
@@ -1258,7 +1284,7 @@ class Php:
                 memo["far", k] = mine(k) is False and all(mine(y) is False for y in x.downs(k)) or bool(via) and mine(k) is None and all(mine(y) is False for y in via)
             return memo["far", k]
         target, out = low(s["cls"]) if kind == "c" else low(name), []
-        want = {"m": {"m", "sm", "dm", "cb", "s", "d"}, "p": {"p", "sp", "dp", "v", "s", "d", "na"}, "q": {"sc", "dk", "s", "d"}, "c": {"c", "u", "dc", "s", "d", "f"}, "f": {"f", "df", "u", "s", "d"}}[kind]
+        want = {"m": {"m", "sm", "dm", "cb", "s", "d", "mk"}, "p": {"p", "sp", "dp", "v", "s", "d", "na", "mk"}, "q": {"sc", "dk", "s", "d", "mk"}, "c": {"c", "u", "dc", "s", "d", "f", "mk"}, "f": {"f", "df", "u", "s", "d", "mk"}}[kind]
         alt = x.elo_alias(low(s["cls"]), name) if kind == "m" else {}   # Laravel — 같은 것을 다른 모양으로 부르는 이름
         how = {a.lower(): h for a, h in alt.items()}
         for f, os_ in x.occ(list(dict.fromkeys([base] + list(alt))), None, texts).items():
@@ -1301,6 +1327,9 @@ class Php:
                 elif k == "f":
                     if kind == "f":
                         st = "sure" if low(recv) == target or (low(recv) not in x.fns and low(recv).split("\\")[-1] == target) else ""
+                elif k == "mk":                                 # 시험 대역의 ->method('이름') — 대역이 우리 가족 클래스면 맞음(PhpStorm·PHPStan 도 createMock(X::class) 를 X 로 본다)
+                    t = mock_of(recv) if kind == "m" else ""
+                    st = "sure" if t and mine(low(t)) else "text"
                 elif k in ("s", "d"):
                     st = "text"
                     if k == "d":

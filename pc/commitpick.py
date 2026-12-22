@@ -10,6 +10,7 @@ import secrets
 import subprocess
 
 import ide
+import ideplus
 
 BUSY = {"MERGE_HEAD": "합치는", "CHERRY_PICK_HEAD": "체리픽하는", "REVERT_HEAD": "되돌리는", "rebase-merge": "리베이스하는", "rebase-apply": "리베이스하는"}
 # 사람이 줄마다 읽지 않는 것 — 크기 어림에서 뺀다
@@ -176,6 +177,9 @@ def commit(root, message, files):
     if not message:
         raise ValueError("커밋 메시지를 적어 주세요")
     whole, part = _pick(root, files)
+    bad = ideplus.marked(root, whole) + ideplus.marked(root, part, set(part))   # 12-19 PhpStorm 처럼 — 충돌 표시가 남은 채로는 커밋 안 함
+    if bad:
+        raise ValueError("충돌 표시(<<<<<<< … >>>>>>>)가 남은 파일이 있어 커밋을 막았습니다 — 3단 병합으로 먼저 푸세요: " + ", ".join(bad[:5]))
     busy = _busy(root)
     if busy:
         if part or len(whole) < len(_status(root)):
