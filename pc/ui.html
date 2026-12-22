@@ -318,6 +318,8 @@ button.of-chip:hover{box-shadow:0 2px 6px rgba(80,60,30,.2),0 0 0 1px #D9C4A0}
 :root[data-theme=dark] .of-mem.sel{background:color-mix(in srgb,#E9874A 18%,var(--solid))}
 :root[data-theme=dark] .of-note .qr{background:color-mix(in srgb,#E9874A 25%,var(--solid));color:#F2B544}
 :root[data-theme=dark] .of-bldg .of-room{box-shadow:0 10px 30px rgba(0,0,0,.5),0 0 0 4px var(--solid),0 0 0 6px var(--line)}
+/* 12-22 폰·좁은 창에서 위쪽 칸(인원·연속·기운)이 한 줄에 갇혀 안 보이던 것 — 칸들만 아랫줄로 내려 모두 보이게 */
+@media (max-width:1180px){.of-top{gap:8px 12px}.of-chips{order:3;flex:1 1 100%;flex-wrap:wrap;overflow:visible}.of-top>.iconbtn:first-of-type{margin-left:auto}}
 @media (max-width:900px){.of-main{flex-direction:column}.of-side{width:auto;border-left:0;border-top:1px solid var(--line);max-height:40%}}
 .row .rx button.pic{padding:2px;border-radius:8px;line-height:0}
 .row .rx img.emo{width:56px;height:56px;object-fit:contain;display:block}
