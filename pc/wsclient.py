@@ -161,8 +161,14 @@ class Conn:
     def send(self, text):
         if self.state != "open":
             raise ValueError("닫힌 연결입니다")
-        self._raw(1, str(text).encode("utf-8"))
-        self._put("out", str(text))
+        self._put("out", str(text))                           # 보내기 전에 적는다 — 답이 빨리 오면 목록에 답이 먼저 찍혔다
+        n = self.n
+        try:
+            self._raw(1, str(text).encode("utf-8"))
+        except ValueError:
+            with self.lock:
+                self.msgs[:] = [m for m in self.msgs if m["n"] != n]
+            raise
 
     def _wait(self, want, sec):
         with self.cv:
