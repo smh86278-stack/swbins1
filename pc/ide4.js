@@ -32,6 +32,89 @@ function toClaude(txt) {
   return true;
 }
 
+/* 파일 나무 고치기(12-23) — 새 파일·새 폴더·이름·옮기기·복사본·지우기(휴지통, 30일). 서버 filetree.py. 묻기보다 되돌리기 */
+const treeNode = p => [...document.querySelectorAll('#tree .node')].find(n => n.title === p);
+const dirOf = p => p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '', inDir = (p, a) => p === a || p.startsWith(a + '/');
+const treeRedraw = async () => { dirCache = {}; await drawTree(); drawTabs(); saveTabs(); if (sidePane === 'chg') loadChanges(); };
+const openUp = d => { while (d) { openDirs.add(d); d = dirOf(d); } store.set('open.' + root.path, [...openDirs]); };
+function treePicking(rp, e) {                              // Ctrl·Shift+누르기 — 여러 개. 보통 누르기면 고른 것을 푼다
+  const ns = [...document.querySelectorAll('#tree .node')].filter(n => !n.hidden).map(n => n.title), paint = () => { for (const n of document.querySelectorAll('#tree .node')) n.classList.toggle('pick', treePick.has(n.title)); };
+  if (e.shiftKey && treePicking.last) { const a = ns.indexOf(treePicking.last), b = ns.indexOf(rp); if (a >= 0) for (const p of ns.slice(Math.min(a, b), Math.max(a, b) + 1)) treePick.add(p); paint(); return true; }
+  treePicking.last = rp;
+  if (e.ctrlKey || e.metaKey) { treePick.has(rp) ? treePick.delete(rp) : treePick.add(rp); paint(); return true; }
+  if (treePick.size) { treePick.clear(); paint(); } return false;
+}
+let popOff = () => {};
+function popMenu(x, y, items) {                            // [글, 할 일, 키, 빨강] · null 은 줄 · false 는 건너뜀
+  popOff(); const m = el('div', 'pmenu'), back = document.activeElement; m.setAttribute('role', 'menu');
+  for (const it of items) { if (it === false) continue; if (!it) { m.append(el('hr')); continue; } const b = el('button', it[3] ? 'bad' : ''); b.setAttribute('role', 'menuitem'); b.append(el('span', '', it[0])); if (it[2]) b.append(el('small', '', it[2])); b.onclick = () => { popOff(); it[1](); }; m.append(b); }
+  document.body.append(m); m.style.left = Math.max(4, Math.min(x, innerWidth - m.offsetWidth - 4)) + 'px'; m.style.top = Math.max(4, Math.min(y, innerHeight - m.offsetHeight - 4)) + 'px';
+  const out = e => { if (!m.contains(e.target)) popOff(); }, key = e => { const bs = [...m.querySelectorAll('button')], i = bs.indexOf(document.activeElement);
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); popOff(); back && back.isConnected && back.focus(); } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); bs[(i + (e.key === 'ArrowDown' ? 1 : -1) + bs.length) % bs.length].focus(); } else if (e.key === 'Tab') popOff(); };
+  popOff = () => { m.remove(); document.removeEventListener('mousedown', out, true); document.removeEventListener('keydown', key, true); popOff = () => {}; };
+  document.addEventListener('mousedown', out, true); document.addEventListener('keydown', key, true); m.querySelector('button').focus();
+}
+function treeMenu(rp, dir, x, y) {
+  const far = root.kind === 'remote', many = treePick.size > 1 && treePick.has(rp); if (!many) { treeAt = rp; const n = treeNode(rp); n && n.focus(); }
+  if (many) return popMenu(x, y, [!far && [treePick.size + '개 지우기', () => treeTrash([...treePick]), 'Delete', 1], ['고르기 그만', () => { treePick.clear(); drawTree(); }]]);
+  const d = dir ? rp : dirOf(rp);
+  popMenu(x, y, [rp && !dir && ['열기', () => openFile(rp), 'Enter'], ['새 파일', () => treeNew(d)], ['새 폴더', () => treeNew(d, true)], rp && null, rp && ['이름 바꾸기', () => treeRename(rp), 'F2'], rp && ['옮기기…', () => treeRename(rp, true)], rp && !dir && !far && ['복사본 만들기', () => treeCopy(rp)],
+    rp && ['경로 복사', () => navigator.clipboard.writeText(rp).then(() => toast('복사했습니다 — ' + rp), () => {})], rp && !far && null, rp && !far && ['지우기', () => treeTrash([rp]), 'Delete', 1], !rp && !far && ['휴지통 보기', treeBin]]);
+}
+async function treeNew(d, folder) {
+  if (!root) return; const R = root, v = await askText((folder ? '새 폴더' : '새 파일') + ' — ' + (d || R.name) + ' 안에(「a/b」처럼 폴더째도 됩니다)', ''); if (!v || !v.trim()) return;
+  const p = (d ? d + '/' : '') + v.trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+  try { const r = folder ? await x4('fs.mkdir', { root: R.key, path: p }) : (await post('/api/ide/write', { create: true, root: R.key, path: p, text: '' }), { path: p }); if (root !== R) return; openUp(folder ? r.path : dirOf(r.path)); treeAt = r.path; await treeRedraw(); if (!folder) await openFile(r.path, false, 1, R); else toast('폴더를 만들었습니다 — ' + r.path); } catch (e) { toast(e.message); }
+}
+const openIn = (R, a) => Object.values(files).filter(f => f.rootPath === R.path && inDir(f.path, a));
+async function treeMove(R, a, b) {                         // 고치던 파일은 먼저 저장하고, 열린 탭은 새 이름으로 다시 연다
+  undoOff();
+  for (const f of openIn(R, a)) if (isDirty(f)) { await save(f, false, true); if (isDirty(f)) throw new Error('저장하지 못한 파일이 있어 이름은 그대로 두었습니다 — ' + f.path); }
+  const r = await x4('fs.move', { root: R.key, path: a, to: b }), now = cur, seen = tabs.filter(t => t.kind === 'file' && t.rootPath === R.path && inDir(t.path, a)).map(t => t.path), mv = p => r.path + p.slice(r.from.length);
+  treeDrop(R, r.from);
+  if (root === R) { openDirs = new Set([...openDirs].map(p => inDir(p, r.from) ? mv(p) : p)); openUp(dirOf(r.path)); treePick.clear(); treeAt = r.path; await treeRedraw(); }   // 나무부터 — 탭을 다시 여는 동안 옛 이름이 보이지 않게
+  for (const p of seen) await openFile(mv(p), true, 0, R);
+  if (now && tabs.includes(now)) await show(now); else if (now && now.kind === 'file' && inDir(now.path, r.from)) await openFile(mv(now.path), true, 0, R);
+  return r;
+}
+function treeDrop(R, a) { for (const f of openIn(R, a)) { if (f.model) f.saved = f.model.getAlternativeVersionId(); for (const t of tabs.filter(t => t.id === fid(R.path, f.path))) close(t); dropFile(fid(R.path, f.path)); } }
+async function treeRename(a, whole) {
+  const R = root, v = await askText(whole ? '옮길 자리 — 작업 폴더부터의 경로' : '새 이름', whole ? a : a.split('/').pop()); if (v == null || !v.trim()) return;
+  if (!whole && /[\\/]/.test(v)) return toast('이름에 / 는 못 씁니다 — 다른 폴더로는 「옮기기」를 쓰세요');
+  const b = whole ? v.trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '') : (dirOf(a) ? dirOf(a) + '/' : '') + v.trim(); if (b === a) return;
+  try { const r = await treeMove(R, a, b); toastUndo((whole ? '옮겼습니다 — ' : '이름을 바꿨습니다 — ') + r.path, () => treeMove(R, r.path, a)); } catch (e) { toast(e.message); }
+}
+async function treeCopy(p) { undoOff(); try { const r = await x4('fs.copy', { root: root.key, path: p }); treeAt = r.path; await treeRedraw(); toastUndo('복사본을 만들었습니다 — ' + r.path, () => treeTrash([r.path])); } catch (e) { toast(e.message); } }
+async function treeTrash(ps) {
+  if (!ps.length || !root) return; if (root.kind === 'remote') return toast('원격(SSH) 폴더에서는 아직 지울 수 없습니다 — 터미널에서 해 주세요');
+  const R = root, ds = ps.flatMap(p => openIn(R, p)).filter(isDirty); if (ds.length && !confirm('저장하지 않은 고침이 있습니다: ' + ds.map(f => f.path).join(', ') + '\n\n휴지통에는 마지막으로 저장한 내용만 남습니다. 지울까요?')) return;
+  undoOff(); let r; try { r = await x4('fs.trash', { root: R.key, paths: ps }); } catch (e) { toast(e.message); return; }
+  const was = tabs.filter(t => t.kind === 'file' && t.rootPath === R.path && r.items.some(x => inDir(t.path, x.path))).map(t => t.path); for (const x of r.items) treeDrop(R, x.path); treePick.clear(); await treeRedraw();
+  toastUndo((r.items.length > 1 ? r.items.length + '개를' : '「' + r.items[0].path.split('/').pop() + '」 을(를)') + ' 지웠습니다' + (r.errors.length ? ' · ' + r.errors.length + '개는 못 지움: ' + r.errors[0] : ''), async () => { const v = await x4('fs.restore', { root: R.key, ids: r.items.map(x => x.id) }); await treeRedraw(); for (const p of was) await openFile(p, true, 0, R); toast(v.errors.length ? v.errors[0] : '되살렸습니다'); });
+}
+async function treeBin() { const R = localRoot(); if (R) await openPanel('bin', '휴지통', '휴지통 — ' + R.name, async t => {
+  let v; try { v = await x4('fs.list', { root: t.R.key }); } catch (e) { t.body.append(el('div', 'tl-more', e.message)); return; }
+  t.bar.append(el('b', '', '휴지통'), el('span', 'k', '작업대에서 지운 것 ' + v.list.length + '개 · ' + v.days + '일 뒤 비웁니다')); if (!v.list.length) t.body.append(el('div', 'tl-more', '비어 있습니다'));
+  for (const x of v.list) { const r = el('div', 'pn-r'); r.append(el('span', 'n', ymd(x.t).slice(5, 16)), el('span', 'm', x.path + (x.dir ? '/' : '')), pBtn('되살리기', '원래 자리로', async () => { try { await x4('fs.restore', { root: t.R.key, ids: [x.id] }); r.remove(); toast('되살렸습니다 — ' + x.path); if (root === t.R) { openUp(dirOf(x.path)); treeRedraw(); } } catch (e) { toast(e.message); } })); t.body.append(r); }
+}, { R }); }
+$('#tfNew').onclick = () => treeNew(treeHere()); $('#tfDir').onclick = () => treeNew(treeHere(), true); $('#tfTrash').onclick = treeBin;
+function treeHere() { const n = treeAt && treeNode(treeAt); return !n ? '' : n.dataset.dir ? treeAt : dirOf(treeAt); }
+$('#tree').oncontextmenu = e => { if (root && e.target === $('#tree')) { e.preventDefault(); treeAt = ''; treeMenu('', true, e.clientX, e.clientY); } };
+$('#tree').onkeydown = e => {
+  const n = e.target.closest('.node'); if (!n || e.target !== n) return; const p = n.title, ns = [...document.querySelectorAll('#tree .node')].filter(x => !x.hidden), i = ns.indexOf(n), C = e.ctrlKey || e.metaKey || e.altKey;
+  const go = x => { if (x) { treeAt = x.title; x.focus(); } }, open = () => openDirs.has(p); let hit = true;
+  if (C) return;
+  if (e.key === 'F2') treeRename(p); else if (e.key === 'Delete') treeTrash(treePick.size ? [...treePick] : [p]);
+  else if (e.key === 'ArrowDown') go(ns[i + 1]); else if (e.key === 'ArrowUp') go(ns[i - 1]); else if (e.key === 'Enter') n.click();
+  else if (e.key === 'ArrowRight' && n.dataset.dir && !open()) n.click(); else if (e.key === 'ArrowLeft') { if (n.dataset.dir && open()) n.click(); else go(treeNode(dirOf(p))); }
+  else if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) { const b = n.getBoundingClientRect(); treeMenu(p, !!n.dataset.dir, b.left + 20, b.bottom); }
+  else if (e.key === 'Escape' && treePick.size) { treePick.clear(); drawTree(); } else hit = false;
+  if (hit) { e.preventDefault(); e.stopPropagation(); }
+};
+document.addEventListener('keydown', e => { if (undoNow && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'z' && !(e.target.closest && e.target.closest('input,textarea,select,.monaco-editor,.xterm'))) { e.preventDefault(); undoNow(); } });
+X4('새 파일', '고른 폴더 안에', () => treeNew(treeHere())); X4('새 폴더', '고른 폴더 안에', () => treeNew(treeHere(), true)); X4('휴지통 — 지운 파일 되살리기', '작업대에서 지운 것, 30일', treeBin);
+X4('지금 파일 이름 바꾸기', '열린 탭도 새 이름으로', () => cur && cur.kind === 'file' && root && cur.rootPath === root.path ? treeRename(cur.path) : toast('왼쪽에서 고른 작업 폴더의 파일을 연 뒤에 부르세요'));
+
 /* ④ 로컬 이력 — 누가 바꿨든(작업대·claude·다른 편집기) 바뀌기 전 내용이 남는다 · 지운 파일 되살리기 (서버 lochist.py) */
 const LH_KIND = { mod: '고침', new: '새 파일', del: '지움' };
 setInterval(() => { if (root && root.kind !== 'remote' && !document.hidden) x4('lh.touch', { root: root.key }).catch(() => {}); }, 60000);

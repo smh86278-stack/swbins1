@@ -519,6 +519,53 @@ def create_file(sp, rel, text=""):
     return r
 
 
+def _there(c, full):
+    try:
+        return c.sftp.lstat(full)
+    except IOError:
+        return None
+
+
+def make_dir(sp, rel):
+    full = resolve(sp, rel)
+
+    def go(c):
+        _real(c, sp, full, must=False)
+        if _there(c, full):
+            raise ValueError("이미 있는 이름입니다: %s" % rel)
+        need, d = [], full
+        while len(d) > len(sp["path"]) and not _there(c, d):
+            need.append(d)
+            d = posixpath.dirname(d)
+        for d in reversed(need):
+            c.sftp.mkdir(d)
+    conn(sp).run(go)
+    return {"path": rel, "dir": True}
+
+
+def move(sp, a, b):
+    """이름 바꾸기·옮기기 — 있는 것은 덮지 않는다. 옮길 폴더는 이미 있어야 한다."""
+    src, dst = resolve(sp, a), resolve(sp, b)
+    if a == b:
+        raise ValueError("같은 이름입니다")
+    if (dst + "/").startswith(src + "/"):
+        raise ValueError("폴더를 자기 안으로 옮길 수 없습니다")
+
+    def go(c):
+        _real(c, sp, posixpath.dirname(src))
+        _real(c, sp, posixpath.dirname(dst))
+        at = _there(c, src)
+        if not at:
+            raise ValueError("없는 파일입니다: %s" % a)
+        if _there(c, dst):
+            raise ValueError("이미 있는 이름입니다: %s" % b)
+        c.sftp.rename(src, dst)
+        return _st.S_ISDIR(at.st_mode or 0)
+    isdir = conn(sp).run(go)
+    _GIT.pop(root_url(sp), None)
+    return {"path": b, "from": a, "dir": isdir}
+
+
 # ---------------------------------------------------------------- 찾기 (서버의 find·grep)
 def _prune_expr():
     return "\\( " + " -o ".join("-name %s" % _q(x) for x in sorted(ide.SKIP)) + " \\) -prune -o"

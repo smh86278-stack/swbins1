@@ -389,7 +389,7 @@ main{grid-row:2;display:grid;grid-template-rows:32px minmax(0,1fr) auto;min-widt
 #side .top b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #filter{width:100%;border:0;border-bottom:1px solid var(--field);background:transparent;padding:4px 2px;outline:none;font-size:12px}
 #tree{overflow:auto;padding:4px 0 20px;font-size:12.5px}
-.node{display:flex;align-items:center;gap:4px;padding:2px 8px;cursor:pointer;white-space:nowrap}
+.node{user-select:none;display:flex;align-items:center;gap:4px;padding:2px 8px;cursor:pointer;white-space:nowrap}
 .node:hover{background:var(--soft)}
 .node.on{background:var(--face)}
 .node .tw{width:12px;flex:none;color:var(--muted);font-size:10px;text-align:center}
@@ -399,6 +399,21 @@ main{grid-row:2;display:grid;grid-template-rows:32px minmax(0,1fr) auto;min-widt
 .node.gA .nm,.node.gq .nm,.node .g.A,.node .g.q{color:var(--gadd)}
 .node.gD .nm,.node .g.D,.node .g.U{color:var(--gdel)}
 .node .g.dot{color:var(--gmod)}
+.node:focus{outline:1px solid var(--edge);outline-offset:-1px}
+.node.pick{background:var(--face);box-shadow:inset 3px 0 0 var(--edge)}
+.node .nmore{flex:none;border:0;background:transparent;color:var(--muted);padding:0 4px;margin-left:auto;line-height:1;opacity:0}
+.node .g+.nmore{margin-left:0}
+.node:hover .nmore,.node:focus .nmore,.nmore:focus{opacity:1}
+@media(hover:none){.node .nmore{opacity:1;padding:4px 8px}}
+.tfbar{display:flex;gap:2px}
+.tfbar .ib{padding:0 6px;font-size:11px}
+.pmenu{position:fixed;z-index:40;min-width:180px;background:var(--solid);color:var(--text);border:1px solid var(--edge);box-shadow:0 6px 18px rgba(0,0,0,.18);padding:4px 0;font-size:12px}
+.pmenu button{display:flex;gap:18px;width:100%;border:0;background:transparent;color:inherit;padding:6px 12px;text-align:left}
+.pmenu button:hover,.pmenu button:focus{background:var(--face);outline:0}
+.pmenu button.bad{color:var(--bad)}
+.pmenu small{margin-left:auto;color:var(--muted)}
+.pmenu hr{border:0;border-top:1px solid var(--line);margin:4px 0}
+#toast button{margin-left:10px;border:1px solid currentColor;background:transparent;color:inherit;padding:1px 8px;font-size:12px}
 .more{color:var(--muted);padding:4px 8px 4px 28px;font-size:11px}
 
 footer{grid-column:1/4;grid-row:3;display:flex;gap:14px;align-items:center;padding:0 12px;border-top:1px solid var(--line);background:var(--bg);color:var(--muted);font-size:11px;white-space:nowrap;overflow:hidden}
@@ -522,7 +537,7 @@ header .ib,header a.ib,.tbar .ib,#hunkBar .ib{white-space:nowrap;flex:none}
   </section>
 </main>
 <section id="side" aria-label="파일 트리">
-  <div class="top"><b id="treeName">파일</b>
+  <div class="top"><b id="treeName">파일</b><span class="tfbar"><button class="ib" id="tfNew" title="새 파일 — 고른 폴더 안에">＋파일</button><button class="ib" id="tfDir" title="새 폴더 — 고른 폴더 안에">＋폴더</button><button class="ib" id="tfTrash" title="지운 파일 보기·되살리기">휴지통</button></span>
     <div class="panes" role="tablist"><button data-p="tree" class="on">파일</button><button data-p="find" title="이름·내용 찾기·바꾸기 (Ctrl+Shift+F · Ctrl+Shift+H)">찾기</button><button data-p="chg" title="git 으로 바뀐 파일 — 누르면 diff">바뀜</button><button data-p="sym" title="지금 파일의 구조 — 클래스·함수 (Ctrl+F12 · Alt+7)">구조</button><button data-p="prob" title="열린 파일들의 오류·경고 (Alt+6)">문제<span class="n" id="probN"></span></button><button data-p="ai" title="AI — 고른 부분 묻기(Ctrl+Alt+Q)·고쳐 줘(Ctrl+Alt+I)·답 모아 보기">AI<span class="n" id="aiN"></span></button><button data-p="dbg" title="디버거 — 호출 스택·변수·평가·중단점 (Alt+5 · 시작 Shift+F9 · F5)">디버그<span class="n" id="dbgN"></span></button></div>
     <input id="filter" type="search" placeholder="펼친 트리에서 이름 거르기" autocomplete="off"></div>
   <div class="paneBody">
@@ -672,6 +687,12 @@ function askText(msg, def, opt) {
   });
 }
 function toast(s) { const t = $('#toast'); t.textContent = s; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => { t.style.display = 'none'; }, 2600); }
+let undoNow = null;                                       // 방금 한 일 되돌리기 — 단추, 또는 글 쓰는 칸 밖에서 Ctrl+Z
+function undoOff() { undoNow = null; const b = $('#toast button'); if (b) { b.remove(); $('#toast').style.display = 'none'; } }   // 새 일을 시작하면 앞 일의 되돌리기는 거둔다
+function toastUndo(s, fn) {
+  toast(s); const t = $('#toast'), b = el('button', '', '되돌리기'), me = undoNow = async () => { if (undoNow === me) undoNow = null; t.style.display = 'none'; try { await fn(); } catch (e) { toast(e.message); } };
+  b.onclick = me; t.append(b); clearTimeout(t._h); t._h = setTimeout(() => { t.style.display = 'none'; if (undoNow === me) undoNow = null; }, 8000);
+}
 async function get(path, params) {
   const qs = params ? '?' + new URLSearchParams(params) : '';
   let r = await fetch(path + qs, { headers: { 'X-Token': tok } });
@@ -762,6 +783,7 @@ function pickRoot(r, keepTabs) {
   $('#where').replaceChildren(el('b', '', r.name), document.createTextNode('  ' + r.path));
   drawActs();
   $('#treeName').textContent = r.path.split(/[\\/]/).filter(Boolean).pop() || r.path;
+  if (changed) { treePick.clear(); treeAt = ''; }
   if (changed || !keepTabs) { openDirs = new Set(store.get('open.' + r.path, [])); }
   drawTree();
   if (changed && sidePane === 'chg') loadChanges();
@@ -769,7 +791,7 @@ function pickRoot(r, keepTabs) {
 }
 
 /* ---------- 파일 트리 — 펼친 폴더만 읽는다(한 단계씩) ---------- */
-let openDirs = new Set(), dirCache = {}, curFile = '';
+let openDirs = new Set(), dirCache = {}, curFile = '', treePick = new Set(), treeAt = '';   // treePick 여러 개 고른 것 · treeAt 마지막으로 누른 줄
 async function listDir(path) {
   const k = root.key + '|' + path;
   if (!dirCache[k]) dirCache[k] = get('/api/ide/list', { root: root.key, path }).catch(e => { delete dirCache[k]; throw e; });
@@ -777,23 +799,30 @@ async function listDir(path) {
 }
 async function drawTree() {
   if (!root) return;
+  const mine = drawTree.n = (drawTree.n || 0) + 1;        // 겹쳐 부르면 마지막 것만 그린다
   const box = $('#tree'), at = box.scrollTop, frag = document.createDocumentFragment();
   async function walk(path, depth) {
     let d; try { d = await listDir(path); } catch (e) { frag.append(el('div', 'more', '읽지 못함 — ' + e.message)); return; }
     for (const it of d.items) {
       const rp = path ? path + '/' + it.name : it.name;
-      const n = el('div', 'node' + (it.git && it.git !== '•' ? ' g' + (it.git === '?' ? 'q' : it.git) : '') + (rp === curFile ? ' on' : ''));
+      const n = el('div', 'node' + (it.git && it.git !== '•' ? ' g' + (it.git === '?' ? 'q' : it.git) : '') + (rp === curFile ? ' on' : '') + (treePick.has(rp) ? ' pick' : ''));
       n.style.paddingLeft = (8 + depth * 14) + 'px'; n.title = rp;
       n.append(el('span', 'tw', it.dir ? (openDirs.has(rp) ? '▾' : '▸') : ''), el('span', 'nm', it.name));
       if (it.git) n.append(el('span', 'g ' + (it.git === '•' ? 'dot' : it.git === '?' ? 'q' : it.git), it.git === '?' ? 'U' : it.git));
-      n.onclick = () => { if (it.dir) { openDirs.has(rp) ? openDirs.delete(rp) : openDirs.add(rp); store.set('open.' + root.path, [...openDirs]); drawTree(); } else openFile(rp); };
+      n.tabIndex = -1; n.dataset.dir = it.dir ? '1' : '';
+      const mo = el('button', 'nmore', '⋯'); mo.tabIndex = -1; mo.title = '이름 바꾸기 · 지우기 …(오른쪽 단추로도)'; mo.setAttribute('aria-label', '메뉴'); n.append(mo);
+      mo.onclick = e => { e.stopPropagation(); const b = mo.getBoundingClientRect(); treeMenu(rp, it.dir, b.left, b.bottom); };
+      n.oncontextmenu = e => { e.preventDefault(); e.stopPropagation(); treeMenu(rp, it.dir, e.clientX, e.clientY); };
+      n.onclick = e => { n.focus(); treeAt = rp; if (treePicking(rp, e)) return; if (it.dir) { openDirs.has(rp) ? openDirs.delete(rp) : openDirs.add(rp); store.set('open.' + root.path, [...openDirs]); drawTree(); } else openFile(rp); };
       frag.append(n);
       if (it.dir && openDirs.has(rp)) await walk(rp, depth + 1);
     }
     if (d.more) frag.append(el('div', 'more', '… ' + d.more + '개 더(너무 많아 줄임)'));
   }
-  await walk('', 0);
+  await walk('', 0); if (mine !== drawTree.n) return;
+  const foc = box.contains(document.activeElement);        // 15초마다 다시 그려도 고른 줄을 잃지 않게
   box.replaceChildren(frag); box.scrollTop = at;
+  if (foc) { const n = treeNode(treeAt); n && n.focus({ preventScroll: true }); }
   filterTree();
 }
 function filterTree() {
@@ -1199,8 +1228,8 @@ function lspClose(f) {
 }
 async function lspReady(model) {                                            // provider 공통 — 그 파일의 세션(준비된 것)과 file
   const f = fileOfModel(model); if (!f || !f.lsp) return null;
-  try { await f.lsp.ready; } catch (_) { return null; }
-  if (f.lsp.state !== 'on') return null;
+  const s = f.lsp; try { await s.ready; } catch (_) { return null; }
+  if (f.lsp !== s || s.state !== 'on') return null;                           // 기다리는 사이 파일을 닫거나 이름을 바꿨을 수 있다
   lspFlush(f);
   return f;
 }

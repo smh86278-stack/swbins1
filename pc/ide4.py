@@ -13,6 +13,7 @@ import commitpick
 import covread
 import cronmon
 import depgraph
+import filetree
 import gatecheck
 import gitlab
 import gotool
@@ -107,6 +108,62 @@ class Ide4:
         r = self.lh.undelete(self.root(d), str(d.get("path") or ""), str(d.get("ref") or ""))
         self.log("[작업대] 지운 파일 되살림 %s" % r["path"])
         return r
+
+    # ------------------------------------------------------ 파일 나무 — 새 폴더·이름·복사본·지우기 (12-23)
+    def _fs(self, d):
+        """(원격 접속 정보, 작업 폴더) — 이 PC 폴더면 바뀌기 전 내용을 로컬 이력이 지켜보게 한다."""
+        sp = self.rsp(d.get("root"))
+        if sp:
+            return sp, ""
+        r = self.root(d)
+        self.lh.touch(r)
+        return None, r
+
+    def _trash(self):
+        return os.path.join(self.localdata, "ide-trash")
+
+    def _fs_local(self, d):
+        sp, r = self._fs(d)
+        if sp:
+            raise ValueError("원격(SSH) 폴더에서는 아직 안 됩니다 — 터미널에서 해 주세요")
+        return r
+
+    def do_fs_mkdir(self, d):
+        sp, r = self._fs(d)
+        v = remote.make_dir(sp, filetree.clean(d.get("path"))) if sp else filetree.mkdir(r, d.get("path"))
+        self.log("[작업대] 새 폴더 %s" % v["path"])
+        return v
+
+    def do_fs_move(self, d):
+        sp, r = self._fs(d)
+        v = remote.move(sp, filetree.clean(d.get("path")), filetree.clean(d.get("to"))) if sp else filetree.move(r, d.get("path"), d.get("to"))
+        self.log("[작업대] 이름 바꿈 %s → %s" % (v["from"], v["path"]))
+        return v
+
+    def do_fs_copy(self, d):
+        v = filetree.copy(self._fs_local(d), d.get("path"))
+        self.log("[작업대] 복사본 %s" % v["path"])
+        return v
+
+    def do_fs_trash(self, d):
+        v = filetree.trash(self._fs_local(d), d.get("paths"), self._trash())
+        self.log("[작업대] 휴지통으로 %s" % ", ".join(x["path"] for x in v["items"])[:300])
+        return v
+
+    def do_fs_restore(self, d):
+        r, out, errs = self._fs_local(d), [], []
+        for t in d.get("ids") or []:
+            try:
+                out.append(filetree.restore(r, t, self._trash())["path"])
+            except ValueError as e:
+                errs.append(str(e))
+        if not out:
+            raise ValueError(errs[0] if errs else "되살릴 것이 없습니다")
+        self.log("[작업대] 휴지통에서 되살림 %s" % ", ".join(out)[:300])
+        return {"paths": out, "errors": errs}
+
+    def do_fs_list(self, d):
+        return filetree.listing(self._fs_local(d), self._trash())
 
     # ------------------------------------------------------ 골라 커밋 (12-17)
     def do_cm_list(self, d):
