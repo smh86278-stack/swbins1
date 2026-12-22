@@ -12,7 +12,10 @@ OAuth2 는 환경 안 "Security": {"Auth": {"<id>": {…}}} 에 적고 요청에
 받은 토큰은 이 PC 에만(윈도는 DPAPI 로 감싸 LOCALDATA/oauth-tokens.json, 그 밖은 메모리만), 만료 60초 전부터 갱신 토큰으로 새로 받는다.
 """
 import base64
+import codecs
 import hashlib
+import http.client
+import http.cookiejar
 import json
 import os
 import re
@@ -23,6 +26,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import zlib
 
 ENV_FILE, PRIV_FILE = "http-client.env.json", "http-client.private.env.json"
 VAR_RE = re.compile(r"\{\{\s*([\w.-]+)\s*\}\}")
@@ -292,3 +296,178 @@ class Tokens:
         with self.lock:
             self.mem.pop(self.key(env, aid, c), None)
             self._save()
+
+
+# ── 요청 보내기 (12-23 Postman 과 견줘 고침) ─────────────────────────────────────────────
+# 쿠키 이어 가기 · 넘겨주기(307·308 은 그대로, 다른 서버면 인증 빼기) · 한글 주소 · 압축 풀기 · 글자표 알아내기 · 파일 올리기
+
+HTTP_MAX = 2 * 1024 * 1024                    # 응답은 여기까지만 보여 준다
+UPLOAD_MAX = 100 * 1024 * 1024
+TIMEOUT, TIMEOUT_MAX = 60, 600                # 초 — 요청 위에 「# @timeout 120」
+JARS, JARS_LOCK = {}, threading.Lock()        # 작업 폴더 → 쿠키(메모리에만, 메신저를 다시 켜면 비움)
+
+
+def jar(key):
+    with JARS_LOCK:
+        return JARS.setdefault(str(key or ""), http.cookiejar.CookieJar())
+
+
+def clear_cookies(key):
+    j = jar(key)
+    n = len(list(j))
+    j.clear()
+    return n
+
+
+def ascii_url(url):
+    """한글·빈칸이 든 주소 → 보낼 수 있는 주소. 이미 %XX 로 적은 것은 그대로 둔다."""
+    p = urllib.parse.urlsplit(url)
+    host = p.netloc
+    if not host.isascii():
+        at = host.rfind("@") + 1
+        name, sep, port = host[at:].partition(":")
+        host = host[:at] + name.encode("idna").decode("ascii") + sep + port
+    q = lambda x: urllib.parse.quote(x, safe="%/:=&?~#+!$,;'@()*[]{}|^`\\\"<>-._").translate(BAD)    # noqa: E731
+    return urllib.parse.urlunsplit((p.scheme, host, q(p.path), q(p.query), ""))
+
+
+BAD = {ord(c): "%%%02X" % ord(c) for c in '"<>\\^`{|}'}
+
+
+def _origin(url):
+    p = urllib.parse.urlsplit(url)
+    return p.scheme.lower(), (p.hostname or "").lower(), p.port or (443 if p.scheme.lower() == "https" else 80)
+
+
+class _Redirect(urllib.request.HTTPRedirectHandler):
+    def __init__(self, follow=True):
+        self.follow, self.chain = follow, []
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not self.follow or not re.match(r"^https?://", newurl, re.I) or len(self.chain) >= 10:
+            return None                                                     # 그 응답을 그대로 보여 준다
+        newurl, m, data = ascii_url(newurl), req.get_method(), req.data
+        if (code == 303 and m != "HEAD") or (code in (301, 302) and m == "POST"):
+            m, data = "GET", None
+        hs = dict(req.headers)
+        if data is None:
+            hs = {k: v for k, v in hs.items() if k.lower() not in ("content-length", "content-type", "content-encoding", "transfer-encoding")}
+        hs = {k: v for k, v in hs.items() if k.lower() != "host"}
+        if _origin(req.full_url) != _origin(newurl):                        # 다른 서버에 토큰·쿠키를 넘기지 않는다(curl·브라우저와 같게)
+            hs = {k: v for k, v in hs.items() if k.lower() not in ("authorization", "cookie", "proxy-authorization")}
+        self.chain.append([code, newurl])
+        return urllib.request.Request(newurl, data=data, headers=hs, method=m, origin_req_host=req.origin_req_host, unverifiable=True)
+
+    http_error_308 = urllib.request.HTTPRedirectHandler.http_error_302      # 파이썬 3.10 에는 308 이 없다
+
+
+def _inflate(raw, enc):
+    """gzip·deflate 풀기 — HTTP_MAX+1 까지만(작은 응답이 크게 부푸는 것 막기). 못 풀면 그대로."""
+    for wb in {"gzip": (31,), "x-gzip": (31,), "deflate": (15, -15)}.get(enc, ()):
+        try:
+            return zlib.decompressobj(wb).decompress(raw, HTTP_MAX + 1), True
+        except zlib.error:
+            pass
+    return raw, False
+
+
+def _try(raw, cs):
+    try:
+        return codecs.getincrementaldecoder(cs)("strict").decode(raw)       # 끝이 잘린 글자는 틀린 것으로 안 친다
+    except (UnicodeDecodeError, LookupError):
+        return None
+
+
+def decode_body(raw, ctype):
+    """응답 → (글, 글자표, 이진인가). 머리말 charset → BOM → XML·HTML 안의 표시 → UTF-8 → CP949 차례."""
+    kind = ctype.split(";")[0].strip().lower()
+    if re.match(r"^(image/(?!svg)|audio/|video/|font/)|^application/(pdf|zip|gzip|x-7z|x-rar|vnd\.(ms-|openxml))", kind) or (b"\0" in raw[:4096] and raw[:2] not in (b"\xff\xfe", b"\xfe\xff")
+                                                                                                                      and not re.search(r"utf-?(16|32)", ctype, re.I)):
+        return "", "", True
+    m = re.search(r"charset=[\"']?([\w-]+)", ctype, re.I)
+    cands = [m.group(1)] if m else []
+    cands += ["utf-8-sig"] if raw[:3] == b"\xef\xbb\xbf" else ["utf-16"] if raw[:2] in (b"\xff\xfe", b"\xfe\xff") else []
+    d = re.search(rb"<\?xml[^>]*encoding=[\"']([\w-]+)|<meta[^>]*charset=[\"']?([\w-]+)", raw[:2048], re.I)
+    if d and not m:
+        cands.append((d.group(1) or d.group(2)).decode("ascii"))
+    for c in cands + ["utf-8", "cp949"]:
+        c = "cp949" if c.lower().replace("_", "-") in ("euc-kr", "ks-c-5601-1987", "ksc5601", "x-windows-949", "ms949") else c      # EUC-KR 이라 적고 CP949 를 보내는 곳이 많다
+        t = _try(raw, c)
+        if t is not None:
+            return t, c, False
+    try:
+        return raw.decode(cands[0] if cands else "utf-8", "replace"), "", False
+    except LookupError:
+        return raw.decode("utf-8", "replace"), "", False
+
+
+def build_body(body, parts, path_of, crlf=False):
+    """parts: [{text} | {file: 작업 폴더 기준 경로}] → bytes. 파일은 바이트 그대로. crlf 면 글 부분의 줄바꿈을 CRLF 로(multipart 규격)."""
+    if not parts:
+        return body.encode("utf-8") if isinstance(body, str) and body != "" else None
+    out, size = [], 0
+    for p in parts:
+        if p.get("file") is not None:
+            full = path_of(str(p["file"]))
+            if not os.path.isfile(full):
+                raise ValueError("올릴 파일이 없습니다: %s" % p["file"])
+            size += os.path.getsize(full)
+            if size > UPLOAD_MAX:
+                raise ValueError("올릴 파일이 너무 큽니다(100MB 까지)")
+            with open(full, "rb") as f:
+                out.append(f.read())
+        else:
+            t = str(p.get("text") or "").replace("\r\n", "\n")
+            out.append((t.replace("\n", "\r\n") if crlf else t).encode("utf-8"))
+    return b"".join(out)
+
+
+def send(method, url, headers=None, body=None, parts=None, path_of=None, timeout=None, cookies=None, follow=True):
+    """요청 하나 — http·https 만, 응답은 2MB 까지. cookies 는 CookieJar(None 이면 쿠키를 이어 가지 않는다)."""
+    method = str(method or "GET").upper()
+    if not re.match(r"^[A-Z]{3,10}$", method):
+        raise ValueError("메서드가 이상합니다")
+    url = str(url or "").strip()
+    if not re.match(r"^https?://", url, re.I):
+        raise ValueError("http:// 나 https:// 로 시작하는 주소만 보냅니다")
+    try:
+        url = ascii_url(url)
+        timeout = min(max(float(timeout or TIMEOUT), 0.1), TIMEOUT_MAX)
+    except ValueError as e:                                                  # UnicodeError 도 ValueError
+        raise ValueError("주소나 시간 제한을 읽지 못했습니다: %s" % e)
+    hs = {str(k): str(v)[:8000] for k, v in (headers or {}).items() if re.match(r"^[\w-]{1,100}$", str(k))}
+    for k in list(hs):
+        if k.lower() == "accept-encoding":                                   # br·zstd 는 여기서 못 푼다 — 풀 수 있는 것만 달라고 한다
+            ok = [x.strip() for x in hs[k].split(",") if x.split(";")[0].strip().lower() in ("gzip", "x-gzip", "deflate", "identity")]
+            hs[k] = ", ".join(ok) or "identity"
+    ct = next((v for k, v in hs.items() if k.lower() == "content-type"), "")
+    data = build_body(body, parts, path_of, crlf=ct.lower().startswith("multipart/"))
+    red = _Redirect(follow)
+    op = urllib.request.build_opener(red, *([urllib.request.HTTPCookieProcessor(cookies)] if cookies is not None else []))
+    t0 = time.time()
+    try:
+        req = urllib.request.Request(url, data=data, headers=hs, method=method)
+        try:
+            resp = op.open(req, timeout=timeout)
+        except urllib.error.HTTPError as e:
+            resp = e
+        with resp:
+            code, reason = resp.status if hasattr(resp, "status") and resp.status else resp.code, resp.reason
+            rh = list(resp.headers.items()) if resp.headers else []
+            raw = resp.read(HTTP_MAX + 1)
+    except TimeoutError:
+        raise ValueError("%g초 안에 답이 없습니다 — 요청 위에 「# @timeout 초」로 늘릴 수 있습니다(%d초까지)" % (timeout, TIMEOUT_MAX))
+    except (urllib.error.URLError, OSError, ValueError, http.client.HTTPException) as e:
+        why = getattr(e, "reason", e)
+        if isinstance(why, TimeoutError):
+            raise ValueError("%g초 안에 답이 없습니다 — 요청 위에 「# @timeout 초」로 늘릴 수 있습니다(%d초까지)" % (timeout, TIMEOUT_MAX))
+        raise ValueError("보내지 못했습니다: %s" % (why or type(e).__name__))
+    ms = int((time.time() - t0) * 1000)
+    size, cut = len(raw), len(raw) > HTTP_MAX
+    head = lambda n: next((v for k, v in rh if k.lower() == n), "")         # noqa: E731
+    raw, _ = _inflate(raw, head("content-encoding").strip().lower())
+    cut = cut or len(raw) > HTTP_MAX
+    ctype = head("content-type")
+    text, cs, binary = decode_body(raw[:HTTP_MAX], ctype)
+    return {"status": code, "reason": str(reason or ""), "headers": [[k, v] for k, v in rh][:200], "body": text, "ms": ms, "size": size,
+            "cut": cut, "type": ctype, "charset": cs, "binary": binary, "redirects": red.chain}

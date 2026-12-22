@@ -4499,8 +4499,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     return self._send(403, {"error": "작업대가 꺼져 있습니다 — 메신저 설정에서 켜 주세요"})
                 try:
                     if u.path == "/api/ide/http":
-                        log("[작업대] http %s %s" % (data.get("method"), str(data.get("url"))[:120]))
-                        r = ide.http_send(data.get("method"), data.get("url"), data.get("headers") or {}, data.get("body"))
+                        ck = str(data.get("root") or "")                             # 쿠키는 작업 폴더마다 따로
+                        if data.get("act") == "nocookies":
+                            return self._send(200, {"ok": True, "n": httpcoll.clear_cookies(ck)})
+                        log("[작업대] http %s %s" % (data.get("method"), str(data.get("url")).split("?")[0][:120]))   # 물음표 뒤에는 키가 있을 수 있다
+                        if data.get("parts") and ide_remote(ck):
+                            raise ValueError("원격(SSH) 폴더에서는 파일 올리기를 아직 못 합니다")
+                        r = httpcoll.send(data.get("method"), data.get("url"), data.get("headers") or {}, data.get("body"), data.get("parts"),
+                                          lambda p: ide.resolve(ide_root(ck), p), data.get("timeout"),
+                                          None if data.get("nojar") else httpcoll.jar(ck), not data.get("noredirect"))
                         g = data.get("gql")                                         # GraphQL 은 주소가 하나라 연산 이름마다 따로 본다(이름이 없으면 안 봄)
                         if g is not None:
                             if g and not r.get("cut"):

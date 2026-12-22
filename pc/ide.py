@@ -1278,43 +1278,6 @@ def _parse_unittest(root, out):
     return {"cases": cases, "note": "" if cases else "unittest -v 결과를 읽지 못했습니다 — 아래 출력을 보세요"}
 
 
-HTTP_MAX = 2 * 1024 * 1024
-
-
-def http_send(method, url, headers=None, body=None, timeout=30):
-    """.http 요청 하나 — http·https 만, 응답은 2MB 까지 글로."""
-    method = str(method or "GET").upper()
-    if not re.match(r"^[A-Z]{3,10}$", method):
-        raise ValueError("메서드가 이상합니다")
-    url = str(url or "").strip()
-    if not re.match(r"^https?://", url, re.I):
-        raise ValueError("http:// 나 https:// 로 시작하는 주소만 보냅니다")
-    data = body.encode("utf-8") if isinstance(body, str) and body != "" else None
-    req = urllib.request.Request(url, data=data, method=method)
-    for k, v in (headers or {}).items():
-        if re.match(r"^[\w-]{1,100}$", str(k)):
-            req.add_header(str(k), str(v)[:8000])
-    t0 = time.time()
-    try:
-        resp = urllib.request.urlopen(req, timeout=timeout)
-        code, reason, hs = resp.status, resp.reason, resp.getheaders()
-        raw = resp.read(HTTP_MAX + 1)
-    except urllib.error.HTTPError as e:
-        code, reason, hs, raw = e.code, e.reason, list(e.headers.items()) if e.headers else [], e.read(HTTP_MAX + 1)
-    except (urllib.error.URLError, OSError, ValueError) as e:
-        raise ValueError("보내지 못했습니다: %s" % getattr(e, "reason", e))
-    ms = int((time.time() - t0) * 1000)
-    cut = len(raw) > HTTP_MAX
-    ctype = next((v for k, v in hs if k.lower() == "content-type"), "")
-    m = re.search(r"charset=([\w-]+)", ctype)
-    try:
-        text = raw[:HTTP_MAX].decode(m.group(1) if m else "utf-8", "replace")
-    except LookupError:
-        text = raw[:HTTP_MAX].decode("utf-8", "replace")
-    return {"status": code, "reason": str(reason or ""), "headers": [[k, v] for k, v in hs][:200], "body": text, "ms": ms,
-            "size": len(raw), "cut": cut, "type": ctype}
-
-
 DB_EXT = (".db", ".sqlite", ".sqlite3", ".db3")
 DB_ROWS = 1000
 

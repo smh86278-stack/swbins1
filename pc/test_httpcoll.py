@@ -1,5 +1,6 @@
 """.http 환경 파일 · OAuth2 토큰(httpcoll) 시험 — 가짜 토큰 서버로. python -m unittest test_httpcoll"""
 import base64
+import gzip
 import hashlib
 import json
 import os
@@ -8,9 +9,10 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 import urllib.parse
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, HTTPServer, ThreadingHTTPServer
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import httpcoll  # noqa: E402
@@ -174,6 +176,126 @@ class HttpCollTest(unittest.TestCase):
             self.cfg("cc", env="prod")
         with self.assertRaises(ValueError):
             self.tok.token("dev", "x", {"Token URL": "file:///etc/passwd", "Grant Type": "Client Credentials"})
+
+
+class Site(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def go(self):
+        n = int(self.headers.get("Content-Length") or 0)
+        body, p = self.rfile.read(n), self.path
+        SEEN.append({"m": self.command, "path": p, "h": self.headers, "body": body})
+        code, out, hs = 200, b"{}", [("Content-Type", "application/json")]
+        if p == "/login":
+            hs.append(("Set-Cookie", "sid=1; Path=/"))
+        elif p == "/bomb":
+            out, hs = gzip.compress(b"a" * 20_000_000), hs + [("Content-Encoding", "gzip")]
+        elif p.startswith("/to/"):
+            code, port = int(p.split("/")[2]), self.server.other if p.endswith("/x") else self.server.server_port
+            hs.append(("Location", "http://127.0.0.1:%d/end" % port))
+        elif p == "/loop":
+            code = 302
+            hs.append(("Location", "/loop"))
+        elif p == "/slow":
+            time.sleep(1)
+        self.send_response(code)
+        for k, v in hs:
+            self.send_header(k, v)
+        self.send_header("Content-Length", str(len(out)))
+        self.end_headers()
+        try:
+            self.wfile.write(out)
+        except OSError:                                                     # 받는 쪽이 먼저 끊음(크기 제한·시간 초과 시험)
+            pass
+    do_GET = do_POST = do_PUT = go
+
+
+class SendTest(unittest.TestCase):
+    """12-23 요청 보내기 — Postman 으로 매일 하는 일과 견줘 고친 것."""
+    @classmethod
+    def setUpClass(cls):
+        cls.a, cls.b = ThreadingHTTPServer(("127.0.0.1", 0), Site), ThreadingHTTPServer(("127.0.0.1", 0), Site)
+        cls.a.other, cls.b.other = cls.b.server_port, cls.a.server_port
+        for s in (cls.a, cls.b):
+            threading.Thread(target=s.serve_forever, daemon=True).start()
+        cls.u = "http://127.0.0.1:%d" % cls.a.server_port
+
+    @classmethod
+    def tearDownClass(cls):
+        for s in (cls.a, cls.b):
+            s.shutdown()
+            s.server_close()
+
+    def setUp(self):
+        SEEN.clear()
+
+    def test_cookies_per_folder(self):
+        send, u = httpcoll.send, self.u
+        send("POST", u + "/login", cookies=httpcoll.jar("t1"))
+        send("GET", u + "/me", cookies=httpcoll.jar("t1"))
+        self.assertEqual(SEEN[-1]["h"]["Cookie"], "sid=1")
+        send("GET", u + "/me", {"Cookie": "mine=1"}, cookies=httpcoll.jar("t1"))      # 직접 적은 것이 먼저
+        self.assertEqual(SEEN[-1]["h"]["Cookie"], "mine=1")
+        for j in (httpcoll.jar("t2"), None):                                         # 다른 폴더 · 쿠키 안 씀
+            send("GET", u + "/me", cookies=j)
+            self.assertIsNone(SEEN[-1]["h"]["Cookie"])
+        self.assertEqual(httpcoll.clear_cookies("t1"), 1)
+        send("GET", u + "/me", cookies=httpcoll.jar("t1"))
+        self.assertIsNone(SEEN[-1]["h"]["Cookie"])
+
+    def test_redirect_method_and_secrets(self):
+        hs = {"Authorization": "Bearer s", "Cookie": "c=1", "Content-Type": "text/plain", "X-A": "1"}
+        for code, m, end in ((301, "POST", "GET"), (302, "POST", "GET"), (303, "PUT", "GET"), (302, "PUT", "PUT"), (307, "POST", "POST"), (308, "POST", "POST")):
+            r = httpcoll.send(m, self.u + "/to/%d/" % code, hs, "본문")
+            x = SEEN[-1]
+            self.assertEqual((x["path"], x["m"], x["body"].decode()), ("/end", end, "" if end == "GET" else "본문"), code)
+            self.assertEqual((x["h"]["Authorization"], x["h"]["X-A"], r["redirects"][0][0]), ("Bearer s", "1", code))
+            httpcoll.send(m, self.u + "/to/%d/x" % code, hs, "본문")                    # 다른 서버(포트가 달라도)
+            x = SEEN[-1]
+            self.assertEqual((x["path"], x["h"]["Authorization"], x["h"]["Cookie"]), ("/end", None, None))
+        self.assertEqual(httpcoll.send("GET", self.u + "/to/302/", follow=False)["status"], 302)
+        self.assertEqual(SEEN[-1]["path"], "/to/302/")
+        self.assertEqual(httpcoll.send("GET", self.u + "/loop")["status"], 302)      # 끝없이 돌면 멈추고 그 응답을
+
+    def test_url(self):
+        for a, b in (("/가?q=나 다", "/%EA%B0%80?q=%EB%82%98%20%EB%8B%A4"), ("/a%20b?x=%EA%B0%80&y=1+2", "/a%20b?x=%EA%B0%80&y=1+2"), ("?a[]=1", "?a[]=1")):
+            self.assertEqual(httpcoll.ascii_url("http://h" + a), "http://h" + b)
+        self.assertEqual(httpcoll.ascii_url("http://한글.kr:81/"), "http://xn--bj0bj06e.kr:81/")
+        self.assertEqual(httpcoll.ascii_url("http://h/?j={\"a\"}"), "http://h/?j=%7B%22a%22%7D")
+
+    def test_bomb_is_capped_and_timeout_says_how(self):
+        r = httpcoll.send("GET", self.u + "/bomb")
+        self.assertEqual((len(r["body"]), r["cut"]), (httpcoll.HTTP_MAX, True))
+        with self.assertRaisesRegex(ValueError, "@timeout"):
+            httpcoll.send("GET", self.u + "/slow", timeout=0.2)
+
+    def test_decode(self):
+        d = httpcoll.decode_body
+        self.assertEqual(d("한글".encode("cp949"), "text/plain")[:2], ("한글", "cp949"))
+        self.assertEqual(d("뷁한".encode("cp949"), "text/html; charset=EUC-KR")[0], "뷁한")
+        self.assertEqual(d(b"<meta charset='euc-kr'>" + "가".encode("cp949"), "text/html")[0][-1], "가")
+        self.assertEqual(d("한글".encode()[:-1], "text/plain")[:2], ("한", "utf-8"))    # 2MB 에서 글자가 잘려도
+        self.assertEqual(d("가".encode("utf-8-sig"), "")[0], "가")
+        self.assertTrue(d(b"\x89PNG\0", "image/png")[2])
+        self.assertTrue(d(b"a\0b", "")[2])
+        self.assertFalse(d(b"<svg/>", "image/svg+xml")[2])
+
+    def test_upload_bytes_and_crlf(self):
+        d = tempfile.mkdtemp(prefix="hs-")
+        try:
+            with open(os.path.join(d, "a.bin"), "wb") as f:
+                f.write(b"\n\x00\xff\n")
+            path = lambda p: os.path.join(d, p)                                       # noqa: E731
+            parts = [{"text": "--X\n\n"}, {"file": "a.bin"}, {"text": "\n--X--"}]
+            httpcoll.send("POST", self.u + "/up", {"Content-Type": "multipart/form-data; boundary=X"}, None, parts, path)
+            self.assertEqual(SEEN[-1]["body"], b"--X\r\n\r\n" + b"\n\x00\xff\n" + b"\r\n--X--")
+            httpcoll.send("PUT", self.u + "/up", {"Content-Type": "image/png"}, None, [{"file": "a.bin"}], path)
+            self.assertEqual(SEEN[-1]["body"], b"\n\x00\xff\n")
+            with self.assertRaisesRegex(ValueError, "올릴 파일이 없습니다"):
+                httpcoll.send("PUT", self.u + "/up", {}, None, [{"file": "no"}], path)
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
 
 
 if __name__ == "__main__":

@@ -1921,7 +1921,7 @@ async function gqLoad(m, line) {
   const { vars, blocks } = httpBlocks(m), b = blocks.find(x => x.start === line); if (!b) return;
   try {
     const rq = await httpPrepare(m, Object.assign({}, b, { hdr: true }), vars);
-    const r = await post('/api/ide/http', { method: 'POST', url: rq.url.replace(/^ws/i, 'http'), headers: Object.assign({ 'Content-Type': 'application/json' }, rq.headers), body: JSON.stringify({ query: Gql.INTRO, operationName: 'IntrospectionQuery' }), gql: '' });
+    const r = await post('/api/ide/http', { root: rq.root, method: 'POST', url: rq.url.replace(/^ws/i, 'http'), headers: Object.assign({ 'Content-Type': 'application/json' }, rq.headers), body: JSON.stringify({ query: Gql.INTRO, operationName: 'IntrospectionQuery' }), gql: '' });
     if (r.cut) throw new Error('스키마가 너무 큽니다(2MB 넘음)'); let j; try { j = JSON.parse(r.body); } catch (_) { throw new Error('스키마 답이 JSON 이 아닙니다 — ' + r.status + ' ' + r.reason); }
     const S = gqSch[gqKey(m, b)] = Gql.schema(j); toast('스키마 — 타입 ' + Object.keys(S.types).length + '개'); if (httpLensEv) httpLensEv.fire(); gqScan(m);
   } catch (e) { toast(e.message); }
@@ -2298,7 +2298,7 @@ function hrPaint(t) {
     if (c.rq) L.push(c.rq.method + ' ' + c.rq.url);
     if (c.r) L.push('HTTP ' + c.r.status + ' ' + c.r.reason + ' · ' + c.r.ms + 'ms · ' + httpSize(c.r.size));
     if (c.a) { for (const x of c.a.checks) L.push((x.ok ? '✔ ' : '✘ ') + x.expr + (x.ok ? '' : '   ← 실제 ' + x.got)); if (c.a.set.length) L.push('받아 둠: ' + c.a.set.join(', ')); for (const x of c.a.logs || []) L.push('log: ' + x); }
-    if (c.r) L.push('', c.r.body.length > 4000 ? c.r.body.slice(0, 4000) + '…' : c.r.body);
+    if (c.r) L.push('', c.r.binary ? '(글이 아닌 응답 — ' + c.r.type + ')' : c.r.body.length > 4000 ? c.r.body.slice(0, 4000) + '…' : c.r.body);
     t.det.textContent = L.join('\n');
   }
 }
@@ -2307,4 +2307,5 @@ function hrCsv(t) {
   const rows = t.res.map((out, i) => [String(i + 1)].concat(t.data.cols.map(c => String(t.data.rows[i][c] == null ? '' : t.data.rows[i][c])), out.flatMap(c => [c.r ? String(c.r.status) : '오류', c.r ? String(c.r.ms) : '', c.ok ? 'Y' : 'N'])));
   navigator.clipboard.writeText([head].concat(rows).map(r => r.map(q).join(',')).join('\r\n')).then(() => toast('CSV 로 복사했습니다 — 엑셀에 붙여 넣기'), () => toast('복사하지 못했습니다'));
 }
+X4('.http — 쿠키 비우기', '이 작업 폴더의 .http 요청이 받아 둔 쿠키(로그인)를 지웁니다', async () => { const R = root; if (!R) return; try { const v = await post('/api/ide/http', { act: 'nocookies', root: R.key }); toast('쿠키 ' + v.n + '개를 비웠습니다'); } catch (e) { toast(e.message); } });
 X4('.http — 데이터 파일로 반복 실행(CSV·JSON)', 'Postman Collection Runner 처럼 줄마다 모든 요청 · 결과 표', () => httpRunData());
