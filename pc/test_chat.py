@@ -170,6 +170,15 @@ class LocalMarks(unittest.TestCase):
         self.assertEqual(chat.load_snippets(), got)
         with self.assertRaises(ValueError):
             chat.edit_snippets({"add": "x" * 2001})
+        a, b = got[0], got[1]                                                  # 12-23 고치기는 그 자리에 · 지운 것 되돌리기 · 차례
+        got = chat.edit_snippets({"add": "고친 답", "was": b})["snippets"]
+        self.assertEqual((got[:2], b in got), ([a, "고친 답"], False))
+        for bad in ({"add": a, "was": "고친 답"}, {"add": "새", "was": "없는 답"}, {"add": a, "at": 1}, {"move": "없는 답", "to": 0}):
+            with self.assertRaises(ValueError):
+                chat.edit_snippets(bad)
+        chat.edit_snippets({"remove": "고친 답"})
+        self.assertEqual(chat.edit_snippets({"add": "고친 답", "at": 1})["snippets"], got)
+        self.assertEqual(chat.edit_snippets({"move": "고친 답", "to": 0})["snippets"][:2], ["고친 답", a])
 
     def test_gateway_folders_and_default(self):
         """게이트웨이 설정을 따를 때 — 기본 폴더와 같은 곳·같은 경로의 두 번째 키는 칩에서 빼고, 기본 폴더 칩에 그 이름을 붙인다."""

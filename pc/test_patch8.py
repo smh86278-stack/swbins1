@@ -79,9 +79,20 @@ class TemplateTest(unittest.TestCase):
         for bad in ({"add": {"title": "", "body": "x"}}, {"add": {"title": "x", "body": " "}}, {"add": {"title": "x", "body": "y" * 4001}}):
             with self.assertRaises(ValueError):
                 chat.edit_templates(bad)
-        for i in range(chat.TEMPLATE_MAX + 5):
+        for i in range(chat.TEMPLATE_MAX - 1):
             chat.edit_templates({"add": {"title": "t%d" % i, "body": "b"}})
+        with self.assertRaises(ValueError):                                       # 꽉 차면 알린다 — 맨 뒤 것이 말없이 사라지지 않게
+            chat.edit_templates({"add": {"title": "하나 더", "body": "b"}})
         self.assertEqual(len(chat.load_templates()), chat.TEMPLATE_MAX)
+        self.assertEqual(chat.load_templates()[-1]["title"], "아침 점검")
+        r = chat.edit_templates({"add": {"title": "새 이름", "body": "새 글"}, "was": "아침 점검"})   # 꽉 차 있어도 고치기는 된다 — 그 자리에
+        self.assertEqual(r["templates"][-1], {"title": "새 이름", "body": "새 글"})
+        with self.assertRaisesRegex(ValueError, "같은 이름"):
+            chat.edit_templates({"add": {"title": "t3", "body": "x"}, "was": "새 이름"})
+        chat.edit_templates({"remove": "t3"})
+        r = chat.edit_templates({"add": {"title": "t3", "body": "b"}, "at": 2})
+        self.assertEqual(r["templates"][2]["title"], "t3")
+        self.assertEqual(chat.edit_templates({"move": "t3", "to": 0})["templates"][0]["title"], "t3")
 
     def test_bad_file(self):
         with open(chat.TEMPLATES_PATH, "w", encoding="utf-8") as f:

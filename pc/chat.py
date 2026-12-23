@@ -3451,18 +3451,48 @@ def load_snippets():
     return [str(x) for x in got if str(x).strip()] if isinstance(got, list) else list(DEFAULT_SNIPPETS)
 
 
+def _slot(data, items, key, new, limit, what):
+    """12-23 넣기·고치기·되돌리기의 자리 — was = 고칠 옛것(그 자리에), at = 넣을 자리(지운 것 되돌리기), 둘 다 없으면 맨 앞(같은 것은 바꿈).
+    → (새 것과 옛것을 뺀 목록, 넣을 자리). 꽉 차면 거절한다(맨 뒤 것이 말없이 사라지지 않게)."""
+    names = [key(x) for x in items]
+    was = str(data.get("was") or "")
+    if was and was not in names:
+        raise ValueError("그 사이 지워진 %s입니다 — 다시 열어 주세요" % what)
+    if key(new) in names and key(new) != was and (was or "at" in data):
+        raise ValueError("같은 %s이 이미 있습니다" % what)
+    at = names.index(was) if was else 0
+    if isinstance(data.get("at"), int):
+        at = max(0, data["at"])
+    left = [x for x in items if key(x) not in (was, key(new))]
+    if len(left) >= limit:
+        raise ValueError("%s은 %d개까지입니다 — 안 쓰는 것을 지워 주세요" % (what, limit))
+    return left, at
+
+
+def _reorder(data, items, key):
+    """{"move": 이름, "to": 자리} — 차례 바꾸기."""
+    it = next((x for x in items if key(x) == str(data.get("move"))), None)
+    if it is None:
+        raise ValueError("그 사이 지워졌습니다 — 다시 열어 주세요")
+    items = [x for x in items if x is not it]
+    items.insert(max(0, int(data.get("to") or 0)), it)
+    return items
+
+
 def edit_snippets(data):
-    """📝 저장해 두는 답 — {"add": 글} 이면 맨 앞에 넣고(같은 글은 하나만), {"remove": 글} 이면 뺀다."""
+    """📝 저장해 두는 답 — {"add": 글} 이면 맨 앞에 넣고(같은 글은 하나만), {"remove": 글} 이면 뺀다. was·at·move 는 _slot·_reorder."""
     items = load_snippets()
     add = str(data.get("add") or "").strip()
     rem = str(data.get("remove") or "").strip()
     if add:
         if len(add) > 2000:
             raise ValueError("저장할 글이 너무 깁니다(2000자까지)")
-        items = [add] + [x for x in items if x != add]
+        items, at = _slot(data, items, str, add, SNIPPET_MAX, "답")
+        items.insert(at, add)
     if rem:
-        items = [x for x in items if x != rem]
-    items = items[:SNIPPET_MAX]
+        items = [x for x in items if x.strip() != rem]
+    if data.get("move"):
+        items = _reorder(data, items, str)
     _write_local(SNIPPETS_PATH, items)
     return {"ok": True, "snippets": items}
 
@@ -3479,7 +3509,8 @@ def load_templates():
 
 
 def edit_templates(data):
-    """📋 지시 템플릿 — {"add": {title, body}} 이면 맨 앞에(같은 이름은 바꿈), {"remove": 이름} 이면 뺀다."""
+    """📋 지시 템플릿 — {"add": {title, body}} 이면 맨 앞에(같은 이름은 바꿈), {"remove": 이름} 이면 뺀다. was·at·move 는 _slot·_reorder."""
+    name = lambda x: x["title"]
     items = load_templates()
     add = data.get("add")
     if isinstance(add, dict):
@@ -3488,11 +3519,14 @@ def edit_templates(data):
             raise ValueError("템플릿 이름과 내용을 넣어 주세요")
         if len(body) > 4000:
             raise ValueError("템플릿이 너무 깁니다(4000자까지)")
-        items = [{"title": title, "body": body}] + [x for x in items if x["title"] != title]
+        new = {"title": title, "body": body}
+        items, at = _slot(data, items, name, new, TEMPLATE_MAX, "이름의 템플릿" if data.get("was") or "at" in data else "템플릿")
+        items.insert(at, new)
     rem = str(data.get("remove") or "").strip()
     if rem:
         items = [x for x in items if x["title"] != rem]
-    items = items[:TEMPLATE_MAX]
+    if data.get("move"):
+        items = _reorder(data, items, name)
     _write_local(TEMPLATES_PATH, items)
     return {"ok": True, "templates": items}
 
