@@ -4378,6 +4378,28 @@ class Handler(http.server.BaseHTTPRequestHandler):
                         log("[작업대] Xdebug 받기")
                         return self._send(200, {"ok": True, "path": dbgp.download()})
                     full = ide.resolve(ide_root(data.get("root")), str(data.get("path") or ""))
+                    ts, tk = data.get("test") if isinstance(data.get("test"), dict) else None, ""     # 12-23 시험 하나를 디버그 {kind, target}
+                    if ts:
+                        rt, tk, tg = ide_root(data.get("root")), str(ts.get("kind") or ""), str(ts.get("target") or "")
+                        if not re.match(r"^[\w\-./\\: ]+$", tg) or tg.startswith("-"):
+                            raise ValueError("이 이름의 시험은 하나만 골라 디버그할 수 없습니다 — 파일째 해 주세요: %s" % tg[:80])
+                    if ts and tk == "phpunit":
+                        exe = os.path.join(rt, "vendor", "bin", "phpunit")
+                        if not os.path.isfile(exe):
+                            raise ValueError("vendor/bin/phpunit 이 없습니다 — composer install 을 먼저 해 주세요")
+                        nd = dbgp.need()
+                        if nd:
+                            return self._send(200, nd)
+                        port = dbgp.listen()
+                        return self._send(200, {"port": port, "cmd": dbgp.launch_cmd(port, exe, '--filter "%s"' % tg), "file": full, "php": True})
+                    if ts and tk in ("pytest", "unittest"):
+                        if not dap.debugpy_ok():
+                            return self._send(200, {"need": "debugpy"})
+                        port = dap.new_port()
+                        if tk == "pytest":
+                            return self._send(200, {"port": port, "cmd": dap.launch_cmd(port, "", '-q -s "%s"' % tg, "pytest"), "file": full})
+                        ds, ns = ide.ut_targets(rt, [tg])
+                        return self._send(200, {"port": port, "file": full, "cmd": dap.launch_cmd(port, ide.utrun_path(), "- " + " ".join('"%s"' % x for x in ["--path=" + d for d in ds] + ns))})
                     if os.path.isfile(full) and full.lower().endswith(".php"):       # Ⓘ6 PHP — 포트를 먼저 열어 두고 Xdebug 가 붙어 오게
                         nd = dbgp.need()
                         if nd:

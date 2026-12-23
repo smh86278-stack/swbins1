@@ -84,7 +84,7 @@ def git_status(root_path):
                 it = items[i]
                 if len(it) > 3:
                     x, y, path = it[0], it[1], it[3:]
-                    code = "?" if x == "?" else "U" if "U" in (x, y) else "D" if "D" in (x, y) else "A" if x == "A" else "R" if x == "R" else "M"
+                    code = "?" if x == "?" else "U" if "U" in (x, y) or x + y in ("AA", "DD") else "D" if "D" in (x, y) else "A" if x == "A" else "R" if x == "R" else "M"
                     st[path] = code
                     if x in "RC":
                         i += 1                     # 이름 바꾸기는 옛 이름이 다음 칸에
@@ -659,6 +659,15 @@ def _g(root_path, *args, timeout=30):
     return p.returncode, p.stdout.decode("utf-8", "replace").strip(), p.stderr.decode("utf-8", "replace").strip()
 
 
+BUSY = (("rebase-merge", "rebase", "리베이스"), ("rebase-apply", "rebase", "리베이스"), ("MERGE_HEAD", "merge", "합치기"), ("CHERRY_PICK_HEAD", "cherry-pick", "체리픽"), ("REVERT_HEAD", "revert", "되돌리기"))
+
+
+def git_busy(root_path):
+    """도중인 일 → {kind, name} 또는 None."""
+    c, d, _ = _g(root_path, "rev-parse", "--absolute-git-dir")
+    return next(({"kind": k, "name": n} for f, k, n in BUSY if os.path.exists(os.path.join(d, f))), None) if c == 0 and d else None
+
+
 def git_info(root_path):
     """왼쪽 목록·커밋 창용 — {git, branch, upstream, ahead, behind, dirty, files[:50]} · git 저장소가 아니면 {git: False}."""
     code, br, _ = _g(root_path, "rev-parse", "--abbrev-ref", "HEAD")
@@ -674,7 +683,7 @@ def git_info(root_path):
         up = ""
     _GIT.pop(root_path, None)
     st = git_status(root_path)
-    return {"git": True, "branch": br, "upstream": up, "ahead": ahead, "behind": behind, "dirty": len(st),
+    return {"git": True, "branch": br, "upstream": up, "ahead": ahead, "behind": behind, "dirty": len(st), "busy": git_busy(root_path), "conflicts": sum(g == "U" for g in st.values()),
             "files": [{"path": p, "git": g} for p, g in sorted(st.items())[:50]]}
 
 
@@ -990,7 +999,8 @@ def _stash_msg(data):
 
 
 def git_act(root_path, act, data):
-    """바꾸기 — {act: switch(name)·branch(name)·stash(message)·unstash(ref, keep, sha)·stashdrop(ref, sha)·stashname(ref, sha, message)·stashstore(sha, message)·resolve(path)}.
+    """바꾸기 — {act: switch(name)·branch(name)·stash(message)·unstash(ref, keep, sha)·stashdrop(ref, sha)·stashname(ref, sha, message)·stashstore(sha, message)·resolve(path)
+    ·merge(name)·rebase(name)·pull·continue·abort·take(path, side)}. 충돌이 나면 오류가 아니라 {conflict: [경로]} — 화면이 3단 병합을 연다.
     sha 를 주면 그 번호가 아직 그 stash 인지 보고 한다(번호는 넣고 뺄 때마다 밀린다). stashstore 는 지운 것 되살리기."""
     def ref_ok(x, what):
         x = str(x or "").strip()
@@ -1031,11 +1041,47 @@ def git_act(root_path, act, data):
             code, out, err = _g(root_path, "stash", "store", "-m", msg, sha, timeout=60)
             if code != 0:
                 raise ValueError("이름을 바꾸지 못했습니다. 넣어 둔 것은 git stash store %s 로 되살릴 수 있습니다: %s" % (sha, err[-300:]))
+    elif act in ("merge", "rebase", "pull"):
+        busy = git_busy(root_path)
+        if busy:
+            raise ValueError("%s 도중입니다 — 먼저 이어 하거나 그만두세요" % busy["name"])
+        if act == "pull":
+            how = [] if _g(root_path, "config", "pull.rebase")[1] or _g(root_path, "config", "pull.ff")[1] else ["--no-rebase"]
+            code, out, err = _g(root_path, "pull", "--no-edit", *how, timeout=300)
+        else:
+            code, out, err = _g(root_path, act, *(["--no-edit"] if act == "merge" else []), ref_ok(data.get("name"), "브랜치"), timeout=300)
+    elif act in ("continue", "abort"):
+        busy = git_busy(root_path)
+        if not busy:
+            raise ValueError("합치거나 리베이스하는 중이 아닙니다")
+        if act == "continue" and busy["kind"] == "merge":
+            raise ValueError("합치기는 커밋하면 끝납니다")
+        code, out, err = _g(root_path, "-c", "core.editor=true", busy["kind"], "--" + act, timeout=300)
+        if code != 0 and act == "continue" and git_busy(root_path) and _g(root_path, "diff", "--quiet", "HEAD")[0] == 0:
+            code, out, err = _g(root_path, "-c", "core.editor=true", busy["kind"], "--skip", timeout=300)     # 풀고 나니 바뀐 것이 없는 커밋 — 넘어간다
+    elif act == "take":                                     # 한쪽이 지웠거나 이진 파일인 충돌 — 한쪽을 통째로
+        rel, side = _rel(root_path, data.get("path")), data.get("side")
+        if side not in ("ours", "theirs"):
+            raise ValueError("어느 쪽인지 골라 주세요")
+        stages = {x.split()[2] for x in _g(root_path, "ls-files", "-u", "--", rel)[1].split("\n") if len(x.split()) > 2}
+        if not stages:
+            raise ValueError("이미 풀린 파일입니다")
+        if ("2" if side == "ours" else "3") in stages:
+            code, out, err = _g(root_path, "checkout", "--" + side, "--", rel, timeout=60)
+            if code == 0:
+                code, out, err = _g(root_path, "add", "--", rel, timeout=60)
+        else:
+            code, out, err = _g(root_path, "rm", "-q", "-f", "--", rel, timeout=60)
     elif act == "resolve":
         code, out, err = _g(root_path, "add", "--", _rel(root_path, data.get("path")), timeout=60)
     else:
         raise ValueError("모르는 요청입니다")
     _GIT.pop(root_path, None)
+    if act in ("merge", "rebase", "pull", "continue", "unstash"):
+        bad = [p for p, g in git_status(root_path).items() if g == "U"]
+        _GIT.pop(root_path, None)
+        if bad and code != 0:
+            return {"ok": True, "conflict": sorted(bad), "log": (out or err)[-300:]}
     if code != 0:
         raise ValueError((err or out)[-500:] or "git 이 거절했습니다")
     return {"ok": True, "log": (out or err)[-300:]}
@@ -1138,6 +1184,223 @@ def _has_text(p, s):
         return False
 
 
+# 12-23 unittest 돌리개 — -v 글을 읽어 나무로 만들면 시험이 무엇을 출력하기만 해도 결과가 섞여 빠졌다. 결과를 줄마다 JSON 으로 따로 남긴다.
+# 디버그도 이것으로(시험 하나만). 파이썬 3.6 부터 돌게 — 작업 폴더의 파이썬이 옛것일 수 있다
+UTRUN = r"""# D&C 작업대가 만든 파일 - unittest 를 돌리고 결과를 JSON 줄로 남긴다 (지워도 됩니다)
+import io, json, os, sys, time, unittest
+root = os.getcwd()
+out, dirs, names = sys.argv[1], [], []
+for a in sys.argv[2:]:
+    if a.startswith('--path='):
+        dirs.append(a[7:])
+    elif a.startswith('@'):
+        with io.open(a[1:], encoding='utf-8') as f:
+            for x in f.read().split('\n'):
+                if x.startswith('--path='):
+                    dirs.append(x[7:])
+                elif x:
+                    names.append(x)
+    else:
+        names.append(a)
+sys.path[0:1] = [root] + [d for d in dirs if d != root]
+sys.argv = ['python -m unittest'] + names
+
+
+def src(test):
+    f, line = '', 0
+    try:
+        fn = getattr(type(test), test._testMethodName)
+        while hasattr(fn, '__wrapped__'):
+            fn = fn.__wrapped__
+        f = sys.modules[type(test).__module__].__file__ or ''
+        line = fn.__code__.co_firstlineno
+        if os.path.normcase(os.path.abspath(fn.__code__.co_filename)) != os.path.normcase(os.path.abspath(f)):
+            line = 0
+    except Exception:
+        pass
+    return os.path.abspath(f) if f else '', line
+
+
+class Result(unittest.TextTestResult):
+    cur = None
+
+    def _w(self, d):
+        if out != '-':
+            with io.open(out, 'a', encoding='utf-8') as f:
+                f.write(json.dumps(d) + '\n')
+
+    def startTest(self, test):
+        super(Result, self).startTest(test)
+        f, line = src(test)
+        self.cur = {'name': getattr(test, '_testMethodName', str(test)), 'cls': type(test).__qualname__, 'mod': type(test).__module__, 'file': f, 'line': line, 'st': '', 'msg': '', 'at': 0, 't': time.time()}
+
+    def stopTest(self, test):
+        super(Result, self).stopTest(test)
+        d, self.cur = self.cur, None
+        if d:
+            d['t'] = round(time.time() - d['t'], 3)
+            d['st'] = d['st'] or 'pass'
+            self._w(d)
+
+    def _bad(self, test, st, err, head=''):
+        msg, d = head + self._exc_info_to_string(err, test), self.cur
+        if d is None:                                    # setUpClass, 모듈을 못 읽음
+            self._w({'name': str(test), 'cls': '', 'mod': '', 'file': '', 'line': 0, 'st': 'error', 'msg': msg, 'at': 0, 't': 0})
+            return
+        tb, at = err[2], 0
+        while tb:
+            if d['file'] and os.path.normcase(os.path.abspath(tb.tb_frame.f_code.co_filename)) == os.path.normcase(d['file']):
+                at = tb.tb_lineno
+            tb = tb.tb_next
+        d['st'] = 'error' if 'error' in (st, d['st']) else st
+        d['msg'] = (d['msg'] + '\n' + msg).strip()
+        d['at'] = d['at'] or at
+
+    def addError(self, test, err):
+        super(Result, self).addError(test, err)
+        self._bad(test, 'error', err)
+
+    def addFailure(self, test, err):
+        super(Result, self).addFailure(test, err)
+        self._bad(test, 'fail', err)
+
+    def addSubTest(self, test, sub, err):
+        super(Result, self).addSubTest(test, sub, err)
+        if err is not None:
+            self._bad(test, 'fail' if issubclass(err[0], test.failureException) else 'error', err, sub._subDescription() + '\n')
+
+    def addSkip(self, test, why):
+        super(Result, self).addSkip(test, why)
+        if self.cur:
+            self.cur['st'], self.cur['msg'] = 'skip', str(why)
+        else:
+            self._w({'name': str(test), 'cls': '', 'mod': '', 'file': '', 'line': 0, 'st': 'skip', 'msg': str(why), 'at': 0, 't': 0})
+
+    def addUnexpectedSuccess(self, test):
+        super(Result, self).addUnexpectedSuccess(test)
+        if self.cur:
+            self.cur['st'], self.cur['msg'] = 'fail', '실패해야 할 시험(expectedFailure)이 통과했습니다'
+
+
+class Runner(unittest.TextTestRunner):
+    resultclass = Result
+
+
+unittest.main(module=None, argv=['python -m unittest', '-v'] + names, testRunner=Runner)
+"""
+
+
+def utrun_path():
+    """돌리개를 임시 폴더에 — 내용이 같으면 그대로."""
+    raw = UTRUN.encode("utf-8")
+    p = os.path.join(tempfile.gettempdir(), "dnc-utrun-%s.py" % hashlib.sha1(raw).hexdigest()[:10])
+    try:
+        with open(p, "rb") as f:
+            if f.read() == raw:
+                return p
+    except OSError:
+        pass
+    with open(p + ".%d" % os.getpid(), "wb") as f:
+        f.write(raw)
+    os.replace(p + ".%d" % os.getpid(), p)
+    return p
+
+
+_UT_SKIP = {"node_modules", "vendor", "venv", "env", "site-packages", "__pycache__", "build", "dist"}
+
+
+def _ut_files(root, sub=""):
+    """시험 파일 test*.py — sub 가 있으면 그 폴더 아래 모두. 없으면 맨 위 · tests/ · test/ · 패키지 안. 거기 하나도 없을 때만 작업 폴더 전체."""
+    got, near = [], []
+    for d, ds, fs in os.walk(os.path.join(root, *sub.split("/")) if sub else root):
+        ds[:] = sorted(x for x in ds if x not in _UT_SKIP and not x.startswith("."))
+        rel = os.path.relpath(d, root).replace("\\", "/")
+        rel = "" if rel == "." else rel
+        ps = rel.split("/") if rel else []
+        ok = not ps or ps[0] in ("tests", "test") or all(os.path.isfile(os.path.join(root, *ps[:i + 1], "__init__.py")) for i in range(len(ps)))
+        for f in sorted(fs):
+            if re.match(r"test\w*\.py$", f):
+                got.append((rel + "/" if rel else "") + f)
+                if ok:
+                    near.append(got[-1])
+        if len(got) > 3000:
+            break
+    return (got if sub else near or got)[:3000]
+
+
+def _ut_mod(root, rel):
+    """시험 파일 → (sys.path 에 넣을 폴더, 모듈 이름). __init__.py 가 없는 폴더는 그 폴더를 길에 넣고 파일 이름으로 부른다(unittest discover -s 처럼 —
+    「tests.test_a」 로 부르면 파이썬에 딸린 test 꾸러미나 깔린 tests 꾸러미와 겹친다)."""
+    ps = rel[:-3].split("/")
+    i = len(ps) - 1
+    while i > 0 and os.path.isfile(os.path.join(root, *ps[:i], "__init__.py")):
+        i -= 1
+    return os.path.normpath(os.path.join(root, *ps[:i])), ".".join(ps[i:])
+
+
+def ut_targets(root, targets):
+    """대상 글들(경로 · 경로::클래스::시험 · 폴더 · 옛 점 이름) → (길에 넣을 폴더, unittest 가 아는 이름). 비우면 모두."""
+    items = []
+    for t in targets or []:
+        t = str(t).replace("\\", "/")
+        f, _, rest = t.partition("::")
+        f = f.strip("/")
+        if f.endswith(".py"):
+            resolve(root, f)
+            items.append((f, rest.replace("::", ".")))
+        elif os.path.isdir(os.path.join(root, *f.split("/"))) and not rest:
+            resolve(root, f)
+            items += [(x, "") for x in _ut_files(root, f)]
+        else:
+            f, rest = _mod_file(root, t)
+            items.append((f, rest) if f else ("", t))
+    if not targets:
+        items = [(x, "") for x in _ut_files(root)]
+    dirs, names, seen = [], [], {}
+    for f, rest in items:
+        if not f:
+            names.append(rest)
+            continue
+        d, mod = _ut_mod(root, f)
+        if seen.setdefault(mod, f) != f:                    # 다른 폴더에 같은 이름의 파일 — 맨 위부터의 점 이름으로
+            d, mod = root, f[:-3].replace("/", ".")
+        if d not in dirs:
+            dirs.append(d)
+        names.append(mod + ("." + rest if rest else ""))
+    return dirs, names
+
+
+def fail_line(rel, msg, last=False):
+    """실패 글에서 그 시험 파일의 줄 — pytest 는 마지막(깊은 곳), 나머지는 처음 것."""
+    base = str(rel or "").replace("\\", "/").rsplit("/", 1)[-1]
+    if not base:
+        return 0
+    hit = re.findall(r"(?:^|[\\/\s(\"'])%s(?::|\()(\d+)" % re.escape(base), str(msg or ""), re.M)
+    return int(hit[-1 if last else 0]) if hit else 0
+
+
+def _ut_result(root, path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            rows = [json.loads(x) for x in f if x.strip()]
+    except (OSError, ValueError):
+        return None
+    cases = []
+    for r in rows[:5000]:
+        f, name, cls = r.get("file") or "", str(r.get("name")), r.get("cls") or ""
+        try:
+            f = os.path.relpath(f, root).replace("\\", "/") if f else ""
+        except ValueError:
+            f = ""
+        f = "" if f.startswith("..") else f
+        if r.get("mod") == "unittest.loader":                  # 모듈을 읽다 난 오류 — 이름이 그 모듈
+            cls, f = "", _mod_file(root, name)[0] or next((x for x in _ut_files(root) if x[:-3].endswith(name.replace(".", "/"))), "")
+        cases.append({"suite": (f[:-3].replace("/", ".") if f else r.get("mod") or "unittest") + ("." + cls if cls else ""), "name": name, "file": f, "line": int(r.get("line") or 0),
+                      "at": int(r.get("at") or 0), "status": r.get("st"), "time": float(r.get("t") or 0), "msg": str(r.get("msg") or "")[:20000],
+                      "node": f + ("::" + cls + "::" + name if cls else "") if f else ""})
+    return {"cases": cases}
+
+
 class TestRun:
     """테스트 한 번 — 따로 프로세스로 돌리고(15분까지) 끝나면 JUnit XML(또는 unittest -v 글)을 나무로."""
     RUNS = {}
@@ -1162,14 +1425,19 @@ class TestRun:
         if self.kind == "pytest":
             return [_py(), "-m", "pytest", "-q", "-rN", "--junitxml=" + self.xml, "-o", "junit_family=xunit1"] + self.targets
         if self.kind == "unittest":
-            return [_py(), "-m", "unittest"] + (["-v"] + self.targets if self.targets else ["discover", "-v"])
+            dirs, names = ut_targets(self.root, self.targets)
+            if not names:
+                raise ValueError("시험 파일(test*.py)을 찾지 못했습니다")
+            with open(self.xml + ".in", "w", encoding="utf-8", newline="\n") as f:       # 많으면 명령 줄 길이를 넘는다
+                f.write("\n".join(["--path=" + d for d in dirs] + names))
+            return [_py(), utrun_path(), self.xml, "@" + self.xml + ".in"]
         if self.kind == "phpunit":
             local, php = os.path.join(self.root, "vendor", "bin", "phpunit"), shutil.which("php")
             # .bat 으로 돌리면 거르기의 | 를 명령 창이 파이프로 읽는다(12-16 실측) → php 로 바로
             exe = [php, local] if php and os.path.isfile(local) else [p for p in (shutil.which("phpunit"),) if p]
             if not exe:
                 raise ValueError("phpunit 을 찾지 못했습니다(vendor/bin/phpunit 또는 PATH)")
-            filt = ["--filter", "|".join(re.escape(t) for t in self.targets)] if self.targets else []
+            filt = ["--filter", "|".join(re.escape(t) + ("( with data set.*)?$" if "::" in t and " with data set " not in t else "") for t in self.targets)] if self.targets else []
             return exe + ["--log-junit", self.xml] + filt
         if self.kind in ("vitest", "jest"):
             av, self.cwd = jstool.test_argv(self.root, self.kind, self.targets, self.xml)
@@ -1209,10 +1477,11 @@ class TestRun:
             self.err, self.state = str(e), "error"
         finally:
             shutil.rmtree(self.xml + ".d", ignore_errors=True)
-            try:
-                os.remove(self.xml)
-            except OSError:
-                pass
+            for p in (self.xml, self.xml + ".in"):
+                try:
+                    os.remove(p)
+                except OSError:
+                    pass
 
     def stop(self):
         if self.p and self.p.poll() is None:
@@ -1235,7 +1504,7 @@ class TestRun:
 
     def _parse(self):
         if self.kind == "unittest":
-            return _parse_unittest(self.root, self.out)
+            return _ut_result(self.root, self.xml) or _parse_unittest(self.root, self.out)
         if self.kind in ("vitest", "jest"):
             return jstool.test_parse(self.root, self.xml)
         if self.ev:
@@ -1275,8 +1544,8 @@ class TestRun:
             if self.kind == "pytest" and f:
                 node = f + ("::" + cls_in if cls_in else "") + "::" + name
             elif self.kind == "phpunit":
-                node = name
-            cases.append({"suite": cls or f, "name": name, "file": f, "line": int(line or 0), "status": st,
+                node = re.split(r"[\\.]", tc.get("class") or cls)[-1] + "::" + name if cls or tc.get("class") else name
+            cases.append({"suite": cls or f, "name": name, "file": f, "line": int(line or 0), "at": fail_line(f, msg, self.kind == "pytest") if st in ("fail", "error") else 0, "status": st,
                           "time": float(tc.get("time") or 0), "msg": msg, "node": node})
         return {"cases": cases[:5000]}
 

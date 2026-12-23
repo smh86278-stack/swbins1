@@ -2136,7 +2136,8 @@ async function openCommit() {
   let v; try { v = await x4('cm.list', { root: R.key }); } catch (e) { toast(e.message); return; }
   if (!v.files.length && !v.busy) { toast('커밋할 바뀐 것이 없습니다'); loadInfo(); return; }
   if (document.querySelector('.cmBox')) return;
-  const keep = cmKeep[R.path] = cmKeep[R.path] || { msg: '', set: {} }, anyGot = v.files.some(f => f.staged), prev = document.activeElement;
+  const keep = cmKeep[R.path] = cmKeep[R.path] || { msg: '', set: {} }; if (!keep.msg && v.msg) keep.msg = v.msg;       // 합치는 중이면 git 이 적어 둔 메시지로
+  const anyGot = v.files.some(f => f.staged), prev = document.activeElement;
   for (const f of v.files) {                                // 손댄 적 있으면 그대로, 아니면 받은 것이 있을 땐 그것만 · 없으면 모두
     const sig = f.git + f.staged + f.both, k = keep.set[f.path];
     if (k && k.sig === sig) { f.on = k.on; f.usePart = k.part; } else { f.on = !anyGot || f.staged; f.usePart = f.both; }
@@ -2226,6 +2227,7 @@ X4('커밋 — 파일·덩어리 골라 담기', '고른 만큼의 줄 수와 �
 async function mergeOpen(R, path) {
   if (!R || R.kind === 'remote') { toast('이 PC 의 작업 폴더에서만 됩니다'); return; }
   let v; try { v = await x4('mg.load', { root: R.key, path }); } catch (e) { toast(e.message); return; }
+  if (v.pick) { await openPanel('merge:' + R.path + '::' + path, '⇶ ' + path.split('/').pop(), '충돌 — ' + path, mgPick, { R, path, v }); return; }
   const g = await loadFile(R, path, true); if (!g || !g.model) { toast('파일을 열지 못했습니다'); return; }
   await openPanel('merge:' + R.path + '::' + path, '⇶ ' + path.split('/').pop(), '3단 병합 — ' + path, mgDraw, { R, path, v, g });
 }
@@ -2236,6 +2238,23 @@ async function mergeList() {
   if (!v.files.length) { toast('충돌이 남은 파일이 없습니다'); return; }
   if (v.files.length === 1) return mergeOpen(R, v.files[0]);
   const i = await phPick('충돌 파일 ' + v.files.length + '개 — 고르면 3단 병합', v.files.map(p => ({ label: p.split('/').pop(), sub: p, p }))); if (i) mergeOpen(R, i.p);
+}
+function mgPick(t) {                                                            // 12-23 한쪽이 지웠거나 이진 파일 — 줄로는 못 합치니 한쪽을 고른다
+  const { v, R } = t, gone = v.gone, L = v.labels;
+  const take = side => async () => {
+    try { await post('/api/ide/git', { root: R.key, act: 'take', path: t.path, side }); } catch (e) { toast(e.message); return; }
+    const f = files[fid(R.path, t.path)]; if (f) { if (gone === side) { for (const x of tabs.filter(x => x.id === fid(R.path, t.path))) { f.saved = f.model ? f.model.getAlternativeVersionId() : 0; close(x); } } else await refreshQuiet(f); }
+    close(t); await mgNext(R);
+  };
+  const say = gone ? (gone === 'ours' ? L.ours + ' 쪽은 이 파일을 지웠고, ' + L.theirs + ' 쪽은 고쳤습니다.' : L.theirs + ' 쪽은 이 파일을 지웠고, ' + L.ours + ' 쪽은 고쳤습니다.') : '글이 아닌 파일이라 줄로 합칠 수 없습니다. 어느 쪽 파일을 쓸지 고르세요.';
+  const box = el('div'); box.style.cssText = 'padding:16px;display:grid;gap:12px;justify-items:start'; box.append(el('b', '', t.path), el('div', '', say));
+  const row = el('div', 'frow'); row.append(...(gone ? [pBtn('고친 파일 남기기', '', take(gone === 'ours' ? 'theirs' : 'ours')), pBtn('지우기로', '', take(gone))] : [pBtn('내 것 쓰기 — ' + L.ours, '', take('ours')), pBtn('들어온 것 쓰기 — ' + L.theirs, '', take('theirs'))])); box.append(row); t.body.append(box);
+}
+async function mgNext(R) {                                                      // 하나 풀고 난 뒤 — 남은 충돌을 열거나 다음 할 일을 알려 준다
+  dirCache = {}; drawTree(); if (sidePane === 'chg') loadChanges(); await loadInfo();
+  let left = []; try { left = (await x4('mg.list', { root: R.key })).files; } catch (e) {}
+  if (left.length) { toast('풀었습니다 — 남은 충돌 파일 ' + left.length + '개'); await mergeOpen(R, left[0]); return true; }
+  const b = (info4[R.key] || {}).busy; toast('충돌을 다 풀었습니다 — ' + (!b ? '바뀐 것을 확인하고 커밋하세요' : b.kind === 'merge' ? '위 「합치기 이어 하기」 로 커밋하면 끝납니다' : '위 「' + b.name + ' 이어 하기」 를 누르세요')); return false;
 }
 function mgFind(lines, part) {                                                // 그 판 안에서 이 덩어리 줄들이 처음 나오는 곳(1부터) — 못 찾으면 0
   if (!part.length) return 0;
@@ -2299,12 +2318,27 @@ async function mgSave(t) {
   g.hadConflict = false;                                                      // 저장 뒤 묻는 창(conflictSaved) 대신 바로 표시
   await save(g, true, true); if (isDirty(g)) return;
   try { await post('/api/ide/git', { root: R.key, act: 'resolve', path: g.path }); } catch (e) { toast(e.message); return; }
-  dirCache = {}; drawTree(); if (sidePane === 'chg') loadChanges(); loadInfo();
-  let left = []; try { left = (await x4('mg.list', { root: R.key })).files; } catch (e) {}
-  tabs = tabs.filter(x => x !== t); (t.eds || []).forEach(e => e.dispose()); (t.mods || []).forEach(m => m.dispose()); (t.subs || []).forEach(s => s.dispose());
-  if (left.length) { toast('해결로 표시했습니다 — 남은 충돌 파일 ' + left.length + '개'); mergeOpen(R, left[0]); }
-  else { toast('충돌을 다 풀었습니다 — 이제 커밋하세요'); await show(tabs.find(x => x.id === fid(R.path, g.path)) || tabs[tabs.length - 1]); }
+  close(t); await mgNext(R);
 }
+X4('받기 — git pull', '올려진 새 커밋을 받아 합칩니다', () => root && gitPull()); X4('다른 브랜치 합치기(merge)', '', () => gitWith('merge')); X4('다른 브랜치 위로 옮기기(rebase)', '', () => gitWith('rebase'));
+X4('합치기·리베이스 이어 하기', '충돌을 다 푼 뒤', () => root && mergeGo()); X4('합치기·리베이스 그만두기', '하기 전으로 되돌립니다', () => root && mergeAbort());
+X4('디버그 — 인자', '프로그램에 줄 인자(파일마다)', () => dbgArgs()); X4('디버그 — 커서까지 실행', 'Alt+F9', () => dbgRunTo()); X4('디버그 — 다시 시작', 'Ctrl+Shift+F5', () => dbgRestart());
+/* 12-23 시험 함수·클래스 위 「▶ 시험 · 디버그」 — 파이썬(unittest·pytest)·PHPUnit */
+ON_LOAD.push((() => { let did = false; return () => {
+  if (did || typeof monaco === 'undefined') return; did = true;
+  const at = fn => (_a, uri, line) => { const m = monaco.editor.getModel(monaco.Uri.parse(uri)), f = m && fileOfModel(m), R = f && rootOf(f); if (R) fn(f, m, line, R); };
+  monaco.editor.registerCommand('dnc.testAt', at((f, m, line, R) => testRunAt(f.path, m, line, R)));
+  monaco.editor.registerCommand('dnc.testDbg', at(async (f, m, line, R) => { const t = await testOpt(R, f.path, m, line); if (t) dbgStart(f.path, R, { test: t }); }));
+  for (const lang of ['python', 'php']) monaco.languages.registerCodeLensProvider(lang, { provideCodeLenses(m) {
+    const f = fileOfModel(m), k = f && isTestFile(f.path), L = [];
+    if (k && rootOf(f) && rootOf(f).kind !== 'remote') m.getLinesContent().forEach((s, i) => {
+      const fn = k === 'py' ? /^\s*(?:async\s+)?def\s+test/.test(s) : /^\s*(?:(?:final|public|static)\s+)*function\s+\w+/.test(s), cl = /^\s*(?:final\s+)?class\s+\w/.test(s); if (!fn && !cl) return;
+      const a = testAt(m, i + 1, k); if (!a || (fn && !a.name)) return;
+      const r = new monaco.Range(i + 1, 1, i + 1, 1), arg = [m.uri.toString(), i + 1]; L.push({ range: r, command: { id: 'dnc.testAt', title: cl ? '▶ 이 클래스 모두' : '▶ 시험', arguments: arg } }, { range: r, command: { id: 'dnc.testDbg', title: '디버그', arguments: arg } });
+    });
+    return { lenses: L, dispose() {} };
+  } });
+}; })());
 X4('3단 병합 — 충돌 파일 풀기', '내 것 · 결과 · 들어온 것 세 칸 · 덩어리마다 받기 · 한쪽만 바뀐 것 자동', mergeList);
 
 /* .http 데이터로 반복 — Postman Collection Runner 의 data file 처럼. CSV 첫 줄(또는 JSON 객체 키)이 {{변수}} 이름, 한 줄마다 파일의 요청을 위에서부터 다 보낸다.

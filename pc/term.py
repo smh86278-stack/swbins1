@@ -11,6 +11,7 @@
   서버 → 화면  'o'+출력 · 'x'+끝난 코드
 """
 import base64
+import ctypes
 import hashlib
 import json
 import re
@@ -248,6 +249,8 @@ class Term:
     # --- 띄우기·읽기 -------------------------------------------------
     def _spawn(self):
         if IS_WIN:
+            # 12-23 허브가 메신저를 「새 프로세스 그룹」 으로 띄우면 Ctrl+C 무시가 자식에게 물려져, 터미널에서 ^C 로 프로그램이 안 멈췄다 — 열기 전에 지운다
+            ctypes.windll.kernel32.SetConsoleCtrlHandler(None, False)
             self.proc = PtyProcess.spawn(self.argv, cwd=self.cwd, env=_env(), dimensions=(self.rows, self.cols))
             self.pid = self.proc.pid
             return

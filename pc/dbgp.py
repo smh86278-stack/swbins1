@@ -252,6 +252,7 @@ class Session:
         self.send = None
         self.state, self.last = "starting", "run"
         self.bps = {}                 # 파일 경로 → [Xdebug 중단점 id]
+        self.logs = {}                # (경로, 줄) → 남길 글 — 로그 중단점(멈추지 않고 적기만)
         self.bp_later = {}            # 도는 동안 바뀐 중단점 — 다음에 멈출 때
         self.exc, self.exc_ids, self.exc_later = [], [], None
         self.refs, self.frames, self.dseq = {}, {}, 0
@@ -411,6 +412,8 @@ class Session:
     do_launch = do_attach
 
     def _set_bps(self, path, items):
+        key = os.path.normcase(os.path.normpath(path)) if path else ""
+        self.logs = {k: v for k, v in self.logs.items() if k[0] != key}
         for i in self.bps.pop(path, []):
             try:
                 self._cmd("breakpoint_remove", "-d %s" % i)
@@ -420,8 +423,11 @@ class Session:
         for b in items:
             ln = int(b.get("line") or 0)
             cond = str(b.get("condition") or "").strip()
+            hit = re.sub(r"\D", "", str(b.get("hitCondition") or ""))
+            if b.get("logMessage"):
+                self.logs[(key, ln)] = str(b["logMessage"])
             try:
-                r = self._cmd("breakpoint_set", "-t %s -f %s -n %d" % ("conditional" if cond else "line", to_remote(path, self.maps), ln), cond if cond else None)
+                r = self._cmd("breakpoint_set", "-t %s -f %s -n %d%s" % ("conditional" if cond else "line", to_remote(path, self.maps), ln, " -h %s -o >=" % hit if hit else ""), cond if cond else None)
                 ids.append(r.get("id"))
                 out.append({"verified": r.get("resolved") != "unresolved", "line": ln})
             except ValueError as e:
@@ -491,6 +497,8 @@ class Session:
                 self.exc_later = None
             m = x.find(XNS + "message")
             exc = m.get("exception") if m is not None else None
+            if not exc and self.logs and self.last == "run" and self._logpoint(m):
+                return self._go("run")
             if exc:
                 self._stopped({"reason": "exception", "threadId": 1, "allThreadsStopped": True, "text": "%s: %s" % (exc, (m.text or "").strip())})
             else:
@@ -501,6 +509,29 @@ class Session:
                 self._cmd("stop", cb=lambda _x: None)
             except OSError:
                 pass
+
+    def _logpoint(self, m):
+        """지금 멈춘 줄이 로그 중단점이면 글을 적고 True — {$식} 은 값으로."""
+        f, ln = (m.get("filename"), m.get("lineno")) if m is not None else (None, None)
+        if not f:
+            st = self._cmd("stack_get", "-d 0").find(NS + "stack")
+            f, ln = (st.get("filename"), st.get("lineno")) if st is not None else ("", 0)
+        msg = self.logs.get((os.path.normcase(os.path.normpath(to_local(f, self.maps) or ".")), int(ln or 0)))
+        if msg is None:
+            return False
+
+        def val(x):
+            try:
+                r = self.do_evaluate({"expression": x.group(1)})
+                return json.loads(r["result"]) if r.get("type") == "string" else str(r["result"])
+            except (ValueError, OSError) as e:
+                return "<%s>" % e
+        s = re.sub(r"\{([^{}]+)\}", val, msg)
+        if self.on_park and not self.adopted:                 # 웹 요청 — 아직 화면이 안 붙었다
+            WEB.logs = (WEB.logs + [time.strftime("%H:%M:%S ") + s])[-50:]
+        else:
+            self._event("output", {"category": "console", "output": s + "\n"})
+        return True
 
     def do_threads(self, a):
         return {"threads": [{"id": 1, "name": "PHP"}]}
@@ -677,6 +708,7 @@ class Web:
     def __init__(self):
         self.sock, self.port, self.seen, self.n, self.moved = None, 0, 0, 0, ""
         self.bps, self.exc, self.parked, self.live = {}, [], {}, set()
+        self.logs = []                           # 로그 중단점이 적은 글(마지막 50줄)
         self.maps, self.last = [], None          # Ⓘ7 경로 맞추기 · 마지막으로 붙어 온 요청의 파일
         self.lock = threading.Lock()
 
@@ -808,7 +840,7 @@ class Web:
         for b in items or []:
             p = str(b.get("path") or "")
             if p.lower().endswith(".php"):
-                bps.setdefault(p, []).append({"line": int(b.get("line") or 0), "condition": str(b.get("cond") or "")})
+                bps.setdefault(p, []).append({"line": int(b.get("line") or 0), "condition": str(b.get("cond") or ""), "hitCondition": str(b.get("hit") or ""), "logMessage": str(b.get("log") or "")})
         self.bps = bps
         if exc is not None:
             self.exc = list(exc)
@@ -818,7 +850,7 @@ class Web:
         with self.lock:
             ps = [{"id": k, "file": x.where[0], "line": x.where[1], "req": x.req, "sec": round(time.time() - x.parked_at)} for k, x in self.parked.items()]
         return {"on": bool(self.sock), "port": self.port, "moved": self.moved, "seen": self.seen, "parked": ps, "bps": sum(len(v) for v in self.bps.values()),
-                "maps": [{"remote": r, "local": l} for r, l in self.maps], "last": self.last}
+                "maps": [{"remote": r, "local": l} for r, l in self.maps], "last": self.last, "logs": self.logs}
 
 
 WEB = Web()

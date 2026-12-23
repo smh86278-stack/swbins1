@@ -310,8 +310,7 @@ def merge_load(root, rel):
         texts[k] = None if c != 0 else ({"binary": True} if b"\0" in raw[:8000] else ide.decode(raw))
     if not texts["ours"] and not texts["theirs"]:
         raise ValueError("git 이 이 파일을 충돌로 보지 않습니다(이미 해결 표시했거나 합치는 중이 아님)")
-    if any(isinstance(v, dict) and v.get("binary") for v in texts.values()):
-        raise ValueError("이진 파일이라 3단 병합을 못 합니다 — 터미널에서 git checkout --ours/--theirs 로 고르세요")
+    binary = any(isinstance(v, dict) and v.get("binary") for v in texts.values())
     labels = {"ours": "내 것(HEAD)", "theirs": "들어온 것"}
     for f, what in (("MERGE_HEAD", "합치는 브랜치"), ("CHERRY_PICK_HEAD", "체리픽 커밋"), ("REVERT_HEAD", "되돌리는 커밋"), ("REBASE_HEAD", "리베이스 중인 커밋")):
         c, out, _ = _git(root, "rev-parse", "--short", f)
@@ -321,6 +320,8 @@ def merge_load(root, rel):
             if f == "REBASE_HEAD":                                       # 리베이스는 내 것·들어온 것이 거꾸로다(git 이 말하는 ours = 올라탈 쪽)
                 labels = {"ours": "올라탈 쪽(upstream)", "theirs": "내 커밋 " + out.decode().strip()}
             break
+    if binary or not texts["ours"] or not texts["theirs"]:                 # 이진이거나 한쪽이 지운 파일 — 줄로는 못 합친다, 한쪽을 고른다
+        return {"path": rel, "pick": True, "binary": binary, "gone": "" if texts["ours"] and texts["theirs"] else "theirs" if texts["ours"] else "ours", "labels": labels}
     g = lambda k: texts[k]["text"] if texts[k] else ""  # noqa: E731
     return {"path": rel, "base": g("base") if texts["base"] else None, "ours": g("ours"), "theirs": g("theirs"), "labels": labels,
             "diff3": diff3(g("ours"), g("base"), g("theirs"), labels)}

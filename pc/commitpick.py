@@ -90,6 +90,15 @@ def _new_lines(root, rel):
     return None if b"\0" in raw[:8000] else (raw.count(b"\n") + (1 if raw and not raw.endswith(b"\n") else 0), 0)
 
 
+def _ready_msg(root):
+    """합치기·체리픽 때 git 이 미리 적어 둔 메시지 — 설명(#) 줄은 뺀다."""
+    try:
+        with open(_gitpath(root, "MERGE_MSG"), encoding="utf-8", errors="replace") as f:
+            return "\n".join(x for x in f.read().split("\n") if not x.startswith("#")).strip()
+    except OSError:
+        return ""
+
+
 def listing(root):
     """커밋 창 자료 — files: {path, git, staged(받은 것이 있나), both(받은 뒤 더 고침), n: [더함, 뺌]|None(이진), part: 받은 것만의 [더함, 뺌], gen}"""
     if _run(root, "rev-parse", "--git-dir")[0] != 0:
@@ -101,7 +110,7 @@ def listing(root):
         staged = x not in " ?" and git != "U"
         out.append({"path": p, "git": git, "staged": staged, "both": staged and y != " ", "gen": bool(GEN.search(p)),
                     "n": _new_lines(root, p) if x == "?" else whole.get(p, (0, 0)), "part": part.get(p, (0, 0)) if staged else None})
-    return {"branch": _line(root, "symbolic-ref", "--short", "-q", "HEAD") or "(브랜치 아님)", "busy": _busy(root), "files": out}
+    return {"branch": _line(root, "symbolic-ref", "--short", "-q", "HEAD") or "(브랜치 아님)", "busy": _busy(root), "msg": _ready_msg(root) if _busy(root) else "", "files": out}
 
 
 def _pick(root, files):

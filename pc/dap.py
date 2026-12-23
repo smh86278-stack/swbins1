@@ -57,13 +57,13 @@ def new_port():
     return port
 
 
-def launch_cmd(port, path, args=""):
-    """터미널에 넣을 명령 한 줄 — 셸(PowerShell·bash) 모두에서 그대로 도는 꼴로."""
+def launch_cmd(port, path, args="", mod=""):
+    """터미널에 넣을 명령 한 줄 — 셸(PowerShell·bash) 모두에서 그대로 도는 꼴로. mod 가 있으면 파일 대신 python -m mod."""
     exe = "python" if shutil.which("python") else ("python3" if shutil.which("python3") else "py")
     if '"' in path or "\n" in path:
         raise ValueError("파일 이름이 이상합니다")
     args = str(args or "").replace("\n", " ").strip()
-    return '%s -m debugpy --listen 127.0.0.1:%d --wait-for-client "%s"%s' % (exe, port, path, (" " + args) if args else "")
+    return '%s -m debugpy --listen 127.0.0.1:%d --wait-for-client %s%s' % (exe, port, "-m " + mod if mod else '"%s"' % path, (" " + args) if args else "")
 
 
 class Session:

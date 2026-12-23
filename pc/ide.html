@@ -184,6 +184,8 @@ main{grid-row:2;display:grid;grid-template-rows:32px minmax(0,1fr) auto;min-widt
 #dbLog .in{color:var(--muted)}
 .bp-dot{background:#c8453a;border-radius:50%;width:10px !important;height:10px !important;margin:4px 0 0 5px}
 .bp-dot.cond{background:#d98a1c}
+.bp-dot.log,.bp-mini.log{border-radius:2px;transform:rotate(45deg);background:#2f6b8a}
+.bp-dot.off,.bp-mini.off{opacity:.35}
 .bp-dot.bad{background:transparent;box-shadow:inset 0 0 0 2px #c8453a}
 .bp-mini{flex:none;width:8px;height:8px;border-radius:50%;background:#c8453a}
 .bp-mini.cond{background:#d98a1c}
@@ -559,7 +561,7 @@ header .ib,header a.ib,.tbar .ib,#hunkBar .ib{white-space:nowrap;flex:none}
     <div id="symBox" hidden></div>
     <div id="probBox" hidden></div>
     <div id="aiBox" hidden></div>
-    <div id="dbgBox" hidden><div class="dbar"><button class="ib" id="dbGo">▶ 디버그</button><button class="ib" id="dbOver" title="다음 줄 — F8 · F10">⤼</button><button class="ib" id="dbIn" title="들어가기 — F7 · F11">↘</button><button class="ib" id="dbOut" title="나오기 — Shift+F8 · Shift+F11">↗</button><button class="ib" id="dbPause" title="잠깐 멈추기">⏸</button><button class="ib" id="dbStop" title="멈추기 — Ctrl+F2 · Shift+F5">■</button>
+    <div id="dbgBox" hidden><div class="dbar"><button class="ib" id="dbGo">▶ 디버그</button><button class="ib" id="dbOver" title="다음 줄 — F8 · F10">⤼</button><button class="ib" id="dbIn" title="들어가기 — F7 · F11">↘</button><button class="ib" id="dbOut" title="나오기 — Shift+F8 · Shift+F11">↗</button><button class="ib" id="dbPause" title="잠깐 멈추기">⏸</button><button class="ib" id="dbStop" title="멈추기 — Ctrl+F2 · Shift+F5">■</button><button class="ib" id="dbRe" title="다시 시작 — 멈추고 같은 것을 처음부터 (Ctrl+Shift+F5)">⟳</button><button class="ib" id="dbTo" title="커서까지 — 커서 줄에서 한 번 멈춤 (Alt+F9 · Ctrl+F10)">⇥</button><button class="ib" id="dbArg" title="프로그램에 줄 인자 — 파일마다 기억합니다">인자</button>
       <select id="dbExc" title="예외에서 멈추기"><option value="none">예외: 안 멈춤</option><option value="uncaught">처리 안 된 예외</option><option value="raised">모든 예외</option></select></div>
        <div class="dbar" id="dbWeb"><button class="ib" id="dbWebOn" title="PHP 웹 요청 받기 — Xdebug 가 붙어 오는 포트(9003)를 열어 두고, 중단점에 걸린 요청만 여기로 넘겨받습니다(PhpStorm 의 전화기 단추)">🌐 웹 요청 받기</button><button class="ib" id="dbServe" title="지금 작업 폴더를 PHP 내장 웹 서버(127.0.0.1:8000)로 Xdebug 와 같이 띄웁니다 — 모든 요청이 디버그 대상">내장 서버</button><button class="ib" id="dbIni" title="Apache·php-cgi 같은 웹 서버용 php.ini 줄 보기·복사">php.ini</button></div>
        <div id="dbWebSt"></div>
@@ -607,11 +609,13 @@ header .ib,header a.ib,.tbar .ib,#hunkBar .ib{white-space:nowrap;flex:none}
     <tr><td>로그</td><td>명령 찾기 → 「로그 보기」 또는 트리에서 .log 열기. 1초마다 새 줄을 따라감(위로 올리면 멈춤) · 오류·경고 거르기(오른쪽 클릭 = 그것만) · 낱말 -빼기 /정규식/ · 「＋ 파일」로 여러 파일을 시각 순서로 합쳐 봄 · 줄을 누르면 「AI 에 묻기」(작업 폴더 코드를 읽어 원인) · 파일:줄 은 눌러서 열기. 볼 수 있는 곳은 넣어 둔 파일·폴더와 작업 폴더 안</td></tr>
     <tr><td>Mock API</td><td>명령 찾기 → 「Mock API」. 127.0.0.1:포트 에 가짜 API — 규칙마다 메서드·경로(<code>/users/:id</code> · <code>/files/*</code>)·조건 글자·상태·헤더·본문·지연·일부러 오류(%)·웹훅. 본문 틀 <code>{{params.id}} {{query.x}} {{body.a.b}} {{header.X}} {{now}} {{ts}} {{uuid}} {{rand 1 100}} {{seq}}</code>. 맞는 규칙이 없으면 「넘겨줄 곳」(진짜 서버)으로, 비우면 404. 받은 요청은 오른쪽에 — 눌러서 「규칙으로 만들기」·「.http 로 복사」. .http 로 보낸 응답은 명령 「Mock — 마지막 .http 응답으로 규칙 만들기」. 메신저를 다시 켜면 꺼진 채로</td></tr>
     <tr><td>DB</td><td>트리에서 .db·.sqlite 파일을 열면 DB 보기(표 목록·열·SQL Ctrl+Enter·CSV 복사). 읽기 전용이 기본 — 「쓰기 허용」을 켜야 바뀜. MySQL 은 명령 찾기 → 「DB — MySQL 연결」(pymysql 필요, 암호는 저장 안 함). <b>여러 DB 한 번에</b> — 명령 찾기 「여러 DB」: SQLite·MySQL·CSV 를 이름을 붙여 놓고 한 SQL 로 JOIN(읽기만, MySQL 은 쓰인 열만 20만 줄까지)</td></tr>
-    <tr><td><kbd>Shift</kbd>+<kbd>F9</kbd> · <kbd>F5</kbd></td><td>디버그 — 지금 .py 파일(없으면 마지막). 처음이면 debugpy 설치를 묻습니다. 중단점은 줄 번호 옆을 누르거나 <kbd>Ctrl</kbd>+<kbd>F8</kbd> · <kbd>F9</kbd>, 오른쪽 클릭이면 조건. 디버그 중에는 <kbd>F9</kbd>·<kbd>F5</kbd> 계속 · <kbd>F8</kbd>·<kbd>F10</kbd> 다음 줄 · <kbd>F7</kbd>·<kbd>F11</kbd> 들어가기 · <kbd>Shift</kbd>+<kbd>F8</kbd>·<kbd>Shift</kbd>+<kbd>F11</kbd> 나오기 · <kbd>Ctrl</kbd>+<kbd>F2</kbd>·<kbd>Shift</kbd>+<kbd>F5</kbd> 멈추기. 오른쪽 「디버그」(<kbd>Alt</kbd>+<kbd>5</kbd>)에 호출 스택·변수·지켜보기·평가, 멈춘 동안 낱말에 마우스를 올리면 값, <kbd>Alt</kbd>+<kbd>F8</kbd> 고른 식 평가</td></tr>
+    <tr><td><kbd>Shift</kbd>+<kbd>F9</kbd> · <kbd>F5</kbd></td><td>디버그 — 지금 .py 파일(없으면 마지막). 처음이면 debugpy 설치를 묻습니다. 중단점은 줄 번호 옆을 누르거나 <kbd>Ctrl</kbd>+<kbd>F8</kbd> · <kbd>F9</kbd>, 오른쪽 클릭이면 조건 · 몇 번째부터 · 안 멈추고 로그로 · 잠깐 끄기. 시험 파일에서는 커서가 있는 시험 하나를 디버그합니다. 디버그 중에는 <kbd>F9</kbd>·<kbd>F5</kbd> 계속 · <kbd>F8</kbd>·<kbd>F10</kbd> 다음 줄 · <kbd>F7</kbd>·<kbd>F11</kbd> 들어가기 · <kbd>Shift</kbd>+<kbd>F8</kbd>·<kbd>Shift</kbd>+<kbd>F11</kbd> 나오기 · <kbd>Ctrl</kbd>+<kbd>F2</kbd>·<kbd>Shift</kbd>+<kbd>F5</kbd> 멈추기 · <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F5</kbd> 다시 시작 · <kbd>Alt</kbd>+<kbd>F9</kbd> 커서까지. 오른쪽 「디버그」(<kbd>Alt</kbd>+<kbd>5</kbd>)에 호출 스택·변수·지켜보기·평가, 멈춘 동안 낱말에 마우스를 올리면 값, <kbd>Alt</kbd>+<kbd>F8</kbd> 고른 식 평가</td></tr>
     <tr><td><kbd>Shift</kbd>+<kbd>F10</kbd> · <kbd>Ctrl</kbd>+<kbd>F5</kbd></td><td>실행 — 마지막 실행 구성(위 「▶」 단추). <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>F10</kbd> 고르기·만들기(package.json·composer 추천) — 줄에서 ✎(F2) 고치기, ✕(Delete) 지우기, <kbd>Alt</kbd>+<kbd>↑↓</kbd> 차례(MySQL 연결·로그 목록도 같음), <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F10</kbd> 지금 파일(테스트 파일이면 테스트). 터미널의 <b>파일:줄</b>을 누르면 그 줄로</td></tr>
     <tr><td>테스트 탭</td><td>unittest · pytest · phpunit 결과를 나무로 — 실패한 것 먼저, 두 번 누르면 그 줄, 「실패만 다시」</td></tr>
     <tr><td><kbd>Shift</kbd> 두 번</td><td>모두 찾기 — 한 칸에서 파일 · 심볼(클래스·함수·메서드) · 명령 · 설정(켜고 끄는 것은 그 자리에서). 심볼만은 <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>N</kbd> · <kbd>Ctrl</kbd>+<kbd>T</kbd> · 파일 빨리 열기에서 <code>#</code> 로 시작</td></tr>
     <tr><td>자동 시험</td><td>테스트 탭 「저장하면 자동」 — 파일을 저장하면 그 파일과 이어진 시험(이름 짝 test_a.py·FooTest.php·x.test.ts, 그 모듈·클래스를 부르는 시험)을 먼저, 통과하면 대상(비우면 모두)을 돌립니다. 켠 상태는 폴더마다 남습니다</td></tr>
+    <tr><td>시험 하나만</td><td>시험 함수에 커서를 두고 <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F10</kbd>, 또는 함수 위 「▶ 시험」·「디버그」(unittest·pytest·PHPUnit). 실패를 두 번 누르면 실패한 그 줄로 갑니다</td></tr>
+    <tr><td>합치기 · 받기</td><td>「⎇ 브랜치」 목록의 「다른 브랜치 합치기」·「위로 옮기기」, 또는 「받기」. 충돌이 나면 3단 병합 창이 열리고, 위에 「충돌 풀기 · 이어 하기 · 그만두기」 가 생깁니다. 한쪽이 지운 파일과 그림 같은 파일은 어느 쪽을 쓸지 고릅니다</td></tr>
     <tr><td>3단 병합</td><td>충돌 파일 위 「⇶ 3단 병합 창」 또는 명령 「3단 병합」 — 왼쪽 내 것 · 가운데 결과(그 파일) · 오른쪽 들어온 것. 덩어리마다 받기, 「✨ 한쪽만 바뀐 것 풀기」, 「기준까지 보기」(공통 조상 줄). 충돌 표시가 남으면 저장·해결 표시와 커밋이 막힙니다</td></tr>
     <tr><td>.http 반복</td><td>파일 맨 위 「▶▶ 데이터로 반복」 — CSV(첫 줄 = 변수 이름)·JSON 배열의 줄마다 모든 요청을 보내고 표로(Postman Collection Runner 처럼, 데이터 값이 환경보다 먼저). <code># @data 경로</code> 로 기본 파일. JetBrains 모양 <code>&lt; ./본문.json</code>(<code>&lt;@</code> 는 {{변수}} 도 바꿈) · <code>&gt; {% client.test(…) %}</code> 응답 스크립트(client.test·assert·global·log) · <code>{{$random.uuid}}</code> 도 됩니다</td></tr>
     <tr><td>.http 파일·쿠키·시간</td><td>multipart 본문 안에 <code>&lt; ./그림.png</code> 를 적으면 파일이 그대로 올라갑니다(100MB 까지). 응답의 쿠키는 같은 작업 폴더의 다음 요청에 이어집니다(메신저를 끄면 비움 · 명령 찾기 「.http — 쿠키 비우기」). 요청 위 주석 <code># @timeout 120</code>(초, 기본 60) · <code># @no-redirect</code> 넘겨주기 안 따라감 · <code># @no-cookie-jar</code> 쿠키 안 씀. 다른 서버로 넘어갈 때는 <code>Authorization</code>·<code>Cookie</code> 를 빼고 보냅니다. 주소는 다음 줄에 <code>?a=1</code>·<code>&amp;b=2</code> 를 들여 써 나눌 수 있습니다</td></tr>
@@ -962,8 +966,8 @@ async function loadFile1(id, r, path, quiet) {
   return f;
 }
 function dropFile(id) {                                    // 어느 탭도 안 쓰면 model 을 버린다
-  if (tabs.some(t => t.id === id)) return;
   const f = files[id]; if (!f) return;
+  if (tabs.some(t => t.id === id || t.g === f)) return;     // 3단 병합 창이 쓰는 동안에도 둔다
   lspClose(f);
   if (f.model) f.model.dispose();
   delete files[id];
@@ -1574,11 +1578,12 @@ function close(t) {
   if (last && isDirty(f) && !confirm('「' + t.path.split('/').pop() + '」 고친 것을 저장하지 않았습니다. 버리고 닫을까요?')) return;
   tabs.splice(i, 1);
   if (t.timer) clearInterval(t.timer);                                      // 로그 보기 따라가기
+  if (t.eds) { for (const x of t.subs.concat(t.eds, t.mods)) x.dispose(); t.eds = t.mods = t.subs = []; }     // 3단 병합의 편집기 셋
   if (t.frame) t.frame.remove();                                            // ⑥ 미리 보기 칸
   if (cur === t && (t.kind === 'diff' || t.kind === 'rdiff') && diffEd) diffEd.setModel(null);       // 버리기 전에 떼어 놓는다
   if (t.orig) t.orig.dispose(); if (t.gone) t.gone.dispose(); if (t.mod) t.mod.dispose(); if (t.model && t.kind === 'view') { if (cur === t && editor) editor.setModel(null); t.model.dispose(); }
   if (cur === t && t.kind === 'file' && editor) editor.setModel(null);
-  dropFile(t.id);
+  dropFile(t.id); if (t.g) dropFile(fid(t.g.rootPath, t.g.path));
   if (cur === t) {
     cur = tabs[i] || tabs[i - 1] || null;
     if (cur) show(cur); else { curFile = ''; editor && editor.setModel(null); diffEd && diffEd.setModel(null); $('#editor').hidden = false; $('#diffEd').hidden = $('#chatFrame').hidden = $('#hunkBar').hidden = $('#revBar').hidden = $('#logView').hidden = $('#testView').hidden = $('#prevFrame').hidden = $('#dbView').hidden = $('#setView').hidden = $('#tailView').hidden = $('#mockView').hidden = $('#webView').hidden = $('#icView').hidden = $('#shView').hidden = $('#stView').hidden = $('#pnView').hidden = true; $('#empty').hidden = false; drawTabs(); info(); }
@@ -2222,8 +2227,8 @@ async function loadChanges() {
   box.append(el('div', 'more', v.list.length + '개 — 누르면 마지막 커밋과 나란히'));
   for (const it of v.list) {
     const g = it.git === '?' ? 'q' : it.git, n = el('div', 'node g' + g);
-    n.append(el('span', 'nm', it.path), el('span', 'g ' + g, it.git === '?' ? 'U' : it.git));
-    n.title = it.path; n.onclick = () => openDiff(it.path, it.git);
+    n.append(el('span', 'nm', it.path), el('span', 'g ' + g, it.git === '?' ? 'U' : it.git === 'U' ? '충돌' : it.git));
+    n.title = it.path + (it.git === 'U' ? '\n충돌 — 누르면 3단 병합' : ''); const R = root; n.onclick = () => it.git === 'U' ? mergeOpen(R, it.path) : openDiff(it.path, it.git);
     box.append(n);
   }
 }
@@ -2405,11 +2410,33 @@ $('#logQ').oninput = () => { if (cur && cur.kind === 'log' && cur.rows) logDraw(
 $('#logReload').onclick = async () => { const t = cur; if (!t || t.kind !== 'log') return; t.rows = null; await logShow(t); };
 /* 브랜치 · stash — 빨리 열기 상자에서 고르고, 바꾸는 건 확인 창 뒤 /api/ide/git */
 async function gitDo(body, ok) {
-  try { await post('/api/ide/git', Object.assign({ root: root.key }, body)); } catch (e) { toast(e.message); return false; }
-  toast(ok); dirCache = {}; drawTree(); await loadInfo(); if (sidePane === 'chg') loadChanges();
+  const R = root; let r; try { r = await post('/api/ide/git', Object.assign({ root: R.key }, body)); } catch (e) { toast(e.message); return false; }
+  if (!r.conflict) toast(ok); dirCache = {}; drawTree(); await loadInfo(); if (sidePane === 'chg') loadChanges();
   for (const f of Object.values(files)) if (f.rootPath === root.path && !isDirty(f)) await refreshQuiet(f);   // 브랜치·stash 로 디스크 파일이 바뀌었다
   for (const t of tabs) if (t.kind === 'log' && t.rootPath === root.path) t.rows = null;
+  if (r.conflict) { toast('충돌 ' + r.conflict.length + '개 — 풀고 ' + (body.act === 'unstash' ? '해결로 표시하세요. 넣어 둔 것은 목록에 남아 있습니다' : '이어 하세요. 그만두면 하기 전으로 돌아갑니다')); mergeOpen(R, r.conflict[0]); }
   return true;
+}
+/* 12-23 합치기·받기·리베이스 — 시작 · 충돌 풀기(3단 병합) · 이어 하기 · 그만두기를 다 화면에서 */
+const gitSafe = () => { const n = dirtyHere(); if (n) toast('저장 안 한 파일 ' + n + '개가 있습니다 — 먼저 저장하세요'); return !n; };
+function gitMerge(name) { if (gitSafe() && confirm('「' + name + '」 을(를) 지금 브랜치 「' + ((info4[root.key] || {}).branch || '') + '」 에 합칠까요?\n충돌이 나면 3단 병합 창이 열리고, 그만두면 하기 전으로 돌아갑니다.')) return gitDo({ act: 'merge', name }, '합쳤습니다 — ' + name); }
+function gitRebase(name) { const g = info4[root.key] || {}; if (gitSafe() && confirm('지금 브랜치 「' + (g.branch || '') + '」 의 커밋을 「' + name + '」 위로 옮길까요?(리베이스)\n커밋 번호가 바뀝니다.' + (g.upstream ? '\n※ 이미 올린 브랜치라, 남과 같이 쓰면 합치기가 안전합니다.' : ''))) return gitDo({ act: 'rebase', name }, '옮겼습니다 — ' + name + ' 위로'); }
+function gitPull() { if (gitSafe()) { toast('받는 중…'); return gitDo({ act: 'pull' }, '받았습니다'); } }
+async function gitWith(how) {
+  if (!root) return; let v; try { v = await get('/api/ide/refs', { root: root.key }); } catch (e) { toast(e.message); return; }
+  const i = await phPick(how === 'rebase' ? '어느 브랜치 위로 옮길까요?' : '「' + v.branch + '」 에 합칠 브랜치', v.local.filter(b => !b.cur).map(b => ({ label: b.name, sub: ago(b.t), name: b.name })).concat(v.remote.map(b => ({ label: b.name, sub: '원격 · ' + ago(b.t), name: b.name }))));
+  if (i) return how === 'rebase' ? gitRebase(i.name) : gitMerge(i.name);
+}
+async function mergeAbort() {
+  await loadInfo(); const b = (info4[root.key] || {}).busy; if (!b) { toast('합치거나 리베이스하는 중이 아닙니다'); return; }
+  if (!confirm(b.name + '를 그만두고 하기 전으로 돌아갈까요?\n지금까지 푼 충돌은 사라집니다(되돌릴 수 없음).')) return;
+  for (const t of tabs.filter(t => t.kind === 'panel' && t.ec && t.R && t.R.path === root.path)) { if (t.g && t.g.model) t.g.saved = t.g.model.getAlternativeVersionId(); close(t); }
+  return gitDo({ act: 'abort' }, '그만두었습니다 — 하기 전으로 돌아갔습니다');
+}
+async function mergeGo() {                                                    // 이어 하기 — 남은 충돌이 있으면 그것부터, 합치기는 커밋 창, 나머지는 --continue
+  await loadInfo(); const g = info4[root.key] || {};
+  if (g.conflicts) return mergeList(); if (!g.busy) { toast('합치거나 리베이스하는 중이 아닙니다'); return; }
+  return g.busy.kind === 'merge' ? openCommit() : gitSafe() && gitDo({ act: 'continue' }, g.busy.name + '를 마쳤습니다');
 }
 const dirtyHere = () => Object.values(files).filter(f => root && f.rootPath === root.path && isDirty(f)).length;
 async function refItems(mode, q) {
@@ -2437,12 +2464,13 @@ async function refItems(mode, q) {
   }
   const out = [{ label: '＋ 새 브랜치 만들기', sub: ' 지금(' + v.branch + ')에서 갈라 바로 옮김', run: async () => {
     const n = await askText('새 브랜치 이름 — ' + v.branch + ' 에서 갈라집니다', ''); if (!n || !n.trim()) return;
-    gitDo({ act: 'branch', name: n.trim() }, '새 브랜치 ' + n.trim() + ' 로 옮겼습니다'); } }];
+    gitDo({ act: 'branch', name: n.trim() }, '새 브랜치 ' + n.trim() + ' 로 옮겼습니다'); } },
+    { label: '⇶ 다른 브랜치 합치기…', sub: ' 지금(' + v.branch + ')에 merge', run: () => gitWith('merge') }, { label: '⇶ 다른 브랜치 위로 옮기기…', sub: ' rebase', run: () => gitWith('rebase') }];
   const go = (name, remote) => async () => {
     if (!confirm('브랜치를 「' + name + '」 (으)로 바꿀까요?' + (remote ? '\n같은 이름 로컬 브랜치를 만들어 따라갑니다.' : '') + '\n바뀐 파일과 겹치면 git 이 거절합니다(그땐 stash 로 넣어 두고).' + warn())) return;
     gitDo({ act: 'switch', name, remote: !!remote }, '「' + name + '」 (으)로 바꿨습니다');
   };
-  for (const b of v.local) out.push({ label: (b.cur ? '▸ ' : '') + b.name, sub: b.up ? ' ↔ ' + b.up : '', note: ago(b.t), run: b.cur ? () => toast('지금 브랜치입니다') : go(b.name) });
+  for (const b of v.local) out.push({ label: (b.cur ? '▸ ' : '') + b.name, sub: b.up ? ' ↔ ' + b.up : '', note: ago(b.t), run: b.cur ? () => toast('지금 브랜치입니다') : go(b.name), acts: b.cur ? undefined : { id: b.name, runLabel: '이 브랜치로 바꾸기…', more: [['지금 브랜치에 합치기…', () => { qoClose(); gitMerge(b.name); }], ['지금 커밋을 이 위로 옮기기…', () => { qoClose(); gitRebase(b.name); }]] } });
   for (const b of v.remote) if (!v.local.some(l => l.up === b.name)) out.push({ label: b.name, sub: ' 원격', note: ago(b.t), run: go(b.name, true) });
   return out.filter(i => qoHit(q, i.label, i.sub || ''));
 }
@@ -2538,21 +2566,20 @@ async function runCfg(c, R) {                                              // �
   for (const f of Object.values(files)) if (f.rootPath === R.path && isDirty(f)) await save(f, false, true);   // PhpStorm 처럼 돌리기 전에 저장
   store.set('runLast:' + R.path, c); drawActs();
   const t = terms.find(x => x.alive && x.runName === c.name && x.runRoot === R.path);
-  if (t) { fold(false); showT(t); tsend(t, 'i\x03'); setTimeout(() => tsend(t, 'i' + c.cmd + '\r'), 300); return; }
+  if (t) { fold(false); showT(t); tsend(t, 'i\x03'); tcmd(t, c.cmd); return; }
   const nt = await openT({ root: R.key, cmd: 'run', title: c.name });
-  if (nt) { nt.runName = c.name; nt.runRoot = R.path; nt.pending = c.cmd; if (nt.ws && nt.ws.readyState === 1) { tsend(nt, 'i' + nt.pending + '\r'); nt.pending = null; } }
+  if (nt) { nt.runName = c.name; nt.runRoot = R.path; tcmd(nt, c.cmd); }
 }
 function runLast() { if (!root) return; const c = store.get('runLast:' + root.path, null); if (c && c.cmd) runCfg(c); else quickOpen('run'); }
 function runHere() {                                                        // 지금 파일 — 테스트 파일이면 테스트로, 아니면 그 파일 실행
   if (!cur || cur.kind !== 'file') { runLast(); return; }
   const nm = cur.path.split('/').pop();
-  if (/^test_.*\.py$|_test\.py$/.test(nm)) return openTests(rootOf(cur), null, cur.path);
+  if (isTestFile(cur.path)) return testRunAt(cur.path, files[cur.id].model, editor.getPosition().lineNumber, rootOf(cur));   // 커서가 있는 시험 하나, 밖이면 파일 전체
   if (/\.(test|spec)\.[mc]?[jt]sx?$/i.test(nm) || /(^|\/)__tests__\/.*\.[mc]?[jt]sx?$/i.test(cur.path)) return jsRunTests(rootOf(cur), cur.path);
   if (/_test\.go$/.test(nm)) return goTests(rootOf(cur), cur.path);
   if (/\.java$/.test(nm)) return jvHere(cur.path);
   if (/\.cs$/.test(nm)) return csHere(cur.path);
   if (/\.rs$/.test(nm) && !rsRunCmd(cur.path)) return goTests(rootOf(cur), cur.path);
-  if (/Test\.php$/.test(nm)) return openTests(rootOf(cur), 'phpunit', nm.replace(/\.php$/, ''));
   const cmd = fileRunCmd(cur.path); if (!cmd) { toast('이 파일 종류는 바로 실행하지 못합니다 — 실행 구성으로 명령을 적어 주세요'); return; }
   runCfg({ name: nm, cmd }, rootOf(cur));
 }
@@ -2617,10 +2644,9 @@ async function openTests(R, kind, target) {
   if (target != null) {
     t.target = target;
     if (!kind) t.tool = t.tool === 'pytest' ? 'pytest' : 'unittest';
-    if (t.tool === 'unittest' && /\.py$/.test(target)) t.target = target.replace(/\.py$/, '').replace(/\//g, '.');
   }
   await show(t);
-  if (kind || target != null) testGo(t);
+  if (kind || target != null) { const f = target && files[fid(R.path, String(target).split('::')[0])]; if (f && isDirty(f)) await save(f, false, true); testGo(t); }
 }
 function testShow(t) {
   $('#testKind').value = t.tool; $('#testTarget').value = t.target;
@@ -2661,18 +2687,19 @@ function testDraw(t) {
     box.append(el('div', 'fpath', suite + ' — ' + (bad1 ? '실패 ' + bad1 + ' / ' : '') + xs.length));
     for (const c of xs) {
       const d = el('div', 'node tc' + (t.sel === c ? ' on' : ''));
-      d.append(el('span', 'st ' + c.status, ICON[c.status] || '?'), el('span', 'nm', c.name), el('span', 'tm', c.time ? c.time.toFixed(2) + 's' : ''));
+      d.append(el('span', 'st ' + c.status, ICON[c.status] || '?'), el('span', 'nm', c.name + (c.at && (c.status === 'fail' || c.status === 'error') ? ' :' + c.at : '')), el('span', 'tm', c.time ? c.time.toFixed(2) + 's' : ''));
       d.title = (c.file ? c.file + (c.line ? ':' + c.line : '') : '') + (c.msg ? '\n' + c.msg.split('\n').slice(-2).join('\n') : '');
       d.onclick = () => { t.sel = c; testDraw(t); };
-      d.ondblclick = () => { const R = rootOf(t); if (c.file && R) openFile(c.file, false, c.line || 1, R); };
+      d.ondblclick = () => { const R = rootOf(t); if (c.file && R) openFile(c.file, false, c.at || c.line || 1, R); };
       box.append(d);
     }
   }
   const det = $('#testDetail'); det.replaceChildren();
   if (t.sel) {
-    const c = t.sel, go = el('button', 'ib', c.file ? '↗ ' + c.file + (c.line ? ':' + c.line : '') : '파일을 모릅니다');
-    go.onclick = () => { const R = rootOf(t); if (c.file && R) openFile(c.file, false, c.line || 1, R); };
-    det.append(el('h3', '', c.name), go, el('pre', '', c.msg || (c.status === 'pass' ? '통과' : c.status === 'skip' ? '건너뜀' : '메시지 없음 — 출력은 테스트를 고르지 않으면 보입니다')));
+    const c = t.sel, go = el('button', 'ib', c.file ? '↗ ' + c.file + (c.at || c.line ? ':' + (c.at || c.line) : '') : '파일을 모릅니다'), one = el('button', 'ib', '▶ 이것만'), bug = el('button', 'ib', '디버그');
+    go.onclick = () => { const R = rootOf(t); if (c.file && R) openFile(c.file, false, c.at || c.line || 1, R); }; one.hidden = !c.node; bug.hidden = !c.node || !/\.(py|php)$/.test(c.file || '');
+    one.onclick = () => testGo(t, [c.node]); bug.title = '이 시험만 디버그 — 중단점에서 멈춥니다'; bug.onclick = () => { const R = rootOf(t); if (R) dbgStart(c.file, R, { test: { kind: t.tool, target: c.node } }); };
+    det.append(el('h3', '', c.name), go, one, bug, el('pre', '', c.msg || (c.status === 'pass' ? '통과' : c.status === 'skip' ? '건너뜀' : '메시지 없음 — 출력은 테스트를 고르지 않으면 보입니다')));
   } else if (run) det.append(el('pre', '', (run.out || '') + (run.state === 'error' && run.err ? '\n' + run.err : '')));
   else det.append(el('div', 'more', '도구와 대상을 고르고 ▶ — 두 번 누르면 그 테스트 줄로 갑니다'));
   if (!t.sel && run && run.state === 'running') det.scrollTop = det.scrollHeight;
@@ -3522,13 +3549,32 @@ async function imgShow(t, f) {                                             // �
 }
 
 /* ---------- Ⓘ4 디버거 — debugpy(DAP). 중단점(줄 번호 옆 · Ctrl+F8 · F9) · 오른쪽 「디버그」 칸 · PhpStorm/VS Code 단계 키 ---------- */
-let bps = store.get('bp', []);                                          // {rootPath, path, line, cond, text}
+let bps = store.get('bp', []), dbgTmp = null;                           // {rootPath, path, line, cond, text, off, hit, log} · 커서까지 실행의 한 번짜리
 const bpOf = f => bps.filter(b => b.rootPath === f.rootPath && b.path === f.path);
+const bpCls = b => (b.log ? ' log' : b.cond || b.hit ? ' cond' : '') + (b.off ? ' off' : '');
+const bpSay = b => (b.off ? '꺼 둠 — ' : '') + (b.log ? '로그 「' + b.log + '」 — ' : '') + (b.cond ? '조건 ' + b.cond + ' — ' : '') + (b.hit ? b.hit + '번째부터 — ' : '');
+const bpFile = b => files[fid(b.rootPath, b.path)];
+function bpSet(b, o) {                                                       // 12-23 중단점 하나 고치기 {off, cond, hit, log}
+  Object.assign(b, o); for (const k of ['off', 'cond', 'hit', 'log']) if (!b[k]) delete b[k];
+  store.set('bp', bps); bpPaint(bpFile(b)); dbgSendBps(b.rootPath, b.path); if (sidePane === 'dbg') dbgDraw();
+}
+function bpDel(b) { const i = bps.indexOf(b); if (i < 0) return; bps.splice(i, 1); store.set('bp', bps); bpPaint(bpFile(b)); dbgSendBps(b.rootPath, b.path); if (sidePane === 'dbg') dbgDraw(); }
+function bpMenu(f, line, x, y) {                                              // 줄 번호 옆 · 디버그 칸 목록의 오른쪽 클릭
+  if (f) bpSync(f);
+  const at = () => bps.find(b => b.rootPath === f.rootPath && b.path === f.path && b.line === line), b0 = at(), php = /\.php$/i.test(f.path);
+  const need = () => at() || (bpToggle(f, line), at());
+  const ask = async (k, msg) => { const v = await askText(msg, b0 && b0[k] || ''); if (v == null || (!v.trim() && !b0)) return; bpSet(need(), { [k]: v.trim() }); };
+  popMenu(x, y, [b0 ? ['빼기', () => bpDel(at()), 'Ctrl+F8'] : ['중단점 넣기', () => bpToggle(f, line), 'Ctrl+F8'], !!b0 && [b0.off ? '다시 켜기' : '잠깐 끄기', () => bpSet(at(), { off: !b0.off })], null,
+    ['조건…' + (b0 && b0.cond ? ' ' + b0.cond.slice(0, 30) : ''), () => ask('cond', '조건 — 참일 때만 멈춤 (예: ' + (php ? '$i === 10' : 'i == 10') + '). 비우면 조건 없이')],
+    ['몇 번째부터…' + (b0 && b0.hit ? ' ' + b0.hit : ''), async () => { const v = await askText('이 줄을 몇 번째 지날 때부터 멈출까요? (숫자, 비우면 처음부터)', b0 && b0.hit || ''); if (v == null || (!b0 && !v.trim())) return; if (v.trim() && !/^[1-9]\d{0,8}$/.test(v.trim())) { toast('1 이상의 숫자로 적어 주세요'); return; } bpSet(need(), { hit: v.trim() }); }],
+    ['안 멈추고 로그로…' + (b0 && b0.log ? ' ' + b0.log.slice(0, 30) : ''), () => ask('log', '지날 때마다 디버그 칸에 적을 글 — {' + (php ? '$total' : 'total') + '} 처럼 묶으면 값으로 바뀝니다. 코드에 출력문을 안 넣어도 됩니다. 비우면 보통 중단점')], null,
+    ['여기까지 실행', () => dbgRunTo(f, line), 'Alt+F9']]);
+}
 function bpPaint(f) {
   if (!f || !f.model || f.model.isDisposed()) return;
   f.bpIds = f.model.deltaDecorations(f.bpIds || [], bpOf(f).filter(b => b.line <= f.model.getLineCount()).map(b => ({ range: new monaco.Range(b.line, 1, b.line, 1),
-    options: { isWholeLine: true, stickiness: 1, glyphMarginClassName: 'bp-dot' + (b.cond ? ' cond' : '') + (b.bad ? ' bad' : ''),
-      glyphMarginHoverMessage: { value: (b.bad ? '이 줄에선 멈출 수 없습니다(빈 줄·주석?) — ' : '') + (b.cond ? '조건 `' + b.cond.replace(/`/g, "'") + '` — ' : '') + '중단점 · 누르면 뺌 · 오른쪽 클릭 → 조건' },
+    options: { isWholeLine: true, stickiness: 1, glyphMarginClassName: 'bp-dot' + bpCls(b) + (b.bad ? ' bad' : ''),
+      glyphMarginHoverMessage: { value: (b.bad ? '이 줄에선 멈출 수 없습니다(빈 줄·주석?) — ' : '') + bpSay(b).replace(/`/g, "'") + '중단점 · 누르면 뺌 · 오른쪽 클릭 → 조건 · 횟수 · 로그 · 끄기' },
       overviewRuler: { color: '#c8453a', position: 4 } } })));
 }
 function bpSync(f) {
@@ -3560,38 +3606,103 @@ async function bpCond(f, line) {
 }
 let dbg = null, dbgGone = null, dbgWatch = store.get('dbgWatch', []).map(expr => ({ expr, val: '' }));                                          // 지금 디버그 · 끝난 디버그(칸에 마지막 기록을 남기려고)
 const wsBase = () => (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host;
-async function dbgStart(path0, R0) {
+/* 12-23 시험 하나 — 커서 줄이 든 test 함수(없으면 클래스)를 들여쓰기로 찾는다 → {cls, name} */
+const isTestFile = p => /(^|\/)test_[^/]*\.py$|_test\.py$/i.test(p) ? 'py' : /Test\.php$/.test(p) ? 'php' : '';
+function testAt(m, line, kind) {
+  const L = m.getLinesContent(), php = kind === 'php', ind = s => /^\s*/.exec(s)[0].replace(/\t/g, '    ').length;
+  const fn = s => (php ? /^\s*(?:(?:final|public|static)\s+)*function\s+(\w+)/ : /^\s*(?:async\s+)?def\s+(test\w*)/).exec(s), cl = s => (php ? /^\s*(?:(?:final|abstract|readonly)\s+)*class\s+(\w+)/ : /^\s*class\s+(\w+)/).exec(s);
+  const deco = s => php ? /^\s*(#\[|\*|\/\*)/.test(s) : /^\s*@/.test(s);
+  let i = line - 1; while (i < L.length - 1 && deco(L[i])) i++;                 // 장식·주석 줄이면 그 아래 함수
+  while (i > 0 && !L[i].trim()) i--;
+  if (i < 0 || !L[i] || !L[i].trim()) return null;
+  let at = ind(L[i]) + (php && /^\s*[{}]/.test(L[i]) ? 1 : 0), name = '', cls = '';
+  const see = s => { const f = fn(s), c = cl(s); if (c) cls = c[1]; else if (f && !cls) name = f[1]; };
+  see(L[i]); if (name || cls) at = ind(L[i]);
+  for (let j = i - 1; j >= 0 && !cls; j--) { const s = L[j]; if (!s.trim() || ind(s) >= at || (php && /^\s*[{}]/.test(s))) continue; at = ind(s); see(s); }
+  if (php && name && !/^test/i.test(name)) { const k = L.findIndex(s => { const f = fn(s); return f && f[1] === name; }); if (!/@test\b|#\[(?:[\w\\]*\\)?(?:Test|DataProvider|TestWith)/.test(L.slice(Math.max(0, k - 12), k).reverse().join('\n').split(/^\s*}/m)[0])) name = ''; }
+  if (!name && !cls) return null;
+  if (!name && !php && !new RegExp('^\\s+(?:async\\s+)?def\\s+test', 'm').test(m.getValue())) return null;
+  return { cls, name };
+}
+async function testTool(R, sel) {                                             // 파이썬 시험 도구 — 테스트 탭에서 고른 것 · 이 폴더에 맞는 것. 클래스 밖 함수는 pytest 만 안다
+  const t = tabs.find(x => x.id === 'tests::' + R.path); let k = t && t.tool;
+  if (!k) { try { k = (await get('/api/ide/runhints', { root: R.key })).tests.find(x => x === 'pytest' || x === 'unittest'); } catch (e) {} }
+  return k === 'pytest' || (sel && sel.name && !sel.cls) ? 'pytest' : 'unittest';
+}
+const testId = (path, s) => path + (s ? (s.cls ? '::' + s.cls : '') + (s.name ? '::' + s.name : '') : '');
+const phpTestId = (path, s) => s && s.cls ? s.cls + (s.name ? '::' + s.name : '') : path.split('/').pop().replace(/\.php$/, '');
+async function testOpt(R, path, m, line) {                                    // 이 파일(커서 줄)을 시험으로 디버그할 때 보낼 것. 시험이 아니면 null
+  const k = isTestFile(path); if (!k || !m) return null;
+  const s = testAt(m, line, k);
+  if (!s && k === 'py' && /^if\s+__name__\s*==/m.test(m.getValue())) return null;     // 시험 밖 + 스스로 도는 파일 → 그냥 실행
+  return k === 'php' ? { kind: 'phpunit', target: phpTestId(path, s) } : { kind: await testTool(R, s), target: testId(path, s) };
+}
+function testRunAt(path, m, line, R) {                                        // 커서가 있는 시험 하나(밖이면 파일 전체)
+  const k = isTestFile(path), s = testAt(m, line, k);
+  if (k === 'php') return openTests(R, 'phpunit', phpTestId(path, s));
+  return openTests(R, s && s.name && !s.cls ? 'pytest' : null, testId(path, s));
+}
+const dbgArgKey = (R, path) => 'dbgArgs:' + R.path + '::' + path;
+function dbgWhat() {                                                          // 지금 디버그할 파일 — 보고 있는 것, 아니면 마지막
+  if (dbg) return { R: dbg.R, path: dbg.path };
+  if (cur && cur.kind === 'file' && /\.(py|php)$/i.test(cur.path)) return { R: rootOf(cur), path: cur.path };
+  const p = root && store.get('dbgLast:' + root.path, ''); return p ? { R: root, path: p } : null;
+}
+async function dbgArgs() {
+  const w = dbgWhat(); if (!w || !w.R) { toast('파이썬·PHP 파일 탭에서 쓸 수 있습니다'); return; }
+  const v = await askText('「' + w.path + '」 에 줄 인자 — 터미널에서 파일 이름 뒤에 적는 그대로 (예: --mall 11st "띄어 쓴 값")', store.get(dbgArgKey(w.R, w.path), '')); if (v == null) return;
+  store.set(dbgArgKey(w.R, w.path), v.trim()); dbgDraw(); toast(v.trim() ? '다음 디버그부터 붙입니다 — ' + v.trim() : '인자 없이 돕니다');
+}
+async function dbgRestart() {
+  const d = dbg; if (!d) return dbgStart(); if (d.web) { toast('웹 요청은 브라우저에서 다시 보내 주세요'); return; }
+  await dbgStop(); await dbgStart(d.path, d.R, d.opt);
+}
+async function dbgRunTo(f, line) {                                            // 커서까지 — 그 줄에 한 번짜리 중단점을 두고 잇거나 시작한다(가다가 다른 중단점이 있으면 거기서 먼저 멈춘다)
+  f = f || (cur && cur.kind === 'file' ? files[cur.id] : null); if (!f || !/\.(py|php)$/i.test(f.path)) { toast('파이썬·PHP 파일에서 쓸 수 있습니다'); return; }
+  if (dbg && dbg.state !== 'stopped') { toast('도는 중입니다 — 멈춘 동안에 쓸 수 있습니다'); return; }
+  dbgTmp = { rootPath: f.rootPath, path: f.path, line: line || editor.getPosition().lineNumber };
+  if (!dbg) { await dbgStart(f.path, rootOf(f)); if (!dbg) dbgTmp = null; return; }
+  await dbgSendBps(f.rootPath, f.path); dbgStep('continue');
+}
+function dbgTmpOff() { const t = dbgTmp; if (!t) return; dbgTmp = null; return dbgSendBps(t.rootPath, t.path); }
+async function dbgStart(path0, R0, opt) {
   if (dbg) { toast('디버그 중입니다 — 멈추고 다시(Ctrl+F2 · Shift+F5)'); return; }
   let R = R0, path = path0;
   if (!path && cur && cur.kind === 'file' && /\.(py|php)$/i.test(cur.path)) { R = rootOf(cur); path = cur.path; }
   if (!path && root && store.get('dbgLast:' + root.path, '')) { R = root; path = store.get('dbgLast:' + root.path, ''); }
   if (!path || !R) { toast('파이썬(.py)·PHP(.php) 파일 탭에서 디버그를 시작하세요 — Shift+F9 · F5'); return; }
   for (const f of Object.values(files)) if (f.rootPath === R.path && isDirty(f)) await save(f, false, true);
-  let v; try { v = await post('/api/ide/debug', { root: R.key, path }); } catch (e) { toast(e.message); return; }
+  if (!opt) { const f = files[fid(R.path, path)], here = cur && files[cur.id] === f && editor, t = await testOpt(R, path, f && f.model, here ? editor.getPosition().lineNumber : 1); opt = t ? { test: t } : {}; }
+  let v; try { v = await post('/api/ide/debug', { root: R.key, path, args: store.get(dbgArgKey(R, path), ''), test: opt.test }); } catch (e) { toast(e.message); return; }
   if (v.need === 'xdebug' || v.need === 'php') {                               // Ⓘ6 PHP — Xdebug 가 없으면 받을지 묻는다(php.ini 는 그대로)
     if (!v.can_get) { alert(v.msg); return; }
     if (!confirm(v.msg)) return;
     toast('Xdebug 받는 중…');
     try { await post('/api/ide/debug', { get: 'xdebug' }); } catch (e) { alert(e.message); return; }
     toast('Xdebug 를 받았습니다 — 디버그를 시작합니다');
-    return dbgStart(path, R);
+    return dbgStart(path, R, opt);
   }
   if (v.need) {
     if (confirm('파이썬 디버거 debugpy(MIT·무료)가 이 PC 에 없습니다.\n터미널에서 「pip install --user debugpy」 로 설치할까요? 끝나면 다시 Shift+F9.')) openT({ root: R.key, cmd: 'install', lang: 'debugpy' });
     return;
   }
   store.set('dbgLast:' + R.path, path);
-  const d = dbg = { R, path, php: !!v.php, port: v.port, seq: 1, pend: {}, state: 'starting', inited: false, threadId: null, frames: [], fi: 0, frameId: null, scopes: [], vars: {}, open: new Set(), log: [] };
+  const d = dbg = { R, path, opt, php: !!v.php, port: v.port, seq: 1, pend: {}, state: 'starting', inited: false, threadId: null, frames: [], fi: 0, frameId: null, scopes: [], vars: {}, open: new Set(), log: [] };
   dbgGone = null; pane('dbg'); drawer('side'); dbgDraw();
-  let t = terms.find(x => x.alive && (x.dbgKey === R.path + '::' + path || (x.title === '🐞 ' + path.split('/').pop() && pnorm(x.cwd).toLowerCase() === pnorm(R.path).toLowerCase())));   // 같은 파일을 디버그하던 터미널이 남아 있으면 거기서 다시
-  if (t) { fold(false); showT(t); tsend(t, 'i\x03'); setTimeout(() => tsend(t, 'i' + v.cmd + '\r'), 300); }
+  const base = path.split('/').pop(), here = x => x.alive && !x.dbgBad && pnorm(x.cwd).toLowerCase() === pnorm(R.path).toLowerCase();
+  let t = terms.find(x => here(x) && (x.dbgKey === R.path + '::' + path || x.title === '🐞 ' + base))   // 같은 파일을 디버그하던 터미널이 남아 있으면 거기서 다시
+    || terms.find(x => here(x) && x.dbgFree);                                   // 12-23 없으면 디버그가 끝나고 손대지 않은 터미널 — 파일마다 새로 열면 8개 한도에 걸려 디버그가 안 됐다
+  if (t && t.dbgKey !== R.path + '::' + path) {
+    t.dbgKey = R.path + '::' + path;
+    if (/^🐞 /.test(t.title) && t.title !== '🐞 ' + base) post('/api/ide/term', { act: 'rename', id: t.id, title: '🐞 ' + base }).then(r => { t.title = r.title; drawTTabs(); }, () => {});
+  }
+  if (t) { fold(false); showT(t); tsend(t, 'i\x03'); tcmd(t, v.cmd); }
   else {
     t = await openT({ root: R.key, cmd: 'run', title: '🐞 ' + path.split('/').pop() });
     if (!t) { dbg = null; dbgDraw(); return; }
-    t.dbgKey = R.path + '::' + path; t.pending = v.cmd;
-    if (t.ws && t.ws.readyState === 1) { tsend(t, 'i' + t.pending + '\r'); t.pending = null; }
+    t.dbgKey = R.path + '::' + path; tcmd(t, v.cmd);
   }
-  d.term = t;
+  d.term = t; d.t0 = Date.now(); t.dbgFree = false;
   dbgConnect(d, '/ws/dap?port=' + d.port);
 }
 function dbgConnect(d, q) {
@@ -3626,7 +3737,7 @@ async function phpWebToggle(quiet) {
 async function phpWebPoll() {
   clearTimeout(phpWeb.t); if (!phpWeb.on) return;
   const sig = JSON.stringify([bps, $('#dbExc').value, phpMaps()]);
-  if (sig !== phpWeb.sig) { phpWeb.sig = sig; post('/api/ide/phpweb', { maps: phpMaps(), bps: bps.map(b => ({ path: rootAbs(b.rootPath, b.path), line: b.line, cond: b.cond || '' })), exc: excFilters() }).catch(() => { phpWeb.sig = ''; }); }
+  if (sig !== phpWeb.sig) { phpWeb.sig = sig; post('/api/ide/phpweb', { maps: phpMaps(), bps: bps.filter(b => !b.off).map(b => ({ path: rootAbs(b.rootPath, b.path), line: b.line, cond: b.cond || '', hit: b.hit || '', log: b.log || '' })), exc: excFilters() }).catch(() => { phpWeb.sig = ''; }); }
   try { phpWeb.info = await get('/api/ide/phpweb'); } catch (e) { phpWeb.info = null; }
   if (phpWeb.info && !phpWeb.info.on) { phpWeb.sig = ''; await phpWebToggle(true); return; }   // 메신저가 다시 떴다 — 다시 연다
   const p = phpWeb.info && phpWeb.info.parked[0];
@@ -3641,6 +3752,7 @@ function phpWebDraw() {
   if (!phpWeb.on || !i) { phpMapDraw(); return; }
   box.append('포트 ' + i.port + (i.moved ? '(9003 은 다른 프로그램이 씀)' : '') + ' · 지금까지 요청 ' + i.seen + ' · 중단점 ' + i.bps + (i.parked.length ? ' · 멈춘 요청 ' + i.parked.length + (dbg ? '(지금 디버그가 끝나면 넘겨받음)' : '') : ''));
   if (phpWeb.serve) { const a = el('a', '', ' · ' + phpWeb.serve); a.href = phpWeb.serve; a.target = '_blank'; box.append(a); }
+  for (const s of (i.logs || []).slice(-8)) box.append(el('div', '', '⌁ ' + s));      // 로그 중단점이 적은 것
   phpMapDraw();
 }
 // Ⓘ7 경로 맞추기 — 도커·원격 웹 서버의 경로(/var/www/html) ↔ 이 PC 폴더. PhpStorm 의 Path mappings
@@ -3708,7 +3820,7 @@ async function phpServe() {
   let v; try { v = await post('/api/ide/phpweb', { serve: root.key, http_port: port }); } catch (e) { alert(e.message); return; }
   const n = await phpNeed(v); if (n === null) return; if (n) return phpServe();
   const t = await openT({ root: root.key, cmd: 'run', title: '🌐 php -S :' + port }); if (!t) return;
-  t.pending = v.cmd; if (t.ws && t.ws.readyState === 1) { tsend(t, 'i' + t.pending + '\r'); t.pending = null; }
+  tcmd(t, v.cmd);
   phpWeb.serve = 'http://127.0.0.1:' + port + '/'; phpWebDraw();
   toast('내장 웹 서버 — ' + phpWeb.serve + ' 을 브라우저로 여세요. 중단점에 걸리면 여기로 옵니다');
 }
@@ -3747,6 +3859,7 @@ async function dbgOn(d, m) {
     d.state = 'stopped'; d.threadId = b.threadId || d.threadId;
     d.reason = ({ breakpoint: '중단점', step: '한 걸음', exception: '예외', pause: '잠깐 멈춤', entry: '시작', 'function breakpoint': '함수 중단점' })[b.reason] || b.reason || '';
     if (b.text || b.description) d.reason += ' — ' + (b.text || b.description);
+    dbgTmpOff();
     await dbgStack();
   } else if (m.event === 'continued') {
     d.state = 'running'; dbgLineClear(); dbgDraw();
@@ -3763,15 +3876,15 @@ async function dbgOn(d, m) {
 async function dbgExc() { const v = $('#dbExc').value; await dbgReq('setExceptionBreakpoints', { filters: v === 'none' ? [] : v === 'raised' ? ['raised', 'uncaught'] : ['uncaught'] }); }
 async function dbgSendBps(rootPath, path) {
   const d = dbg; if (!d || !d.inited) return;
-  const mine = bps.filter(b => b.rootPath === rootPath && b.path === path);
+  const one = dbgTmp && dbgTmp.rootPath === rootPath && dbgTmp.path === path ? [dbgTmp] : [], mine = bps.filter(b => b.rootPath === rootPath && b.path === path && !b.off && !(one[0] && one[0].line === b.line)).concat(one);
   try {
-    const r = await dbgReq('setBreakpoints', { source: { path: rootAbs(rootPath, path), name: path.split('/').pop() }, breakpoints: mine.map(b => Object.assign({ line: b.line }, b.cond ? { condition: b.cond } : {})), lines: mine.map(b => b.line) });
+    const r = await dbgReq('setBreakpoints', { source: { path: rootAbs(rootPath, path), name: path.split('/').pop() }, breakpoints: mine.map(b => Object.assign({ line: b.line }, b.cond ? { condition: b.cond } : {}, b.hit ? { hitCondition: '>=' + b.hit } : {}, b.log ? { logMessage: b.log } : {})), lines: mine.map(b => b.line) });
     (r.breakpoints || []).forEach((x, i) => { if (mine[i]) mine[i].bad = x.verified === false; });
     const f = files[fid(rootPath, path)]; if (f) bpPaint(f);
   } catch (e) { dbgLog('중단점: ' + e.message, 'err'); }
 }
 async function dbgSendBpsAll() {
-  const seen = new Set(); for (const b of bps) { const k = b.rootPath + '\n' + b.path; if (!seen.has(k)) { seen.add(k); await dbgSendBps(b.rootPath, b.path); } }
+  const seen = new Set(); for (const b of dbgTmp ? bps.concat(dbgTmp) : bps) { const k = b.rootPath + '\n' + b.path; if (!seen.has(k)) { seen.add(k); await dbgSendBps(b.rootPath, b.path); } }
 }
 async function dbgStack() {
   const d = dbg; if (!d) return;
@@ -3841,7 +3954,8 @@ async function dbgStop() {
 }
 function dbgEnd(msg) {
   const d = dbg; if (!d) return;
-  dbgLineClear(); dbg = null; d.state = 'ended'; dbgGone = d;
+  if (d.term) { if (d.state === 'starting' && Date.now() - d.t0 > 8000) d.term.dbgBad = true; else d.term.dbgFree = true; }   // 8초 넘게 못 뜬 터미널은 멈춘 것일 수 있다 — 다음 디버그는 새 터미널에서
+  dbgLineClear(); dbg = null; dbgTmp = null; d.state = 'ended'; dbgGone = d;
   for (const k of Object.keys(d.pend)) d.pend[k].bad(new Error('디버그가 끝났습니다'));
   try { d.ws && d.ws.close(); } catch (e) {}
   for (const f of Object.values(files)) if (f.model && bpOf(f).some(b => b.bad)) { bpOf(f).forEach(b => { b.bad = false; }); bpPaint(f); }
@@ -3867,7 +3981,8 @@ function dbgDraw() {
   $('#dbGo').textContent = live ? '▶ 계속' : '▶ 디버그';
   $('#dbGo').title = live ? '계속 — F9 · F5' : '지금 .py·.php 파일(없으면 마지막) 디버그 — Shift+F9 · F5';
   for (const [id, on] of [['#dbOver', st === 'stopped'], ['#dbIn', st === 'stopped'], ['#dbOut', st === 'stopped'], ['#dbPause', st === 'running'], ['#dbStop', live]]) $(id).disabled = !on;
-  $('#dbGo').disabled = live && st !== 'stopped';
+  $('#dbGo').disabled = live && st !== 'stopped'; $('#dbRe').disabled = !live || !!(dbg && dbg.web); $('#dbTo').disabled = live && st !== 'stopped';
+  const w0 = dbgWhat(), ar = w0 && w0.R ? store.get(dbgArgKey(w0.R, w0.path), '') : ''; $('#dbArg').textContent = ar ? '인자: ' + (ar.length > 16 ? ar.slice(0, 16) + '…' : ar) : '인자';
   const fr = dbg && dbg.frames[dbg.fi];
   $('#dbState').textContent = !d ? '디버그 안 함 — .py·.php 파일에서 Shift+F9 · F5. 줄 번호 옆을 누르면 중단점'
     : st === 'starting' ? '프로그램이 뜨는 중 … (' + d.path + ')' : st === 'running' ? '도는 중 — ' + d.path
@@ -3913,27 +4028,31 @@ function dbgDraw() {
       box.append(r);
     });
   }
-  sec('중단점 ' + bps.length);
+  sec('중단점 ' + bps.length + (bps.some(b => b.off) ? ' · 꺼 둠 ' + bps.filter(b => b.off).length : ''));
   if (!bps.length) box.append(el('div', 'more', '줄 번호 옆(왼쪽 빈칸)을 누르거나 Ctrl+F8 · F9'));
   for (const b of bps) {
     const r = el('div', 'node'), x = el('button', 'ib xs', '×');
-    r.append(el('span', 'bp-mini' + (b.cond ? ' cond' : '')), el('span', 'nm', b.path.split('/').pop() + ':' + b.line), el('span', 'g', b.cond ? 'if ' + b.cond : b.text || ''), x);
-    r.title = b.rootPath + ' · ' + b.path + ':' + b.line + (b.cond ? '\n조건: ' + b.cond : '');
+    const ck = el('input'); ck.type = 'checkbox'; ck.checked = !b.off; ck.title = '잠깐 끄기·켜기'; ck.setAttribute('aria-label', ck.title + ' ' + b.path + ':' + b.line); ck.onclick = e => { e.stopPropagation(); bpSet(b, { off: !ck.checked }); };
+    r.append(ck, el('span', 'bp-mini' + bpCls(b)), el('span', 'nm', b.path.split('/').pop() + ':' + b.line), el('span', 'g', bpSay(Object.assign({}, b, { off: 0 })).replace(/ — $/, '') || b.text || ''), x);
+    r.oncontextmenu = e => { e.preventDefault(); bpMenu(bpFile(b) || { rootPath: b.rootPath, path: b.path, model: null }, b.line, e.clientX, e.clientY); };
+    r.title = b.rootPath + ' · ' + b.path + ':' + b.line + '\n' + bpSay(b) + '오른쪽 클릭 → 조건 · 횟수 · 로그';
     r.onclick = () => { const R = roots.find(z => z.path === b.rootPath); if (R) openFile(b.path, false, b.line, R); };
     x.onclick = e => { e.stopPropagation(); const f = files[fid(b.rootPath, b.path)]; bps.splice(bps.indexOf(b), 1); store.set('bp', bps); if (f) bpPaint(f); dbgSendBps(b.rootPath, b.path); dbgDraw(); };
     box.append(r);
   }
-  if (bps.length) { const all = el('button', 'ib', '모두 빼기'); all.onclick = () => { const ks = new Set(bps.map(b => b.rootPath + '\n' + b.path)); bps = []; store.set('bp', bps); for (const k of ks) { const [rp, p] = k.split('\n'); const f = files[fid(rp, p)]; if (f) bpPaint(f); dbgSendBps(rp, p); } dbgDraw(); }; const w = el('div', 'frow'); w.append(all); box.append(w); }
+  if (bps.length) { const all = el('button', 'ib', '모두 빼기'); all.onclick = () => { const ks = new Set(bps.map(b => b.rootPath + '\n' + b.path)); bps = []; store.set('bp', bps); for (const k of ks) { const [rp, p] = k.split('\n'); const f = files[fid(rp, p)]; if (f) bpPaint(f); dbgSendBps(rp, p); } dbgDraw(); }; const w = el('div', 'frow'), some = bps.some(b => !b.off), tg = el('button', 'ib', some ? '모두 끄기' : '모두 켜기'); tg.title = '빼지 않고 안 멈추게만'; tg.onclick = () => { for (const b of bps.slice()) bpSet(b, { off: some }); }; w.append(tg, all); box.append(w); }
   dbgLogDraw();
 }
 $('#dbGo').onclick = () => dbg ? dbgStep('continue') : dbgStart();
 $('#dbOver').onclick = () => dbgStep('next'); $('#dbIn').onclick = () => dbgStep('stepIn'); $('#dbOut').onclick = () => dbgStep('stepOut');
 $('#dbPause').onclick = () => dbgStep('pause'); $('#dbStop').onclick = () => dbgStop();
+$('#dbRe').onclick = () => dbgRestart(); $('#dbTo').onclick = () => dbgRunTo(); $('#dbArg').onclick = () => dbgArgs();
 $('#dbExc').value = store.get('dbgExc', 'uncaught');
 $('#dbExc').onchange = () => { store.set('dbgExc', $('#dbExc').value); if (dbg && dbg.inited) dbgExc().catch(e => toast(e.message)); };
 $('#dbEval').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); dbgEval(e.target.value, e.ctrlKey || e.metaKey); if (e.ctrlKey || e.metaKey) e.target.value = ''; } };
 /* 키 — 디버그 안 할 때: Shift+F9·F5 시작, F9·Ctrl+F8 중단점. 디버그 중: F9·F5 계속, F8·F10 다음 줄, F7·F11 들어가기, Shift+F8·Shift+F11 나오기, Ctrl+F2·Shift+F5 멈추기 */
 window.addEventListener('keydown', e => {
+  if (e.key === 'F9' && e.altKey && !e.shiftKey && !e.ctrlKey && $('#qo').hidden && !(e.target.closest && e.target.closest('.xterm'))) { e.preventDefault(); e.stopPropagation(); dbgRunTo(); return; }
   if (!/^F\d+$/.test(e.key) || e.altKey || !$('#qo').hidden || (e.target.closest && e.target.closest('.xterm'))) return;
   const k = e.key, S = e.shiftKey, C = e.ctrlKey || e.metaKey;
   let fn = null;
@@ -3941,7 +4060,9 @@ window.addEventListener('keydown', e => {
     if ((k === 'F9' && S && !C) || (k === 'F5' && !S && !C)) fn = () => dbgStart();
     else if ((k === 'F9' && !S && !C) || (k === 'F8' && C && !S)) fn = () => bpToggle();
   } else {
-    if ((k === 'F9' || k === 'F5') && !S && !C) fn = () => dbgStep('continue');
+    if (k === 'F5' && S && C) fn = () => dbgRestart();
+    else if (k === 'F10' && C && !S) fn = () => dbgRunTo();
+    else if ((k === 'F9' || k === 'F5') && !S && !C) fn = () => dbgStep('continue');
     else if ((k === 'F8' || k === 'F10') && !S && !C) fn = () => dbgStep('next');
     else if ((k === 'F7' || k === 'F11') && !S && !C) fn = () => dbgStep('stepIn');
     else if ((k === 'F8' || k === 'F11') && S && !C) fn = () => dbgStep('stepOut');
@@ -3955,15 +4076,15 @@ function dbgSetup() {
   editor.onMouseDown(e => {
     const T = monaco.editor.MouseTargetType;
     if (!cur || cur.kind !== 'file' || !e.target.position || (e.target.type !== T.GUTTER_GLYPH_MARGIN && e.target.type !== T.GUTTER_LINE_DECORATIONS)) return;
-    if (e.event.rightButton) { bpCond(files[cur.id], e.target.position.lineNumber); return; }
+    if (e.event.rightButton) { const f = files[cur.id], l = e.target.position.lineNumber, x = e.event.browserEvent.clientX, y = e.event.browserEvent.clientY; setTimeout(() => bpMenu(f, l, x, y), 0); return; }
     if (e.event.leftButton) bpToggle(files[cur.id], e.target.position.lineNumber);
   });
-  monaco.languages.registerHoverProvider('python', { async provideHover(m, pos) {           // 멈춘 동안 낱말 위에 마우스 → 값
+  for (const lang of ['python', 'php']) monaco.languages.registerHoverProvider(lang, { async provideHover(m, pos) {           // 멈춘 동안 낱말 위에 마우스 → 값(12-23 PHP 도 — $a · $a->b · $a['k'])
     const d = dbg; if (!d || d.state !== 'stopped' || !d.frameId) return null;
     const s = m.getLineContent(pos.lineNumber); let hit = null;
-    for (const x of s.matchAll(/[A-Za-z_][\w]*(?:\.[A-Za-z_][\w]*)*/g)) if (pos.column >= x.index + 1 && pos.column <= x.index + x[0].length + 1) hit = x;
+    for (const x of s.matchAll(lang === 'php' ? /\$\w+(?:->\w+(?!\w*\()|\[(?:'[^']*'|"[^"$]*"|\d+)\])*/g : /[A-Za-z_][\w]*(?:\.[A-Za-z_][\w]*)*/g)) if (pos.column >= x.index + 1 && pos.column <= x.index + x[0].length + 1) hit = x;
     if (!hit || /^(def|class|return|if|else|elif|for|while|in|not|and|or|import|from|as|with|try|except|finally|raise|pass|None|True|False|lambda|yield|is)$/.test(hit[0])) return null;
-    const upto = hit[0].slice(0, hit[0].indexOf('.', pos.column - 1 - hit.index) < 0 ? undefined : hit[0].indexOf('.', pos.column - 1 - hit.index));
+    const cut = lang === 'php' ? hit[0].slice(pos.column - 1 - hit.index + 1).search(/->|\[/) : hit[0].slice(pos.column - 1 - hit.index).indexOf('.'), upto = cut < 0 ? hit[0] : hit[0].slice(0, pos.column - 1 - hit.index + (lang === 'php' ? 1 : 0) + cut);
     try {
       const r = await dbgReq('evaluate', { expression: upto, frameId: d.frameId, context: 'hover' });
       return { range: new monaco.Range(pos.lineNumber, hit.index + 1, pos.lineNumber, hit.index + 1 + upto.length), contents: [{ value: '**' + upto + '**' + (r.type ? ' · ' + r.type : '') }, { value: '```\n' + String(r.result).slice(0, 3000).replace(/```/g, 'ʼʼʼ') + '\n```' }] };
@@ -5145,6 +5266,17 @@ function fold(on) {
   if (!on) { if (curT) { fitT(curT); curT.x.focus(); } }
 }
 function fitT(t) { if (!t || $('#term').classList.contains('fold') || t.box.hidden) return; try { t.fit.fit(); } catch (e) {} }
+function tcmd(t, c) {                                    // 터미널에 명령 넣기 — 셸이 프롬프트를 내고 잠잠해진 뒤에. 뜨는 중이거나 앞 프로그램이 닫히는 중에 넣으면 글자를 삼킨다(바쁜 PC 에서 디버그가 가끔 안 뜨던 까닭)
+  const t0 = Date.now();
+  const prompt = () => { const b = t.x.buffer.active, l = b.getLine(b.baseY + b.cursorY); return /[>$#%❯➜λ»]\s*$/.test(l ? l.translateToString(true) : ''); };
+  const go = () => {
+    if (t.gone || !t.alive) return;
+    const past = Date.now() - t0, quiet = Date.now() - Math.max(t.outAt || Date.now(), t0);
+    if (t.ws && t.ws.readyState === 1 && ((quiet > 300 && prompt()) || quiet > 2500 || past > 6000)) return tsend(t, 'i' + c + '\r');   // 프롬프트를 못 알아보면(꾸민 셸) 2.5초 잠잠할 때
+    if (past < 20000) setTimeout(go, 100);
+  };
+  go();
+}
 function tsend(t, s) { if (t.ws && t.ws.readyState === 1) t.ws.send(s); }
 /* ⓑ claude 상태 — 터미널로 띄운 claude 의 훅이 서버 파일에 적은 것(일하는 중·답 기다림·끝) */
 const CL_TEXT = { starting: '켜는 중', idle: '기다리는 중', working: '일하는 중', waiting: '답 기다림', plan: '계획 검토', done: '끝남', exited: '닫힘' };
@@ -5193,7 +5325,7 @@ function makeTerm(info) {
     if (k === '`') return false;
     return true;
   });
-  x.onData(d => { if (t.replay && /^(\x1b\[[?>][\d;]*c)+$/.test(d)) return; tsend(t, 'i' + d); });   // 다시 붙을 때 지난 출력의 「단말 속성 물음」에 xterm 이 답한 것([?1;2c)이 셸 입력으로 새지 않게
+  x.onData(d => { t.dbgFree = false; if (t.replay && /^(\x1b\[[?>][\d;]*c)+$/.test(d)) return; tsend(t, 'i' + d); });   // 다시 붙을 때 지난 출력의 「단말 속성 물음」에 xterm 이 답한 것([?1;2c)이 셸 입력으로 새지 않게
   x.onResize(s => tsend(t, 'r' + JSON.stringify({ cols: s.cols, rows: s.rows })));
   terms.push(t); termLinks(t); connect(t);
   return t;
@@ -5202,11 +5334,10 @@ function connect(t) {
   let ws; try { ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws/term?id=' + encodeURIComponent(t.id), ['dnc.' + tok]); }
   catch (e) { toast('터미널에 붙지 못했습니다'); return; }
   t.ws = ws;
-  ws.onopen = () => { t.tries = 0; t.x.reset(); t.replay = true; clearTimeout(t.rpT); t.rpT = setTimeout(() => { t.replay = false; }, 1500); fitT(t); tsend(t, 'r' + JSON.stringify({ cols: t.x.cols, rows: t.x.rows }));
-    if (t.pending) { const c = t.pending; t.pending = null; setTimeout(() => tsend(t, 'i' + c + '\r'), 500); } };   // Ⓘ3 실행 구성 — 셸이 뜨면 명령을 넣는다
+  ws.onopen = () => { t.tries = 0; t.x.reset(); t.replay = true; clearTimeout(t.rpT); t.rpT = setTimeout(() => { t.replay = false; }, 1500); fitT(t); tsend(t, 'r' + JSON.stringify({ cols: t.x.cols, rows: t.x.rows })); };
   ws.onmessage = e => {
     const s = typeof e.data === 'string' ? e.data : '';
-    if (s[0] === 'o') t.x.write(s.slice(1));
+    if (s[0] === 'o') { t.x.write(s.slice(1)); t.outAt = Date.now(); }
     else if (s[0] === 'x') { t.alive = false; drawTTabs(); }
   };
   ws.onclose = async () => {
@@ -5339,9 +5470,14 @@ function drawActs() {
   const last = store.get('runLast:' + root.path, null);
   add('▶ ' + (last ? last.name : '실행'), (last ? last.cmd + ' — Shift+F10 다시, ' : '') + 'Alt+Shift+F10 고르기·만들기 · Ctrl+Shift+F10 지금 파일', () => last ? runCfg(last) : quickOpen('run'));
   if (!g.git) return;
+  if (g.busy || g.conflicts) {
+    if (g.conflicts) add('⚠ 충돌 ' + g.conflicts + ' 풀기', '충돌 파일을 3단 병합으로 엽니다', () => mergeList(), 'warn');
+    if (g.busy) { add(g.busy.name + ' 이어 하기', g.conflicts ? '충돌을 다 풀면 됩니다' : g.busy.kind === 'merge' ? '합친 것을 커밋하면 끝납니다' : '다음 커밋으로 넘어갑니다', () => mergeGo()); add('그만두기', '하기 전으로 되돌립니다', () => mergeAbort(), 'warn'); }
+  }
   add('⎇ ' + g.branch, '브랜치 바꾸기·새로 만들기 (Ctrl+Shift+`)', () => quickOpen('branch'));
   add('로그', 'git 로그 — 그래프·커밋마다 바뀐 파일 (Alt+9)', () => openLog());
   add('커밋' + (g.dirty ? ' ' + g.dirty : ''), '커밋할 파일·덩어리를 골라 커밋 — 줄 수를 보고 메시지를 적습니다. 훅은 그대로 돕니다', doCommit);
+  if (g.upstream && !g.busy) add('받기' + (g.behind ? ' ↓' + g.behind : ''), g.upstream + ' 의 새 커밋을 받아 합칩니다(git pull)', () => gitPull());
   add('올리기' + (g.ahead ? ' ↑' + g.ahead : ''), (g.upstream ? g.upstream : 'origin/' + g.branch + '(처음 올림)') + ' 로 push — 확인 창을 거칩니다', doPush);
   if (root.kind === 'task' || root.kind === 'worktree') {
     add('합치기', '이 작업의 변경을 커밋하고 원래 폴더의 지금 브랜치에 --no-ff 로 합친 뒤 작업 공간을 지웁니다', () => doWt('merge'));
