@@ -5222,15 +5222,15 @@ function drawInfo() {
       bits.push('⎇ ' + g.branch);
       if (g.wt && g.wt.exists) bits.push('합칠 커밋 ' + (g.wt.ahead || 0));
       if (g.dirty) bits.push('바뀜 ' + g.dirty);
-      if (g.ahead) bits.push('<span class="up">↑' + g.ahead + '</span>');
+      if (g.ahead) bits.push(el('span', 'up', '↑' + g.ahead));
       if (g.behind) bits.push('↓' + g.behind);
     } else if (g.error) { bits.push('접속 안 됨'); box.title = g.error; } else if (g.git === false) bits.push('git 아님');
     const here = (typeof terms !== 'undefined' ? terms : []).filter(t => t.alive && under(t.cwd, r.path)), n = here.length;
     const wait = here.filter(t => t.claude && t.claude.state === 'waiting').length, work = here.filter(t => t.claude && t.claude.state === 'working').length;
-    if (wait) bits.push('<span class="wait">답 기다림 ' + wait + '</span>');
-    if (work) bits.push('<span class="run">claude 일하는 중' + (work > 1 ? ' ' + work : '') + '</span>');
-    if (n && !wait && !work) bits.push('<span class="run">터미널 ' + n + '</span>');
-    box.innerHTML = bits.map(x => x.replace(/&(?!amp;)/g, '&amp;')).join(' · ');
+    if (wait) bits.push(el('span', 'wait', '답 기다림 ' + wait));
+    if (work) bits.push(el('span', 'run', 'claude 일하는 중' + (work > 1 ? ' ' + work : '')));
+    if (n && !wait && !work) bits.push(el('span', 'run', '터미널 ' + n));
+    box.replaceChildren(...bits.flatMap((x, i) => i ? [' · ', x] : [x]));     // 브랜치 이름은 남이 지은 글일 수 있다 — 글자로만 넣는다
   }
 }
 function drawActs() {

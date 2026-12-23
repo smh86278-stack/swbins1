@@ -62,7 +62,14 @@ class MockTest(unittest.TestCase):
             self.assertEqual(call(b + "/boom", "DELETE")[0], 500)
             self.assertEqual(call(b + "/off")[0], 404)
             self.assertEqual(call(b + "/x", "OPTIONS")[0], 204)
+            seen, rep = [], m._reply                                    # 12-23 답을 보낼 땐 이미 기록돼 있다
+            m._reply = lambda *k: (seen.append(len(m.log_after(0)["items"])), rep(*k))
+            for path in ("/users/7", "/none"):
+                call(b + path)
+            m._reply = rep
+            self.assertEqual(seen, [7, 8])
             items = m.log_after(0)["items"]
+            del items[6:]
             self.assertEqual([x["kind"] for x in items], ["req", "req", "miss", "fail", "miss", "cors"])
             self.assertEqual(m.log_after(items[-2]["seq"])["items"][0]["kind"], "cors")
             # 넘겨주기 — 다른 Mock 을 진짜 서버 삼아

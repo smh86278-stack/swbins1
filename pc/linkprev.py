@@ -103,8 +103,10 @@ def fetch(url):
                 img = _meta(doc, "og:image", "og:image:url", "twitter:image")
                 if img:
                     img = urljoin(final, img)
-                    if urlparse(img).scheme in ("http", "https"):
-                        out["image"] = img[:1000]
+                    try:
+                        out["image"] = check_url(img)[:1000]      # 화면이 저절로 부르는 주소라 회사 안·이 PC 주소면 버린다
+                    except ValueError:
+                        pass
             elif ctype.lower().startswith("image/"):
                 out["image"] = final
     except (urllib.error.URLError, OSError, ValueError) as e:

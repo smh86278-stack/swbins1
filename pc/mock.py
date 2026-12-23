@@ -68,6 +68,14 @@ def clean_conf(c):
     return {"port": port, "proxy": proxy, "cors": c.get("cors", True) is not False, "rules": rules}
 
 
+def local_origin(origin):
+    """내 PC 에서 도는 화면(localhost · 127.0.0.1 · *.localhost · *.test)이 부른 것인가. Origin 이 없으면(curl·앱) True."""
+    if not origin:
+        return True
+    host = (urllib.parse.urlsplit(origin).hostname or "").lower()
+    return host in ("localhost", "127.0.0.1", "::1") or host.endswith((".localhost", ".test"))
+
+
 # ── 경로 맞추기 — /users/:id · /files/* (나머지 전부) · * (아무 경로) ──
 def match_path(pat, path):
     if pat in ("*", "/*"):
@@ -282,6 +290,7 @@ class Mock:
             return {"items": [x for x in self.reqs if x["seq"] > after], "seq": self.seq}
 
     def _rec(self, item):
+        """기록은 답을 보내기 전에 — 답을 받자마자 봐도 있고, 상대가 받다 끊어도 남는다(12-23)."""
         with self.lock:
             self.seq += 1
             item["seq"] = self.seq
@@ -335,18 +344,26 @@ class Mock:
                 if not any(k.lower() == "content-type" for k, _ in out_h):
                     out_h.append(("Content-Type", "application/json; charset=utf-8" if out.strip()[:1] in ("{", "[")
                                   else "text/plain; charset=utf-8"))
-            self._reply(h, status, out_h + cors, out.encode("utf-8"))
             rec.update(status=status, resp=out[:KEEP], resp_headers=out_h, ms=int((time.time() - t0) * 1000))
             self._rec(rec)
+            self._reply(h, status, out_h + cors, out.encode("utf-8"))
             wh = rule.get("webhook") or {}
             if wh.get("url") and rec["kind"] != "fail":
                 threading.Thread(target=self._webhook, args=(wh, ctx, rec.get("rule_name")), daemon=True).start()
             return
 
+        # 넘겨줄 곳은 사내·개발 서버일 수 있다 — 열어 둔 아무 웹사이트가 이 PC 를 거쳐 그 응답을 읽지 못하게
+        if conf["proxy"] and not local_origin(h.headers.get("Origin")):
+            out = json.dumps({"error": "다른 웹사이트에서 온 요청은 진짜 서버로 넘기지 않습니다"}, ensure_ascii=False)
+            rec.update(status=403, resp=out, kind="miss", ms=0)
+            self._rec(rec)
+            self._reply(h, 403, [("Content-Type", "application/json; charset=utf-8")], out.encode("utf-8"))
+            return
+
         if method == "OPTIONS" and conf["cors"]:                   # 브라우저 사전 요청은 그냥 통과
-            self._reply(h, 204, cors, b"")
             rec.update(status=204, resp="", kind="cors", ms=0)
             self._rec(rec)
+            self._reply(h, 204, cors, b"")
             return
 
         if conf["proxy"]:                                          # 맞는 규칙 없음 → 진짜 서버로
@@ -363,16 +380,16 @@ class Mock:
                 status, rh, data = 502, [("Content-Type", "text/plain; charset=utf-8")], ("Mock 넘겨주기 실패 — %s" % e).encode("utf-8")
             drop = {"transfer-encoding", "connection", "content-length", "content-encoding"}
             rh = [(k, v) for k, v in rh if k.lower() not in drop]
-            self._reply(h, status, rh + [x for x in cors if x[0].lower() not in {k.lower() for k, _ in rh}], data)
             rec.update(status=status, resp=data[:KEEP].decode("utf-8", "replace"), resp_headers=rh, kind="proxy",
                        ms=int((time.time() - t0) * 1000))
             self._rec(rec)
+            self._reply(h, status, rh + [x for x in cors if x[0].lower() not in {k.lower() for k, _ in rh}], data)
             return
 
         out = json.dumps({"error": "Mock 에 맞는 규칙이 없습니다", "method": method, "path": path}, ensure_ascii=False)
-        self._reply(h, 404, [("Content-Type", "application/json; charset=utf-8")] + cors, out.encode("utf-8"))
         rec.update(status=404, resp=out, kind="miss", ms=int((time.time() - t0) * 1000))
         self._rec(rec)
+        self._reply(h, 404, [("Content-Type", "application/json; charset=utf-8")] + cors, out.encode("utf-8"))
 
     # ── 12-15 웹훅 수신기 ──
     def _item(self, seq):
