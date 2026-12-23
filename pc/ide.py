@@ -344,6 +344,34 @@ class Conflict(ValueError):
 BACKUP_KEEP = 300
 
 
+def free_name(rel, taken):
+    """이미 있으면 이름-1.확장자, 이름-2.확장자 … (응답 저장 「>> 파일」)"""
+    stem, ext = os.path.splitext(rel)
+    return next((x for x in [rel] + ["%s-%d%s" % (stem, i, ext) for i in range(1, 1000)] if not taken(x)), None)
+
+
+def save_bytes(root_path, rel, raw, over=False):
+    """바이트 그대로 저장(없는 폴더는 만든다). over 가 아니면 있는 파일을 덮지 않고 번호를 붙인다. {path, size}"""
+    rel = str(rel or "").replace("\\", "/").strip("/")
+    if not over:
+        rel = free_name(rel, lambda x: os.path.lexists(resolve(root_path, x)))
+        if not rel:
+            raise ValueError("같은 이름의 파일이 너무 많습니다")
+    full = resolve(root_path, rel)
+    if os.path.isdir(full):
+        raise ValueError("폴더가 있는 자리입니다: %s" % rel)
+    os.makedirs(os.path.dirname(full), exist_ok=True)
+    if not over:
+        with open(full, "xb") as f:
+            f.write(raw)
+    else:
+        tmp = full + ".dnc-save"
+        with open(tmp, "wb") as f:
+            f.write(raw)
+        os.replace(tmp, full)
+    return {"path": rel, "size": len(raw)}
+
+
 def write_file(root_path, rel, text, base_mtime_ns, encoding="utf-8", bom=False, eol="lf", backup_dir="", force=False):
     """저장 — 읽을 때 받은 mtime_ns 와 지금이 다르면 Conflict(force 면 덮어씀). 덮기 전 원래 바이트를 backup_dir 에 남긴다.
     인코딩·BOM·줄바꿈은 읽을 때 것을 그대로 지킨다(CP949 PHP 를 UTF-8 로 바꿔 버리지 않게). 새 파일 만들기는 아직 안 한다."""

@@ -302,7 +302,7 @@ class Tokens:
 # 쿠키 이어 가기 · 넘겨주기(307·308 은 그대로, 다른 서버면 인증 빼기) · 한글 주소 · 압축 풀기 · 글자표 알아내기 · 파일 올리기
 
 HTTP_MAX = 2 * 1024 * 1024                    # 응답은 여기까지만 보여 준다
-UPLOAD_MAX = 100 * 1024 * 1024
+UPLOAD_MAX = SAVE_MAX = 100 * 1024 * 1024      # 올릴 파일 · 「>> 파일」 로 받아 둘 응답
 TIMEOUT, TIMEOUT_MAX = 60, 600                # 초 — 요청 위에 「# @timeout 120」
 JARS, JARS_LOCK = {}, threading.Lock()        # 작업 폴더 → 쿠키(메모리에만, 메신저를 다시 켜면 비움)
 
@@ -361,11 +361,51 @@ class _Redirect(urllib.request.HTTPRedirectHandler):
     http_error_308 = urllib.request.HTTPRedirectHandler.http_error_302      # 파이썬 3.10 에는 308 이 없다
 
 
-def _inflate(raw, enc):
-    """gzip·deflate 풀기 — HTTP_MAX+1 까지만(작은 응답이 크게 부푸는 것 막기). 못 풀면 그대로."""
+class Many(str):
+    """같은 이름의 머리말 여러 줄 — urllib 는 이름마다 값 하나뿐이라, 값 하나처럼 넘기고 보낼 때 줄마다 나눈다."""
+    vals = ()
+
+
+def _many(cls):
+    class Conn(cls):
+        def putheader(self, header, *values):
+            for v in getattr(values[0], "vals", None) or values[:1]:
+                if isinstance(v, str) and not v.isascii():
+                    v = v.encode("utf-8")                                   # 한글 값 — http.client 는 latin-1 만 받는다
+                super().putheader(header, v)
+    return Conn
+
+
+class _Http(urllib.request.HTTPHandler):
+    def do_open(self, http_class, req, **kw):
+        return super().do_open(_many(http_class), req, **kw)
+
+
+class _Https(urllib.request.HTTPSHandler):
+    def do_open(self, http_class, req, **kw):
+        return super().do_open(_many(http_class), req, **kw)
+
+
+def head_dict(headers):
+    """{이름: 값} 또는 [[이름, 값]…] → {이름: 값 | Many}. 이름은 대소문자를 안 가리고 합친다."""
+    seen = {}
+    for k, v in headers.items() if isinstance(headers, dict) else (h for h in headers or [] if isinstance(h, (list, tuple)) and len(h) == 2):
+        if re.match(r"^[\w-]{1,100}$", str(k), re.A):
+            seen.setdefault(str(k).lower(), [str(k), []])[1].append(str(v)[:8000])
+    hs = {}
+    for name, vals in seen.values():
+        hs[name] = vals[0]
+        if len(vals) > 1:
+            hs[name] = Many(", ".join(vals))
+            hs[name].vals = tuple(vals)
+    return hs
+
+
+def _inflate(raw, enc, most=HTTP_MAX):
+    """gzip·deflate 풀기 — most+1 까지만(작은 응답이 크게 부푸는 것 막기). 못 풀면 그대로."""
     for wb in {"gzip": (31,), "x-gzip": (31,), "deflate": (15, -15)}.get(enc, ()):
         try:
-            return zlib.decompressobj(wb).decompress(raw, HTTP_MAX + 1), True
+            return zlib.decompressobj(wb).decompress(raw, most + 1), True
         except zlib.error:
             pass
     return raw, False
@@ -409,6 +449,12 @@ def build_body(body, parts, path_of, crlf=False):
     for p in parts:
         if p.get("file") is not None:
             full = path_of(str(p["file"]))
+            if isinstance(full, bytes):                                      # 원격(SSH) 폴더 — 이미 읽어 온 것
+                size += len(full)
+                if size > UPLOAD_MAX:
+                    raise ValueError("올릴 파일이 너무 큽니다(100MB 까지)")
+                out.append(full)
+                continue
             if not os.path.isfile(full):
                 raise ValueError("올릴 파일이 없습니다: %s" % p["file"])
             size += os.path.getsize(full)
@@ -422,8 +468,9 @@ def build_body(body, parts, path_of, crlf=False):
     return b"".join(out)
 
 
-def send(method, url, headers=None, body=None, parts=None, path_of=None, timeout=None, cookies=None, follow=True):
-    """요청 하나 — http·https 만, 응답은 2MB 까지. cookies 는 CookieJar(None 이면 쿠키를 이어 가지 않는다)."""
+def send(method, url, headers=None, body=None, parts=None, path_of=None, timeout=None, cookies=None, follow=True, save=None):
+    """요청 하나 — http·https 만, 응답은 2MB 까지. cookies 는 CookieJar(None 이면 쿠키를 이어 가지 않는다).
+    save(bytes) → 저장 결과 — 있으면 응답을 100MB 까지 통째로 받아 넘긴다(결과는 saved, 못 하면 save_err)."""
     method = str(method or "GET").upper()
     if not re.match(r"^[A-Z]{3,10}$", method):
         raise ValueError("메서드가 이상합니다")
@@ -435,7 +482,7 @@ def send(method, url, headers=None, body=None, parts=None, path_of=None, timeout
         timeout = min(max(float(timeout or TIMEOUT), 0.1), TIMEOUT_MAX)
     except ValueError as e:                                                  # UnicodeError 도 ValueError
         raise ValueError("주소나 시간 제한을 읽지 못했습니다: %s" % e)
-    hs = {str(k): str(v)[:8000] for k, v in (headers or {}).items() if re.match(r"^[\w-]{1,100}$", str(k))}
+    hs, most = head_dict(headers), SAVE_MAX if save else HTTP_MAX
     for k in list(hs):
         if k.lower() == "accept-encoding":                                   # br·zstd 는 여기서 못 푼다 — 풀 수 있는 것만 달라고 한다
             ok = [x.strip() for x in hs[k].split(",") if x.split(";")[0].strip().lower() in ("gzip", "x-gzip", "deflate", "identity")]
@@ -443,7 +490,7 @@ def send(method, url, headers=None, body=None, parts=None, path_of=None, timeout
     ct = next((v for k, v in hs.items() if k.lower() == "content-type"), "")
     data = build_body(body, parts, path_of, crlf=ct.lower().startswith("multipart/"))
     red = _Redirect(follow)
-    op = urllib.request.build_opener(red, *([urllib.request.HTTPCookieProcessor(cookies)] if cookies is not None else []))
+    op = urllib.request.build_opener(red, _Http(), _Https(), *([urllib.request.HTTPCookieProcessor(cookies)] if cookies is not None else []))
     t0 = time.time()
     try:
         req = urllib.request.Request(url, data=data, headers=hs, method=method)
@@ -454,7 +501,7 @@ def send(method, url, headers=None, body=None, parts=None, path_of=None, timeout
         with resp:
             code, reason = resp.status if hasattr(resp, "status") and resp.status else resp.code, resp.reason
             rh = list(resp.headers.items()) if resp.headers else []
-            raw = resp.read(HTTP_MAX + 1)
+            raw = resp.read(most + 1)
     except TimeoutError:
         raise ValueError("%g초 안에 답이 없습니다 — 요청 위에 「# @timeout 초」로 늘릴 수 있습니다(%d초까지)" % (timeout, TIMEOUT_MAX))
     except (urllib.error.URLError, OSError, ValueError, http.client.HTTPException) as e:
@@ -465,9 +512,18 @@ def send(method, url, headers=None, body=None, parts=None, path_of=None, timeout
     ms = int((time.time() - t0) * 1000)
     size, cut = len(raw), len(raw) > HTTP_MAX
     head = lambda n: next((v for k, v in rh if k.lower() == n), "")         # noqa: E731
-    raw, _ = _inflate(raw, head("content-encoding").strip().lower())
+    whole = size <= most
+    raw, _ = _inflate(raw, head("content-encoding").strip().lower(), most)
     cut = cut or len(raw) > HTTP_MAX
     ctype = head("content-type")
     text, cs, binary = decode_body(raw[:HTTP_MAX], ctype)
-    return {"status": code, "reason": str(reason or ""), "headers": [[k, v] for k, v in rh][:200], "body": text, "ms": ms, "size": size,
+    more = {}
+    if save:
+        try:
+            if not whole or len(raw) > most:
+                raise ValueError("응답이 100MB 를 넘어 저장하지 않았습니다")
+            more["saved"] = save(raw)
+        except (OSError, ValueError) as e:                                   # 요청은 이미 갔다 — 응답은 보여 주고 저장만 안 됐다고 알린다
+            more["save_err"] = "응답을 저장하지 못했습니다: %s" % e
+    return {**more, "status": code, "reason": str(reason or ""), "headers": [[k, v] for k, v in rh][:200], "body": text, "ms": ms, "size": size,
             "cut": cut, "type": ctype, "charset": cs, "binary": binary, "redirects": red.chain}

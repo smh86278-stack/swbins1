@@ -12,10 +12,13 @@ import threading
 import time
 import unittest
 import urllib.parse
+from unittest import mock
 from http.server import BaseHTTPRequestHandler, HTTPServer, ThreadingHTTPServer
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import httpcoll  # noqa: E402
+import ide  # noqa: E402
+import remote  # noqa: E402
 
 SEEN = []
 
@@ -194,6 +197,8 @@ class Site(BaseHTTPRequestHandler):
         elif p.startswith("/to/"):
             code, port = int(p.split("/")[2]), self.server.other if p.endswith("/x") else self.server.server_port
             hs.append(("Location", "http://127.0.0.1:%d/end" % port))
+        elif p == "/bin":
+            out, hs = b"\x89PNG\0" + b"\xff" * 3_000_000, [("Content-Type", "image/png")]
         elif p == "/loop":
             code = 302
             hs.append(("Location", "/loop"))
@@ -294,6 +299,103 @@ class SendTest(unittest.TestCase):
             self.assertEqual(SEEN[-1]["body"], b"\n\x00\xff\n")
             with self.assertRaisesRegex(ValueError, "올릴 파일이 없습니다"):
                 httpcoll.send("PUT", self.u + "/up", {}, None, [{"file": "no"}], path)
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+
+
+    def test_same_name_headers(self):
+        """같은 이름의 머리말 둘 — 둘 다 가고, 다른 서버로 넘어가면 인증은 둘 다 빠진다."""
+        h = [["X-Tag", "a"], ["x-tag", "b"], ["Content-Type", "text/plain"], ["X-한글", "x"], ["X-Name", "가"]]
+        httpcoll.send("POST", self.u + "/h", h, "x")
+        self.assertEqual(SEEN[-1]["h"].get_all("X-Tag"), ["a", "b"])
+        self.assertEqual(SEEN[-1]["h"].get_all("Content-Type"), ["text/plain"])
+        self.assertEqual(SEEN[-1]["h"]["X-Name"].encode("latin-1").decode(), "가")
+        two = [["Authorization", "a"], ["Authorization", "b"], ["X-Tag", "a"], ["X-Tag", "b"]]
+        httpcoll.send("GET", self.u + "/to/302/x", two)
+        self.assertEqual((SEEN[-1]["path"], SEEN[-1]["h"].get_all("Authorization"), SEEN[-1]["h"].get_all("X-Tag")), ("/end", None, ["a", "b"]))
+        httpcoll.send("GET", self.u + "/to/302/", two)
+        self.assertEqual(SEEN[-1]["h"].get_all("Authorization"), ["a", "b"])
+        with self.assertRaises(ValueError):                                          # 줄바꿈으로 머리말을 끼워 넣지 못한다
+            httpcoll.send("GET", self.u + "/h", [["X-A", "1\r\nX-B: 2"], ["X-A", "3"]])
+
+    def test_save_response(self):
+        d = tempfile.mkdtemp(prefix="hv-")
+        try:
+            put = lambda to, over=False: lambda raw: ide.save_bytes(d, to, raw, over)     # noqa: E731
+            r = httpcoll.send("GET", self.u + "/bin", save=put("out/a.png"))
+            self.assertEqual((r["saved"], r["cut"]), ({"path": "out/a.png", "size": 3_000_005}, True))      # 화면은 2MB, 파일은 통째로
+            self.assertEqual(os.path.getsize(os.path.join(d, "out", "a.png")), 3_000_005)
+            self.assertEqual(httpcoll.send("GET", self.u + "/end", save=put("out/a.png"))["saved"]["path"], "out/a-1.png")
+            self.assertEqual(httpcoll.send("GET", self.u + "/end", save=put("out/a.png", True))["saved"], {"path": "out/a.png", "size": 2})
+            self.assertEqual(httpcoll.send("GET", self.u + "/bomb", save=put("b"))["saved"]["size"], 20_000_000)     # 압축은 풀어서
+            self.assertEqual(sorted(os.listdir(os.path.join(d, "out"))), ["a-1.png", "a.png"])
+            for bad in ("../x", ".git/config", "out"):
+                r = httpcoll.send("GET", self.u + "/end", save=put(bad, True))
+                self.assertEqual((r["status"], "saved" in r), (200, False), bad)
+                self.assertIn("저장하지 못했습니다", r["save_err"])
+            most, httpcoll.SAVE_MAX = httpcoll.SAVE_MAX, 1000
+            try:
+                for p in ("/bin", "/bomb"):
+                    r = httpcoll.send("GET", self.u + p, save=put("big"))
+                    self.assertIn("넘어", r["save_err"])
+            finally:
+                httpcoll.SAVE_MAX = most
+            self.assertFalse(os.path.exists(os.path.join(d, "big")))
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+
+
+class FakeSftp:
+    """폴더 하나를 서버의 /srv 처럼 — 링크는 links 로 흉내."""
+    def __init__(self, base):
+        self.base, self.links = base, {}
+
+    def p(self, x):
+        return os.path.join(self.base, x.lstrip("/"))
+
+    def normalize(self, x):
+        os.stat(self.p(x))
+        return self.links.get(x, x)
+
+    def stat(self, x):
+        return os.stat(self.p(x))
+    lstat = stat
+
+    def open(self, x, mode):
+        f = open(self.p(x), mode)
+
+        class F:
+            __enter__, __exit__, prefetch, read, write = lambda s: s, lambda s, *a: f.close(), lambda s: None, f.read, f.write
+        return F()
+
+
+class RemoteBytesTest(unittest.TestCase):
+    def test_read_and_save(self):
+        d = tempfile.mkdtemp(prefix="hr-")
+        try:
+            os.makedirs(os.path.join(d, "srv", "in"))
+            with open(os.path.join(d, "srv", "in", "a.bin"), "wb") as f:
+                f.write(b"\x00\xff\r\n")
+            sf = FakeSftp(d)
+            c = type("C", (), {"sftp": sf, "run": lambda self, fn: fn(self)})()
+            sp = {"path": "/srv", "user": "u", "host": "h", "port": 22}
+            with mock.patch.object(remote, "conn", lambda s: c), mock.patch.object(remote, "root_url", lambda s: "x"):
+                self.assertEqual(remote.read_bytes(sp, "in/a.bin", 10), b"\x00\xff\r\n")
+                with self.assertRaisesRegex(ValueError, "너무 큽니다"):
+                    remote.read_bytes(sp, "in/a.bin", 3)
+                for bad in ("../etc/passwd", ".git/config", "no"):
+                    with self.assertRaises(ValueError):
+                        remote.read_bytes(sp, bad, 10)
+                self.assertEqual(remote.save_bytes(sp, "in/a.bin", b"1")["path"], "in/a-1.bin")
+                self.assertEqual(remote.save_bytes(sp, "in/a.bin", b"22", True), {"path": "in/a.bin", "size": 2})
+                self.assertEqual(remote.read_bytes(sp, "in/a.bin", 10), b"22")
+                with self.assertRaises(ValueError):                                  # 없는 폴더
+                    remote.save_bytes(sp, "no/a.bin", b"1")
+                sf.links["/srv/in/a.bin"] = "/etc/x"                                 # 폴더 밖을 가리키는 링크
+                with self.assertRaises(ValueError):
+                    remote.read_bytes(sp, "in/a.bin", 10)
+                with self.assertRaises(ValueError):
+                    remote.save_bytes(sp, "in/a.bin", b"1", True)
         finally:
             shutil.rmtree(d, ignore_errors=True)
 

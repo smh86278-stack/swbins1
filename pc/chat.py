@@ -4659,11 +4659,19 @@ class Handler(http.server.BaseHTTPRequestHandler):
                         if data.get("act") == "nocookies":
                             return self._send(200, {"ok": True, "n": httpcoll.clear_cookies(ck)})
                         log("[작업대] http %s %s" % (data.get("method"), str(data.get("url")).split("?")[0][:120]))   # 물음표 뒤에는 키가 있을 수 있다
-                        if data.get("parts") and ide_remote(ck):
-                            raise ValueError("원격(SSH) 폴더에서는 파일 올리기를 아직 못 합니다")
-                        r = httpcoll.send(data.get("method"), data.get("url"), data.get("headers") or {}, data.get("body"), data.get("parts"),
-                                          lambda p: ide.resolve(ide_root(ck), p), data.get("timeout"),
-                                          None if data.get("nojar") else httpcoll.jar(ck), not data.get("noredirect"))
+                        sv, sp, keep = data.get("save"), ide_remote(ck) if data.get("parts") or data.get("save") else None, None
+                        if isinstance(sv, dict) and sv.get("path"):                 # 12-23 「>> 파일」 — 자리가 틀렸으면 보내기 전에 알린다
+                            to, over = str(sv["path"]), sv.get("over") is True
+                            if sp:
+                                remote.resolve(sp, to)
+                                keep = lambda raw: remote.save_bytes(sp, to, raw, over)     # noqa: E731
+                            else:
+                                base = ide_root(ck)
+                                ide.resolve(base, to)
+                                keep = lambda raw: ide.save_bytes(base, to, raw, over)      # noqa: E731
+                        r = httpcoll.send(data.get("method"), data.get("url"), data.get("hlist") or data.get("headers") or {}, data.get("body"), data.get("parts"),
+                                          (lambda p: remote.read_bytes(sp, p, httpcoll.UPLOAD_MAX)) if sp else lambda p: ide.resolve(ide_root(ck), p), data.get("timeout"),
+                                          None if data.get("nojar") else httpcoll.jar(ck), not data.get("noredirect"), keep)
                         g = data.get("gql")                                         # GraphQL 은 주소가 하나라 연산 이름마다 따로 본다(이름이 없으면 안 봄)
                         if g is not None:
                             if g and not r.get("cut"):

@@ -488,6 +488,44 @@ def write_file(sp, rel, text, base, encoding="utf-8", bom=False, eol="lf", backu
     return r
 
 
+def read_bytes(sp, rel, most):
+    """바이트 그대로 읽기 — .http 의 파일 올리기."""
+    full = resolve(sp, rel)
+
+    def go(c):
+        _real(c, sp, full)
+        try:
+            if (c.sftp.stat(full).st_size or 0) > most:
+                raise ValueError("올릴 파일이 너무 큽니다(%dMB 까지)" % (most >> 20))
+            with c.sftp.open(full, "rb") as f:
+                f.prefetch()
+                return f.read(most + 1)
+        except IOError as e:
+            raise ValueError("올릴 파일을 읽지 못했습니다: %s (%s)" % (rel, e))
+    return conn(sp).run(go)
+
+
+def save_bytes(sp, rel, raw, over=False):
+    """바이트 그대로 저장 — ide.save_bytes 의 원격판. 없는 폴더는 만들지 않는다."""
+    rel = str(rel or "").replace("\\", "/").strip("/")
+    resolve(sp, rel)
+
+    def go(c):
+        to = rel if over else ide.free_name(rel, lambda x: _there(c, resolve(sp, x)) is not None)
+        if not to:
+            raise ValueError("같은 이름의 파일이 너무 많습니다")
+        full = resolve(sp, to)
+        _real(c, sp, posixpath.dirname(full))
+        if _there(c, full) is not None:
+            _real(c, sp, full)
+        with c.sftp.open(full, "wb") as f:
+            f.write(raw)
+        return {"path": to, "size": len(raw)}
+    r = conn(sp).run(go)
+    _GIT.pop(root_url(sp), None)
+    return r
+
+
 def create_file(sp, rel, text=""):
     full = resolve(sp, rel)
     data = str(text or "").encode("utf-8")

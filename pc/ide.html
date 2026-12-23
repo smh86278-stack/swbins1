@@ -615,6 +615,7 @@ header .ib,header a.ib,.tbar .ib,#hunkBar .ib{white-space:nowrap;flex:none}
     <tr><td>3단 병합</td><td>충돌 파일 위 「⇶ 3단 병합 창」 또는 명령 「3단 병합」 — 왼쪽 내 것 · 가운데 결과(그 파일) · 오른쪽 들어온 것. 덩어리마다 받기, 「✨ 한쪽만 바뀐 것 풀기」, 「기준까지 보기」(공통 조상 줄). 충돌 표시가 남으면 저장·해결 표시와 커밋이 막힙니다</td></tr>
     <tr><td>.http 반복</td><td>파일 맨 위 「▶▶ 데이터로 반복」 — CSV(첫 줄 = 변수 이름)·JSON 배열의 줄마다 모든 요청을 보내고 표로(Postman Collection Runner 처럼, 데이터 값이 환경보다 먼저). <code># @data 경로</code> 로 기본 파일. JetBrains 모양 <code>&lt; ./본문.json</code>(<code>&lt;@</code> 는 {{변수}} 도 바꿈) · <code>&gt; {% client.test(…) %}</code> 응답 스크립트(client.test·assert·global·log) · <code>{{$random.uuid}}</code> 도 됩니다</td></tr>
     <tr><td>.http 파일·쿠키·시간</td><td>multipart 본문 안에 <code>&lt; ./그림.png</code> 를 적으면 파일이 그대로 올라갑니다(100MB 까지). 응답의 쿠키는 같은 작업 폴더의 다음 요청에 이어집니다(메신저를 끄면 비움 · 명령 찾기 「.http — 쿠키 비우기」). 요청 위 주석 <code># @timeout 120</code>(초, 기본 60) · <code># @no-redirect</code> 넘겨주기 안 따라감 · <code># @no-cookie-jar</code> 쿠키 안 씀. 다른 서버로 넘어갈 때는 <code>Authorization</code>·<code>Cookie</code> 를 빼고 보냅니다. 주소는 다음 줄에 <code>?a=1</code>·<code>&amp;b=2</code> 를 들여 써 나눌 수 있습니다</td></tr>
+    <tr><td>.http 응답 저장·보낸 요청</td><td>요청 끝에 <code>&gt;&gt; ./받은것.xlsx</code> 를 적으면 응답을 파일로 받습니다(100MB 까지, 그림·엑셀·PDF 도 그대로). 같은 이름이 있으면 <code>받은것-1.xlsx</code>, <code>&gt;&gt;!</code> 는 덮어씀. 맨 위 「보낸 요청」(명령 찾기에도) — 최근 100개를 시각·상태와 함께, Enter 로 보고 다시 보내기·.http 에 넣기·지우기. 하나씩 보낸 것만 남습니다. 요청 글은 <code>{{변수}}</code> 그대로 이 PC 에만 남고(환경 값·토큰은 안 남지만 .http 에 바로 적은 값은 남음), 받은 응답은 창을 닫으면 없어집니다. 같은 이름의 머리말을 둘 적으면 둘 다 갑니다. 「⧉ 코드로」 는 파일 올리기도 CURLFile·multipart·<code>-F</code> 로</td></tr>
     <tr><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>R</kbd></td><td>.http 파일 요청 보내기(요청 위 「▶ 보내기」, <code>@이름 = 값</code> → <code>{{이름}}</code>, <code>###</code> 로 나눔) · 응답은 「⇠ 응답」 탭</td></tr>
     <tr><td>D&amp;C 도구(MCP)</td><td>작업대 터미널에서 연 claude 는 D&amp;C 도구 <code>mcp__dnc__*</code> 를 바로 씁니다(읽기만이라 허락을 묻지 않음): 터미널 목록·출력 · 넣어 둔 로그 끝부분 · HTTP 가로채기 기록 · Mock/웹훅 받은 요청 · 작업 폴더 안 SQLite 표 구조·읽기 SQL. 「개발 서버 오류 봐 줘」처럼 말하면 출력을 복사해 주지 않아도 됩니다. 작업대 밖 claude 에도 쓰려면 명령 찾기 「D&amp;C 도구를 모든 Claude Code 세션에 등록」. 메신저가 꺼져 있으면 「꺼져 있다」고만 답합니다</td></tr>
     <tr><td>로컬 이력</td><td>작업대에서 연 폴더를 10초쯤마다 훑어, 작업대·claude·다른 편집기 무엇이 바꾸거나 지웠든 <b>그 전 내용</b>을 남깁니다(14일·300MB, 이 PC 에만. 비밀 파일·1MB 넘는 파일·vendor 는 뺌). 명령 찾기 「로컬 이력」 — 날짜별 목록, 누르면 그 전 ↔ 뒤, 지운 파일은 「되살리기」. 파일 하나는 「로컬 기록」에도 같이 나옵니다</td></tr>
@@ -1111,7 +1112,8 @@ const lspUriOf = (rootPath, path, g) => { const u = monaco.Uri.file(rootPath.rep
 const lspPos = p => ({ line: p.lineNumber - 1, character: p.column - 1 });
 const lspRange = r => new monaco.Range(r.start.line + 1, r.start.character + 1, r.end.line + 1, r.end.character + 1);
 const lspMd = d => d == null ? undefined : typeof d === 'string' ? d : d.kind === 'markdown' ? { value: d.value } : d.kind === 'plaintext' ? d.value : d.language ? { value: '```' + d.language + '\n' + d.value + '\n```' } : String(d.value || '');
-const fileOfModel = m => Object.values(files).find(x => x.model === m);
+const httpCtx = new WeakMap();                              // 보낸 요청 다시 보내기 — 화면에 없는 임시 글이 어느 .http 것인지
+const fileOfModel = m => Object.values(files).find(x => x.model === m) || httpCtx.get(m);
 function lspSend(s, msg) { if (s.ws && s.ws.readyState === 1) s.ws.send(JSON.stringify(Object.assign({ jsonrpc: '2.0' }, msg))); }
 function lspReq(s, method, params, ms) {
   const id = ++s.seq;
@@ -2837,7 +2839,7 @@ async function httpPrepare(m, b, vars, over) {             // 파일 @변수 < �
     return k in all ? String(all[k]) : a;
   });
   const sub = s => sub1(sub1(s));                         // 환경 값 안의 {{다른 값}} 까지
-  const rq = Object.assign(httpReq(m, b, null, sub), b.opts, f && f.root ? { root: f.root } : {});   // root — 쿠키를 폴더마다 따로, 올릴 파일 찾기
+  const rq0 = httpReq(m, b, null, sub), rq = Object.assign(rq0, b.opts, f && f.root ? { root: f.root } : {}, rq0.saveAs ? { save: { path: httpRel(f, rq0.saveAs.path, '>>'), over: rq0.saveAs.over } } : {});   // root — 쿠키를 폴더마다 따로, 올릴 파일 찾기
   Object.defineProperty(rq, 'sub', { value: sub });        // @assert 의 {{변수}} 에도(JSON 으로는 안 나간다)
   return rq;
 }
@@ -2850,14 +2852,21 @@ function httpReq(m, b, vars, subFn) {
   let i = 1, line0 = L[0].trim();
   while (i < L.length && /^\s+[?&/]/.test(L[i])) line0 += L[i++].trim();      // 여러 줄로 적은 주소 — 들여 쓴 「?a=1」「&b=2」「/path」
   const first = sub(line0).replace(/\s+HTTP\/[\d.]+$/i, ''), mm = /^(?:(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|GRAPHQL|WEBSOCKET)\s+)?(.+)$/i.exec(first) || [null, 'GET', first];
-  const headers = {};
-  for (; i < L.length && L[i].trim(); i++) { const h = /^([\w-]+)\s*:\s*(.*)$/.exec(L[i]); if (h) headers[h[1]] = sub(h[2]); }
+  const headers = {}, hp = []; let saveAs = null;
+  for (; i < L.length && L[i].trim(); i++) { const h = /^([\w-]+)\s*:\s*(.*)$/.exec(L[i]); if (h) hp.push([h[1], headers[h[1]] = sub(h[2])]); }
+  const low = h => h[0].toLowerCase(), dup = new Set(hp.map(low)).size < hp.length;
+  const fin = o => {                                      // 12-23 같은 이름의 머리말 둘 → hlist(차례 그대로) · 「>> 파일」 → saveAs
+    if (dup) o.hlist = hp.concat(Object.entries(headers).filter(h => !hp.some(x => low(x) === low(h))));
+    if (saveAs) Object.defineProperty(o, 'saveAs', { value: saveAs });
+    return o;
+  };
   // 12-19 JetBrains HTTP Client 모양 — 「> {% … %}」 응답 스크립트 · 「>> 파일」 응답 저장 · 「< 파일」 본문을 파일에서. 예전엔 스크립트 줄까지 본문으로 보냈다
   const bl0 = [], hand = []; let inH = false;
   for (const x of L.slice(i + 1)) {
     if (inH) { hand.push(x); if (/%\}\s*$/.test(x)) inH = false; continue; }
     const h = /^>\s*\{%(.*)$/.exec(x); if (h) { hand.push(h[1]); inH = !/%\}\s*$/.test(h[1]); continue; }
-    if (/^(>>!?|<>)\s+\S/.test(x) || /^>\s+\S+\.js\s*$/.test(x)) continue;
+    const sv = /^>>(!?)\s+(\S.*)$/.exec(x); if (sv) { saveAs = { path: sub(sv[2].trim()), over: !!sv[1] }; continue; }
+    if (/^<>\s+\S/.test(x) || /^>\s+\S+\.js\s*$/.test(x)) continue;
     bl0.push(x);
   }
   const bf = bl0.join('\n').trim(), bodyFile = /^<(@?)\s+(\S[^\n]*)$/.exec(bf);   // 「<@ 파일」 은 {{변수}} 도 바꾼다
@@ -2874,23 +2883,28 @@ function httpReq(m, b, vars, subFn) {
     const p = Gql.toPost(body);
     if (ws) return { ws: true, method: M, url, headers, proto: 'graphql-transport-ws', init: hk('authorization') ? { Authorization: headers[hk('authorization')] } : {}, steps: [{ send: JSON.stringify({ id: '1', type: 'subscribe', payload: p }) }] };
     if (!hk('content-type')) headers['Content-Type'] = 'application/json'; if (!hk('accept')) headers.Accept = 'application/json';
-    return { method: 'POST', url, headers, body: JSON.stringify(p, null, 2), gql: p.operationName || '' };
+    return fin({ method: 'POST', url, headers, body: JSON.stringify(p, null, 2), gql: p.operationName || '' });
   }
   if (M === 'WEBSOCKET' || ws) return { ws: true, method: 'WEBSOCKET', url, headers, steps: Gql.wsSteps(body) };
-  const rq = { method: M, url, headers, body };
+  const rq = fin({ method: M, url, headers, body });
   if (hand.length) Object.defineProperty(rq, 'handler', { value: hand.join('\n').replace(/%\}\s*$/, '') });   // 서버로는 안 나간다
   if (bodyFile) { Object.defineProperty(rq, 'bodyFile', { value: sub(bodyFile[2].trim()) }); if (bodyFile[1]) Object.defineProperty(rq, 'bodySub', { value: sub }); }
   if (mp) { Object.defineProperty(rq, 'bodyFile', { value: 'multipart' }); Object.defineProperty(rq, 'mp', { value: mp }); Object.defineProperty(rq, 'bodySub', { value: sub }); }
   return rq;
 }
 /* 12-19 「< ./파일」 본문 — .http 파일 자리에서 찾는다(JetBrains 와 같게 변수는 안 바꿈) */
+function httpRel(f, p, mark) {                             // .http 가 있는 폴더 기준 → 작업 폴더 기준. {{$projectRoot}}/ 는 작업 폴더 맨 위
+  if (!f) throw new Error('「' + mark + ' 파일」 은 저장된 .http 파일에서만 됩니다');
+  const top = /^\{\{\s*\$projectRoot\s*\}\}[\\/]/.exec(p), ps = top ? [] : f.path.split('/').slice(0, -1);
+  for (const x of p.slice(top ? top[0].length : 0).replace(/\\/g, '/').split('/')) { if (x === '..') { if (!ps.length) throw new Error('「' + mark + ' ' + p + '」 은 작업 폴더 밖입니다'); ps.pop(); } else if (x && x !== '.') ps.push(x); }
+  if (!ps.length) throw new Error('「' + mark + '」 뒤에 파일 이름을 적으세요');
+  return ps.join('/');
+}
 async function httpBodyFile(m, rq) {
-  const f = fileOfModel(m); if (!f) throw new Error('「< 파일」 본문은 저장된 .http 파일에서만 됩니다');
-  const rel = p => { const ps = f.path.split('/').slice(0, -1); for (const x of p.replace(/\\/g, '/').split('/')) { if (x === '..') { if (!ps.length) throw new Error('「< ' + p + '」 은 작업 폴더 밖입니다'); ps.pop(); } else if (x && x !== '.') ps.push(x); } return ps.join('/'); };
+  const f = fileOfModel(m), rel = p => httpRel(f, p, '<');
   const text = async p => { const v = await get('/api/ide/read', { root: f.root, path: rel(p) }); if (v.binary) throw new Error('「' + p + '」 은 이진 파일이라 {{변수}} 를 바꿀 수 없습니다 — 「<」 로 보내세요'); return rq.bodySub ? rq.bodySub(v.text) : v.text; };
   if (rq.mp) { rq.parts = []; for (const p of rq.mp) rq.parts.push(p.file == null ? { text: p.text } : p.sub ? { text: await text(p.file) } : { file: rel(p.file) }); return; }
-  const R = rootOf(f);
-  if (rq.bodySub || (R && R.kind === 'remote')) rq.body = await text(rq.bodyFile);
+  if (rq.bodySub) rq.body = await text(rq.bodyFile);
   else rq.parts = [{ file: rel(rq.bodyFile) }];           // 12-23 바이트 그대로 — 그림·CP949 파일도
 }
 /* 12-19 응답 스크립트 「> {% client.test(…) %}」 — 따로 도는 Worker 에서(네트워크 기능은 지우고, 3초 넘으면 끊음). JetBrains 의 client·response 중 자주 쓰는 것만:
@@ -2943,6 +2957,7 @@ async function httpShow(m, id0, tab, label, text, json) {
   t.label = label; t.model.setValue(text); t.view = null;
   await show(t);
 }
+const httpSaved = r => r.saved ? '저장함: ' + r.saved.path + ' (' + httpSize(r.saved.size) + ')\n' : r.save_err ? '✘ ' + r.save_err + '\n' : '';   // 「>> 파일」
 const httpSize = n => n >= 1024 ? Math.round(n / 1024) + 'KB' : n + 'B';
 async function httpSend(m, line) {
   const { vars, blocks } = httpBlocks(m), b = blocks.find(x => line >= x.start && line <= x.end) || blocks.find(x => x.start === line) || blocks.find(x => line >= x.head && line <= x.end);
@@ -2950,17 +2965,21 @@ async function httpSend(m, line) {
   let rq; try { rq = await httpPrepare(m, b, vars); if (rq.bodyFile) await httpBodyFile(m, rq); } catch (e) { toast(e.message); return; }
   if (rq.ws) return openWs(rq);
   toast(rq.method + ' ' + rq.url + ' 보내는 중…');
-  let r; try { r = await post('/api/ide/http', rq); } catch (e) { toast(e.message); return; }
+  const rec = x => { if (typeof httpRec === 'function') httpRec(m, b, vars, rq, x); };
+  let r; try { r = await post('/api/ide/http', rq); } catch (e) { rec({ err: e.message }); toast(e.message); return; }
   lastHttp = { rq, r };
+  if (r.saved) { dirCache = {}; drawTree(); }
   const a = await httpAfter2(m, b, r, rq);
-  let body = r.binary ? '(글이 아닌 응답 — ' + (r.type || '종류 모름') + ' · ' + httpSize(r.size) + ')' : r.body; const json = a.json !== undefined;
+  let body = r.binary ? '(글이 아닌 응답 — ' + (r.type || '종류 모름') + ' · ' + httpSize(r.size) + ')' + (r.saved ? '' : '\n파일로 받으려면 요청 끝에 「>> ./파일이름」 을 적으세요') : r.body; const json = a.json !== undefined;
   if (json) body = JSON.stringify(a.json, null, 2);
   const ge = rq.gql != null && a.json && a.json.errors;   // GraphQL 은 틀려도 200 이다
   const chk = (ge ? '✘ GraphQL 오류 ' + ge.length + '개\n' + ge.slice(0, 20).map(x => '   ' + x.message + (x.locations && x.locations[0] ? '  (쿼리 ' + x.locations[0].line + '줄)' : '') + (x.path ? '  · ' + x.path.join('.') : '')).join('\n') + '\n' : '') + (a.checks.length ? a.checks.map(c => (c.ok ? '✔ ' : '✘ ') + c.expr + (c.ok ? '' : '   ← 실제 ' + c.got)).join('\n') + '\n' : '') + shapeText(r.shape);
   const text = 'HTTP ' + r.status + ' ' + r.reason + '   · ' + r.ms + 'ms · ' + httpSize(r.size) + (r.cut ? ' (2MB 까지만)' : '') + (r.charset && !/^utf-8/i.test(r.charset) ? ' · ' + r.charset.toUpperCase() : '') + '\n' + rq.method + ' ' + rq.url + '\n' + (r.redirects || []).map(x => '  ↳ ' + x[0] + ' → ' + x[1] + '\n').join('')
-    + (chk ? '\n' + chk : '') + (a.set.length ? '받아 둠: ' + a.set.join(', ') + '\n' : '') + (a.logs.length ? 'client.log:\n' + a.logs.map(x => '   ' + x).join('\n') + '\n' : '') + '\n'
+    + httpSaved(r) + (chk ? '\n' + chk : '') + (a.set.length ? '받아 둠: ' + a.set.join(', ') + '\n' : '') + (a.logs.length ? 'client.log:\n' + a.logs.map(x => '   ' + x).join('\n') + '\n' : '') + '\n'
     + r.headers.map(h => h[0] + ': ' + h[1]).join('\n') + '\n\n' + body;
+  rec({ r, text });
   await httpShow(m, 'resp::', '응답', '응답 — ' + rq.method + ' ' + rq.url + ' → ' + r.status, text, json);
+  if (r.save_err) toast(r.save_err); else if (r.saved) toast('응답을 저장했습니다 — ' + r.saved.path);
   if (a.checks.some(c => !c.ok)) toast('검사 ' + a.checks.filter(c => !c.ok).length + '개 실패');
 }
 async function httpRunAll(m) {                              // ▶▶ 모두 보내기 — 위에서부터 차례로, 결과 표
@@ -2985,6 +3004,7 @@ async function httpRunAll(m) {                              // ▶▶ 모두 보
     L.push(head);
     if (w.err) { L.push('     오류: ' + w.err); continue; }
     L.push('     ' + w.rq.method + ' ' + w.rq.url + '  →  ' + w.r.status + ' ' + w.r.reason + ' · ' + w.r.ms + 'ms · ' + httpSize(w.r.size));
+    if (httpSaved(w.r)) L.push('     ' + httpSaved(w.r).trim());
     for (const c of w.a.checks) L.push('     ' + (c.ok ? '✔ ' : '✘ ') + c.expr + (c.ok ? '' : '   ← 실제 ' + c.got));
     if (w.rq.gql != null && w.a.json && w.a.json.errors) for (const e of [].concat(w.a.json.errors).slice(0, 5)) L.push('     ✘ GraphQL: ' + (e && e.message || JSON.stringify(e)));
     if (!w.a.checks.length && w.r.status >= 400) L.push('     ✘ 검사가 없어 상태 코드로 판단(400 이상)');
@@ -3022,11 +3042,15 @@ async function httpCodeCopy(m, line) {
   store.set('httpCodeKind', k);
   let rq; try { rq = await httpPrepare(m, b, vars); } catch (e) { toast(e.message); return; }
   if (rq.ws) { toast('WebSocket 은 코드로 바꾸지 않습니다'); return; }
-  if (rq.bodyFile) { toast('파일을 올리는 요청은 아직 코드로 바꾸지 못합니다'); return; }
+  const ct = (Object.entries(rq.headers).find(h => /^content-type$/i.test(h[0])) || [])[1] || '', isForm = /^multipart\/form-data/i.test(ct);
+  if (rq.mp || isForm) rq.form = HttpCode.formOf(rq.mp || [{ text: rq.body }], ct);        // 12-23 파일 올리기도
+  if (rq.mp && !rq.form) { toast('multipart/form-data 모양을 읽지 못해 코드로 바꾸지 못했습니다 — 경계(boundary)와 칸 이름을 확인하세요'); return; }
+  if (rq.bodyFile && !rq.mp) rq.file = rq.bodyFile;
+  const inFile = rq.bodyFile && (rq.mp ? rq.mp.some(p => p.sub) : rq.bodySub); if (rq.hlist) rq.headers = rq.hlist;
   rq.url = rq.url.replace(/\s/g, '%20');
   const out = (k === '1' ? HttpCode.toPhpCurl : k === '2' ? HttpCode.toGuzzle : HttpCode.toCurl)(rq);
   lastCode = out;
-  try { await navigator.clipboard.writeText(out); toast((k === '1' ? 'PHP cURL' : k === '2' ? 'Guzzle' : 'curl') + ' 코드를 복사했어요' + (/\{\{/.test(out) ? ' — 못 바꾼 {{변수}} 가 남아 있어요' : '')); }
+  try { await navigator.clipboard.writeText(out); toast((k === '1' ? 'PHP cURL' : k === '2' ? 'Guzzle' : 'curl') + ' 코드를 복사했어요' + (/\{\{/.test(out) ? ' — 못 바꾼 {{변수}} 가 남아 있어요' : '') + (inFile ? ' — 「<@」 파일 안의 {{변수}} 는 코드에서는 안 바뀝니다' : '')); }
   catch (e) { toast(e.message); }
 }
 let lastCode = '';
@@ -3446,6 +3470,7 @@ function httpSetup() {
   monaco.editor.registerCommand('dnc.httpCode', (_a, uri, line) => { const m = monaco.editor.getModel(monaco.Uri.parse(uri)); if (m) httpCodeCopy(m, line); });
   monaco.editor.registerCommand('dnc.httpAll', (_a, uri) => { const m = monaco.editor.getModel(monaco.Uri.parse(uri)); if (m) httpRunAll(m); });
   monaco.editor.registerCommand('dnc.httpData', (_a, uri) => { const m = monaco.editor.getModel(monaco.Uri.parse(uri)); if (m && typeof httpRunData === 'function') httpRunData(m); });
+  monaco.editor.registerCommand('dnc.httpHist', () => quickOpen('hhist'));
   gqSetup();
   monaco.editor.registerCommand('dnc.httpEnv', (_a, uri) => { const m = monaco.editor.getModel(monaco.Uri.parse(uri)); if (m) httpPickEnv(m); });
   httpLensEv = new monaco.Emitter();
@@ -3454,7 +3479,8 @@ function httpSetup() {
     const bl = httpBlocks(m).blocks, f = fileOfModel(m), env = httpEnvOf(m), r1 = new monaco.Range(1, 1, 1, 1);
     const top = bl.length ? [{ range: r1, command: { id: 'dnc.httpAll', title: '▶▶ 모두 보내기(' + bl.length + ')', arguments: [m.uri.toString()] } },
       { range: r1, command: { id: 'dnc.httpData', title: '▶▶ 데이터로 반복(CSV·JSON)', arguments: [m.uri.toString()] } },
-      { range: r1, command: { id: 'dnc.httpEnv', title: '환경: ' + (env || '없음') + ' ▾', arguments: [m.uri.toString()] } }] : [];
+      { range: r1, command: { id: 'dnc.httpEnv', title: '환경: ' + (env || '없음') + ' ▾', arguments: [m.uri.toString()] } },
+      { range: r1, command: { id: 'dnc.httpHist', title: '보낸 요청', arguments: [] } }] : [];
     return { lenses: top.concat(bl.flatMap(b => [{ range: new monaco.Range(b.start, 1, b.start, 1), command: { id: 'dnc.http', title: '▶ 보내기 (Ctrl+Alt+R)' + (b.name ? ' · ' + b.name : ''), arguments: [m.uri.toString(), b.start] } },
       { range: new monaco.Range(b.start, 1, b.start, 1), command: { id: 'dnc.httpCode', title: '⧉ 코드로', arguments: [m.uri.toString(), b.start] } }].concat(gqLens(m, b)))), dispose() {} };
   }, resolveCodeLens: (_m, l) => l });
@@ -5449,7 +5475,7 @@ async function loadStatus() {
 }
 /* 빨리 열기 상자 하나로 — file(Ctrl+P, 비우면 최근) · recent(Ctrl+E) · cmd(Ctrl+Shift+P, 「>」) · bm(Shift+F11) · 「:줄」 */
 let qoItems = [], qoSel = 0, qoSeq = 0, qoT = 0, qoMode = 'file';
-const QO_HINT = { all: '모두 찾기 — 파일 · 심볼(클래스·함수) · 명령 · 설정 (Shift 두 번)', sym: '심볼 — 클래스·함수·메서드 이름 (작업 폴더 전체)', file: '파일 이름 — 비워 두면 최근 파일 · > 명령 · # 심볼 · :줄 번호', recent: '최근 파일 — 이름으로 거르기', cmd: '명령 — 이름으로 찾기 (작업대 · 편집기)', bm: '북마크 — 거르기', branch: '브랜치 — 고르면 바꿉니다(확인 창)', stash: 'stash — Enter 꺼내기 · F2 이름 · Delete 지우기', hist: '로컬 기록 — 저장 때 덮어쓰기 전 원본', run: '실행 — F2 고치기 · Delete 지우기 · Alt+↑↓ 차례', mysql: 'MySQL 연결 — F2 고치기 · Delete 지우기 · Alt+↑↓ 차례', logs: '로그 — F2 고치기 · Delete 빼기 · Alt+↑↓ 차례', tlbase: '배포 앞뒤 — 기준 시각 고르기', ask: '이름' };
+const QO_HINT = { all: '모두 찾기 — 파일 · 심볼(클래스·함수) · 명령 · 설정 (Shift 두 번)', sym: '심볼 — 클래스·함수·메서드 이름 (작업 폴더 전체)', file: '파일 이름 — 비워 두면 최근 파일 · > 명령 · # 심볼 · :줄 번호', recent: '최근 파일 — 이름으로 거르기', cmd: '명령 — 이름으로 찾기 (작업대 · 편집기)', bm: '북마크 — 거르기', branch: '브랜치 — 고르면 바꿉니다(확인 창)', stash: 'stash — Enter 꺼내기 · F2 이름 · Delete 지우기', hist: '로컬 기록 — 저장 때 덮어쓰기 전 원본', run: '실행 — F2 고치기 · Delete 지우기 · Alt+↑↓ 차례', mysql: 'MySQL 연결 — F2 고치기 · Delete 지우기 · Alt+↑↓ 차례', logs: '로그 — F2 고치기 · Delete 빼기 · Alt+↑↓ 차례', tlbase: '배포 앞뒤 — 기준 시각 고르기', hhist: '보낸 요청 — Enter 보기 · Delete 지우기', ask: '이름' };
 let qoAsk = null;                                                             // Ⓘ8 이름 묻기 {hint, cb}
 function askName(hint, def, cb) {
   qoAsk = { hint, cb }; quickOpen('ask');
@@ -5661,8 +5687,8 @@ async function qoFind() {
     qoDraw(); return;
   }
   if (mode === 'cmd') { qoItems = cmdItems().filter(c => qoHit(q, c.label, c.sub, c.tip || '')).slice(0, 80); qoSel = 0; qoDraw(); if (!qoItems.length) $('#qoList').append(el('div', 'more', '없습니다')); return; }
-  if (mode === 'branch' || mode === 'stash' || mode === 'hist' || mode === 'run' || mode === 'mysql' || mode === 'logs' || mode === 'tlbase') {
-    const xs = mode === 'tlbase' ? await tlBaseItems(q) : mode === 'logs' ? await logItems(q) : mode === 'mysql' ? mysqlItems(q) : mode === 'hist' ? await histItems(q) : mode === 'run' ? await runItems(q) : await refItems(mode, q);
+  if (mode === 'branch' || mode === 'stash' || mode === 'hist' || mode === 'run' || mode === 'mysql' || mode === 'logs' || mode === 'tlbase' || mode === 'hhist') {
+    const xs = mode === 'hhist' ? httpHistItems(q) : mode === 'tlbase' ? await tlBaseItems(q) : mode === 'logs' ? await logItems(q) : mode === 'mysql' ? mysqlItems(q) : mode === 'hist' ? await histItems(q) : mode === 'run' ? await runItems(q) : await refItems(mode, q);
     if (seq !== qoSeq) return;
     qoItems = xs.slice(0, 200); qoSel = 0; qoDraw(); if (!qoItems.length) $('#qoList').append(el('div', 'more', '없습니다'));
     return;

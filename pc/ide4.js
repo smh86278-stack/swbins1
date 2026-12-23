@@ -2395,5 +2395,54 @@ function hrCsv(t) {
   const rows = t.res.map((out, i) => [String(i + 1)].concat(t.data.cols.map(c => String(t.data.rows[i][c] == null ? '' : t.data.rows[i][c])), out.flatMap(c => [c.r ? String(c.r.status) : '오류', c.r ? String(c.r.ms) : '', c.ok ? 'Y' : 'N'])));
   navigator.clipboard.writeText([head].concat(rows).map(r => r.map(q).join(',')).join('\r\n')).then(() => toast('CSV 로 복사했습니다 — 엑셀에 붙여 넣기'), () => toast('복사하지 못했습니다'));
 }
+/* 12-23 보낸 요청 — Postman 의 History 처럼. 이 PC(localStorage)에 요청 글을 {{변수}} 그대로 두고(환경 값·받은 토큰은 안 남긴다 — .http 에 바로 적은 값은 그 글대로 남는다), 받은 응답은 이 창이 떠 있는 동안만 들고 있다 */
+const HH_MAX = 100, HH_RAW = 8000, HH_KEEP = 30, hhBody = new Map();
+function httpRec(m, b, vars, rq, x) {
+  const f = fileOfModel(m); if (!f) return;
+  const raw = m.getLinesContent().slice(b.head - 1, b.end).join('\n').replace(/^###.*\n/, '').trim(), used = {};
+  const dig = s => { for (const q of s.matchAll(/\{\{\s*([\w.-]+)\s*\}\}/g)) if (q[1] in vars && !(q[1] in used)) { used[q[1]] = vars[q[1]]; dig(vars[q[1]]); } }; dig(raw);
+  const h = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), t: Date.now(), root: f.rootPath, path: f.path, name: b.name || '', m: rq.method, line: m.getLineContent(b.start).trim().replace(/^[A-Z]+\s+(?=\S)/, '').replace(/\s+HTTP\/[\d.]+$/i, ''),
+    raw: raw.length > HH_RAW ? null : raw, vars: used, st: x.r ? x.r.status : 0, ms: x.r ? x.r.ms : 0, size: x.r ? x.r.size : 0, err: x.err ? String(x.err).slice(0, 200) : '' };
+  store.set('httpHist', [h].concat(store.get('httpHist', [])).slice(0, HH_MAX));
+  hhBody.set(h.id, x.text || ''); while (hhBody.size > HH_KEEP) hhBody.delete(hhBody.keys().next().value);
+}
+const hhWhen = t => { const d = new Date(t), n = new Date(), p = v => String(v).padStart(2, '0'), hm = p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds()); return d.toDateString() === n.toDateString() ? hm : p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + hm; };
+const hhStat = h => h.err ? '못 보냄' : h.st + ' · ' + h.ms + 'ms';
+const hhText = h => Object.entries(h.vars || {}).map(([k, v]) => '@' + k + ' = ' + v + '\n').join('') + h.raw + '\n';
+const hhPut = f => store.set('httpHist', f(store.get('httpHist', [])).slice(0, HH_MAX));
+function hhDrop(ids) {                                       // 지우기 — 되돌리면 제자리로(그 사이 보낸 것은 그대로)
+  const was = store.get('httpHist', []), gone = was.filter(h => ids.includes(h.id)); if (!gone.length) return;
+  hhPut(v => v.filter(h => !ids.includes(h.id)));
+  const t = tabs.find(x => x.id === 'pn::hhist'); if (t && ids.includes(t.h.id)) close(t);
+  toastUndo(gone.length > 1 ? '보낸 요청 ' + gone.length + '개를 지웠습니다' : '지웠습니다 — ' + gone[0].m + ' ' + gone[0].line, async () => { hhPut(v => v.concat(gone).sort((a, b) => b.t - a.t)); await qoRe(gone[0].id); });
+}
+async function hhSend(h) {
+  const R = roots.find(r => r.path === h.root); if (!R) { toast('그 작업 폴더가 지금 목록에 없습니다'); return; }
+  if (h.raw == null) { toast('요청이 길어 글을 남기지 않았습니다 — ' + h.path + ' 에서 보내세요'); return; }
+  await loadMonaco(); const m = monaco.editor.createModel((h.name ? '### ' + h.name + '\n' : '') + hhText(h), 'plaintext'); httpCtx.set(m, { root: R.key, rootPath: R.path, path: h.path });
+  try { await httpSend(m, httpBlocks(m).blocks[0].start); } finally { m.dispose(); }
+}
+function hhInsert(h) {
+  const m = editor && cur && cur.kind === 'file' && editor.getModel(), txt = '### ' + (h.name || '보낸 요청 ' + hhWhen(h.t)) + '\n' + h.raw + '\n';
+  if (!m || !isHttp(m)) { navigator.clipboard.writeText(txt).then(() => toast('.http 파일이 열려 있지 않아 복사해 두었습니다'), () => toast('복사하지 못했습니다')); return; }
+  const n = m.getLineCount(), c = m.getLineMaxColumn(n); editor.executeEdits('hhist', [{ range: new monaco.Range(n, c, n, c), text: (m.getValue().trim() ? '\n\n' : '') + txt }]);
+  editor.revealLine(m.getLineCount()); toast('파일 끝에 넣었습니다' + (Object.keys(h.vars || {}).length && m.getValue().search(/^@/m) < 0 ? ' — @변수 는 원래 파일에 있습니다' : ''));
+}
+const hhCopy = h => navigator.clipboard.writeText(hhText(h)).then(() => toast('요청 글을 복사했습니다'), () => toast('복사하지 못했습니다'));
+const hhOpen = h => openPanel('hhist', '보낸 요청', '보낸 요청 — ' + h.m + ' ' + h.line, hhDraw, { h });
+function hhDraw(t) {
+  const h = t.h, R = roots.find(r => r.path === h.root), has = h.raw != null, pre = s => { const p = el('pre', 'hr-det', s); p.tabIndex = 0; return p; }, hd = s => { const x = el('h4', '', s); x.style.margin = '12px 12px 0'; return x; };
+  t.bar.append(el('b', '', hhWhen(h.t) + ' · ' + hhStat(h)), ...(has ? [pBtn('▶ 다시 보내기', '지금 고른 환경 값으로 — 응답은 「⇠ 응답」 탭에', () => hhSend(h)), pBtn('글 복사', '', () => hhCopy(h))] : []), ...(R ? [pBtn('원래 파일', h.path, () => openFile(h.path, false, 1, R))] : []),
+    pBtn('목록', '', () => quickOpen('hhist')), pBtn('지우기', '', () => hhDrop([h.id])));
+  t.body.append(hd('요청'), pre(has ? hhText(h) : '(요청이 ' + HH_RAW + '자를 넘어 글을 남기지 않았습니다 — ' + h.path + ')'), hd('받은 응답'), pre(h.err ? '못 보냄: ' + h.err : hhBody.get(h.id) || '(응답은 남아 있지 않습니다 — 창을 새로 열면 비웁니다)'));
+}
+function httpHistItems(q) {
+  const all = store.get('httpHist', []);
+  const out = all.filter(h => qoHit(q, h.m, h.line, h.name, h.path, String(h.st))).map(h => ({ label: h.m + ' ' + h.line, sub: ' ' + hhStat(h) + (h.name ? ' · ' + h.name : ''), note: hhWhen(h.t) + ' · ' + h.path.split('/').pop(), tip: h.path + (h.err ? ' · ' + h.err : ''), run: () => hhOpen(h),
+    acts: { id: h.id, runLabel: '보기', del: async () => hhDrop([h.id]), more: h.raw == null ? [] : [['다시 보내기', () => { qoClose(); hhSend(h); }], ['.http 파일 끝에 넣기', () => { qoClose(); hhInsert(h); }], ['글 복사', () => hhCopy(h)]] } }));
+  if (all.length > 1 && !q) out.push({ label: '모두 지우기', sub: ' ' + all.length + '개', run: () => hhDrop(all.map(h => h.id)) });
+  return out;
+}
+X4('.http — 보낸 요청', '최근 100개 · 다시 보내기 · .http 에 넣기 · 지우기', () => quickOpen('hhist'));
 X4('.http — 쿠키 비우기', '이 작업 폴더의 .http 요청이 받아 둔 쿠키(로그인)를 지웁니다', async () => { const R = root; if (!R) return; try { const v = await post('/api/ide/http', { act: 'nocookies', root: R.key }); toast('쿠키 ' + v.n + '개를 비웠습니다'); } catch (e) { toast(e.message); } });
 X4('.http — 데이터 파일로 반복 실행(CSV·JSON)', 'Postman Collection Runner 처럼 줄마다 모든 요청 · 결과 표', () => httpRunData());

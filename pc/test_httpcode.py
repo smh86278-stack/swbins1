@@ -67,6 +67,24 @@ assert.strictEqual(sh, "curl \\\n  -X PATCH \\\n  'https://a' \\\n  -H 'A: it'\\
 const back = H.fromCurl(H.toCurl(req));
 assert.deepStrictEqual([back.method, back.url, back.body], [req.method, req.url, req.body]);
 assert.strictEqual(H.toHttp(req, '주문'), "### 주문\nPOST https://a.test/o?x=it's\nContent-Type: application/json\nX-Key: k\n\n" + req.body + '\n');
+// 파일 올리기 — .http 의 multipart 를 코드로
+const CT = 'multipart/form-data; boundary=XX', cd = 'Content-Disposition: form-data; name=';
+const form = H.formOf([{ text: `--XX\n${cd}"t"\n\n상품; "하나"\n--XX\n${cd}"img[]"; filename="b.png"\nContent-Type: image/png\n\n` }, { file: './a b.png' }, { text: `\n--XX\n${cd}"img[]"; filename="c.png"\n\n` }, { file: 'C:/x/c.png' }, { text: `\n--XX\n${cd}"j"\nContent-Type: application/json\n\n{"a":1}\n--XX--` }], CT);
+assert.deepStrictEqual(form.map(f => [f.name, f.text, f.file, f.filename, f.type]), [['t', '상품; "하나"', undefined, '', ''], ['img[]', undefined, './a b.png', 'b.png', 'image/png'], ['img[]', undefined, 'C:/x/c.png', 'c.png', ''], ['j', '{"a":1}', undefined, '', 'application/json']]);
+assert.strictEqual(H.formOf([{ text: 'x' }], 'text/plain'), null); assert.strictEqual(H.formOf([{ text: '그냥 글' }], CT), null);
+const up = { method: 'POST', url: 'https://a.test/up', headers: [['Content-Type', CT], ['X-A', '1'], ['X-A', '2']], body: '', form };
+const uc = H.toPhpCurl(up), ug = H.toGuzzle(up), us = H.toCurl(up);
+for (const s of [uc, ug, us]) assert.ok(!s.includes('boundary'), '경계는 보내는 쪽이 정한다');
+assert.ok(uc.includes("'img[0]' => new CURLFile(__DIR__ . '/a b.png', 'image/png', 'b.png'),") && uc.includes("'img[1]' => new CURLFile('C:/x/c.png',"));
+assert.ok(uc.includes("'X-A: 1'") && uc.includes("'X-A: 2'"));
+assert.ok(ug.includes("['name' => 'img[]', 'contents' => fopen(__DIR__ . '/a b.png', 'rb'), 'filename' => 'b.png', 'headers' => ['Content-Type' => 'image/png']],"));
+assert.ok(ug.includes("'X-A' => ['1', '2'],"));
+assert.ok(us.includes(`-F 'img[]=@./a b.png;type=image/png;filename=b.png'`) && us.includes(`--form-string 't=상품; "하나"'`) && us.includes(`-F 'j="{\\"a\\":1}";type=application/json'`), us);
+const ub = H.fromCurl(us); assert.ok(ub.body.includes(`${cd}"t"\n\n상품; "하나"\n`) && ub.body.includes(`${cd}"j"\nContent-Type: application/json\n\n{"a":1}\n`), ub.body);
+const bin = { method: 'PUT', url: 'https://a.test/b', headers: [['Content-Type', 'image/png']], body: '', file: './a.png' };
+assert.ok(H.toPhpCurl(bin).includes("CURLOPT_POSTFIELDS => file_get_contents(__DIR__ . '/a.png'),")); assert.ok(H.toGuzzle(bin).includes("'body' => fopen(__DIR__ . '/a.png', 'rb'),")); assert.ok(H.toCurl(bin).includes("--data-binary '@./a.png'"));
+assert.strictEqual(H.fromCurl(H.toCurl(bin)).body, '< ./a.png');
+require('fs').writeFileSync(process.argv[2] + '.c.php', '<?php\n' + uc); require('fs').writeFileSync(process.argv[2] + '.g.php', '<?php\n' + ug);
 // JSON → PHP 클래스
 const J = { order_no: 'A1', total: 1200, buyer: { name: '김', phone: null }, items: [{ sku: 'x', qty: 1 }, { sku: 'y', qty: 2, option: 'red' }], tags: ['a'], 'class': 'x', '2nd': 1 };
 const p8 = H.jsonToPhp(J, { name: 'order', ns: 'App\\Dto' });
@@ -108,7 +126,7 @@ class HttpCodeTest(unittest.TestCase):
             self.assertIn("ok", r.stdout)
             php = shutil.which("php")
             if php:                                           # 만든 PHP 가 문법에 맞나(이 PC 의 php 로)
-                for f in (a, b):
+                for f in (a, b, a + ".c.php", a + ".g.php"):
                     lint = subprocess.run([php, "-l", f], capture_output=True, text=True, errors="replace", timeout=60)
                     self.assertEqual(lint.returncode, 0, lint.stdout + lint.stderr)
         finally:
