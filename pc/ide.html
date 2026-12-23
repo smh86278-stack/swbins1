@@ -458,6 +458,13 @@ header .ib,header a.ib,.tbar .ib,#hunkBar .ib{white-space:nowrap;flex:none}
 .qi{padding:4px 12px;cursor:pointer;font:12.5px var(--mono);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .qi b{font-family:var(--sans);margin-right:8px}
 .qi.on{background:var(--face)}
+.qi.has{display:flex;align-items:center;gap:8px;padding-block:1px}
+.qi.has .qt{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.qi .qx{display:flex;visibility:hidden}
+.qi:hover .qx,.qi.on .qx{visibility:visible}
+.qi .qx button{border:0;background:transparent;color:var(--muted);min-width:26px;height:24px;padding:0;font-size:13px}
+.qi .qx button:hover{color:var(--text);background:var(--solid)}
+.qi .qx button.bad:hover{color:var(--bad)}
 .qo-sec{padding:6px 12px 2px;font:600 11px var(--sans);color:var(--muted);border-top:1px solid var(--line)}
 .qo-sec:first-child{border-top:0}
 .mbox.help{padding:6px 20px 12px;overflow:auto;font-size:13px}
@@ -600,7 +607,7 @@ header .ib,header a.ib,.tbar .ib,#hunkBar .ib{white-space:nowrap;flex:none}
     <tr><td>Mock API</td><td>명령 찾기 → 「Mock API」. 127.0.0.1:포트 에 가짜 API — 규칙마다 메서드·경로(<code>/users/:id</code> · <code>/files/*</code>)·조건 글자·상태·헤더·본문·지연·일부러 오류(%)·웹훅. 본문 틀 <code>{{params.id}} {{query.x}} {{body.a.b}} {{header.X}} {{now}} {{ts}} {{uuid}} {{rand 1 100}} {{seq}}</code>. 맞는 규칙이 없으면 「넘겨줄 곳」(진짜 서버)으로, 비우면 404. 받은 요청은 오른쪽에 — 눌러서 「규칙으로 만들기」·「.http 로 복사」. .http 로 보낸 응답은 명령 「Mock — 마지막 .http 응답으로 규칙 만들기」. 메신저를 다시 켜면 꺼진 채로</td></tr>
     <tr><td>DB</td><td>트리에서 .db·.sqlite 파일을 열면 DB 보기(표 목록·열·SQL Ctrl+Enter·CSV 복사). 읽기 전용이 기본 — 「쓰기 허용」을 켜야 바뀜. MySQL 은 명령 찾기 → 「DB — MySQL 연결」(pymysql 필요, 암호는 저장 안 함). <b>여러 DB 한 번에</b> — 명령 찾기 「여러 DB」: SQLite·MySQL·CSV 를 이름을 붙여 놓고 한 SQL 로 JOIN(읽기만, MySQL 은 쓰인 열만 20만 줄까지)</td></tr>
     <tr><td><kbd>Shift</kbd>+<kbd>F9</kbd> · <kbd>F5</kbd></td><td>디버그 — 지금 .py 파일(없으면 마지막). 처음이면 debugpy 설치를 묻습니다. 중단점은 줄 번호 옆을 누르거나 <kbd>Ctrl</kbd>+<kbd>F8</kbd> · <kbd>F9</kbd>, 오른쪽 클릭이면 조건. 디버그 중에는 <kbd>F9</kbd>·<kbd>F5</kbd> 계속 · <kbd>F8</kbd>·<kbd>F10</kbd> 다음 줄 · <kbd>F7</kbd>·<kbd>F11</kbd> 들어가기 · <kbd>Shift</kbd>+<kbd>F8</kbd>·<kbd>Shift</kbd>+<kbd>F11</kbd> 나오기 · <kbd>Ctrl</kbd>+<kbd>F2</kbd>·<kbd>Shift</kbd>+<kbd>F5</kbd> 멈추기. 오른쪽 「디버그」(<kbd>Alt</kbd>+<kbd>5</kbd>)에 호출 스택·변수·지켜보기·평가, 멈춘 동안 낱말에 마우스를 올리면 값, <kbd>Alt</kbd>+<kbd>F8</kbd> 고른 식 평가</td></tr>
-    <tr><td><kbd>Shift</kbd>+<kbd>F10</kbd> · <kbd>Ctrl</kbd>+<kbd>F5</kbd></td><td>실행 — 마지막 실행 구성(위 「▶」 단추). <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>F10</kbd> 고르기·만들기(package.json·composer 추천), <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F10</kbd> 지금 파일(테스트 파일이면 테스트). 터미널의 <b>파일:줄</b>을 누르면 그 줄로</td></tr>
+    <tr><td><kbd>Shift</kbd>+<kbd>F10</kbd> · <kbd>Ctrl</kbd>+<kbd>F5</kbd></td><td>실행 — 마지막 실행 구성(위 「▶」 단추). <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>F10</kbd> 고르기·만들기(package.json·composer 추천) — 줄에서 ✎(F2) 고치기, ✕(Delete) 지우기, <kbd>Alt</kbd>+<kbd>↑↓</kbd> 차례(MySQL 연결·로그 목록도 같음), <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F10</kbd> 지금 파일(테스트 파일이면 테스트). 터미널의 <b>파일:줄</b>을 누르면 그 줄로</td></tr>
     <tr><td>테스트 탭</td><td>unittest · pytest · phpunit 결과를 나무로 — 실패한 것 먼저, 두 번 누르면 그 줄, 「실패만 다시」</td></tr>
     <tr><td><kbd>Shift</kbd> 두 번</td><td>모두 찾기 — 한 칸에서 파일 · 심볼(클래스·함수·메서드) · 명령 · 설정(켜고 끄는 것은 그 자리에서). 심볼만은 <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>N</kbd> · <kbd>Ctrl</kbd>+<kbd>T</kbd> · 파일 빨리 열기에서 <code>#</code> 로 시작</td></tr>
     <tr><td>자동 시험</td><td>테스트 탭 「저장하면 자동」 — 파일을 저장하면 그 파일과 이어진 시험(이름 짝 test_a.py·FooTest.php·x.test.ts, 그 모듈·클래스를 부르는 시험)을 먼저, 통과하면 대상(비우면 모두)을 돌립니다. 켠 상태는 폴더마다 남습니다</td></tr>
@@ -2496,6 +2503,22 @@ const RUN_EXT = { py: 'python "%s"', php: 'php "%s"', js: 'node "%s"', mjs: 'nod
   sh: 'bash "%s"', go: 'go run "%s"', java: 'java "%s"', rb: 'ruby "%s"', bat: 'cmd /c "%s"', cmd: 'cmd /c "%s"' };
 const runsOf = R => store.get('runs:' + R.path, []);
 function fileRunCmd(path) { if (/\.go$/i.test(path)) return goRunCmd(path); if (/\.rs$/i.test(path)) return rsRunCmd(path); const ext = (path.split('.').pop() || '').toLowerCase(); return RUN_EXT[ext] ? RUN_EXT[ext].replace('%s', path) : ''; }
+// 12-23 이름은 터미널을 찾는 열쇠라 겹치면 뒤에 번호를 붙인다
+function runName(R, name, not) { const has = n => runsOf(R).some(x => x.name === n && n !== not); let n = name, i = 2; while (has(n)) n = name + ' ' + i++; return n; }
+async function runAsk(R, c, not) {                                          // 명령 → 이름. 그만두면 null
+  const cmd = await askText('명령 — ' + R.path + ' 에서 돌립니다 (예: npm run dev · php artisan serve · python main.py)', c ? c.cmd : ''); if (!cmd || !cmd.trim()) return null;
+  const name = await askText('이름', c ? c.name : cmd.trim().slice(0, 30)); if (name == null) return null;
+  return { name: runName(R, name.trim() || cmd.trim().slice(0, 30), not), cmd: cmd.trim() };
+}
+function runActs(R, c) {
+  let last = false; const eq = (x, y) => !!x && !!y && x.name === y.name && x.cmd === y.cmd;
+  return listActs('runs:' + R.path, c, { name: x => x.name, edit: () => runAsk(R, c, c.name), copy: () => runAsk(R, { name: c.name, cmd: c.cmd }, ''), runLabel: '실행',
+    after: (a, b) => {                                                      // 위 「▶」 단추와 떠 있는 터미널도 따라간다
+      if (a) last = eq(store.get('runLast:' + R.path, null), a);
+      if (last) { store.set('runLast:' + R.path, b); drawActs(); }
+      if (a && b) for (const t of terms) if (t.runName === a.name && t.runRoot === R.path) t.runName = b.name;
+    } });
+}
 async function runCfg(c, R) {                                              // 실행 구성 하나 — 같은 이름 터미널이 살아 있으면 멈추고(^C) 다시
   R = R || root; if (!R) { toast('왼쪽에서 작업 폴더를 먼저 고르세요'); return; }
   if (!c.cmd) return;
@@ -2520,23 +2543,20 @@ function runHere() {                                                        // �
   const cmd = fileRunCmd(cur.path); if (!cmd) { toast('이 파일 종류는 바로 실행하지 못합니다 — 실행 구성으로 명령을 적어 주세요'); return; }
   runCfg({ name: nm, cmd }, rootOf(cur));
 }
-async function runItems(q, del) {
+async function runItems(q) {
   if (!root) return [];
   const mine = runsOf(root), out = [];
-  if (del) return mine.map((c, i) => ({ label: c.name, sub: ' ' + c.cmd, note: '지우기', run: () => { const v = runsOf(root); v.splice(i, 1); store.set('runs:' + root.path, v); toast('지웠습니다'); } })).filter(i => qoHit(q, i.label, i.sub));
-  for (const c of mine) out.push({ label: '▶ ' + c.name, sub: ' ' + c.cmd, run: () => runCfg(c) });
+  for (const c of mine) out.push({ label: '▶ ' + c.name, sub: ' ' + c.cmd, run: () => runCfg(c), acts: runActs(root, c) });
   if (cur && cur.kind === 'file' && fileRunCmd(cur.path)) out.push({ label: '▶ 지금 파일 — ' + cur.path.split('/').pop(), sub: ' ' + fileRunCmd(cur.path), key: 'Ctrl+Shift+F10', run: runHere });
   let v = { list: [], tests: [] }; try { v = await get('/api/ide/runhints', { root: root.key }); } catch (e) {}
   for (const h of v.list) {
     if (h.kind.startsWith('test:')) out.push({ label: h.name, sub: ' 결과를 나무로', run: () => openTests(root, h.kind.slice(5)) });
-    else if (!mine.some(c => c.cmd === h.cmd)) out.push({ label: h.name, sub: ' 추천 · 고르면 구성에 더하고 실행', run: () => { const c = { name: h.name, cmd: h.cmd }; store.set('runs:' + root.path, runsOf(root).concat([c])); runCfg(c); } });
+    else if (!mine.some(c => c.cmd === h.cmd)) out.push({ label: h.name, sub: ' 추천 · 고르면 구성에 더하고 실행', run: () => { const c = { name: runName(root, h.name), cmd: h.cmd }; store.set('runs:' + root.path, runsOf(root).concat([c])); runCfg(c); } });
   }
   out.push({ label: '＋ 새 실행 구성', sub: ' 이름과 명령(이 폴더에서 터미널로)', run: async () => {
-    const cmd = await askText('명령 — ' + root.path + ' 에서 돌립니다 (예: npm run dev · php artisan serve · python main.py)', ''); if (!cmd || !cmd.trim()) return;
-    const name = await askText('이름', cmd.trim().slice(0, 30)); if (name == null) return;
-    const c = { name: name.trim() || cmd.trim().slice(0, 30), cmd: cmd.trim() }; store.set('runs:' + root.path, runsOf(root).concat([c])); runCfg(c);
+    const R = root, c = await runAsk(R, null, ''); if (!c) return;
+    store.set('runs:' + R.path, runsOf(R).concat([c])); runCfg(c, R);
   } });
-  if (mine.length) out.push({ label: '실행 구성 지우기…', run: () => quickOpen('rundel') });
   return out.filter(i => qoHit(q, i.label, i.sub || ''));
 }
 /* 터미널 출력의 「파일:줄」 — 누르면 그 줄을 연다(파이썬 File "…", line N · a.php:12 · in a.php on line 12 · a.ts(12,5)) */
@@ -4093,18 +4113,30 @@ async function tlAsk(t, e) {
   drawer('side'); pane('ai');
   aiRun({ kind: 'log', root: root.key, path: e.src.path, sel: e.text, before, q }, { kind: 'log', q: q || '이 오류 — 원인·고칠 곳', rootPath: root.path });
 }
+function logActs(x, i, n) {                                                 // 목록만 바꾼다 — 로그 파일은 그대로
+  const send = b => post('/api/ide/logs', b);
+  return { id: x.path, runLabel: '열기', delLabel: '목록에서 빼기',
+    edit: async () => {
+      const p = await askText('로그 파일이나 폴더 경로 (%변수% 됨)', x.path); if (!p || !p.trim() || p.trim() === x.path) return;
+      const r = await send({ was: x.path, add: p }), now = r.list[i].path; if (now === x.path) return now;
+      toastUndo('고쳤습니다 — ' + now, async () => { await send({ was: now, add: x.path, at: i }); await qoRe(x.path); }); return now;
+    },
+    del: async () => { await send({ del: x.path }); toastUndo('목록에서 뺐습니다(파일은 그대로) — ' + tlFile(x.path), async () => { await send({ add: x.path, at: i }); await qoRe(x.path); }); },
+    move: async d => { if (i + d >= 0 && i + d < n) await send({ move: x.path, to: i + d }); return x.path; } };
+}
 async function logItems(q) {
   let v; try { v = await get('/api/ide/logs'); } catch (e) { return [{ label: e.message, run: () => {} }]; }
   const out = [], into = tlAddTo;
-  for (const x of v.list) {
-    if (!x.dir) out.push({ label: tlFile(x.path), sub: ' ' + x.path + (x.exists ? '' : ' — 없음'), run: () => openTail(x.path, into) });
-    else for (const f of x.files) out.push({ label: f.name, sub: ' ' + x.path + ' · ' + (f.size / 1024).toFixed(0) + 'KB · ' + new Date(f.mtime * 1000).toLocaleString(), run: () => openTail(f.path, into) });
+  for (const [i, x] of v.list.entries()) {
+    const acts = logActs(x, i, v.list.length);
+    if (!x.dir) out.push({ label: tlFile(x.path), sub: ' ' + x.path + (x.exists ? '' : ' — 없음'), run: () => openTail(x.path, into), acts });
+    else out.push({ label: '폴더 ' + tlFile(x.path), sub: ' ' + x.path + ' · ' + x.files.length + '개 — 고르면 가장 최근 것', acts, run: () => { const f = x.files.slice().sort((a, b) => b.mtime - a.mtime)[0]; if (f) openTail(f.path, into); else toast('폴더 안에 로그가 없습니다 — ' + x.path); } });
+    if (x.dir) for (const f of x.files) out.push({ label: f.name, sub: ' ' + x.path + ' · ' + (f.size / 1024).toFixed(0) + 'KB · ' + new Date(f.mtime * 1000).toLocaleString(), run: () => openTail(f.path, into) });
   }
   out.push({ label: '＋ 로그 파일·폴더 넣기', sub: ' 경로 — 예: C:\\xampp\\php\\logs\\php_error_log · 폴더를 넣으면 안의 로그를 고름', run: async () => {
     const p = await askText('로그 파일이나 폴더 경로 (%변수% 됨)', ''); if (!p || !p.trim()) return;
     try { const r = await post('/api/ide/logs', { add: p }); const x = r.list[0]; if (x && !x.dir) openTail(x.path, into); else { tlAddTo = into; quickOpen('logs'); } } catch (e) { toast(e.message); }
   } });
-  for (const x of v.list) out.push({ label: '× 목록에서 빼기 — ' + tlFile(x.path), sub: ' ' + x.path + ' (파일은 그대로)', run: async () => { try { await post('/api/ide/logs', { del: x.path }); toast('뺐습니다'); } catch (e) { toast(e.message); } } });
   return out.filter(i => qoHit(q, i.label, i.sub || ''));
 }
 /* ---------- 12-18 배포 앞뒤 견주기 — 기준(지금 표시·커밋 시각·직접 적은 시각) 뒤에 처음 나온 오류 종류와, 줄 수에 견줘 3배 넘게 는 종류만.
@@ -4950,20 +4982,35 @@ $('#dbReload').onclick = () => { if (cur && cur.kind === 'db') dbLoadTables(cur)
 $('#dbSql').onkeydown = e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); if (cur && cur.kind === 'db') dbRun(cur); } else if (e.key === 'Tab') { e.preventDefault(); document.execCommand('insertText', false, '  '); } };
 $('#dbSql').oninput = () => { if (cur && cur.kind === 'db') cur.sql = $('#dbSql').value; };
 $('#dbWrite').onchange = () => { if (cur && cur.kind === 'db') { cur.write = $('#dbWrite').checked; if (cur.write) toast('쓰기 허용 — SELECT 가 아닌 문장은 실행 전에 한 번 더 묻습니다'); } };
+const dbAddr = c => c.user + '@' + c.host + ':' + (c.port || 3306) + '/' + (c.db || '');
+async function dbAsk(c, not) {                                              // 주소 → 이름(비워도 됨). 모양이 틀리면 친 글 그대로 다시 묻는다
+  let s = c ? dbAddr(c) : '', m, bad = '';
+  for (;;) {
+    s = await askText(bad + '연결 — 사용자@호스트:포트/DB (예: root@127.0.0.1:3306/shop)', s); if (!s || !s.trim()) return null;
+    m = /^([^@\s]+)@([^:\/\s]+)(?::(\d+))?(?:\/(\S*))?$/.exec(s.trim()); if (!m) { bad = '모양이 맞지 않습니다. '; continue; }
+    if (not != null && store.get('dbConns', []).some(x => dbAddr(x) === dbAddr({ user: m[1], host: m[2], port: +m[3], db: m[4] }) && dbAddr(x) !== not)) { bad = '이미 목록에 있는 연결입니다. '; continue; }
+    break;
+  }
+  const n = { user: m[1], host: m[2], port: +(m[3] || 3306), db: m[4] || '' };
+  const name = await askText('이름 — 목록에 보일 이름(비우면 주소로 보입니다)', c && c.name || ''); if (name == null) return null;
+  if (name.trim()) n.name = name.trim().slice(0, 40);
+  return n;
+}
 function mysqlItems(q) {
   const saved = store.get('dbConns', []), out = [];
-  for (const c of saved) out.push({ label: 'MySQL — ' + c.user + '@' + c.host + ':' + (c.port || 3306) + '/' + (c.db || ''), sub: ' 암호는 열 때마다 물음(저장 안 함)', run: () => mysqlOpen(c) });
+  for (const c of saved) out.push({ label: c.name || dbAddr(c), sub: ' MySQL' + (c.name ? ' ' + dbAddr(c) : '') + ' — 암호는 열 때마다 물음(저장 안 함)', run: () => mysqlOpen(c),
+    acts: listActs('dbConns', c, { name: x => x.name || dbAddr(x), edit: () => dbAsk(c, dbAddr(c)), copy: () => dbAsk(c, ''), max: DB_MAX, runLabel: '연결' }) });
   out.push({ label: '＋ MySQL 새 연결', sub: ' 사용자@호스트:포트/DB', run: async () => {
-    const s = await askText('연결 — 사용자@호스트:포트/DB (예: root@127.0.0.1:3306/shop)', ''); if (!s) return;
-    const m = /^([^@\s]+)@([^:\/\s]+)(?::(\d+))?(?:\/(\S*))?$/.exec(s.trim()); if (!m) { toast('모양이 맞지 않습니다 — 사용자@호스트:포트/DB'); return; }
-    const c = { user: m[1], host: m[2], port: +(m[3] || 3306), db: m[4] || '' };
-    store.set('dbConns', [c].concat(saved.filter(x => !(x.user === c.user && x.host === c.host && x.port === c.port && x.db === c.db))).slice(0, 20)); mysqlOpen(c);
+    const c = await dbAsk(null, ''); if (!c) return;
+    const v = store.get('dbConns', []); if (v.length < DB_MAX) store.set('dbConns', [c].concat(v)); else toast('연결 목록이 꽉 차(' + DB_MAX + '개) 이번만 엽니다 — 안 쓰는 연결을 지워 주세요');
+    mysqlOpen(c);
   } });
   return out.filter(i => qoHit(q, i.label, i.sub || ''));
 }
+const DB_MAX = 20;
 async function mysqlOpen(c) {
-  const pw = await askText('「' + c.user + '@' + c.host + '」 암호 — 이 창에만 들고 있고 저장하지 않습니다', '', { pw: true }); if (pw == null) return;
-  openDb(root, null, Object.assign({}, c, { password: pw }));
+  const pw = await askText('「' + (c.name || c.user + '@' + c.host) + '」 암호 — 이 창에만 들고 있고 저장하지 않습니다', '', { pw: true }); if (pw == null) return;
+  openDb(root, null, { user: c.user, host: c.host, port: c.port, db: c.db, password: pw });
 }
 /* ---------- Ⓘ4 설정 — 편집기(글꼴·크기·줄 바꿈…) · 저장 때 정리 · EditorConfig 따르기 ---------- */
 const ED_DEF = { fontSize: 13, fontFamily: 'Consolas, D2Coding, "Malgun Gothic", monospace', lineHeight: 0, wordWrap: 'off', minimap: true, renderWhitespace: 'selection',
@@ -5376,7 +5423,7 @@ async function loadStatus() {
 }
 /* 빨리 열기 상자 하나로 — file(Ctrl+P, 비우면 최근) · recent(Ctrl+E) · cmd(Ctrl+Shift+P, 「>」) · bm(Shift+F11) · 「:줄」 */
 let qoItems = [], qoSel = 0, qoSeq = 0, qoT = 0, qoMode = 'file';
-const QO_HINT = { all: '모두 찾기 — 파일 · 심볼(클래스·함수) · 명령 · 설정 (Shift 두 번)', sym: '심볼 — 클래스·함수·메서드 이름 (작업 폴더 전체)', file: '파일 이름 — 비워 두면 최근 파일 · > 명령 · # 심볼 · :줄 번호', recent: '최근 파일 — 이름으로 거르기', cmd: '명령 — 이름으로 찾기 (작업대 · 편집기)', bm: '북마크 — 거르기', branch: '브랜치 — 고르면 바꿉니다(확인 창)', stash: 'stash — 넣어 두기·꺼내기', hist: '로컬 기록 — 저장 때 덮어쓰기 전 원본', run: '실행 — 구성·추천·지금 파일', rundel: '지울 실행 구성', mysql: 'MySQL 연결 — 암호는 열 때마다', logs: '로그 — 넣어 둔 파일·폴더 · 새로 넣기', tlbase: '배포 앞뒤 — 기준 시각 고르기', ask: '이름' };
+const QO_HINT = { all: '모두 찾기 — 파일 · 심볼(클래스·함수) · 명령 · 설정 (Shift 두 번)', sym: '심볼 — 클래스·함수·메서드 이름 (작업 폴더 전체)', file: '파일 이름 — 비워 두면 최근 파일 · > 명령 · # 심볼 · :줄 번호', recent: '최근 파일 — 이름으로 거르기', cmd: '명령 — 이름으로 찾기 (작업대 · 편집기)', bm: '북마크 — 거르기', branch: '브랜치 — 고르면 바꿉니다(확인 창)', stash: 'stash — 넣어 두기·꺼내기', hist: '로컬 기록 — 저장 때 덮어쓰기 전 원본', run: '실행 — F2 고치기 · Delete 지우기 · Alt+↑↓ 차례', mysql: 'MySQL 연결 — F2 고치기 · Delete 지우기 · Alt+↑↓ 차례', logs: '로그 — F2 고치기 · Delete 빼기 · Alt+↑↓ 차례', tlbase: '배포 앞뒤 — 기준 시각 고르기', ask: '이름' };
 let qoAsk = null;                                                             // Ⓘ8 이름 묻기 {hint, cb}
 function askName(hint, def, cb) {
   qoAsk = { hint, cb }; quickOpen('ask');
@@ -5477,9 +5524,41 @@ function rfApply(m, text) {                                                   //
 }
 function quickOpen(mode) {
   qoMode = mode || 'file';
-  if (['file', 'branch', 'stash', 'run', 'rundel', 'sym'].includes(qoMode) && !root) { toast('왼쪽에서 작업 폴더를 먼저 고르세요'); return; }
+  if (['file', 'branch', 'stash', 'run', 'sym'].includes(qoMode) && !root) { toast('왼쪽에서 작업 폴더를 먼저 고르세요'); return; }
   $('#qo').hidden = false; $('#qoIn').value = qoMode === 'cmd' ? '>' : ''; $('#qoIn').placeholder = QO_HINT[qoMode] + ' (Enter · ↑↓ · Esc)';
   qoItems = []; qoSel = 0; qoFind(); setTimeout(() => $('#qoIn').focus(), 0);
+}
+// 12-23 줄마다 고치기·지우기·차례 — it.acts = { id, edit, del, move, copy, runLabel, delLabel }. edit·move·copy 는 그 뒤 고를 줄의 id 를 돌려준다
+async function qoRe(id) {                                                   // 목록을 다시 읽고 고르던 줄(없으면 그 자리)에 선다
+  if ($('#qo').hidden) return; const n = qoSel; await qoFind();
+  const i = id == null ? -1 : qoItems.findIndex(x => x.acts && x.acts.id === id);
+  qoSel = i >= 0 ? i : Math.max(0, Math.min(n, qoItems.length - 1)); qoDraw(); $('#qoIn').focus();
+}
+async function qoAct(it, kind, d) {
+  if (!it || !it.acts || !it.acts[kind]) return;
+  if (kind === 'move' && $('#qoIn').value.trim()) { toast('차례는 찾는 글을 지운 뒤 바꿀 수 있습니다'); return; }
+  undoOff(); let id; try { id = await it.acts[kind](d); } catch (e) { toast(e.message); }
+  await qoRe(id || (kind === 'del' ? null : it.acts.id));
+}
+function qoMenu(it, x, y) {
+  const a = it.acts, on = k => () => qoAct(it, k);
+  popMenu(x, y, [[a.runLabel || '열기', () => { qoClose(); it.run(); }, 'Enter'], null, ['고치기', on('edit'), 'F2'], a.copy && ['복사해서 새로 만들기', on('copy')], ['위로', () => qoAct(it, 'move', -1), 'Alt+↑'], ['아래로', () => qoAct(it, 'move', 1), 'Alt+↓'], null, [a.delLabel || '지우기', on('del'), 'Delete', 1]]);
+}
+function listActs(key, c, o) {                                              // 이 PC(localStorage)에 둔 목록의 한 줄 — 되돌리기는 그 줄만 되돌린다
+  const idOf = x => JSON.stringify(x), all = () => store.get(key, []), at = x => all().findIndex(y => idOf(y) === idOf(x)), after = o.after || (() => {});
+  const put = f => { const v = all(); f(v); store.set(key, v); };
+  return { id: idOf(c), runLabel: o.runLabel,
+    edit: async () => {
+      const n = await o.edit(), i = at(c); if (!n || i < 0 || idOf(n) === idOf(c)) return;
+      put(v => { v[i] = n; }); after(c, n);
+      toastUndo('고쳤습니다 — ' + o.name(n), async () => { const j = at(n); if (j >= 0) { put(v => { v[j] = c; }); after(n, c); } await qoRe(idOf(c)); }); return idOf(n);
+    },
+    copy: async () => { if (o.max && all().length >= o.max) throw new Error('목록이 꽉 찼습니다(' + o.max + '개) — 안 쓰는 것을 지워 주세요'); const n = await o.copy(); if (!n) return; put(v => v.splice(at(c) + 1, 0, n)); toast('만들었습니다 — ' + o.name(n)); return idOf(n); },
+    del: async () => {
+      const i = at(c); if (i < 0) return; put(v => v.splice(i, 1)); after(c, null);
+      toastUndo('지웠습니다 — ' + o.name(c), async () => { put(v => v.splice(Math.min(i, v.length), 0, c)); after(null, c); await qoRe(idOf(c)); });
+    },
+    move: async d => { const i = at(c), j = i + d; if (i >= 0 && j >= 0 && j < all().length) put(v => v.splice(j, 0, v.splice(i, 1)[0])); return idOf(c); } };
 }
 function qoClose() { $('#qo').hidden = true; if (cur && cur.kind === 'file' && editor) editor.focus(); }
 function qoDraw() {
@@ -5488,9 +5567,15 @@ function qoDraw() {
     if (it.sect) box.append(el('div', 'qo-sec', it.sect));                    // 12-19 모두 찾기 — 무리 이름(파일·심볼·명령·설정)
     const d = el('div', 'qi' + (i === qoSel ? ' on' : ''));
     if (it.key) d.append(el('span', 'k', it.key));
-    d.append(el('b', '', it.label)); if (it.sub) d.append(document.createTextNode(it.sub)); if (it.note) d.append(el('small', '', it.note));
+    const tx = it.acts ? el('span', 'qt') : d; if (it.acts) { d.classList.add('has'); d.append(tx); }
+    tx.append(el('b', '', it.label)); if (it.sub) tx.append(document.createTextNode(it.sub)); if (it.note) tx.append(el('small', '', it.note));
     d.title = it.tip || it.sub || it.label;
-    d.onmousedown = e => { e.preventDefault(); qoSel = i; qoGo(); };
+    d.onmousedown = e => { e.preventDefault(); if (e.button) return; qoSel = i; qoGo(); };
+    if (it.acts) {
+      const x = el('span', 'qx'), bt = (s, t, k, cls) => { const b = el('button', cls || '', s); b.title = t; b.setAttribute('aria-label', t + ' — ' + it.label); b.tabIndex = -1; b.onmousedown = e => { e.preventDefault(); e.stopPropagation(); }; b.onclick = e => { e.stopPropagation(); qoSel = i; qoAct(it, k); }; x.append(b); };
+      bt('✎', '고치기 (F2)', 'edit'); bt('✕', (it.acts.delLabel || '지우기') + ' (Delete)', 'del', 'bad'); d.append(x);
+      d.oncontextmenu = e => { e.preventDefault(); qoSel = i; qoDraw(); qoMenu(it, e.clientX, e.clientY); };
+    }
     box.append(d);
   });
   const on = box.querySelector('.qi.on'); if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest' });
@@ -5519,7 +5604,7 @@ function cmdItems() {
     T('이 줄을 고친 커밋 보기', '', lineCommit), T('브랜치 바꾸기', 'Ctrl+Shift+`', () => quickOpen('branch')),
     T('stash — 넣어 두기·꺼내기', '', () => quickOpen('stash')), T('로컬 기록(저장 때 남은 판)', '', () => quickOpen('hist')),
     T('실행 — 마지막 구성', 'Shift+F10', runLast), T('실행 구성 고르기·만들기', 'Alt+Shift+F10', () => quickOpen('run')), T('지금 파일 실행·테스트', 'Ctrl+Shift+F10', runHere),
-    T('설정(편집기·EditorConfig)', 'Ctrl+Alt+S · Ctrl+,', openSettings), T('DB — MySQL 연결', '', () => quickOpen('mysql')), T('로그 보기', '로그 파일 따라가기·거르기·합치기', () => { tlAddTo = null; quickOpen('logs'); }), T('ER 다이어그램 — 지금 DB 탭', '표·관계(FK·추정) 그림 · Mermaid 복사', () => erOpen()), T('PHP 프로파일 — 지금 파일 재기', 'Xdebug profile 모드로 터미널에서', profRun), T('PHP 프로파일 보기', 'cachegrind.out.* — 자기·포함 시간·호출', profList), T('계획 검토 열기', '터미널 claude 가 낸 계획 — 줄마다 메모 · 승인 · 고쳐서 다시', () => planReview()), T('Claude Code 설정 — 훅·MCP·에이전트·권한', '연결 시험 · 추가 · 지우기', ccPanel), T('리뷰 댓글 — 모아 보기·claude 로 보내기', '줄 우클릭 「리뷰 댓글 달기」 Ctrl+Alt+C', rvPanel), T('Composer — 보안 점검·오래된 패키지', 'composer audit · outdated → 올리기', composerCheck), T('JSON → PHP 클래스', '고른 글·이 탭·마지막 .http 응답 → DTO(fromArray)', jsonToClass), T('cURL 붙여 넣기 → .http 요청', '크롬 「Copy as cURL」(bash·cmd)도', curlPaste), T('.http 요청 → 코드로 복사', 'PHP cURL · Guzzle · curl', () => httpCodeCopy()), T('D&C 도구를 모든 Claude Code 세션에 등록', '작업대 밖 claude 도 터미널 출력·로그·가로챈 HTTP·Mock·SQLite 를 읽게(MCP dnc, 사용자 범위)', async () => {
+    T('설정(편집기·EditorConfig)', 'Ctrl+Alt+S · Ctrl+,', openSettings), T('DB — MySQL 연결', '고르기·새 연결·고치기·지우기', () => quickOpen('mysql')), T('로그 보기', '로그 파일 따라가기·거르기·합치기', () => { tlAddTo = null; quickOpen('logs'); }), T('ER 다이어그램 — 지금 DB 탭', '표·관계(FK·추정) 그림 · Mermaid 복사', () => erOpen()), T('PHP 프로파일 — 지금 파일 재기', 'Xdebug profile 모드로 터미널에서', profRun), T('PHP 프로파일 보기', 'cachegrind.out.* — 자기·포함 시간·호출', profList), T('계획 검토 열기', '터미널 claude 가 낸 계획 — 줄마다 메모 · 승인 · 고쳐서 다시', () => planReview()), T('Claude Code 설정 — 훅·MCP·에이전트·권한', '연결 시험 · 추가 · 지우기', ccPanel), T('리뷰 댓글 — 모아 보기·claude 로 보내기', '줄 우클릭 「리뷰 댓글 달기」 Ctrl+Alt+C', rvPanel), T('Composer — 보안 점검·오래된 패키지', 'composer audit · outdated → 올리기', composerCheck), T('JSON → PHP 클래스', '고른 글·이 탭·마지막 .http 응답 → DTO(fromArray)', jsonToClass), T('cURL 붙여 넣기 → .http 요청', '크롬 「Copy as cURL」(bash·cmd)도', curlPaste), T('.http 요청 → 코드로 복사', 'PHP cURL · Guzzle · curl', () => httpCodeCopy()), T('D&C 도구를 모든 Claude Code 세션에 등록', '작업대 밖 claude 도 터미널 출력·로그·가로챈 HTTP·Mock·SQLite 를 읽게(MCP dnc, 사용자 범위)', async () => {
     if (!root) { toast('작업 폴더를 먼저 고르세요'); return; }
     const off = !confirm('작업대 터미널의 claude 에는 이미 붙어 있습니다.\n\n[확인] 모든 claude 세션에 등록(claude mcp add -s user dnc)\n[취소] 고르지 않음 — 다음 질문에서 등록 빼기');
     if (off && !confirm('등록을 뺄까요?(claude mcp remove dnc -s user)')) return;
@@ -5550,8 +5635,8 @@ async function qoFind() {
     qoDraw(); return;
   }
   if (mode === 'cmd') { qoItems = cmdItems().filter(c => qoHit(q, c.label, c.sub, c.tip || '')).slice(0, 80); qoSel = 0; qoDraw(); if (!qoItems.length) $('#qoList').append(el('div', 'more', '없습니다')); return; }
-  if (mode === 'branch' || mode === 'stash' || mode === 'hist' || mode === 'run' || mode === 'rundel' || mode === 'mysql' || mode === 'logs' || mode === 'tlbase') {
-    const xs = mode === 'tlbase' ? await tlBaseItems(q) : mode === 'logs' ? await logItems(q) : mode === 'mysql' ? mysqlItems(q) : mode === 'hist' ? await histItems(q) : mode === 'run' || mode === 'rundel' ? await runItems(q, mode === 'rundel') : await refItems(mode, q);
+  if (mode === 'branch' || mode === 'stash' || mode === 'hist' || mode === 'run' || mode === 'mysql' || mode === 'logs' || mode === 'tlbase') {
+    const xs = mode === 'tlbase' ? await tlBaseItems(q) : mode === 'logs' ? await logItems(q) : mode === 'mysql' ? mysqlItems(q) : mode === 'hist' ? await histItems(q) : mode === 'run' ? await runItems(q) : await refItems(mode, q);
     if (seq !== qoSeq) return;
     qoItems = xs.slice(0, 200); qoSel = 0; qoDraw(); if (!qoItems.length) $('#qoList').append(el('div', 'more', '없습니다'));
     return;
@@ -5626,6 +5711,11 @@ const x4s = (name, body) => post('/api/ide/x/' + name, body || {});
 $('#qoIn').oninput = () => { clearTimeout(qoT); qoT = setTimeout(qoFind, 150); };
 $('#qoIn').onkeydown = e => {
   if (e.key === 'Escape') { e.preventDefault(); qoClose(); }
+  else if (qoItems[qoSel] && qoItems[qoSel].acts && (e.key === 'F2' || (e.altKey && /^Arrow(Up|Down)$/.test(e.key)) || (e.key === 'Delete' && !e.ctrlKey && !e.shiftKey && e.target.selectionStart === e.target.value.length))) {
+    e.preventDefault(); e.stopPropagation(); const it = qoItems[qoSel];
+    if (e.key === 'F2') qoAct(it, 'edit'); else if (e.key === 'Delete') qoAct(it, 'del'); else qoAct(it, 'move', e.key === 'ArrowUp' ? -1 : 1);
+  }
+  else if (undoNow && !e.target.value && (e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z') { e.preventDefault(); undoNow(); }
   else if (e.key === 'ArrowDown') { e.preventDefault(); qoSel = Math.min(qoItems.length - 1, qoSel + 1); qoDraw(); }
   else if (e.key === 'ArrowUp') { e.preventDefault(); qoSel = Math.max(0, qoSel - 1); qoDraw(); }
   else if (e.key === 'Enter') { e.preventDefault(); clearTimeout(qoT); if (qoItems.length) qoGo(); else qoFind().then(qoGo); }

@@ -143,5 +143,30 @@ class FolderFieldTest(unittest.TestCase):
         self.assertEqual(chat.thread_extra({"key": "k", "msgs": [{"bot": False, "text": "그냥 지시"}]}, {})["folder"], "")
 
 
+class IdeLogsTest(unittest.TestCase):
+    """12-23 작업대 로그 목록 — 넣기·그 자리에서 고치기·빼기·되돌리기·차례."""
+    def test_edit(self):
+        d = os.path.realpath(tempfile.mkdtemp())
+        old, chat.IDE_LOGS = chat.IDE_LOGS, os.path.join(d, "logs.json")
+        self.addCleanup(lambda: (setattr(chat, "IDE_LOGS", old), shutil.rmtree(d, True)))
+        a, b, c, gone = (os.path.join(d, x) for x in ("a.log", "b.log", "c.log", "gone.log"))
+        for p in (a, b, c):
+            open(p, "w").close()
+        go = lambda **k: [x["path"] for x in chat.ide_logs_edit(k)["list"]]  # noqa: E731
+        go(add=b)
+        self.assertEqual(go(add=a), [a, b])
+        self.assertEqual(go(was=b, add=c), [a, c])
+        for bad in ({"was": c, "add": a}, {"was": b, "add": b}, {"was": c, "add": gone}, {"add": gone}, {"move": b, "to": 0}):
+            with self.assertRaises(ValueError):
+                chat.ide_logs_edit(bad)
+        self.assertEqual(go(**{"del": a}), [c])
+        self.assertEqual(go(add=gone, at=1), [c, gone])                             # 되돌리기 — 지금 없는 파일이어도 그 자리에
+        self.assertEqual(go(move=gone, to=0), [gone, c])
+        chat.write_json(chat.IDE_LOGS, [os.path.join(d, "%d.log" % i) for i in range(chat.LOGS_MAX)])
+        with self.assertRaisesRegex(ValueError, "꽉"):                              # 맨 뒤 것이 말없이 사라지지 않게
+            chat.ide_logs_edit({"add": a})
+        self.assertEqual(len(chat.ide_logs()), chat.LOGS_MAX)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1979,6 +1979,8 @@ def ide4_get():
 
 IDE_LOGS = os.path.join(LOCALDATA, "ide-logs.json")          # 2차 ② 로그 보기 — 사용자가 넣은 로그 파일·폴더
 
+LOGS_MAX = 60
+
 
 def ide_logs():
     v = read_json(IDE_LOGS)
@@ -1986,17 +1988,36 @@ def ide_logs():
 
 
 def ide_logs_edit(data):
-    """로그 파일·폴더 넣기 {add} · 빼기 {del}."""
-    cur = ide_logs()
+    """로그 파일·폴더 넣기 {add} · 빼기 {del} · 그 자리에서 고치기 {was, add} · 차례 {move, to}. at 은 되돌리기 — 그 자리에, 지금 없는 파일이어도."""
+    cur, same = ide_logs(), lambda a, b: ide._norm(a) == ide._norm(b)
+    spot = lambda p: next((i for i, x in enumerate(cur) if same(x, str(p))), -1)  # noqa: E731
     if data.get("add"):
         p = os.path.realpath(os.path.expandvars(str(data["add"]).strip().strip('"')))
-        if not os.path.exists(p):
+        if data.get("at") is None and not os.path.exists(p):
             raise ValueError("그런 파일·폴더가 없습니다 — " + p)
-        cur = [p] + [x for x in cur if ide._norm(x) != ide._norm(p)]
+        had = spot(p)
+        if data.get("was"):
+            i = spot(data["was"])
+            if i < 0:
+                raise ValueError("목록에 없는 로그입니다 — 다시 열어 주세요")
+            if had not in (-1, i):
+                raise ValueError("이미 목록에 있습니다 — " + p)
+            cur[i] = p
+        else:
+            if had >= 0:
+                cur.pop(had)
+            elif len(cur) >= LOGS_MAX:
+                raise ValueError("로그 목록이 꽉 찼습니다(%d개) — 안 쓰는 것을 빼 주세요" % LOGS_MAX)
+            cur.insert(max(0, int(data.get("at") or 0)), p)
         log("[작업대] 로그 넣음 %s" % p)
     elif data.get("del"):
-        cur = [x for x in cur if ide._norm(x) != ide._norm(str(data["del"]))]
-    write_json(IDE_LOGS, cur[:60])
+        cur = [x for x in cur if not same(x, str(data["del"]))]
+    elif data.get("move"):
+        i = spot(data["move"])
+        if i < 0:
+            raise ValueError("목록에 없는 로그입니다 — 다시 열어 주세요")
+        cur.insert(max(0, int(data.get("to") or 0)), cur.pop(i))
+    write_json(IDE_LOGS, cur)
     return ide_logs_view()
 
 

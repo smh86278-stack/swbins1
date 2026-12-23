@@ -1697,7 +1697,7 @@ async function sqPick() {
   const now = sqUse[rp], its = [];
   for (const t of tabs.filter(x => x.kind === 'db')) its.push({ label: t.tab, sub: (t.dbk === 'mysql' ? 'MySQL' : 'SQLite') + ' — 열려 있는 DB 탭', sel: t.dbk === 'mysql' ? { kind: 'mysql', conn: t.conn } : { kind: 'sqlite', root: t.root, rootPath: t.rootPath, path: t.path } });
   if (now) its.unshift({ label: '↻ 구조 다시 읽기 — ' + now.name, sub: '표를 바꿨을 때', again: true });
-  for (const c of store.get('dbConns', [])) if (!its.some(i => i.sel && i.sel.conn && i.sel.conn.host === c.host && i.sel.conn.db === c.db && i.sel.conn.user === c.user)) its.push({ label: c.db || c.host, sub: 'MySQL ' + c.user + '@' + c.host + ' — 암호를 묻습니다', sel: { kind: 'mysql', conn: c }, pw: true });
+  for (const c of store.get('dbConns', [])) if (!its.some(i => i.sel && i.sel.conn && i.sel.conn.host === c.host && i.sel.conn.db === c.db && i.sel.conn.user === c.user)) its.push({ label: c.name || c.db || c.host, sub: 'MySQL ' + c.user + '@' + c.host + ' — 암호를 묻습니다', sel: { kind: 'mysql', conn: c }, pw: true });
   if (now) its.push({ label: '맞춰 보지 않기', sub: '색칠만', off: true });
   if (!its.length) { toast('열려 있는 DB 가 없습니다 — 트리에서 .sqlite 파일을 열거나 「MySQL 연결」 을 먼저 하세요'); return; }
   const p = await phPick('PHP 안의 SQL 이 볼 DB', its); if (!p) return;
