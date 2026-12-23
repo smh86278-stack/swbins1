@@ -204,6 +204,7 @@
       wrap.scrollTo({ left: Math.max(0, left), behavior: smooth ? 'smooth' : 'auto' });
     }
     const ro = new ResizeObserver(fit); ro.observe(wrap);
+    let view3 = null, want3 = false, load3 = false;      // 12-23 3D 화면(React + three.js, vendor/office3d) — 그리기만 맡는다. 걷기·일·쉬기는 아래 그대로
     function showFloor(f) { if (opts.mini) f = 0; curFloor = f; if (!opts.mini) try { localStorage.setItem('dnc-office-floor', String(f)); } catch (e) {} ensureFloor(f); ensureFloor(f - 1); ensureFloor(f + 1); showCrowd(f); floors.forEach((x, i) => { if (x.el) x.el.hidden = i !== f; }); fit(); drawTabs(); }
     function drawTabs() {                                // 층 탭 — 그 층에 있는 캐릭터 얼굴을 작게. 아직 못 연 층은 🔒
       const rooms = off ? off.rooms : [{ id: 'work', name: '업무방' }];
@@ -330,7 +331,7 @@
       });
       CLEAN.set(url, pr); return pr;
     }
-    function setFace(p, f) { p.face = f; const u = src(p.c, f); if (p.want === u) return; p.want = u; clean(u).then(d => { if (p.want === u) p.im.src = d; }); }
+    function setFace(p, f) { p.face = f; const u = src(p.c, f); if (p.want === u) return; p.want = u; clean(u).then(d => { if (p.want === u) { p.im.src = d; p.tex = p.im; } }); }
     // 그림 방에선 전신 그림을 자세·동작에 맞춰 끼우고, 표정은 머리 위 작은 말풍선으로(바뀔 때 잠깐, 물을 땐 계속)
     const BODY_TEXT = { eat: '밥 먹는 중', drink: '물 마시는 중', talk: '회의 중', run: '달리는 중', workout: '운동 중', read: '책 읽는 중', sing: '노래 중', dance: '춤추는 중', sleep: '낮잠' };
     const BODY_ACT = { squat: 'workout', read: 'read', sip: 'drink', mash: 'dance', jump: 'wave', stretch: 'wave', wave: 'wave', sway: 'dance' };
@@ -401,11 +402,12 @@
       const tm = TINT_RE.exec(u);
       if (tm && !READY.has(u)) READY.set(u, tinted(u.slice(0, tm.index), +tm[1], +tm[2], +tm[3] || 0));
       if (!READY.has(u)) { const im = new Image(); im.src = u; READY.set(u, (im.decode ? im.decode() : Promise.resolve()).catch(() => {}).then(() => im)); }
-      return READY.get(u);
+      const job = READY.get(u); job.then(im => { if (im && !im.naturalWidth && READY.get(u) === job) READY.delete(u); });   // 12-23 못 받은 그림은 기억하지 않는다 — 다음에 쓸 때 다시 받는다
+      return job;
     }
     function setBody(p, b, f, keep) {
       const u = '/emotes/' + AID(p.c) + '/room-' + b + '.png' + vk(p.c);
-      if (p.want !== u) { p.want = u; ready(u).then(im => { if (p.want === u) p.im.src = im && im.src || u; }); }   // 12-09 다 받은 뒤에 바꾼다 — 바로 넣으면 받는 동안 빈 칸(투명)으로 보였다(사용자)
+      if (p.want !== u) { p.want = u; ready(u).then(im => { if (p.want === u) { p.im.src = im && im.src || u; p.tex = im; } }); }   // 12-09 다 받은 뒤에 바꾼다 — 바로 넣으면 받는 동안 빈 칸(투명)으로 보였다(사용자)
       if (p.face !== f || !p.bubOn) { p.face = f; p.bubOn = true; p.bubUntil = nowT + 2.6; const v = src(p.c, f); p.bubWant = v; clean(v).then(d => { if (p.bubWant === v) p.bub.src = d; }); }
       p.bub.classList.toggle('on', keep || nowT < p.bubUntil);
     }
@@ -596,6 +598,7 @@
       if (follow) follow.el.classList.remove('sel');
       follow = follow === p ? null : p;
       if (follow) { follow.el.classList.add('sel'); if (follow.floor !== curFloor) showFloor(follow.floor); const r = floors[follow.floor]; if (r && r.nav.top) lookAt(r, r.nav.screen(follow.gx, follow.gy)[0] / r.w, true); }
+      if (view3) view3.look(follow);
       drawCard(); if (off) drawSide();
     }
     function drawCard() {                                // 따라가는 캐릭터 카드 — 얼굴 · 이름 · 하는 일 · 단추
@@ -704,11 +707,12 @@
         const mv = moving(p), wk = mv && nowT >= p.wait;
         p.el.classList.toggle('walk', wk); p.el.dataset.d = wk ? p.dir || 'side' : '';
         const bp = bodyPose(p, mv, ''); p.bp = bp; p.el.classList.toggle('body', !!bp); p.el.classList.toggle('tall', !!bp && TALL.has(AID(p.c)));
-        if (bp) { const u = '/emotes/' + AID(p.c) + '/room-' + bp + '.png' + vk(p.c); if (p.want !== u) { p.want = u; ready(u).then(im => { if (p.want === u) p.im.src = im && im.src || u; }); } }
+        if (bp) { const u = '/emotes/' + AID(p.c) + '/room-' + bp + '.png' + vk(p.c); if (p.want !== u) { p.want = u; ready(u).then(im => { if (p.want === u) { p.im.src = im && im.src || u; p.tex = im; } }); } }
       }
     }
     function tick(t) {
       raf = requestAnimationFrame(tick);
+      if (view3 && t - last < 30) return;                  // 3D 는 1초에 30번이면 넉넉하다 — PC 부담을 반으로
       const dt = Math.min(0.1, (t - last) / 1000); last = t; nowT += dt;
       if ((timer -= dt) <= 0) { timer = 1; sync(); }
       if ((slow -= dt) <= 0) { slow = 10; refresh(); }
@@ -756,6 +760,25 @@
         p.el.dataset.s = cls; p.el.dataset.p = mv ? '' : p.pose || ''; p.fx.textContent = fx;
         p.el.title = p.c.name + (off && off.pets[p.c.id] ? ' Lv ' + off.pets[p.c.id].lv : '') + ' — ' + doing(p);
       }
+      if (view3) view3.tick();
+    }
+    /* 12-23 3D 켜기·끄기 — 안 되는 PC(그래픽 없음·폰)와 홈의 작은 업무방은 그림판(2D). 고른 것은 기억한다 */
+    const can3 = (() => { let v = null; return () => { if (v !== null) return v; v = false; if (opts.mini || LITE) return v;
+      try { const g = document.createElement('canvas').getContext('webgl2'); if (g) { const x = g.getExtension('WEBGL_debug_renderer_info'), n = x ? String(g.getParameter(x.UNMASKED_RENDERER_WEBGL)) : ''; v = !/swiftshader|basic render|llvmpipe/i.test(n); const l = g.getExtension('WEBGL_lose_context'); if (l) l.loseContext(); } } catch (e) {}
+      return v; }; })();
+    function set3(on, keep) {
+      want3 = on; if (keep) try { localStorage.setItem('dnc-office-3d', on ? '1' : '0'); } catch (e) {}
+      if (!on) { if (view3) view3.stop(); view3 = null; root.classList.remove('three'); fit(); drawTop(lastJobs); return; }
+      if (view3 || load3) return;
+      const start = () => {
+        load3 = false; if (gone || !want3 || view3) return;
+        root.classList.add('three');
+        view3 = window.Office3D.mount(wrap, { floor: () => { const fl = floors[curFloor] || {}; return { i: curFloor, room: fl.room, ra: fl.stub ? null : ROOM_ART[fl.room], fl }; }, people: () => [...team, ...crowdLive],
+          select: p => { if (p) select(p); else if (follow) select(follow); }, open: p => { if (p.key && !isSess(p.key) && opts.open) opts.open(p.key); }, names: () => root.classList.contains('names'), hour: () => new Date().getHours(), fail: () => set3(false) });
+        if (follow) view3.look(follow); drawTop(lastJobs);
+      };
+      if (window.Office3D) return start();
+      load3 = true; const s = document.createElement('script'); s.src = '/vendor/office3d/office3d.js'; s.onload = start; s.onerror = () => { load3 = false; s.remove(); }; document.head.append(s);
     }
     function startAct(p, name, def, until) {
       const t = until || nowT + def[3];
@@ -838,9 +861,10 @@
       chip('연속', (off ? off.streak : 0) + '일');
       const en = E('span', 'of-chip energy'); en.append(E('small', '', '기운'), E('b', '', '●'.repeat(4 - level) + '○'.repeat(level) + ' ' + LEVEL_TEXT[level])); chips.append(en);
       const nm = E('button', 'iconbtn' + (root.classList.contains('names') ? ' on' : ''), '이름표'); nm.title = '캐릭터 이름 늘 보이기 (N)'; nm.onclick = () => names(!root.classList.contains('names'));
-      const help = E('span', 'of-keys', '⌨'); help.title = '캐릭터 누르기: 따라가기 · 두 번: 그 대화 열기\n← →·휠: 층 오르내리기 · 1~0: 그 층으로\nN: 이름표 · Esc: 따라가기 끝 → 닫기';
+      const v3 = E('button', 'iconbtn', view3 ? '2D 로' : '3D 로'); v3.title = view3 ? '그림판 화면으로 바꾸기' : '입체 화면으로 바꾸기'; v3.hidden = !can3(); v3.onclick = () => set3(!view3, true);
+      const help = E('span', 'of-keys', '⌨'); help.title = '캐릭터 누르기: 따라가기 · 두 번: 그 대화 열기\n← →·휠: 층 오르내리기 · 1~0: 그 층으로\nN: 이름표 · Esc: 따라가기 끝 → 닫기' + (view3 ? '\n끌기: 옆으로·돌려 보기 · 오른쪽 끌기: 돌려 보기 · 휠: 가까이·멀리' : '');
       const x = E('button', 'iconbtn', '닫기'); x.title = 'Esc'; x.onclick = () => opts.close && opts.close();
-      top.append(name, bar, chips, nm, help); if (opts.close) top.append(x);   // 12-07 따로 뗀 사무실 탭엔 닫기 없음
+      top.append(name, bar, chips, v3, nm, help); if (opts.close) top.append(x);   // 12-07 따로 뗀 사무실 탭엔 닫기 없음
     }
 
     async function refresh() {
@@ -897,7 +921,8 @@
     build();
     refresh();
     raf = requestAnimationFrame(tick);
-    return { stop() { gone = true; cancelAnimationFrame(raf); ro.disconnect(); document.removeEventListener('keydown', onKey, true); host.replaceChildren(); } };
+    { let k = null; try { k = localStorage.getItem('dnc-office-3d'); } catch (e) {} if (k !== '0' && can3()) set3(true); }
+    return { stop() { gone = true; if (view3) view3.stop(); view3 = null; cancelAnimationFrame(raf); ro.disconnect(); document.removeEventListener('keydown', onKey, true); host.replaceChildren(); } };
   }
   window.Office = { mount };
 })();

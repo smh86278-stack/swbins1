@@ -1,0 +1,18 @@
+{
+  "name": "dnc-office3d",
+  "private": true,
+  "description": "사무실 3D 화면(React + three.js) — npm install 뒤 npm run build 하면 ../vendor/office3d/office3d.js 하나로 묶인다",
+  "type": "module",
+  "scripts": {
+    "build": "esbuild src/main.jsx --bundle --minify --format=iife --target=chrome110,safari16 --jsx=automatic --define:process.env.NODE_ENV=\\\"production\\\" --legal-comments=eof --outfile=../vendor/office3d/office3d.js"
+  },
+  "dependencies": {
+    "@react-three/fiber": "9.8.2",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "three": "0.188.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}
