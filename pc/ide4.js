@@ -85,12 +85,12 @@ async function treeRename(a, whole) {
   try { const r = await treeMove(R, a, b); toastUndo((whole ? '옮겼습니다 — ' : '이름을 바꿨습니다 — ') + r.path, () => treeMove(R, r.path, a)); } catch (e) { toast(e.message); }
 }
 async function treeCopy(p) { undoOff(); try { const r = await x4('fs.copy', { root: root.key, path: p }); treeAt = r.path; await treeRedraw(); toastUndo('복사본을 만들었습니다 — ' + r.path, () => treeTrash([r.path])); } catch (e) { toast(e.message); } }
-async function treeTrash(ps) {
+async function treeTrash(ps, then) {                       // then — 지운 뒤·되살린 뒤 다시 그릴 것(스펙 창)
   if (!ps.length || !root) return; if (root.kind === 'remote') return toast('원격(SSH) 폴더에서는 아직 지울 수 없습니다 — 터미널에서 해 주세요');
   const R = root, ds = ps.flatMap(p => openIn(R, p)).filter(isDirty); if (ds.length && !confirm('저장하지 않은 고침이 있습니다: ' + ds.map(f => f.path).join(', ') + '\n\n휴지통에는 마지막으로 저장한 내용만 남습니다. 지울까요?')) return;
   undoOff(); let r; try { r = await x4('fs.trash', { root: R.key, paths: ps }); } catch (e) { toast(e.message); return; }
-  const was = tabs.filter(t => t.kind === 'file' && t.rootPath === R.path && r.items.some(x => inDir(t.path, x.path))).map(t => t.path); for (const x of r.items) treeDrop(R, x.path); treePick.clear(); await treeRedraw();
-  toastUndo((r.items.length > 1 ? r.items.length + '개를' : '「' + r.items[0].path.split('/').pop() + '」 을(를)') + ' 지웠습니다' + (r.errors.length ? ' · ' + r.errors.length + '개는 못 지움: ' + r.errors[0] : ''), async () => { const v = await x4('fs.restore', { root: R.key, ids: r.items.map(x => x.id) }); await treeRedraw(); for (const p of was) await openFile(p, true, 0, R); toast(v.errors.length ? v.errors[0] : '되살렸습니다'); });
+  const was = tabs.filter(t => t.kind === 'file' && t.rootPath === R.path && r.items.some(x => inDir(t.path, x.path))).map(t => t.path); for (const x of r.items) treeDrop(R, x.path); treePick.clear(); await treeRedraw(); if (then) await then();
+  toastUndo((r.items.length > 1 ? r.items.length + '개를' : '「' + r.items[0].path.split('/').pop() + '」 을(를)') + ' 지웠습니다' + (r.errors.length ? ' · ' + r.errors.length + '개는 못 지움: ' + r.errors[0] : ''), async () => { const v = await x4('fs.restore', { root: R.key, ids: r.items.map(x => x.id) }); await treeRedraw(); for (const p of was) await openFile(p, true, 0, R); if (then) await then(); toast(v.errors.length ? v.errors[0] : '되살렸습니다'); });
 }
 async function treeBin() { const R = localRoot(); if (R) await openPanel('bin', '휴지통', '휴지통 — ' + R.name, async t => {
   let v; try { v = await x4('fs.list', { root: t.R.key }); } catch (e) { t.body.append(el('div', 'tl-more', e.message)); return; }
@@ -414,9 +414,13 @@ const AG_EG = [
 async function agDraw(t) {
   const call = async (name, b) => { try { const v = await x4(name, b); if (cur === t) agBody(t, v); return v; } catch (e) { toast(e.message); } };
   t.call = call;
-  t.bar.append(el('b', '', '예약 에이전트'), pBtn('＋ 새로', '', () => { if (!localRoot()) return; t.form = { every: 'weekday', at: '09:00', mode: 'read', hours: 6, dow: 0, on: true, R: root }; agBody(t, t.v); }), pBtn('모두 확인함', '검토함의 새 결과를 모두 확인한 것으로', () => call('ag.act', { act: 'done', id: '*' })), el('span', 'k', '메신저가 켜져 있을 때 돕니다 · Claude 사용량을 씁니다'));
+  t.bar.append(el('b', '', '예약 에이전트'), pBtn('＋ 새로', '', () => { if (!localRoot()) return; t.form = { every: 'weekday', at: '09:00', mode: 'read', hours: 6, dow: 0, on: true, R: root }; agBody(t, t.v); }), pBtn('모두 확인함', '검토함의 새 결과를 모두 확인한 것으로', () => call('ag.act', { act: 'done', id: '*' })), pBtn('확인한 것 지우기', '검토함에서 확인한 결과를 모두 뺍니다(고친 브랜치가 남은 것은 두고)', () => t.v && !t.v.runs.some(r => r.state === 'done' && !r.branch) ? toast('확인한 결과가 없습니다') : agDel(t, { act: 'droprun', id: '*' }, '확인한 결과를 지웠습니다')), el('span', 'k', '메신저가 켜져 있을 때 돕니다 · Claude 사용량을 씁니다'));
   panelTick(t, 4000, async () => { if (t.form) return; let v; try { v = await x4('ag.view'); } catch (e) { return; } const sig = JSON.stringify([v.tasks, v.runs.map(r => r.id + r.state), v.now, v.queue, v.hold]); if (sig !== t.sig && cur === t && !t.form) agBody(t, v); });
   await call('ag.view', {});
+}
+async function agDel(t, b, msg, undo) {                    // 묻지 않고 지우고 되돌리기
+  undoOff(); const v = await t.call('ag.act', b); if (!v) return; if (!v.undo) { toast(msg); return; }
+  toastUndo(msg, async () => { const w = await x4('ag.act', { act: undo || 'undo', id: v.undo }); if (cur === t && !t.form) agBody(t, w); });
 }
 function agBody(t, v) {
   if (!v) return; t.v = v; t.sig = JSON.stringify([v.tasks, v.runs.map(r => r.id + r.state), v.now, v.queue, v.hold]);
@@ -430,7 +434,7 @@ function agBody(t, v) {
     const r = el('div', 'pn-r'), ck = el('input'), m = el('div', 'm'); ck.type = 'checkbox'; ck.checked = k.on; ck.title = '켜기·끄기'; ck.onchange = () => t.call('ag.act', { act: ck.checked ? 'on' : 'off', id: k.id });
     m.append(el('b', '', k.name), el('div', 'k', agWhen(k) + ' · ' + k.root.split(/[\\/]/).pop() + (k.on ? ' · 다음 ' + ymd(k.next).slice(5) : ' · 꺼짐') + (k.model ? ' · ' + k.model : '')));
     const R = roots.find(x => x.path === k.root);
-    r.append(ck, el('span', 'tag ' + (k.mode === 'edit' ? 'warn' : ''), k.mode === 'edit' ? '고치기' : '보고만'), m, pBtn('▶ 지금', '', () => t.call('ag.act', { act: 'run', id: k.id })), pBtn('고침', '내용 바꾸기', () => { if (!R) { toast('작업 폴더 목록에 없는 폴더입니다'); return; } t.form = Object.assign({}, k, { R }); agBody(t, t.v); }), pBtn('지우기', '', () => { if (confirm('「' + k.name + '」 을(를) 지울까요? 검토함의 결과는 남습니다.')) t.call('ag.act', { act: 'drop', id: k.id }); }));
+    r.append(ck, el('span', 'tag ' + (k.mode === 'edit' ? 'warn' : ''), k.mode === 'edit' ? '고치기' : '보고만'), m, pBtn('▶ 지금', '', () => t.call('ag.act', { act: 'run', id: k.id })), pBtn('고침', '내용 바꾸기', () => { if (!R) { toast('작업 폴더 목록에 없는 폴더입니다'); return; } t.form = Object.assign({}, k, { R }); agBody(t, t.v); }), pBtn('지우기', '검토함의 결과는 남습니다', () => agDel(t, { act: 'drop', id: k.id }, '「' + k.name + '」 을(를) 지웠습니다')));
     B.append(r);
   }
   const box = v.runs.filter(r => r.state !== 'quiet'), quiet = v.runs.length - box.length;
@@ -443,9 +447,10 @@ function agBody(t, v) {
     const R = roots.find(q => q.path === x.root), ac = el('div');
     if (x.branch) ac.append(pBtn('diff 보기', '', async () => { try { const d = await x4('ag.act', { act: 'diff', id: x.id }); await loadMonaco(); openPanel('agd', '≠ ' + x.name, x.branch, agDiff, { diff: d.diff }); } catch (e) { toast(e.message); } }),
       pBtn('합치기…', '터미널에서 git merge', () => { if (!R) { toast('작업 폴더 목록에 없는 폴더입니다'); return; } if (confirm('지금 브랜치에 합칩니다:\n\ngit merge --no-ff ' + x.branch)) runCfg({ name: '합치기', cmd: 'git merge --no-ff "' + x.branch + '"' }, R); }),
-      pBtn('버리기', '고친 브랜치를 지웁니다', () => { if (confirm('고친 브랜치 ' + x.branch + ' 를 지울까요? 되돌릴 수 없습니다.')) t.call('ag.act', { act: 'discard', id: x.id }); }));
+      pBtn('버리기', '고친 브랜치를 지웁니다', () => agDel(t, { act: 'discard', id: x.id }, '브랜치를 버렸습니다 — ' + x.branch, 'undiscard')));
     if (x.ok) ac.append(pBtn('claude 로', '이 결과를 claude 터미널 입력 칸에', () => toClaude('예약 에이전트 「' + x.name + '」 결과입니다. 이어서 봐 주세요:\n' + x.text.slice(0, 6000))));
     ac.append(x.state === 'new' ? pBtn('확인함', '', () => t.call('ag.act', { act: 'done', id: x.id })) : pBtn(open ? '접기' : '펴기', '', () => { t.openRun = open ? '' : x.id; agBody(t, t.v); }));
+    ac.append(pBtn('지우기', '검토함에서 이 결과를 뺍니다' + (x.branch ? '(고친 브랜치는 남습니다)' : ''), () => agDel(t, { act: 'droprun', id: x.id }, '결과를 지웠습니다 — ' + x.name + (x.branch ? ' · 브랜치 ' + x.branch + ' 는 남아 있습니다' : ''))));
     r.append(el('span', 'tag ' + (!x.ok ? 'bad' : x.state === 'new' ? 'good' : ''), !x.ok ? '안 됨' : x.state === 'new' ? '새 결과' : '확인함'), m, ac); B.append(r);
   }
   if (quiet) B.append(el('div', 'tl-more', '할 말이 없어 안 쌓은 것 ' + quiet + '번'));
@@ -485,10 +490,10 @@ function spDraw(t) {
   t.bar.append(el('b', '', '스펙'));
   if (list.length) { const sel = el('select'); for (const x of list) { const o = el('option', '', x.title); o.value = x.name; sel.append(o); } sel.value = s.name; sel.onchange = () => { t.pick = sel.value; panelShow(t); }; t.bar.append(sel); }
   const fast = el('select'); for (const [v, n] of [['', '기본 모델'], ['1', 'haiku(가볍게)']]) { const o = el('option', '', n); o.value = v; fast.append(o); } fast.value = t.fast || ''; fast.onchange = () => { t.fast = fast.value; };
-  t.bar.append(pBtn('＋ 새 스펙', '', () => { t.form = !t.form; panelShow(t); }), fast, pBtn('↻', '다시 읽기', () => spLoad(t)), el('span', 'k', t.stat || ''));
+  t.bar.append(pBtn('＋ 새 스펙', '', () => { t.form = !t.form; panelShow(t); }), ...(s ? [pBtn('고침', '이름·바라는 것 바꾸기', () => { t.form = { s }; panelShow(t); }), pBtn('지우기', '문서까지 휴지통으로(30일)', () => t.run ? toast('쓰는 중입니다 — 먼저 멈춰 주세요') : root !== t.R ? toast('왼쪽에서 「' + t.R.name + '」 폴더를 고른 뒤 지워 주세요') : treeTrash([s.stages[0].path.replace(/\/[^/]+$/, '')], () => spLoad(t)))] : []), fast, pBtn('↻', '다시 읽기', () => spLoad(t)), el('span', 'k', t.stat || ''));
   if (t.form) {
-    const f = el('div', 'ag-f'), nm = el('input'), id = el('textarea'), r = el('div'); nm.placeholder = '이름 — 예: 주문 검색'; id.placeholder = '바라는 것 — 무엇이 어떻게 되면 좋은지 편하게'; id.rows = 5;
-    r.append(pBtn('만들기', '만들고 요구 초안을 씁니다', async () => { let v; try { v = await x4('sp.new', { root: t.R.key, title: nm.value, idea: id.value }); } catch (e) { toast(e.message); return; } t.form = false; t.pick = v.name; await spLoad(t); spMake(t, v.name, 'requirements', ''); }), pBtn('그만', '', () => { t.form = false; panelShow(t); }));
+    const f = el('div', 'ag-f'), nm = el('input'), id = el('textarea'), r = el('div'); nm.placeholder = '이름 — 예: 주문 검색'; id.placeholder = '바라는 것 — 무엇이 어떻게 되면 좋은지 편하게'; id.rows = 5; const E = t.form.s; if (E) { nm.value = E.title; id.value = E.idea; }
+    r.append(E ? pBtn('저장', '쓴 문서는 그대로 둡니다', async () => { try { t.list = (await x4('sp.edit', { root: t.R.key, name: E.name, title: nm.value, idea: id.value })).list; } catch (e) { toast(e.message); return; } t.form = false; t.pick = E.name; panelShow(t); toast('고쳤습니다 — 문서에도 넣으려면 「다시 쓰기…」'); }) : pBtn('만들기', '만들고 요구 초안을 씁니다', async () => { let v; try { v = await x4('sp.new', { root: t.R.key, title: nm.value, idea: id.value }); } catch (e) { toast(e.message); return; } t.form = false; t.pick = v.name; await spLoad(t); spMake(t, v.name, 'requirements', ''); }), pBtn('그만', '', () => { t.form = false; panelShow(t); }));
     f.append(nm, id, r); t.body.append(f);
   }
   if (!s) { if (!t.form) t.body.append(el('div', 'tl-more', '아직 없습니다 — 「＋ 새 스펙」에 바라는 것을 적으면 요구 → 설계 → 할 일 순서로 문서를 만듭니다')); return; }

@@ -2077,10 +2077,12 @@ def term_job(key):
 
 
 def term_action(data):
-    """🧰 터미널 {act: open, root, path, cmd: shell|claude|resume, thread, cols, rows} · {act: close, id}."""
+    """🧰 터미널 {act: open, root, path, cmd: shell|claude|resume, thread, cols, rows} · {act: close, id} · {act: rename, id, title}."""
     act = data.get("act") or "open"
     if act == "close":
         return TERMS.close(data.get("id"))
+    if act == "rename":
+        return TERMS.rename(data.get("id"), data.get("title"))
     if act in ("plan", "plan_answer"):                      # 12-15 ③ 계획 검토 — 터미널 claude 가 ExitPlanMode 에서 기다리는 계획
         tm = TERMS.get(data.get("id"))
         if not tm:

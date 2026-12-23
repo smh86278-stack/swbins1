@@ -73,6 +73,7 @@ class Agents:
         self.lock = threading.RLock()
         self.now = None                                          # 도는 중 {task, run, ar}
         self.queue = []
+        self.bin = {}                                            # 방금 지운 것 — 되돌리기용(메신저가 켜져 있는 동안) 번호 → (파일, [(자리, 내용)])
 
     # ------------------------------------------------------ 저장
     def _p(self, n):
@@ -103,9 +104,44 @@ class Agents:
             self._save("tasks.json", ts)
         return old
 
-    def drop(self, tid):
+    def _take(self, n, hit):
+        """목록에서 빼고 되돌릴 번호를 돌려준다."""
         with self.lock:
-            self._save("tasks.json", [t for t in self._load("tasks.json") if t["id"] != tid])
+            xs = self._load(n)
+            gone = [(i, x) for i, x in enumerate(xs) if hit(x)]
+            if not gone:
+                raise ValueError("이미 없습니다")
+            self._save(n, [x for x in xs if not hit(x)])
+            key = "%x" % time.time_ns()
+            self.bin[key] = (n, gone)
+            while len(self.bin) > 20:
+                self.bin.pop(next(iter(self.bin)))
+        return key
+
+    def undo(self, key):
+        with self.lock:
+            if key not in self.bin:
+                raise ValueError("되돌릴 것이 없습니다(메신저가 다시 떴을 수 있음)")
+            n, gone = self.bin[key]
+            xs = self._load(n)
+            for i, x in gone:
+                if not any(y["id"] == x["id"] for y in xs):
+                    xs.insert(min(i, len(xs)), x)
+            if n == "runs.json":
+                xs.sort(key=lambda r: r["t"])
+            self._save(n, xs)
+            del self.bin[key]
+
+    def drop(self, tid):
+        """정해 둔 일 지우기 — 차례를 기다리던 것도 뺀다. 도는 중인 것은 끝까지 돌고 결과가 남는다."""
+        with self.lock:
+            key = self._take("tasks.json", lambda t: t["id"] == tid)
+            self.queue = [q for q in self.queue if q["id"] != tid]
+        return key
+
+    def drop_run(self, rid):
+        """검토함 결과 지우기 — "*" 면 확인한 것 모두(고친 브랜치가 남은 것은 빼고). 브랜치는 건드리지 않는다."""
+        return self._take("runs.json", lambda r: r["state"] == "done" and not r.get("branch") if rid == "*" else r["id"] == rid)
 
     def toggle(self, tid, on):
         with self.lock:
@@ -146,9 +182,11 @@ class Agents:
         return {"diff": o[:400000] if c == 0 else "브랜치가 없습니다(지웠거나 이미 합침)"}
 
     def discard(self, rid):
-        """고친 브랜치 버리기 — dnc/auto- 로 만든 것만."""
-        r = self._run_of(rid)
+        """고친 브랜치 버리기 — dnc/auto- 로 만든 것만. 어느 커밋이었는지 적어 두어 undiscard 로 되살린다."""
+        r, was = self._run_of(rid), None
         if str(r.get("branch") or "").startswith(PREFIX):
+            c, o = git(r["root"], "rev-parse", "--verify", "-q", "refs/heads/" + r["branch"])
+            was = [r["branch"], o.strip()] if c == 0 else None
             c, o = git(r["root"], "branch", "-D", "--", r["branch"])
             if c != 0 and "not found" not in o:
                 raise ValueError(o[-400:])
@@ -156,7 +194,23 @@ class Agents:
             rs = self._load("runs.json")
             for x in rs:
                 if x["id"] == rid:
-                    x.update(branch="", dropped=True, state="done")
+                    x.update(branch="", dropped=True, state="done", was=was)
+            self._save("runs.json", rs)
+        return bool(was)
+
+    def undiscard(self, rid):
+        """버린 브랜치 되살리기 — git 이 그 커밋을 치우기 전까지."""
+        r = self._run_of(rid)
+        if not r.get("was"):
+            raise ValueError("되살릴 브랜치가 없습니다")
+        c, o = git(r["root"], "branch", "--", r["was"][0], r["was"][1])
+        if c != 0:
+            raise ValueError("브랜치를 되살리지 못했습니다: " + o[-300:])
+        with self.lock:
+            rs = self._load("runs.json")
+            for x in rs:
+                if x["id"] == rid:
+                    x.update(branch=r["was"][0], dropped=False, was=None)
             self._save("runs.json", rs)
 
     # ------------------------------------------------------ 돌리기

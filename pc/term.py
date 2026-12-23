@@ -234,6 +234,7 @@ class Term:
         self.id = tid or new_id()
         self.state_file = state_file                          # claude 터미널이면 훅 상태 파일
         self.cwd, self.argv, self.title, self.root = cwd, argv, title, root
+        self.auto = title                                     # 처음 이름 — 이름을 비우면 이것으로 돌아간다
         self.cols, self.rows = max(20, int(cols or 100)), max(5, int(rows or 30))
         self.created = self.seen = time.time()
         self.alive, self.code = True, None
@@ -440,7 +441,7 @@ class Term:
 
     def info(self):
         return {"id": self.id, "title": self.title, "cwd": self.cwd, "root": self.root, "alive": self.alive, "code": self.code,
-                "created": int(self.created), "watching": len(self.subs), "claude": self.claude()}
+                "created": int(self.created), "watching": len(self.subs), "claude": self.claude(), "ai": bool(self.state_file)}
 
 
 class Manager:
@@ -466,6 +467,14 @@ class Manager:
 
     def get(self, tid):
         return self.terms.get(str(tid or ""))
+
+    def rename(self, tid, title):
+        """탭 이름 바꾸기 — 비우면 처음 이름으로."""
+        t = self.get(tid)
+        if not t:
+            raise ValueError("그 터미널이 없습니다")
+        t.title = re.sub(r"[\x00-\x1f\x7f\s]+", " ", str(title or "")).strip()[:40].strip() or t.auto
+        return t.info()
 
     def close(self, tid):
         t = self.terms.pop(str(tid or ""), None)

@@ -935,7 +935,7 @@ def git_file_at(root_path, rev, rel):
 
 
 def git_refs(root_path):
-    """브랜치·stash → {branch, local: [{name, up, t, cur}], remote: [{name, t}], stash: [{ref, s, t}]}."""
+    """브랜치·stash → {branch, local: [{name, up, t, cur}], remote: [{name, t}], stash: [{ref, s, t, sha}]}."""
     code, br, _ = _g(root_path, "rev-parse", "--abbrev-ref", "HEAD")
     if code != 0:
         raise ValueError("git 저장소가 아닙니다")
@@ -948,17 +948,22 @@ def git_refs(root_path):
             local.append({"name": ref[11:], "cur": head == "*", "up": up, "t": int(t or 0)})
         elif ref.startswith("refs/remotes/") and not ref.endswith("/HEAD"):
             remote.append({"name": ref[13:], "t": int(t or 0)})
-    _c, out, _ = _g(root_path, "stash", "list", "--format=%gd%x1f%s%x1f%at")
+    _c, out, _ = _g(root_path, "stash", "list", "--format=%gd%x1f%gs%x1f%at%x1f%H")
     stash = []
     for ln in out.split("\n"):
-        ref, s, t = (ln.split(_SEP) + [""] * 3)[:3]
+        ref, s, t, h = (ln.split(_SEP) + [""] * 4)[:4]
         if ref:
-            stash.append({"ref": ref, "s": s, "t": int(t or 0)})
+            stash.append({"ref": ref, "s": s, "t": int(t or 0), "sha": h})
     return {"branch": br, "local": local[:200], "remote": remote[:300], "stash": stash[:100]}
 
 
+def _stash_msg(data):
+    return re.sub(r"\s+", " ", str(data.get("message") or "")).strip()[:200]
+
+
 def git_act(root_path, act, data):
-    """바꾸기 — {act: switch(name)·branch(name)·stash(message)·unstash(ref, keep)·stashdrop(ref)·resolve(path)}. 모두 화면의 확인 창 뒤에만."""
+    """바꾸기 — {act: switch(name)·branch(name)·stash(message)·unstash(ref, keep, sha)·stashdrop(ref, sha)·stashname(ref, sha, message)·stashstore(sha, message)·resolve(path)}.
+    sha 를 주면 그 번호가 아직 그 stash 인지 보고 한다(번호는 넣고 뺄 때마다 밀린다). stashstore 는 지운 것 되살리기."""
     def ref_ok(x, what):
         x = str(x or "").strip()
         if not _REF.match(x) or ".." in x:
@@ -977,12 +982,27 @@ def git_act(root_path, act, data):
         code, out, err = _g(root_path, "stash", "push", "-u", *(["-m", msg] if msg else []), timeout=120)
         if code == 0 and "No local changes" in out:
             raise ValueError("넣어 둘 바뀐 것이 없습니다")
-    elif act in ("unstash", "stashdrop"):
-        ref = str(data.get("ref") or "")
+    elif act == "stashstore":
+        sha = str(data.get("sha") or "")
+        if not re.match(r"^[0-9a-f]{40,64}$", sha) or _g(root_path, "rev-parse", "--verify", "-q", sha + "^2")[0] != 0:
+            raise ValueError("되살릴 stash 를 찾지 못했습니다")
+        code, out, err = _g(root_path, "stash", "store", "-m", _stash_msg(data) or "stash", sha, timeout=60)
+    elif act in ("unstash", "stashdrop", "stashname"):
+        ref, sha = str(data.get("ref") or ""), str(data.get("sha") or "")
         if not re.match(r"^stash@\{\d+\}$", ref):
             raise ValueError("stash 이름이 이상합니다")
-        args = ["stash", "drop", ref] if act == "stashdrop" else ["stash", "apply" if data.get("keep") else "pop", ref]
+        now = _g(root_path, "rev-parse", "--verify", "-q", ref)[1].strip()
+        if (sha or act == "stashname") and now != sha:
+            raise ValueError("그 사이 stash 목록이 바뀌었습니다 — 목록을 다시 열어 주세요")
+        msg = _stash_msg(data)
+        if act == "stashname" and not msg:
+            raise ValueError("이름을 적어 주세요")
+        args = ["stash", "apply" if data.get("keep") else "pop", ref] if act == "unstash" else ["stash", "drop", ref]
         code, out, err = _g(root_path, *args, timeout=120)
+        if act == "stashname" and code == 0:                # git 에는 이름만 바꾸는 명령이 없다 — 빼고 같은 것을 새 이름으로 다시 넣는다(맨 위로 간다)
+            code, out, err = _g(root_path, "stash", "store", "-m", msg, sha, timeout=60)
+            if code != 0:
+                raise ValueError("이름을 바꾸지 못했습니다. 넣어 둔 것은 git stash store %s 로 되살릴 수 있습니다: %s" % (sha, err[-300:]))
     elif act == "resolve":
         code, out, err = _g(root_path, "add", "--", _rel(root_path, data.get("path")), timeout=60)
     else:

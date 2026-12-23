@@ -9,6 +9,7 @@ import threading
 import time
 
 import agenttask
+import ccconfig
 import commitpick
 import covread
 import cronmon
@@ -165,6 +166,19 @@ class Ide4:
     def do_fs_list(self, d):
         return filetree.listing(self._fs_local(d), self._trash())
 
+    # ------------------------------------------------------ Claude Code 에이전트(.claude/agents) 지우기 — 같은 휴지통으로 (12-23)
+    def do_cc_agent_drop(self, d):
+        r, f = self.root(d), str(d.get("file") or "")
+        p = ccconfig._agent_path(d.get("scope"), r, f)          # 범위·파일 이름을 여기서 거른다
+        base, rel = (ccconfig.home(), "agents/" + f) if d.get("scope") == "user" else (r, ".claude/agents/" + f)
+        v = filetree.trash(base, [rel], self._trash())
+        self.log("[작업대] 에이전트를 휴지통으로 %s" % p)
+        return {"id": v["items"][0]["id"]}
+
+    def do_cc_agent_undrop(self, d):
+        r = self.root(d)
+        return filetree.restore(ccconfig.home() if d.get("scope") == "user" else r, d.get("id"), self._trash())
+
     # ------------------------------------------------------ 골라 커밋 (12-17)
     def do_cm_list(self, d):
         return commitpick.listing(self.root(d))
@@ -251,8 +265,15 @@ class Ide4:
 
     def do_ag_act(self, d):
         act, tid = d.get("act"), str(d.get("id") or "")
-        if act == "drop":
-            self.agents.drop(tid)
+        if act in ("drop", "droprun"):
+            key = self.agents.drop(tid) if act == "drop" else self.agents.drop_run(tid)
+            return dict(self.agents.view(), undo=key)
+        if act == "discard":
+            return dict(self.agents.view(), undo=tid) if self.agents.discard(tid) else self.agents.view()
+        if act == "undo":
+            self.agents.undo(tid)
+        elif act == "undiscard":
+            self.agents.undiscard(tid)
         elif act in ("on", "off"):
             self.agents.toggle(tid, act == "on")
         elif act == "run":
@@ -262,8 +283,6 @@ class Ide4:
             self.agents.stop()
         elif act in ("done", "new"):
             self.agents.mark(tid, act)
-        elif act == "discard":
-            self.agents.discard(tid)
         elif act == "diff":
             return self.agents.diff(tid)
         else:
@@ -276,6 +295,10 @@ class Ide4:
 
     def do_sp_new(self, d):
         return {"name": specdoc.new(self.root(d), d.get("title"), d.get("idea"))}
+
+    def do_sp_edit(self, d):
+        specdoc.edit(self.root(d), str(d.get("name") or ""), d.get("title"), d.get("idea"))
+        return self.do_sp_view(d)
 
     def do_sp_make(self, d):
         r, n, st = self.root(d), str(d.get("name") or ""), str(d.get("stage") or "")

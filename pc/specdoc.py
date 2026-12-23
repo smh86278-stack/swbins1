@@ -122,6 +122,17 @@ def new(root, title, idea):
     return n
 
 
+def edit(root, name, title, idea):
+    """제목·바라는 것 고치기 — 폴더 이름과 쓴 문서는 그대로."""
+    title, idea = str(title or "").strip()[:80], str(idea or "").strip()
+    if not title or not idea:
+        raise ValueError("이름과 바라는 것을 적어 주세요")
+    d = folder(root, name)
+    if not os.path.isdir(d):
+        raise ValueError("그 스펙이 없습니다")
+    save_meta(d, dict(meta(d), title=title, idea=idea[:8000]))
+
+
 FORM = {
     "requirements": """# 요구 — 제목
 ## 왜
@@ -183,6 +194,8 @@ def clean(txt):
 def put(root, name, stage, txt, was, before):
     """claude 가 쓴 초안 저장 — 쓰는 사이 사람이 파일을 고쳤으면 덮지 않는다."""
     d = folder(root, name)
+    if not os.path.isdir(d):
+        raise ValueError("쓰는 사이 스펙이 지워져 저장하지 않았습니다")
     p = os.path.join(d, stage + ".md")
     t = clean(txt)
     if stage == "tasks" and not parse_tasks(t):
