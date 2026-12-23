@@ -1164,6 +1164,11 @@ body.officetab main{display:flex!important}
 .of.mini{cursor:pointer}.of.mini .of-top,.of.mini .of-side,.of.mini .of-tabs,.of.mini .of-plate{display:none!important}
 .of.mini .of-wrap{padding:2px;overflow:hidden}.of.mini .of-pet{pointer-events:none}
 .of.mini{position:relative}.of.mini .of3 canvas{touch-action:auto}
+.newroom{display:none;position:relative;overflow:hidden}.newroom .of{height:100%}
+@media (min-width:701px) and (min-height:560px) and (pointer:fine){body:not(.embed):not(.mini):not(.officetab) .welcome.roomy .newroom{display:block;flex:1;min-height:0}.welcome.roomy .empty{flex:0 1 auto;padding-bottom:12px}}
+.newroom .rs{position:absolute;left:14px;bottom:14px;z-index:9;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:12px;padding:7px 13px;font-size:13px;cursor:default}.newroom .rs:empty{display:none}
+.newroom .rs button{border:0;background:none;box-shadow:none;padding:0;min-height:0;font:inherit;font-weight:700;color:inherit;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+@media (max-width:700px),(max-height:559px),(pointer:coarse){#roomBtn{display:none}}
 .of-m3{position:absolute;right:8px;top:8px;z-index:9;font-size:12px;padding:2px 9px;opacity:0;transition:opacity .15s}.of.mini:hover .of-m3,.of-m3:focus-visible{opacity:1}
 .petstage{flex:none;display:flex;justify-content:center;align-items:flex-end;gap:4px;padding:2px 10px 10px;border-top:1px solid var(--line)}
 .petstage .pet{width:64px;position:relative}
@@ -1277,8 +1282,10 @@ input[type=checkbox],input[type=radio]{accent-color:var(--spine)}
     <div class="head">
       <button class="iconbtn narrowonly" id="newBack" title="대화 목록">←</button>
       <h2>새 대화</h2>
+      <button class="iconbtn" id="roomBtn" style="margin-left:auto" hidden></button>
     </div>
     <div class="empty"><span id="newNote" title="폰 메일·D&amp;C 메신저 폰 페이지와 같은 대화입니다"></span><div id="tryBox" hidden></div></div>
+    <div class="newroom" id="newRoom"></div>
     <div class="composer">
       <div class="chips" id="newChips">
         <button class="chip on" data-mode="read" title="조회·분석만">읽기</button>
@@ -2746,6 +2753,24 @@ const openOffice = () => window.open('/?office=1', 'dnc-office');
 const openChat = path => window.open(path, 'dnc-chat');
 $('#officeBtn').onclick = openOffice;
 if (MINI || OFFICE_TAB) setTimeout(() => officeShow(true), 300);   // ?office=1 = 사무실 탭(따로), &mini=1 = D&C 홈 작은 업무방
+/* 새 대화 화면의 업무방(12-23) — 빈 가운데에 사무실 1층을 입체로. 보일 때만 돌고, 1분 넘게 안 보이면 내린다. 폰·좁은 창·작업대 옆 칸에는 없음 */
+if (!MINI && !OFFICE_TAB) emoReady.then(() => {
+  const pane = $('#newPane'), box = $('#newRoom'), btn = $('#roomBtn'); if (!EMO || new URLSearchParams(location.search).get('embed') === '1') return;
+  let run = null, off = 0, on = true; try { on = localStorage.getItem('dnc-new-room') !== '0'; } catch (e) {}
+  const drop = () => { if (run) run.stop(); run = null; box.replaceChildren(); };
+  const start = () => {
+    if (run || !on || !box.clientWidth) return;
+    const room = document.createElement('div'), rs = document.createElement('div'); let was = ''; room.style.height = '100%'; rs.className = 'rs'; box.replaceChildren(room, rs);
+    run = window.Office.mount(room, { mini: true, go: openOffice, threads: () => state.threads, api: (path, body) => api(path, body), emo: () => EMO,
+      status: (n, wait, done) => { const k = n + '|' + wait + '|' + done; if (k === was) return; was = k; const b = document.createElement('button');
+        rs.replaceChildren(n ? '지금 ' + n + '개 하는 중' : '지금 하는 일 없음', ' · 오늘 ' + done + '개 끝냄'); if (wait && state.threads.some(t => !t.archived && ['ask', 'confirm'].includes(t.status))) { b.textContent = '답 기다림 ' + wait + '개'; b.title = '기다리는 대화 열기 (Alt+J)'; b.onclick = nextWait; rs.append(' · ', b); } } });
+  };
+  const load = () => { if (window.Office) return start(); const s = document.createElement('script'); s.src = '/office.js'; s.onload = start; document.head.append(s); };
+  const label = () => { btn.hidden = false; btn.textContent = on ? '업무방 숨기기' : '업무방 보이기'; pane.classList.toggle('roomy', on); };
+  new ResizeObserver(() => { clearTimeout(off); if (box.clientWidth) { if (!run) load(); } else if (run) off = setTimeout(drop, 60000); }).observe(box);
+  btn.onclick = () => { on = !on; try { localStorage.setItem('dnc-new-room', on ? '1' : '0'); } catch (e) {} label(); if (!on) drop(); $('#newText').focus(); };
+  label();
+});
 /* 📝 노트 — 마크다운 메모 · [[링크]] · 백링크 · 오늘 노트(notes.js, 서버 notes.py) */
 var notesRun = null;
 function notesShow(on, then) {

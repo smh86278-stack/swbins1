@@ -184,7 +184,7 @@
     wrap.append(bldg); stage.append(tabs, wrap); main.append(stage, side); root.append(top, main); host.replaceChildren(root);
     let curFloor = 0; try { curFloor = +localStorage.getItem('dnc-office-floor') || 0; } catch (e) {}
     let wantFloor = curFloor;                            // 12-05 기억한 층 — 사무실 자료(Lv)가 오기 전 1층만 있을 때 덮어쓰지 않게
-    if (opts.mini) { root.classList.add('mini'); curFloor = 0; root.title = '누르면 메신저 사무실'; root.onclick = () => window.open('/?office=1', '_blank'); }   // D&C 홈의 작은 업무방 — 1층만
+    if (opts.mini) { root.classList.add('mini'); curFloor = 0; root.title = '누르면 메신저 사무실'; root.onclick = opts.go || (() => window.open('/?office=1', '_blank')); }   // D&C 홈의 작은 업무방·메신저 새 대화 화면(opts.go) — 1층만
     const fit = () => {
       const r = floors[curFloor]; if (!r) return;
       bldg.classList.toggle('wide', !!r.nav.top); bldg.classList.toggle('one', !!r.nav.top && r.w <= 700);   // 방 하나짜리 층(2층~)
@@ -628,7 +628,7 @@
     window.addEventListener('pointerup', () => { drag = null; wrap.classList.remove('dragging'); });
     wrap.addEventListener('click', e => { if (dragged) { dragged = false; e.stopPropagation(); } }, true);   // 끌기 끝의 클릭은 「빈 곳 누르기」가 아니다
     function onKey(e) {                                  // ←/→·PageUp/Down 층 · 1~0 층 바로 · N 이름표 · Esc 따라가기 끝 → 닫기
-      if (!root.isConnected || !root.offsetParent || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (opts.mini || !root.isConnected || !root.offsetParent || e.ctrlKey || e.metaKey || e.altKey) return;
       const t = e.target; if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
       const to = f => { if (f >= 0 && f < floors.length && f !== curFloor) { if (follow) select(follow); showFloor(f); } e.preventDefault(); };
       if (e.key === 'ArrowRight' || e.key === 'ArrowUp' || e.key === 'PageUp') to(curFloor + 1);
@@ -713,6 +713,7 @@
     }
     function tick(t) {
       raf = requestAnimationFrame(tick);
+      if (opts.mini && !wrap.clientWidth) { last = t; return; }   // 가려진 업무방(메신저에서 대화를 연 동안)은 셈도 그리기도 쉰다
       if (view3 && t - last < 30) return;                  // 3D 는 1초에 30번이면 넉넉하다 — PC 부담을 반으로
       const dt = Math.min(0.1, (t - last) / 1000); last = t; nowT += dt;
       if ((timer -= dt) <= 0) { timer = 1; sync(); }
@@ -850,6 +851,7 @@
     function drawTop(jobs) {
       lastJobs = jobs;
       const run = jobs.filter(t => t.status === 'running').length, wait = jobs.filter(t => t.status === 'ask' || t.status === 'confirm').length;
+      if (opts.status) opts.status(jobs.length - wait, wait, off ? off.today.done : 0);
       const lv = off ? off.lv : 1, pct = off ? Math.round((off.exp - off.cur) / Math.max(1, off.next - off.cur) * 100) : 0;
       top.replaceChildren();
       const name = E('div', 'of-title'); name.append(E('b', '', 'D&C 빌딩'), E('span', 'of-lv', (off && off.stage ? off.stage.name + ' · ' : '') + 'Lv ' + lv));
