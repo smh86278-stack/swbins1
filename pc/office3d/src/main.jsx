@@ -1,6 +1,7 @@
 /* D&C 사무실 3D 화면(12-23) — React + three.js. 누가 무엇을 하는지는 office.js 가 정하고(걷기·일·쉬기 그대로), 여기는 그것을 입체 방에 그리기만 한다.
    window.Office3D.mount(host, sim) → {tick(), floor(), stop(), look(p)}
-   sim = {floor(): {i, room, ra, fl}, people(): [p…], select(p), open(p), names(): bool, hour(): 0~23, fail()}
+   sim = {floor(): {i, room, ra, fl}, people(): [p…], select(p), open(p), names(): bool, hour(): 0~23, fail(), mini}
+   mini = D&C 홈의 작은 업무방 — 누르기·끌기·휠을 받지 않고(홈 스크롤 그대로), 카메라가 일하는 사람 쪽을 비추고, 덜 자주 그린다
    PC 부담 — 움직인 것이 있을 때만 그린다(frameloop demand). 그림자는 방을 세울 때 한 번, 인물 그림자는 발밑 동그라미. */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -71,10 +72,12 @@ function Person({ p, sim, room, layer }) {
   });
   const over = on => () => { document.body.style.cursor = on ? 'pointer' : ''; layer.parentNode.title = on ? p.el.title || p.c.name : ''; };
   return <group ref={g} visible={false}>
-    <group ref={body}><mesh geometry={QUAD} material={m} /><mesh geometry={HIT} visible={false} onClick={e => { if (e.delta > 5) return; e.stopPropagation(); sim.select(p); }} onDoubleClick={e => { e.stopPropagation(); sim.open(p); }} onPointerOver={over(1)} onPointerOut={over(0)} /></group>
+    <group ref={body}><mesh geometry={QUAD} material={m} />{!sim.mini && <mesh geometry={HIT} visible={false} onClick={e => { if (e.delta > 5) return; e.stopPropagation(); sim.select(p); }} onDoubleClick={e => { e.stopPropagation(); sim.open(p); }} onPointerOver={over(1)} onPointerOut={over(0)} />}</group>
     <mesh ref={halo} geometry={FLAT} material={sh} position={[0, 0.02, 0]} renderOrder={-1} />
   </group>;
 }
+
+const more = (sim, ctl, inv) => { if (sim.mini) ctl.current.more = true; else inv(); };      // 작은 업무방은 바로 다시 그리지 않고 다음 tick(1초 16장)에
 
 /* 카메라 — 끌면 넓은 층은 옆으로·좁은 방은 돌려 보기, 오른쪽 끌기는 늘 돌려 보기, 휠은 가까이·멀리 */
 function Rig({ room, sim, ctl }) {
@@ -82,7 +85,7 @@ function Rig({ room, sim, ctl }) {
   const wide = room.W > 14;
   useEffect(() => { s.x = s.tx = wide ? room.W * 0.72 : room.W / 2; s.yaw = s.ty = 0; s.zoom = s.tz = 1; invalidate(); }, [room]);
   useEffect(() => {
-    const el = gl.domElement; let d = null;
+    if (sim.mini) return; const el = gl.domElement; let d = null;
     const down = e => { d = { x: e.clientX, y: e.clientY, tx: s.tx, ty: s.ty, rot: e.button === 2 || !wide, id: e.pointerId }; };
     const move = e => { if (!d) return; const dx = e.clientX - d.x; if (Math.abs(dx) > 4 && !d.on) { d.on = true; s.look = null; el.setPointerCapture(d.id); el.style.cursor = 'grabbing'; } if (!d.on) return; if (d.rot) s.ty = clamp(d.ty - dx * 0.004, -0.62, 0.62); else s.tx = d.tx - dx * s.dist * 0.00078; invalidate(); };
     const up = () => { d = null; el.style.cursor = ''; }, wheel = e => { e.preventDefault(); e.stopPropagation(); s.tz = clamp(s.tz * Math.exp(-e.deltaY * 0.0011), 0.8, 2.6); if (wide && Math.abs(e.deltaX) > Math.abs(e.deltaY)) s.tx += e.deltaX * 0.01; invalidate(); }, menu = e => e.preventDefault();
@@ -93,17 +96,18 @@ function Rig({ room, sim, ctl }) {
   useFrame((_, dt) => {
     const k = 1 - Math.exp(-Math.min(dt, 0.05) * 9), f = camera.fov * Math.PI / 360, asp = size.width / size.height, mid = (room.back + room.D) / 2;
     if (s.look && s.look.el && s.look.floor === sim.floor().i) s.tx = s.look.gx / 100;
+    if (sim.mini) { const ws = sim.people().filter(p => p.role === 'work' && p.floor === sim.floor().i && p.el && !p.path.length), x = ws.length ? ws.reduce((a, p) => a + p.gx, 0) / ws.length / 100 : room.W * 0.72; if (Math.abs(x - s.tx) > 0.4) s.tx = x; }
     s.yaw += (s.ty - s.yaw) * k; s.zoom += (s.tz - s.zoom) * k;
     const need = (room.D - room.back) * 0.5 * Math.sin(PITCH) + 1.0, fitH = need / Math.tan(f) + 1.1, fitW = (room.W / 2 + 0.2) / (Math.tan(f) * asp) + 2.1, dist = (wide ? fitH * 0.98 : Math.max(fitH, fitW)) * (1 + 0.42 * Math.abs(Math.sin(s.yaw))) / s.zoom; s.dist = dist;
     const half = Math.tan(f) * asp * dist * 0.92, lim = Math.max(0, room.W / 2 + 0.3 - half); s.tx = clamp(s.tx, room.W / 2 - Math.max(lim, s.zoom > 1.05 ? 2.5 : 0), room.W / 2 + Math.max(lim, s.zoom > 1.05 ? 2.5 : 0)); s.x += (s.tx - s.x) * k;
     const lz = s.look ? clamp(s.look.gy / 100, room.back + 1, room.D - 0.6) : mid, tz = mid + (lz - mid) * clamp((s.zoom - 1) * 2, 0, 1), y = wide ? 0.42 : 0.12 + 0.6 / Math.max(1, s.zoom);
     camera.position.set(s.x + Math.sin(s.yaw) * Math.cos(PITCH) * dist, y + Math.sin(PITCH) * dist, tz + Math.cos(s.yaw) * Math.cos(PITCH) * dist); camera.lookAt(s.x, y, tz);
-    if (Math.abs(s.tx - s.x) + Math.abs(s.ty - s.yaw) + Math.abs(s.tz - s.zoom) > 0.002) invalidate();      // 아직 따라가는 중이면 한 장 더
+    if (Math.abs(s.tx - s.x) + Math.abs(s.ty - s.yaw) + Math.abs(s.tz - s.zoom) > 0.002) more(sim, ctl, invalidate);      // 아직 따라가는 중이면 한 장 더
   }, -1);
   return null;
 }
 
-function Lights({ room, hour }) {
+function Lights({ room, hour, mini }) {
   const { gl, scene } = useThree(), sun = useRef(), night = hour >= 19 || hour < 6, eve = hour >= 17 && hour < 19, dawn = hour >= 6 && hour < 9;
   useEffect(() => { const pm = new T.PMREMGenerator(gl), e = pm.fromScene(new RoomEnvironment(), 0.04); scene.environment = e.texture; pm.dispose(); return () => { scene.environment = null; e.dispose(); }; }, [gl, scene]);
   useEffect(() => { scene.environmentIntensity = room.dark ? 0.22 : night ? 0.24 : 0.34; const l = sun.current; l.target.position.set(room.W / 2, 0, (room.back + room.D) / 2); l.target.updateMatrixWorld(); gl.shadowMap.autoUpdate = false; gl.shadowMap.needsUpdate = true; }, [room, hour]);
@@ -111,7 +115,7 @@ function Lights({ room, hour }) {
   return <>
     <hemisphereLight args={[night ? '#8ea2d8' : '#fff6e6', room.dark ? '#4a3a7a' : '#b08a64', room.dark ? 0.75 : night ? 0.65 : 0.72]} />
     <directionalLight ref={sun} castShadow color={night ? '#a9b9ee' : eve ? '#ffb27a' : dawn ? '#ffd2a4' : '#fff0d8'} intensity={room.dark ? 0.8 : night ? 0.75 : 2.1} position={[room.W / 2 - 4.5, 8.5, room.D + 2.5]}
-      shadow-mapSize={[room.W > 14 ? 4096 : 2048, 2048]} shadow-bias={-0.0004} shadow-normalBias={0.025} shadow-radius={5} shadow-camera-left={-w} shadow-camera-right={w} shadow-camera-top={6} shadow-camera-bottom={-6} shadow-camera-near={1} shadow-camera-far={26} />
+      shadow-mapSize={[room.W > 14 && !mini ? 4096 : 2048, mini ? 1024 : 2048]} shadow-bias={-0.0004} shadow-normalBias={0.025} shadow-radius={5} shadow-camera-left={-w} shadow-camera-right={w} shadow-camera-top={6} shadow-camera-bottom={-6} shadow-camera-near={1} shadow-camera-far={26} />
     {(night || room.dark ? room.lamps : []).map((l, i) => <pointLight key={i} position={l} color="#ffb765" intensity={2.2} distance={4.5} decay={1.6} />)}
     {night && !room.dark && !room.out && [0.25, 0.75].map(k => <pointLight key={k} position={[room.W * k, 2.6, room.back + 2.2]} color="#ffd9a0" intensity={room.W > 14 ? 16 : 7} distance={room.W > 14 ? 13 : 8} decay={1.4} />)}
     {room.dark && [['#ff5fa8', 0.25], ['#5fb8ff', 0.7]].map(([c, k]) => <pointLight key={c} position={[room.W * k, 1.9, room.back + 1.5]} color={c} intensity={9} distance={7} decay={1.5} />)}
@@ -125,23 +129,24 @@ function App({ sim, ctl, layer }) {
   useEffect(() => () => { if (room) dispose(room.group); }, [room]);
   const inv = useThree(s => s.invalidate), gl = useThree(s => s.gl), cam = useThree(s => s.camera); useEffect(() => { ctl.current.invalidate = inv; stat.gl = gl; stat.camera = cam; const lost = e => { e.preventDefault(); sim.fail('그래픽 연결이 끊김'); }; gl.domElement.addEventListener('webglcontextlost', lost); return () => gl.domElement.removeEventListener('webglcontextlost', lost); }, [inv, gl]);
   useEffect(() => { inv(); });
-  const door = useRef(0); useFrame((_, dt) => { stat.drawn++; if (!room) return; const el = sim.floor().fl.elev, want = el && el.classList.contains('open') ? 1 : 0; if (Math.abs(want - door.current) > 0.003) { door.current += (want - door.current) * Math.min(1, dt * 9); room.open(door.current); inv(); } });
+  const door = useRef(0); useFrame((_, dt) => { stat.drawn++; if (!room) return; const el = sim.floor().fl.elev, want = el && el.classList.contains('open') ? 1 : 0; if (Math.abs(want - door.current) > 0.003) { door.current += (want - door.current) * Math.min(1, dt * 9); room.open(door.current); more(sim, ctl, inv); } });
   if (!room) return null;
-  return <><Lights room={room} hour={hour} /><Rig room={room} sim={sim} ctl={ctl} /><primitive object={room.group} />{sim.people().filter(p => p.floor === f.i && p.el).map(p => <Person key={f.i + p.c.id} p={p} sim={sim} room={room} layer={layer} />)}</>;
+  return <><Lights room={room} hour={hour} mini={sim.mini} /><Rig room={room} sim={sim} ctl={ctl} /><primitive object={room.group} />{sim.people().filter(p => p.floor === f.i && p.el).map(p => <Person key={f.i + p.c.id} p={p} sim={sim} room={room} layer={layer} />)}</>;
 }
 
 function mount(host, sim) {
   const box = document.createElement('div'), layer = document.createElement('div'), stage = document.createElement('div'); box.className = 'of3'; layer.className = 'of3-layer'; stage.className = 'of3-stage'; box.append(stage, layer); host.append(box);
-  const root = createRoot(stage), ctl = { current: {} }; let sig = '', who = '';
-  root.render(<Canvas frameloop="demand" dpr={[1, 1.5]} shadows={{ type: T.PCFShadowMap }} camera={{ fov: 26, near: 0.5, far: 90 }} gl={{ antialias: true, alpha: true, powerPreference: 'low-power' }} onPointerMissed={e => { if (e.type === 'click' && !(e.delta > 5)) sim.select(null); }}
+  const root = createRoot(stage), ctl = { current: {} }; let sig = '', who = '', at = 0;
+  root.render(<Canvas frameloop="demand" dpr={[1, sim.mini ? 1.25 : 1.5]} shadows={{ type: T.PCFShadowMap }} camera={{ fov: 26, near: 0.5, far: 90 }} gl={{ antialias: true, alpha: true, powerPreference: 'low-power' }} onPointerMissed={e => { if (!sim.mini && e.type === 'click' && !(e.delta > 5)) sim.select(null); }}
     onCreated={({ gl }) => { gl.toneMapping = T.NeutralToneMapping; gl.toneMappingExposure = 1; }}><App sim={sim} ctl={ctl} layer={layer} /></Canvas>);
   return {
     look: p => ctl.current.look && ctl.current.look(p), reset: () => ctl.current.reset && ctl.current.reset(),
     tick() {                                                        // office.js 가 한 걸음 셈할 때마다 — 보이는 것이 바뀌었을 때만 그린다
       const f = sim.floor(), ps = sim.people().filter(p => p.floor === f.i && p.el), w = [f.i, f.room, !!f.ra, sim.hour(), ps.map(p => p.c.id).join()].join('|'); if (w !== who) { who = w; if (ctl.current.redraw) ctl.current.redraw(); else who = ''; return; }
+      if (sim.mini) { const n = performance.now(); if (n - at < 60) return; at = n; }      // 홈은 늘 켜져 있다 — 1초 16장까지만
       const slow = Math.floor(performance.now() / 125); let s = (sim.names() ? 1 : 0) + '|' + (f.fl.elev && f.fl.elev.className);
       for (const p of ps) s += '|' + Math.round(p.gx) + ',' + Math.round(p.gy) + (p.tex ? p.tex.src.length + p.tex.src.slice(-30) : '') + p.el.className + (p.fx ? p.fx.textContent : '') + (p.bub && !p.crowd ? p.bub.className + p.bub.src.length : '') + (p.el.dataset.s && !p.crowd ? p.el.dataset.s + slow : '');
-      if (s !== sig) { sig = s; if (ctl.current.invalidate) ctl.current.invalidate(); }
+      if (s !== sig || ctl.current.more) { sig = s; ctl.current.more = false; if (ctl.current.invalidate) ctl.current.invalidate(); }
     },
     stop() { root.unmount(); box.remove(); for (const t of TEX.values()) t.dispose(); TEX.clear(); document.body.style.cursor = ''; },
   };
