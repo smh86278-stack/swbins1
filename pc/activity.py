@@ -10,6 +10,7 @@ import json
 import os
 import threading
 import time
+import safeio
 
 INTERVAL = 5            # 초 — 이만큼마다 본다
 IDLE = 180              # 초 — 이보다 오래 손을 안 대면 자리 비움
@@ -83,22 +84,15 @@ class Activity:
 
     # ---------- 설정
     def settings(self):
-        try:
-            with open(self.settings_path, encoding="utf-8") as f:
-                d = json.load(f)
-        except Exception:
-            d = {}
+        d = safeio.load(self.settings_path, {})
+        d = d if isinstance(d, dict) else {}
         hide = d.get("hide") if isinstance(d.get("hide"), list) else DEFAULT_HIDE
         skip = d.get("skip") if isinstance(d.get("skip"), list) else []
         keep = d.get("keep_days") if isinstance(d.get("keep_days"), int) and d.get("keep_days") > 0 else KEEP_DAYS
         return {"on": bool(d.get("on")), "hide": [str(x).lower() for x in hide], "skip": [str(x).lower() for x in skip], "keep_days": keep}
 
     def _save_settings(self, s):
-        os.makedirs(os.path.dirname(self.settings_path) or ".", exist_ok=True)
-        tmp = self.settings_path + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(s, f, ensure_ascii=False)
-        os.replace(tmp, self.settings_path)
+        safeio.dump(self.settings_path, s)
 
     # ---------- 구간 쌓기
     def _file(self, day):

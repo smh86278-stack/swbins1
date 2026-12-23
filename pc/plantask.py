@@ -13,6 +13,7 @@ import time
 import gatecheck
 import specdoc
 from agenttask import HOLD_PCT, git
+import safeio
 
 PREFIX = "dnc/plan-"
 LIMIT = 1800
@@ -79,18 +80,11 @@ class Plans:
         return os.path.join(self.base, "plans.json")
 
     def _load(self):
-        try:
-            with open(self._p(), encoding="utf-8") as f:
-                v = json.load(f)
-            return v if isinstance(v, list) else []
-        except (OSError, ValueError):
-            return []
+        v = safeio.load(self._p(), [])
+        return v if isinstance(v, list) else []
 
     def _save(self):
-        os.makedirs(self.base, exist_ok=True)
-        with open(self._p() + ".tmp", "w", encoding="utf-8") as f:
-            json.dump(self.ps[-30:], f, ensure_ascii=False)
-        os.replace(self._p() + ".tmp", self._p())
+        safeio.dump(self._p(), self.ps[-30:])
 
     def _get(self, pid):
         p = next((x for x in self.ps if x["id"] == pid), None)

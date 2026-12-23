@@ -15,6 +15,7 @@ import threading
 import time
 
 import portwatch
+import safeio
 
 IS_WIN = os.name == "nt"
 NOWIN = 0x08000000 if IS_WIN else 0
@@ -174,14 +175,11 @@ class Procs:
 
     # ---------- 저장
     def _load(self):
-        v = _json(self.path)
-        return v if isinstance(v.get("items"), list) else {"items": []}
+        v = safeio.load(self.path, {})
+        return v if isinstance(v, dict) and isinstance(v.get("items"), list) else {"items": []}
 
     def _save(self, v):
-        os.makedirs(os.path.dirname(self.path), exist_ok=True)
-        with open(self.path + ".tmp", "w", encoding="utf-8") as f:
-            json.dump(v, f, ensure_ascii=False, indent=1)
-        os.replace(self.path + ".tmp", self.path)
+        safeio.dump(self.path, v, indent=1)
 
     @staticmethod
     def _same(a, b):

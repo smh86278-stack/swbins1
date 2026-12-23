@@ -13,6 +13,7 @@ import threading
 import time
 
 import usagemeter
+import safeio
 
 NOWIN = 0x08000000 if os.name == "nt" else 0
 NONE = "[[없음]]"
@@ -78,18 +79,11 @@ class Agents:
         return os.path.join(self.base, n)
 
     def _load(self, n):
-        try:
-            with open(self._p(n), encoding="utf-8") as f:
-                v = json.load(f)
-            return v if isinstance(v, list) else []
-        except (OSError, ValueError):
-            return []
+        v = safeio.load(self._p(n), [])
+        return v if isinstance(v, list) else []
 
     def _save(self, n, v):
-        os.makedirs(self.base, exist_ok=True)
-        with open(self._p(n) + ".tmp", "w", encoding="utf-8") as f:
-            json.dump(v, f, ensure_ascii=False, indent=1)
-        os.replace(self._p(n) + ".tmp", self._p(n))
+        safeio.dump(self._p(n), v, indent=1)
 
     def put(self, root, t, tid=""):
         v = check(t)

@@ -13,6 +13,7 @@ import re
 import threading
 import time
 import urllib.parse
+import safeio
 
 MAX_EP = 400
 MAX_EV = 300
@@ -73,20 +74,15 @@ class Shapes:
         self.path = path
         self.lock = threading.Lock()
         self.d = {"eps": {}, "events": [], "seq": 0}
-        try:
-            with open(path, encoding="utf-8") as f:
-                v = json.load(f)
-            if isinstance(v, dict) and isinstance(v.get("eps"), dict):
-                self.d = v
-        except (OSError, ValueError):
-            pass
+        v = safeio.load(path)
+        if isinstance(v, dict) and isinstance(v.get("eps"), dict):
+            self.d = v
 
     def _save(self, force=False):                             # force 는 옛 호출 호환 — 응답이 잦지 않아 늘 바로 쓴다
-        tmp = self.path + ".tmp"
-        os.makedirs(os.path.dirname(self.path) or ".", exist_ok=True)
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(self.d, f, ensure_ascii=False)
-        os.replace(tmp, self.path)
+        try:
+            safeio.dump(self.path, self.d)
+        except safeio.Busy:                                  # 곁가지 기록 — 못 남겨도 요청 화면은 그대로
+            pass
 
     def observe(self, method, url, status, body, ctype="", source=""):
         """응답 하나 — JSON 2xx 만. 바뀐 것 [{kind, path, was, now}] 를 돌려준다(처음 본 주소면 [])."""

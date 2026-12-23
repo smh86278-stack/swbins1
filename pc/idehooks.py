@@ -11,6 +11,7 @@ import re
 import subprocess
 import threading
 import time
+import safeio
 
 NOWIN = 0x08000000 if os.name == "nt" else 0
 EVENTS = {"save": "파일 저장", "commit": "커밋한 뒤", "claude_done": "claude 일 끝"}
@@ -32,12 +33,8 @@ class Hooks:
         self.runs, self.seq, self.busy, self.again = [], 0, set(), {}
 
     def _load(self):
-        try:
-            with open(self.path, encoding="utf-8") as f:
-                v = json.load(f)
-            return v if isinstance(v, dict) else {}
-        except (OSError, ValueError):
-            return {}
+        v = safeio.load(self.path, {})
+        return v if isinstance(v, dict) else {}
 
     @staticmethod
     def key(root):
@@ -63,10 +60,7 @@ class Hooks:
         with self.lock:
             d = self._load()
             d[self.key(root)] = out
-            tmp = self.path + ".tmp"
-            with open(tmp, "w", encoding="utf-8") as f:
-                json.dump(d, f, ensure_ascii=False, indent=1)
-            os.replace(tmp, self.path)
+            safeio.dump(self.path, d, indent=1)
         return out
 
     @staticmethod

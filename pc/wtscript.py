@@ -15,6 +15,7 @@ import socket
 import subprocess
 import threading
 import time
+import safeio
 
 IS_WIN = os.name == "nt"
 CONF = ".dnc-worktree.json"
@@ -30,20 +31,12 @@ def _key(p):
 
 
 def _load(name, d):
-    try:
-        with open(os.path.join(DATA, name), encoding="utf-8") as f:
-            v = json.load(f)
-        return v if isinstance(v, type(d)) else d
-    except (OSError, ValueError):
-        return d
+    v = safeio.load(os.path.join(DATA, name), d)
+    return v if isinstance(v, type(d)) else d
 
 
 def _save(name, v):
-    os.makedirs(DATA, exist_ok=True)
-    p = os.path.join(DATA, name)
-    with open(p + ".tmp", "w", encoding="utf-8") as f:
-        json.dump(v, f, ensure_ascii=False)
-    os.replace(p + ".tmp", p)
+    safeio.dump(os.path.join(DATA, name), v)
 
 
 # ---------- 설정

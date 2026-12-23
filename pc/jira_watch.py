@@ -32,6 +32,7 @@ import traceback
 import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta
+import safeio
 
 # 게이트웨이 워커(inbox-worker.ps1)의 도구 상한 안에서 — 옛 폴러 config.json 의 값 그대로(Skill·Agent 는 상한 밖이라 뺀다)
 GATEWAY_TOOLS = ["Read", "Write", "Bash", "Glob", "Grep", "Edit",
@@ -239,7 +240,7 @@ class JiraWatch:
     # ---------- 상태 파일
 
     def state(self):
-        st = self.C.read_json(self.path)
+        st = safeio.load(self.path, strict=True)             # 처리한 티켓을 못 읽고 넘어가면 같은 티켓을 또 맡긴다
         st = st if isinstance(st, dict) else {}
         st.setdefault("processed", [])
         st.setdefault("note", [])

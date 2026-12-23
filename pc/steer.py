@@ -9,6 +9,7 @@ import json
 import os
 import re
 import time
+import safeio
 
 NAME_RE = re.compile(r"\d{13}-[0-9a-f]{1,16}")
 TEXT_MAX = 8000                                      # 훅이 건네는 글은 길면 Claude Code 가 파일로 빼 버린다
@@ -61,12 +62,8 @@ def clear(jd, jid, name):
 
 
 def load_log(path):
-    try:
-        with open(path, encoding="utf-8") as f:
-            d = json.load(f)
-        return d if isinstance(d, dict) else {}
-    except (OSError, ValueError):
-        return {}
+    d = safeio.load(path, {})
+    return d if isinstance(d, dict) else {}
 
 
 def add_log(path, key, row):
@@ -76,7 +73,4 @@ def add_log(path, key, row):
     if len(d) > 300:                                 # 오래된 대화부터 버린다
         for k in sorted(d, key=lambda k: d[k][-1].get("ts") or 0)[:len(d) - 300]:
             d.pop(k)
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path + ".tmp", "w", encoding="utf-8") as f:
-        json.dump(d, f, ensure_ascii=False)
-    os.replace(path + ".tmp", path)
+    safeio.dump(path, d)

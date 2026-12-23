@@ -13,6 +13,7 @@ import threading
 import urllib.error
 import urllib.parse
 import urllib.request
+import safeio
 
 IS_WIN = os.name == "nt"
 NOWIN = 0x08000000 if IS_WIN else 0
@@ -31,12 +32,8 @@ class Keys:
         self.path, self.protect, self.unprotect, self.lock = path, protect, unprotect, threading.Lock()
 
     def _load(self):
-        try:
-            with open(self.path, encoding="utf-8") as f:
-                v = json.load(f)
-            return v if isinstance(v, dict) else {}
-        except (OSError, ValueError):
-            return {}
+        v = safeio.load(self.path, {})
+        return v if isinstance(v, dict) else {}
 
     def has(self, base):
         return base.lower() in self._load()
@@ -52,10 +49,7 @@ class Keys:
                 d[base.lower()] = self.protect(token, "gitlab-" + re.sub(r"\W+", "-", base.lower()))
             else:
                 d.pop(base.lower(), None)
-            os.makedirs(os.path.dirname(self.path), exist_ok=True)
-            with open(self.path + ".tmp", "w", encoding="utf-8") as f:
-                json.dump(d, f)
-            os.replace(self.path + ".tmp", self.path)
+            safeio.dump(self.path, d)
 
 
 KEYS = None                                                # chat.py 가 켜질 때 넣는다

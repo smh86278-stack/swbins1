@@ -60,6 +60,7 @@ import chat_runner
 import checkpoint                                         # ↶ 이 작업 전으로 되돌리기(11-26)
 import steer                                         # 도는 작업에 말 걸기(12-16)
 import prback                                        # PR 되돌려 맡기기(12-16)
+import safeio                                             # 기록 파일 읽기·저장 — 잡혀 있어도 잃지 않게(12-23)
 import dnc_more                                           # 넷째 묶음(11-30) — 규칙 제안 · 절전 막기
 import dnc_extra                                          # 셋째 묶음 뒷부분(11-26) — diff · 따로 해 보기 · 옆 질문 · 한도 · 남은 프로세스
 import wtscript                                           # 12-15 따로 돌리기 준비·실행 스크립트·포트 묶음
@@ -324,19 +325,11 @@ def log(msg):
 
 
 def read_json(path):
-    try:
-        with open(path, encoding="utf-8-sig") as f:              # 메모장·PowerShell 이 붙인 BOM 도 읽는다
-            return json.load(f)
-    except (OSError, ValueError):
-        return None
+    return safeio.load(path)                                 # 메모장·PowerShell 이 붙인 BOM 도 읽는다
 
 
 def write_json(path, obj):
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(obj, f, ensure_ascii=False, indent=2)
-    os.replace(tmp, path)
+    safeio.dump(path, obj, indent=2)
 
 
 # ----------------------------------------------------------------- 비밀번호 보관
@@ -3037,19 +3030,11 @@ def clear_threads(undo=False):
 
 # 급건 표시와 저장해 두는 답 — 대화 지우기처럼 이 PC 에만 남긴다(메일·다른 PC 와 나누지 않는다)
 def _read_local(path, default):
-    try:
-        with open(path, encoding="utf-8") as f:
-            return json.load(f)
-    except (OSError, ValueError):
-        return default
+    return safeio.load(path, default)
 
 
 def _write_local(path, data):
-    os.makedirs(LOCALDATA, exist_ok=True)
-    tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=1)
-    os.replace(tmp, path)
+    safeio.dump(path, data, indent=1)
 
 
 def load_urgent():

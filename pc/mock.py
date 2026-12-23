@@ -21,6 +21,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+import safeio
 from datetime import datetime
 
 LOG_MAX = 300
@@ -174,11 +175,7 @@ class Mock:
         self.reqs = collections.deque(maxlen=LOG_MAX)
         self.conf = clean_conf({})
         if conf_path and os.path.isfile(conf_path):
-            try:
-                with open(conf_path, encoding="utf-8") as f:
-                    self.conf = clean_conf(json.load(f))
-            except (OSError, ValueError):
-                pass
+            self.conf = clean_conf(safeio.load(conf_path, {}))
         self._load_log()
 
     def _load_log(self):
@@ -217,10 +214,7 @@ class Mock:
             moved = self.srv and c["port"] != self.conf["port"]
             self.conf = c
         if self.conf_path:
-            tmp = self.conf_path + ".tmp"
-            with open(tmp, "w", encoding="utf-8") as f:
-                json.dump(c, f, ensure_ascii=False, indent=1)
-            os.replace(tmp, self.conf_path)
+            safeio.dump(self.conf_path, c, indent=1)
         if moved:                                   # 포트를 바꾸면 다시 띄운다
             self.stop()
             self.start()

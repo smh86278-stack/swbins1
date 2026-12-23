@@ -12,6 +12,7 @@ import re
 import threading
 import time
 import uuid
+import safeio
 
 MAX_TODOS = 500
 TRASH_DAYS, MAX_TRASH = 30, 1000                              # 12-23 지운 할 일·습관은 30일 두었다 버린다(되돌리기)
@@ -110,11 +111,8 @@ class Todos:
 
     # ---------- 파일
     def _load(self):
-        try:
-            with open(self.path, encoding="utf-8") as f:
-                d = json.load(f)
-        except Exception:
-            d = {}
+        d = safeio.load(self.path, {}, strict=True)          # 못 읽으면 빈 목록이 아니라 알림
+        d = d if isinstance(d, dict) else {}
         items = [x for x in (d.get("items") or []) if isinstance(x, dict) and x.get("id") and isinstance(x.get("title"), str)]
         log = d.get("log") if isinstance(d.get("log"), dict) else {}
         pomo = d.get("pomo") if isinstance(d.get("pomo"), dict) else {}
@@ -123,11 +121,7 @@ class Todos:
         return {"items": items, "log": log, "pomo": pomo, "habits": habits, "trash": trash}
 
     def _save(self, d):
-        os.makedirs(os.path.dirname(self.path) or ".", exist_ok=True)
-        tmp = self.path + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(d, f, ensure_ascii=False)
-        os.replace(tmp, self.path)
+        safeio.dump(self.path, d)
 
     # ---------- 지운 것
     @staticmethod
