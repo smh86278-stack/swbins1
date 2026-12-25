@@ -235,6 +235,7 @@
     const ORD = emo.office_order || [], at = c => { const i = ORD.indexOf(c.id); return i < 0 ? 99 : i; };   // 출근 순서 — 회사 단계마다 앞에서부터
     const chars = [...emo.chars, ...(emo.room_chars || [])].sort((a, b) => at(a) - at(b));   // 12-17 room_chars = 사무실에만 나오는 직원(이모티콘 고르는 창에는 없음)
     // 12-21 사무실 주민(인물 1000명) — emotes.json 의 crowd 규칙 한 줄로 색만 다른 직원을 만들어 층마다 산다. 그 층을 보고 있을 때만 DOM·걷기를 돌린다(안 보는 층은 비용 0)
+    // 12-25 주민은 뺐다(사용자 「직원이 아닌 사람들 제거」) — emotes.json 에 crowd 줄이 없으면 아무도 안 나온다
     const crowdDef = [], CR = emo.crowd;
     if (CR && CR.bases && CR.bases.length) {
       const B = CR.bases, H = CR.hues || [30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330], T = CR.tones || [0], f1 = CR.first_floor || 2, nf = (CR.last_floor || 100) - f1 + 1;
@@ -855,7 +856,7 @@
       const lv = off ? off.lv : 1, pct = off ? Math.round((off.exp - off.cur) / Math.max(1, off.next - off.cur) * 100) : 0;
       top.replaceChildren();
       const name = E('div', 'of-title'); name.append(E('b', '', 'D&C 빌딩'), E('span', 'of-lv', (off && off.stage ? off.stage.name + ' · ' : '') + 'Lv ' + lv));
-      if (off && off.stage) name.title = off.stage.name + ' · 직원 ' + team.length + '명 · 주민 ' + crowdTotal() + '명 · ' + (off.floors || 1) + '층' + (off.stage.next ? ' — Lv ' + off.stage.next.lv + ' 이면 ' + off.stage.next.name : '');
+      if (off && off.stage) name.title = off.stage.name + ' · 직원 ' + team.length + '명 · ' + (crowdTotal() ? '주민 ' + crowdTotal() + '명 · ' : '') + (off.floors || 1) + '층' + (off.stage.next ? ' — Lv ' + off.stage.next.lv + ' 이면 ' + off.stage.next.name : '');
       const bar = E('div', 'of-exp'), fill = E('i'); fill.style.width = pct + '%'; bar.append(fill); bar.title = off ? '경험치 ' + off.exp + ' / 다음 층 ' + off.next : '';
       const chips = E('div', 'of-chips');
       const chip = (k, v, c, go, tip) => { const s = E(go ? 'button' : 'span', 'of-chip' + (c ? ' ' + c : '')); s.append(E('small', '', k), E('b', '', String(v))); if (go) { s.onclick = go; s.title = tip; } chips.append(s); };
@@ -863,7 +864,7 @@
       chip('일하는 중', run, run ? 'on' : '', run ? () => { const p = workers.find(q => q.status === 'running') || workers[0]; if (p && follow !== p) select(p); else showFloor(0); } : null, '일하는 캐릭터 따라가기');
       chip('답 기다림', wait, wait ? 'warn' : '', wait && opts.open ? () => opts.open(waiting[0].key) : null, '답을 기다리는 대화 열기');
       chip('오늘 끝냄', off ? off.today.done : 0, '', () => { const r = side.querySelector('.of-recent'); if (r) r.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, '최근 끝낸 일 보기');
-      if (off && !opts.mini) { chip('인원', team.length + crowdTotal()); chips.lastChild.title = '직원 ' + team.length + '명 + 층마다 사는 주민 ' + crowdTotal() + '명'; }   // 직원 + 주민(회사 단계만큼)
+      if (off && !opts.mini) { chip('인원', team.length + crowdTotal()); chips.lastChild.title = '직원 ' + team.length + '명' + (crowdTotal() ? ' + 층마다 사는 주민 ' + crowdTotal() + '명' : ''); }   // 직원 + 주민(회사 단계만큼)
       chip('연속', (off ? off.streak : 0) + '일');
       const en = E('span', 'of-chip energy'); en.append(E('small', '', '기운'), E('b', '', '●'.repeat(4 - level) + '○'.repeat(level) + ' ' + LEVEL_TEXT[level])); chips.append(en);
       const nm = E('button', 'iconbtn' + (root.classList.contains('names') ? ' on' : ''), '이름표'); nm.title = '캐릭터 이름 늘 보이기 (N)'; nm.onclick = () => names(!root.classList.contains('names'));
