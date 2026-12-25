@@ -231,21 +231,26 @@ class Ide(unittest.TestCase):
         for i in range(20):
             put(os.path.join(root, "big", "f%02d.py" % i), "x\n" * (i + 1))
         put(os.path.join(root, "junk", "no.py"), "x")
+        put(os.path.join(root, ".conf", "kept.py"), "x")
         subprocess.run(["git", "init", "-q", root], check=True)
         subprocess.run(["git", "-C", root, "add", "."], check=True)
         subprocess.run(["git", "-C", root, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "1"], check=True)
         put(os.path.join(root, "d11", "a.py"), "y\n")
         put(os.path.join(root, "d10", "new.py"), "y\n")
         os.remove(os.path.join(root, "big", "f00.py"))
+        put(os.path.join(root, ".conf", "kept.py"), "y")                       # 점 폴더라도 고친 것은 앞
+        for i in range(60):
+            put(os.path.join(root, ".tool", "log%02d.py" % i), "x")               # 도구가 남긴 새 파일 — 뒤로
         r = ide.shelf(root, ["d09/a.py"])
         dirs = {d["dir"]: d for d in r["dirs"]}
-        self.assertEqual((len(dirs), r["total"]), (9, 15))
-        self.assertLessEqual({"d11", "d10", "d09", "big"}, set(dirs))
-        self.assertFalse({"img", "junk"} & set(dirs))
+        self.assertEqual((len(dirs), r["total"]), (9, 17))
+        self.assertLessEqual({"d11", "d10", "d09", "big", ".conf"}, set(dirs))
+        self.assertFalse({"img", "junk", ".tool"} & set(dirs))
+        self.assertLessEqual({"d11/a.py", "d10/new.py", "big/f00.py", ".conf/kept.py"}, {f["path"] for f in ide.git_info(root)["files"][:4]})
         self.assertEqual([(f["path"], f["git"]) for f in dirs["d10"]["files"]], [("d10/new.py", "?"), ("d10/a.py", "")])
         self.assertEqual(dirs["d11"]["files"][0]["git"], "M")
         self.assertEqual((dirs["big"]["n"], len(dirs["big"]["files"]), dirs["big"]["files"][0]["path"]), (19, 16, "big/f19.py"))
-        self.assertEqual([d["dir"] for d in r["dirs"]], ["shelf"] + sorted(set(dirs) - {"shelf"}))      # 맨 위 폴더 먼저, 다음은 이름 순
+        self.assertEqual([d["dir"] for d in r["dirs"]], [os.path.basename(root)] + sorted(set(dirs) - {"shelf"}))      # 맨 위 폴더 먼저, 다음은 이름 순
         plain = os.path.join(self.tmp, "nogit")
         put(os.path.join(plain, "x.txt"), "1")
         self.assertEqual([(d["dir"], d["n"]) for d in ide.shelf(plain)["dirs"]], [("nogit", 1)])

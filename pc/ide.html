@@ -6022,7 +6022,7 @@ function homeLists() {
     const R = root, g = info4[R.key] || {}, ch = g.files || [], a = col('바뀐 파일' + (g.dirty ? ' ' + g.dirty : ''));
     for (const f of ch.slice(0, 6)) line(a, ...cut(f.path), GIT_KO[f.git] || f.git, f.path + ' — 마지막 커밋과 견주기', () => f.git === '?' || f.git === 'A' ? openFile(f.path) : openDiff(f.path, f.git));
     if (ch.length > 6) line(a, '모두 보기', '', '', '오른쪽 「바뀜」 목록', () => { drawer('side'); pane('chg'); });
-    if (!ch.length) a.append(el('div', 'no', g.git === false ? 'git 저장소가 아닙니다' : '바뀐 파일이 없습니다'));
+    if (!ch.length) a.append(el('div', 'no', !info4[R.key] ? '바뀐 파일을 읽는 중…' : g.git === false ? 'git 저장소가 아닙니다' : '바뀐 파일이 없습니다'));
     const b = col('최근 파일'), rc = recent.filter(x => x.rootPath === R.path).slice(0, 6); for (const x of rc) line(b, ...cut(x.path), '', x.path, () => openFile(x.path)); if (!rc.length) b.append(el('div', 'no', '아직 연 파일이 없습니다'));
   }
   const k = col('바로 가기', 'keys'); for (const [n, key, run] of [['파일 빨리 열기', 'Ctrl+P', () => quickOpen('file')], ['명령 찾기', 'Ctrl+Shift+P', () => quickOpen('cmd')], ['폴더에서 찾기', 'Ctrl+Shift+F', () => findIn(false)], ['claude 열기', '', () => $('#tClaude').click()], ['터미널 열기·접기', 'Ctrl+`', () => $('#tFold').click()], ['도움말', '', () => { $('#help').hidden = false; }]]) line(k, n, '', key, n, run);

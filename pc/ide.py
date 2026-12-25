@@ -614,6 +614,11 @@ _LIB = {"vendor", "node_modules", "third_party", "bower_components"}
 _MEDIA = {"png", "jpg", "jpeg", "gif", "webp", "avif", "ico", "bmp", "svg", "mp3", "ogg", "wav", "m4a", "mp4", "webm", "mov", "woff", "woff2", "ttf", "otf", "zip", "gz", "exe", "dll", "bin", "glb", "pdf", "psd", "map"}
 
 
+def _dot(p):
+    """점으로 시작하는 폴더 안(.playwright-mcp·.venv 처럼 도구가 남긴 것이 많다) — 차례에서 뒤로 보낼 때만 본다."""
+    return any(x.startswith(".") for x in p.split("/")[:-1])
+
+
 def _names(root_path):
     """작업 폴더의 파일 이름 모두(git 이면 무시한 것 빼고) — 상대 경로 목록."""
     if _in_git(root_path):
@@ -633,14 +638,14 @@ def _names(root_path):
 
 
 def shelf(root_path, recent=()):
-    """첫 화면 책장(12-25) — {dirs: [{dir, n, files: [{path, size, git}]}], total}. 폴더는 바뀐 것·최근에 연 것·파일 많은 것 순으로 9개까지(보일 땐 이름 순),
+    """첫 화면 책장(12-25) — {dirs: [{dir, n, files: [{path, size, git}]}], total}. 폴더는 고친 것·최근에 연 것·새 파일·파일 많은 것 순으로(점 폴더는 뒤로) 9개까지(보일 땐 이름 순),
     파일도 같은 차례로 16개까지. 고르지 않은 폴더의 파일은 크기를 재지 않는다(큰 저장소에서도 빠르게)."""
     gs, rec, by = git_status(root_path), set(recent), {}
     for p in _names(root_path):
         if gs.get(p) != "D":
             by.setdefault(p.rpartition("/")[0], []).append(p)
     media = lambda p: p.rpartition(".")[2].lower() in _MEDIA   # noqa: E731 — 그림·소리만 가득한 폴더가 책장을 차지하지 않게 뒤로
-    rank = lambda d: (-sum(p in gs for p in by[d]), -sum(p in rec for p in by[d]), not _LIB.isdisjoint(d.split("/")), -sum(not media(p) for p in by[d]), d)   # noqa: E731
+    rank = lambda d: (-sum(gs.get(p, "?") != "?" for p in by[d]), -sum(p in rec for p in by[d]), _dot(d + "/"), -sum(p in gs for p in by[d]), not _LIB.isdisjoint(d.split("/")), -sum(not media(p) for p in by[d]), d)   # noqa: E731
     dirs = []
     for d in sorted(sorted(by, key=rank)[:SHELF_DIRS]):
         files = []
@@ -731,7 +736,7 @@ def git_info(root_path):
     _GIT.pop(root_path, None)
     st = git_status(root_path)
     return {"git": True, "branch": br, "upstream": up, "ahead": ahead, "behind": behind, "dirty": len(st), "busy": git_busy(root_path), "conflicts": sum(g == "U" for g in st.values()),
-            "files": [{"path": p, "git": g} for p, g in sorted(st.items())[:50]]}
+            "files": [{"path": p, "git": g} for p, g in sorted(st.items(), key=lambda x: (x[1] == "?", _dot(x[0]), x[0]))[:50]]}
 
 
 def git_commit(root_path, message):
