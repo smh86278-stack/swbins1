@@ -447,6 +447,13 @@ dialog.fwd .fa{display:flex;justify-content:flex-end;padding:10px 16px}
 .of[data-sky=night] .of-wrap{background:linear-gradient(#1E2848,#3A4466 80%)}
 .of-bldg{flex:1;display:flex;align-items:center;justify-content:center;min-height:100%}
 .of-bldg .of-room{transform-origin:50% 50%}
+/* 12-25 사무실 3D(pc/vendor/office3d) — PC 와 같은 자리잡기 */
+.of.three .of-wrap{padding:0;overflow:hidden}.of.three .of-bldg{display:none}
+.of3,.of3-stage{position:absolute;inset:0}.of3 canvas{display:block;outline:0;touch-action:none}.of3-layer{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.of3-tag{position:absolute;left:0;top:0;width:0;height:0;will-change:transform}
+.of3-tag b{position:absolute;bottom:2px;left:0;transform:translateX(-50%);white-space:nowrap;font-size:11px;font-weight:700;color:#fff;background:rgba(40,34,30,.82);border-radius:9px;padding:1px 7px}.of3-tag b.sel{background:#B3720F}
+.of3-tag i{position:absolute;bottom:4px;left:12px;font-style:normal;font-weight:700;font-size:16px;color:#3A2C20;text-shadow:0 0 3px #fff,0 0 3px #fff}
+.of3-tag img{position:absolute;bottom:4px;left:8px;width:30px;height:30px;object-fit:contain;background:#fff;border-radius:50%;box-shadow:0 1px 4px rgba(0,0,0,.3)}
 .of-room{position:relative;flex:none}
 .of-room svg{position:absolute;left:0;top:0;pointer-events:none}
 .of-room .of-box{z-index:1}
@@ -514,7 +521,7 @@ dialog.fwd .fa{display:flex;justify-content:flex-end;padding:10px 16px}
 .of-card[hidden]{display:none}
 .of-card img{width:44px;height:44px;object-fit:contain;flex:none}
 .of-card .ct{min-width:0}.of-card small{color:var(--muted);font-size:11px}.of-card .cd{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:260px}
-.of-card .cb{display:flex;gap:4px;flex-wrap:wrap}
+.of-card .cb{display:flex;gap:4px;flex-wrap:wrap}.of-card .iconbtn{border:1px solid var(--field);background:transparent;color:var(--text);padding:5px 10px;font:inherit;font-size:13px;border-radius:0}.of-top .iconbtn~.iconbtn{margin-left:0}
 button.of-chip{cursor:pointer;font:inherit;color:inherit}button.of-chip:hover{border-color:var(--rule)}
 .of-keys{cursor:help;color:var(--muted);font-size:15px}
 .of-mem.sel{border-color:var(--rule);background:var(--solid)}

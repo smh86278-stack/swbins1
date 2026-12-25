@@ -765,11 +765,11 @@
       }
       if (view3) view3.tick();
     }
-    /* 12-23 3D 켜기·끄기 — 안 되는 PC(그래픽 없음·폰)는 그림판(2D). 고른 것은 기억한다(홈의 작은 업무방은 따로 — 안 골랐으면 사무실에서 고른 대로) */
+    /* 12-23 3D 켜기·끄기 — 그래픽이 없거나 메모리가 적은 기기(2GB 이하)는 그림판(2D). 폰은 12-25 부터 3D. 고른 것은 기억한다(홈의 작은 업무방은 따로 — 안 골랐으면 사무실에서 고른 대로) */
     const KEY3 = opts.mini ? 'dnc-office-3d-mini' : 'dnc-office-3d', m3 = opts.mini ? E('button', 'of-m3') : null;
     if (m3) { m3.onclick = e => { e.stopPropagation(); set3(!view3, true); }; m3.hidden = true; root.append(m3); }
     const label3 = () => { if (m3) { m3.hidden = !can3(); m3.textContent = view3 ? '2D로' : '3D로'; m3.title = view3 ? '그림판 화면으로 바꾸기' : '입체 화면으로 바꾸기'; } };
-    const can3 = (() => { let v = null; return () => { if (v !== null) return v; v = false; if (LITE) return v;
+    const can3 = (() => { let v = null; return () => { if (v !== null) return v; v = false; if (navigator.deviceMemory && navigator.deviceMemory <= 2) return v;
       try { const g = document.createElement('canvas').getContext('webgl2'); if (g) { const x = g.getExtension('WEBGL_debug_renderer_info'), n = x ? String(g.getParameter(x.UNMASKED_RENDERER_WEBGL)) : ''; v = !/swiftshader|basic render|llvmpipe/i.test(n); const l = g.getExtension('WEBGL_lose_context'); if (l) l.loseContext(); } } catch (e) {}
       return v; }; })();
     function set3(on, keep) {
@@ -779,7 +779,7 @@
       const start = () => {
         load3 = false; if (gone || !want3 || view3) return;
         root.classList.add('three');
-        view3 = window.Office3D.mount(wrap, { mini: !!opts.mini, floor: () => { const fl = floors[curFloor] || {}; return { i: curFloor, room: fl.room, ra: fl.stub ? null : ROOM_ART[fl.room], fl }; }, people: () => [...team, ...crowdLive],
+        view3 = window.Office3D.mount(wrap, { mini: !!opts.mini, lite: LITE, floor: () => { const fl = floors[curFloor] || {}; return { i: curFloor, room: fl.room, ra: fl.stub ? null : ROOM_ART[fl.room], fl }; }, people: () => [...team, ...crowdLive],
           select: p => { if (p) select(p); else if (follow) select(follow); }, open: p => { if (p.key && !isSess(p.key) && opts.open) opts.open(p.key); }, names: () => root.classList.contains('names'), hour: () => new Date().getHours(), fail: () => set3(false) });
         if (follow) view3.look(follow); drawTop(lastJobs); label3();
       };
