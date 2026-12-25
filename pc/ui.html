@@ -733,6 +733,10 @@ main{animation:slidein .32s cubic-bezier(.2,.8,.2,1) backwards}
 #threadPane.grid > .composer{grid-column:1;grid-row:3}
 #infoPane{grid-column:2;grid-row:2/4;overflow:auto;border-left:1px solid var(--line);background:var(--panel);padding:14px 16px 20px;font-size:13px}
 #infoPane[hidden]{display:none}
+.infodesk{position:relative;height:132px;margin:-14px -16px 10px;border-bottom:1px solid var(--line)}
+.infodesk .dk{height:100%}
+.infodesk .off{position:absolute;right:4px;top:2px;border:0;background:transparent;color:var(--muted);padding:2px 8px;min-height:0;font-size:13px}
+.infodesk .off:hover{color:var(--text)}
 #infoPane h3{margin:0 0 4px;font:700 15px/1.35 var(--serif)}
 #infoPane .sec{margin:16px 0 6px;font-size:11px;letter-spacing:.04em;color:var(--muted)}
 #infoPane .needsyou{display:flex;align-items:center;gap:6px;margin:8px 0 0;padding:7px 10px;border:1px solid var(--bad);color:var(--bad);font-weight:700;cursor:pointer;background:color-mix(in srgb,var(--bad) 6%,transparent)}
@@ -1951,8 +1955,34 @@ function timeline(t) {
   for (const e of t.events || []) ev.push({ ts: e.ts, k: e.k, a: e.k === 'ack' ? 'PC 가 받음' : '진행 중', b: e.text || '' });
   return ev.sort((a, b) => a.ts - b.ts);
 }
+const can3d = (() => { let v = null; return () => { if (v !== null) return v; v = false; if (window.matchMedia && matchMedia('(pointer:coarse)').matches) return v;      // 그래픽 카드로 그릴 수 있나(폰·소프트웨어 그리기는 뺀다)
+  try { const g = document.createElement('canvas').getContext('webgl2'); if (g) { const x = g.getExtension('WEBGL_debug_renderer_info'); v = !/swiftshader|basic render|llvmpipe/i.test(x ? String(g.getParameter(x.UNMASKED_RENDERER_WEBGL)) : ''); const l = g.getExtension('WEBGL_lose_context'); if (l) l.loseContext(); } } catch (e) {}
+  return v; }; })();
+let of3Load = null;
+function of3() { return of3Load || (of3Load = new Promise((ok, bad) => { if (window.Office3D) return ok(window.Office3D); const s = document.createElement('script'); s.src = '/vendor/office3d/office3d.js'; s.onload = () => ok(window.Office3D); s.onerror = () => { of3Load = null; s.remove(); bad(new Error('3D 화면 파일을 읽지 못했습니다')); }; document.head.append(s); })); }
+const isDark = () => document.documentElement.dataset.theme === 'dark';
+/* 상세 맨 위 — 이 일을 맡은 캐릭터를 가까이(12-25). 일하는 중·답 기다림일 때, 그리고 보고 있던 일이 막 끝났을 때만. 사무실 경험치를 받는 그 캐릭터 */
+let iDesk = null, iDeskKey = '', iDeskMaking = false, iDeskOff = 0, iDeskOn = true; try { iDeskOn = localStorage.getItem('dnc-info-desk') !== '0'; } catch (e) {}
+function iDeskDrop() { clearTimeout(iDeskOff); iDeskOff = 0; if (iDesk) { iDesk.run.stop(); iDesk.box.remove(); } iDesk = null; iDeskKey = ''; }
+function iDeskSet(on) { iDeskOn = on; try { localStorage.setItem('dnc-info-desk', on ? '1' : '0'); } catch (e) {} if (!on) iDeskDrop(); if (cur && infoOn) drawInfo(cur); toast(on ? '일하는 동안 상세 맨 위에 보입니다' : '껐습니다 — 명령 찾기(Ctrl+K) 「상세 — 일하는 캐릭터」 로 다시 켭니다'); }
+const iDeskWide = window.matchMedia ? matchMedia('(min-width:1100px)') : { matches: false };
+function infoDesk(box, t) {
+  const st = t.status === 'running' ? 'work' : ['ask', 'confirm'].includes(t.status) ? 'wait' : iDeskKey === t.key && !['sent', 'queued'].includes(t.status) ? 'done' : '';
+  if (!st || !iDeskOn || !infoOn || !iDeskWide.matches || !EMO || EMBED3 || !can3d()) { if (iDesk && !iDeskOff) iDeskOff = setTimeout(iDeskDrop, 60000); if (iDeskKey !== t.key) iDeskKey = ''; return; }
+  clearTimeout(iDeskOff); iDeskOff = 0; iDeskKey = t.key;
+  if (!iDesk) {
+    if (iDeskMaking) return; iDeskMaking = true;
+    of3().then(() => { const b = el('div', 'infodesk'), k = el('div', 'dk'), x = el('button', 'off', '×'); x.title = '일하는 캐릭터 끄기'; x.setAttribute('aria-label', '일하는 캐릭터 끄기'); x.onclick = () => iDeskSet(false); b.append(k, x);
+      iDesk = { box: b, run: window.Office3D.desk(k, { dark: isDark(), fail: () => { iDeskOn = false; iDeskDrop(); } }) }; }).catch(() => { iDeskOn = false; }).then(() => { iDeskMaking = false; if (cur && infoOn) drawInfo(cur); });
+    return;
+  }
+  const ord = EMO.office_order || [], at = c => { const i = ord.indexOf(c.id); return i < 0 ? 99 : i; }, cs = [...EMO.chars, ...(EMO.room_chars || [])].sort((a, b) => at(a) - at(b)), c = cs[[...t.key].reduce((a, ch) => a + ch.charCodeAt(0), 0) % cs.length];
+  iDesk.box.title = c.name + ' — ' + { work: '일하는 중', wait: '답을 기다리는 중', done: '끝냄' }[st]; iDesk.run.set({ char: c.base || c.id, state: st }); box.append(iDesk.box);
+}
+const EMBED3 = new URLSearchParams(location.search).get('embed') === '1';
+new MutationObserver(() => { if (iDesk) iDesk.run.dark(isDark()); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 function drawInfo(t) {
-  const box = $('#infoPane'); box.replaceChildren();
+  const box = $('#infoPane'); box.replaceChildren(); infoDesk(box, t);
   box.append(el('h3', '', (t.no ? 'T' + t.no + ' ' : '') + t.title));
   const st = el('div', ''); st.append(badge(t.status)); box.append(st);
   if (['ask', 'confirm'].includes(t.status)) {
@@ -2815,6 +2845,7 @@ function palCmds() {
     ['저장한 말 보기', '거르기', f('saved')],
     ['보관한 대화 보기', '거르기', f('archived')],
     ['상세 패널 켜기/끄기', '열린 대화', () => $('#infoBtn').click(), () => !!cur],
+    ['상세 — 일하는 캐릭터 켜기/끄기', '맡은 캐릭터를 상세 맨 위에', () => iDeskSet(!iDeskOn)],
     ['멈춤', '일하는 중인 대화', () => $('#stopBtn').click(), () => !!cur && !$('#stopBtn').hidden],
     ['이 대화 지우기', '열린 대화 — 메일은 그대로', () => $('#delBtn').click(), () => !!cur],
     ['검토 받기', '다른 세션이 마지막 답을 비판적으로', () => reviewSend(cur), () => !!cur && cur.status === 'done' && !!cur.no],

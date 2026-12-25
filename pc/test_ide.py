@@ -220,6 +220,36 @@ class Ide(unittest.TestCase):
         self.assertEqual(ide.find(self.root, "x", "text")["items"], [])                                  # 한 글자 내용 찾기는 안 함
 
     @unittest.skipUnless(shutil.which("git"), "git 없음")
+    def test_shelf(self):
+        # 첫 화면 책장 — 바뀐 폴더·최근에 연 폴더가 먼저, 그림 폴더는 뒤로, 지운 파일·무시한 파일은 빠짐
+        root = os.path.join(self.tmp, "shelf")
+        put(os.path.join(root, ".gitignore"), "junk/\n")
+        for i in range(12):
+            put(os.path.join(root, "d%02d" % i, "a.py"), "x\n" * 5)
+        for i in range(30):
+            put(os.path.join(root, "img", "%02d.png" % i), "p")
+        for i in range(20):
+            put(os.path.join(root, "big", "f%02d.py" % i), "x\n" * (i + 1))
+        put(os.path.join(root, "junk", "no.py"), "x")
+        subprocess.run(["git", "init", "-q", root], check=True)
+        subprocess.run(["git", "-C", root, "add", "."], check=True)
+        subprocess.run(["git", "-C", root, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "1"], check=True)
+        put(os.path.join(root, "d11", "a.py"), "y\n")
+        put(os.path.join(root, "d10", "new.py"), "y\n")
+        os.remove(os.path.join(root, "big", "f00.py"))
+        r = ide.shelf(root, ["d09/a.py"])
+        dirs = {d["dir"]: d for d in r["dirs"]}
+        self.assertEqual((len(dirs), r["total"]), (9, 15))
+        self.assertLessEqual({"d11", "d10", "d09", "big"}, set(dirs))
+        self.assertFalse({"img", "junk"} & set(dirs))
+        self.assertEqual([(f["path"], f["git"]) for f in dirs["d10"]["files"]], [("d10/new.py", "?"), ("d10/a.py", "")])
+        self.assertEqual(dirs["d11"]["files"][0]["git"], "M")
+        self.assertEqual((dirs["big"]["n"], len(dirs["big"]["files"]), dirs["big"]["files"][0]["path"]), (19, 16, "big/f19.py"))
+        self.assertEqual([d["dir"] for d in r["dirs"]], ["shelf"] + sorted(set(dirs) - {"shelf"}))      # 맨 위 폴더 먼저, 다음은 이름 순
+        plain = os.path.join(self.tmp, "nogit")
+        put(os.path.join(plain, "x.txt"), "1")
+        self.assertEqual([(d["dir"], d["n"]) for d in ide.shelf(plain)["dirs"]], [("nogit", 1)])
+
     def test_find_in_git_repo(self):
         # git 저장소면 git grep·ls-files — .gitignore 를 따르고, 무시 파일이 아무리 많아도 끊기지 않는다(12-19 잼: 예전엔 6초 끊김 0건)
         root = os.path.join(self.tmp, "repo")

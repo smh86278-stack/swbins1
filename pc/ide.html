@@ -351,6 +351,39 @@ main{grid-row:2;display:grid;grid-template-rows:32px minmax(0,1fr) auto;min-widt
 .empty h2{font:400 22px/1.3 var(--display);color:var(--text);margin:0 0 8px}
 .empty p{margin:4px 0}
 .empty kbd{font:11px var(--mono);border:1px solid var(--line);padding:0 4px}
+/* 첫 화면 — 책장·업무방(3D)과 바뀐 파일·최근 파일·바로 가기 */
+#home{position:absolute;inset:0;display:flex;flex-direction:column;container:home/size;overflow:auto}
+.hbar{flex:none;display:flex;align-items:center;gap:2px;padding:6px 12px 6px 18px;font-size:12px;color:var(--muted)}
+.hbar span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hbar .ib[aria-pressed=true]{color:var(--text);font-weight:700;border-color:var(--field)}
+#homeStage{flex:1;min-height:0;position:relative;overflow:hidden}
+#homeStage iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+#homeStage .none{position:absolute;inset:0;display:grid;place-items:center;color:var(--muted)}
+#homeLo{flex:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 28px;padding:14px 18px 18px;border-top:1px solid var(--line)}
+#home.plain{justify-content:center}#home.plain #homeStage{display:none}#home.plain #homeLo{border-top:0}
+#homeLo h2{font:700 13px/1.4 var(--sans);margin:0 0 4px;padding:0 6px}
+#homeLo button{display:flex;gap:10px;align-items:baseline;width:100%;border:0;background:transparent;padding:3px 6px;text-align:left}
+#homeLo button:hover{background:var(--soft)}
+#homeLo button:focus-visible,.hbar .ib:focus-visible{outline:2px solid var(--edge);outline-offset:-2px}
+#homeLo button span{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#homeLo button small{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-size:11px}
+#homeLo button i{flex:none;font-style:normal;font-size:11px;color:var(--muted)}
+#homeLo .no{color:var(--muted);font-size:12px;padding:3px 6px}
+#homeTip{position:fixed;z-index:60;pointer-events:none;background:var(--bg);border:1px solid var(--rule);padding:4px 8px;font-size:12px;max-width:420px;overflow-wrap:anywhere}
+#homeTip small{display:block;color:var(--muted);font-size:11px}
+@container home (max-height:430px){#homeStage{display:none}#homeLo{border-top:0}}
+@container home (max-width:620px){#homeLo{grid-template-columns:repeat(2,minmax(0,1fr))}#homeLo .keys{display:none}}
+/* 왼쪽 아래 — 일하는 캐릭터 */
+#roots{display:flex;flex-direction:column}#roots>*{flex:none}
+#deskBox{position:sticky;bottom:-8px;margin:auto 0 -8px;border-top:1px solid var(--line);background:var(--bg)}
+#deskBox .dk{height:146px;cursor:pointer}
+#deskBox .dl{display:flex;align-items:center;gap:6px;padding:0 4px 5px 12px;font-size:12px}
+#deskBox .dl button{border:0;background:transparent;padding:2px 0}
+#deskBox .go{flex:1;min-width:0;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#deskBox .go b{font-weight:700}#deskBox.wait .go b{color:var(--bad)}
+#deskBox .off{flex:none;color:var(--muted);padding:2px 8px!important}
+#deskBox .dl button:focus-visible{outline:2px solid var(--edge);outline-offset:-2px}
+@media (max-height:640px){#deskBox .dk{display:none}}
 
 /* 아래 — 터미널 패널(접기·높이 끌기) */
 #term{position:relative;border-top:2px solid var(--rule);background:var(--bg);display:grid;grid-template-rows:30px minmax(0,1fr);height:var(--th,280px);min-height:0}
@@ -520,7 +553,7 @@ header .ib,header a.ib,.tbar .ib,#hunkBar .ib{white-space:nowrap;flex:none}
   <a class="ib" href="/" title="D&amp;C 메신저로">메신저</a>
   <button class="ib drawerBtn" id="sideBtn" title="파일 트리·찾기·바뀐 파일" aria-controls="side">파일 ▸</button>
 </header>
-<nav id="roots" aria-label="작업 폴더"><div id="rootList"></div><div id="chatList"></div></nav>
+<nav id="roots" aria-label="작업 폴더"><div id="rootList"></div><div id="chatList"></div><div id="deskBox" hidden></div></nav>
 <main>
   <div id="tabs" role="tablist"></div>
   <div id="ed"><div id="editor"></div><div id="diffEd" class="bar" hidden></div>
@@ -534,7 +567,8 @@ header .ib,header a.ib,.tbar .ib,#hunkBar .ib{white-space:nowrap;flex:none}
         <input type="text" id="testTarget" placeholder="대상 — 비우면 모두 (파일·모듈·이름)" autocomplete="off"><button class="ib" id="testRun" title="돌리기 (Ctrl+Shift+F10 은 지금 파일)">▶ 돌리기</button><button class="ib" id="testFailed" title="실패한 것만 다시">실패만 다시</button><button class="ib" id="testStop" title="멈추기">■ 멈추기</button><label title="파일을 저장하면 그 파일과 이어진 시험(이름 짝·부르는 시험)을 먼저 돌리고, 통과하면 위 대상(비우면 모두)을 돌립니다 — PhpStorm 「Toggle auto-test」·VS Code 「continuous run」"><input type="checkbox" id="testAuto"> 저장하면 자동</label><span id="testState"></span></div>
       <div class="lbody"><div id="testList"></div><div id="testDetail"></div></div></div>
     <iframe id="prevFrame" title="미리 보기" sandbox="" hidden></iframe><iframe id="chatFrame" title="대화" hidden></iframe>
-    <div class="empty" id="empty"><div><h2>파일을 골라 보세요</h2><p>왼쪽에서 작업 폴더, 오른쪽 트리에서 파일을 누르면 여기 열립니다.</p><p>고쳐서 <kbd>Ctrl</kbd>+<kbd>S</kbd> 로 저장 — 그사이 claude 가 바꿨으면 덮어쓸지 묻습니다. 오른쪽 <b>바뀐 파일</b>을 누르면 마지막 커밋과 나란히 보고, 덩어리마다 <b>받기 · 버리기</b>를 고릅니다.</p><p>줄을 고르고 오른쪽 클릭 → <b>Claude 터미널로 보내기</b>(<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>K</kbd>) — 코멘트를 붙여 claude 입력 칸에 넣습니다.</p><p><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd> 명령 찾기 · <kbd>Ctrl</kbd>+<kbd>P</kbd> 파일 빨리 열기 · <kbd>Ctrl</kbd>+<kbd>E</kbd> 최근 파일 · <kbd>Ctrl</kbd>+<kbd>W</kbd> 탭 닫기 · <kbd>Ctrl</kbd>+<kbd>`</kbd> 터미널 열고 접기 · 위 <b>도움말</b></p></div></div>
+    <div id="home" hidden><div class="hbar"><span id="homeCap"></span><button class="ib" data-h="shelf" title="작업 폴더를 책장으로 — 폴더가 한 칸, 파일이 책 한 권">책장</button><button class="ib" data-h="room" title="지금 일하는 캐릭터들이 있는 사무실">업무방</button><button class="ib" data-h="off" title="그림 없이 목록만">숨기기</button></div><div id="homeStage"></div><div id="homeLo"></div></div><div id="homeTip" hidden></div>
+    <div class="empty" id="empty" hidden><div><h2>파일을 골라 보세요</h2><p>왼쪽에서 작업 폴더, 오른쪽 트리에서 파일을 누르면 여기 열립니다.</p><p>고쳐서 <kbd>Ctrl</kbd>+<kbd>S</kbd> 로 저장 — 그사이 claude 가 바꿨으면 덮어쓸지 묻습니다. 오른쪽 <b>바뀐 파일</b>을 누르면 마지막 커밋과 나란히 보고, 덩어리마다 <b>받기 · 버리기</b>를 고릅니다.</p><p>줄을 고르고 오른쪽 클릭 → <b>Claude 터미널로 보내기</b>(<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>K</kbd>) — 코멘트를 붙여 claude 입력 칸에 넣습니다.</p><p><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd> 명령 찾기 · <kbd>Ctrl</kbd>+<kbd>P</kbd> 파일 빨리 열기 · <kbd>Ctrl</kbd>+<kbd>E</kbd> 최근 파일 · <kbd>Ctrl</kbd>+<kbd>W</kbd> 탭 닫기 · <kbd>Ctrl</kbd>+<kbd>`</kbd> 터미널 열고 접기 · 위 <b>도움말</b></p></div></div>
   </div>
   <section id="term" class="fold" aria-label="터미널">
     <div id="tgrip" title="끌어서 높이 바꾸기"></div>
@@ -670,7 +704,8 @@ header .ib,header a.ib,.tbar .ib,#hunkBar .ib{white-space:nowrap;flex:none}
     <tr><td><kbd>Ctrl</kbd>+<kbd>F</kbd></td><td>파일 안 찾기 — 폴더 전체는 오른쪽 「찾기」</td></tr>
     <tr><td>터미널 <kbd>Ctrl</kbd>+<kbd>C</kbd></td><td>글을 고르고 있으면 복사, 아니면 멈춤(^C)</td></tr></table>
   <h3>알아 둘 것</h3>
-  <ul><li>터미널은 창을 닫아도 30분 살아 있고 다시 열면 이어 붙습니다. 한 번에 8개까지. 메신저를 다시 띄우면 모두 닫힙니다.</li>
+  <ul><li>연 파일이 없으면 가운데에 <b>책장</b>이 나옵니다 — 책 한 권이 파일 하나, 튀어나온 책이 바뀐 파일입니다. 그 위에서 <b>업무방 · 숨기기</b>로 바꿉니다. 맡긴 일이 돌면 왼쪽 아래에 일하는 캐릭터가 나오고, 끄고 켜는 것은 설정 「화면」에 있습니다.</li>
+    <li>터미널은 창을 닫아도 30분 살아 있고 다시 열면 이어 붙습니다. 한 번에 8개까지. 메신저를 다시 띄우면 모두 닫힙니다.</li>
     <li>터미널에 직접 친 명령은 막지 않습니다(일반 터미널과 같음). 위험 명령 가드는 메신저가 맡긴 claude 에만 걸립니다.</li>
     <li>저장할 때 그사이 다른 곳에서 바뀌었으면 묻습니다. 덮기 전 원본은 이 PC 에 300개까지 남깁니다(윈도 %LOCALAPPDATA%\DispatchChat\ide-backup · 맥 ~/Library/Application Support/DispatchChat/ide-backup).</li>
     <li>파일은 읽은 인코딩(UTF-8·CP949)·줄바꿈 그대로 저장합니다.</li>
@@ -802,6 +837,7 @@ function pickRoot(r, keepTabs) {
   drawTree();
   if (changed && sidePane === 'chg') loadChanges();
   if (changed && sidePane === 'find') runFind();
+  if (changed) homeDraw();
 }
 
 /* ---------- 파일 트리 — 펼친 폴더만 읽는다(한 단계씩) ---------- */
@@ -1519,7 +1555,7 @@ async function show(t) {
   for (const n of document.querySelectorAll('#tree .node')) n.classList.toggle('on', n.title === curFile);
   drawTabs();
   const f = files[t.id];
-  $('#empty').hidden = true;
+  $('#empty').hidden = true; homeHide();
   $('#chatFrame').hidden = t.kind !== 'chat';
   $('#hunkBar').hidden = t.kind !== 'diff';
   $('#revBar').hidden = t.kind !== 'rdiff';
@@ -1586,7 +1622,7 @@ function close(t) {
   dropFile(t.id); if (t.g) dropFile(fid(t.g.rootPath, t.g.path));
   if (cur === t) {
     cur = tabs[i] || tabs[i - 1] || null;
-    if (cur) show(cur); else { curFile = ''; editor && editor.setModel(null); diffEd && diffEd.setModel(null); $('#editor').hidden = false; $('#diffEd').hidden = $('#chatFrame').hidden = $('#hunkBar').hidden = $('#revBar').hidden = $('#logView').hidden = $('#testView').hidden = $('#prevFrame').hidden = $('#dbView').hidden = $('#setView').hidden = $('#tailView').hidden = $('#mockView').hidden = $('#webView').hidden = $('#icView').hidden = $('#shView').hidden = $('#stView').hidden = $('#pnView').hidden = true; $('#empty').hidden = false; drawTabs(); info(); }
+    if (cur) show(cur); else { curFile = ''; editor && editor.setModel(null); diffEd && diffEd.setModel(null); $('#editor').hidden = false; $('#diffEd').hidden = $('#chatFrame').hidden = $('#hunkBar').hidden = $('#revBar').hidden = $('#logView').hidden = $('#testView').hidden = $('#prevFrame').hidden = $('#dbView').hidden = $('#setView').hidden = $('#tailView').hidden = $('#mockView').hidden = $('#webView').hidden = $('#icView').hidden = $('#shView').hidden = $('#stView').hidden = $('#pnView').hidden = true; $('#empty').hidden = true; homeShow(); drawTabs(); info(); }
   } else drawTabs();
   saveTabs();
 }
@@ -1652,7 +1688,7 @@ async function restoreTabs() {
     tabs.push({ kind: 'file', id: fid(r.path, s.path), root: r.key, rootPath: r.path, path: s.path });
   }
   const t = c && tabs.find(x => x.rootPath === c.rootPath && x.path === c.path) || tabs[tabs.length - 1];
-  if (t) show(t); else drawTabs();
+  if (t) show(t); else { drawTabs(); homeShow(); }
 }
 /* 12-15 리뷰 댓글 — diff·파일에서 여러 줄에 댓글을 모아 두었다가(작업 폴더마다 이 PC 에) 한 번에 claude 터미널 입력 칸으로.
    줄 끝에 💬 로 보이고, 줄이 밀려도 그 줄 코드로 가까운 곳(±80줄)을 다시 찾는다. 보낸 것은 흐리게, 「해결」로 접는다 */
@@ -5230,6 +5266,9 @@ function setDraw() {
   row('위에 붙는 함수 이름', chk('stickyScroll'), '긴 함수 안에서도 지금 함수·클래스가 위에');
   row('괄호 짝 색', chk('bracketPairs'));
   row('커서 깜빡임', sel('cursorBlink', [['blink', '깜빡'], ['smooth', '부드럽게'], ['phase', '천천히'], ['solid', '안 깜빡']]));
+  box.append(el('h3', '', '화면'));
+  { const s = el('select'); for (const [v, l] of [['shelf', '책장'], ['room', '업무방'], ['off', '숨기기']]) { const o = el('option', '', l); o.value = v; s.append(o); } s.value = homeMode(); s.onchange = () => homeSet(s.value); row('첫 화면 그림', s, '파일을 안 열었을 때 가운데 — 그래픽 카드가 없는 PC 에서는 책장이 안 나옵니다'); }
+  { const i = el('input'); i.type = 'checkbox'; i.checked = store.get('desk', true); i.onchange = () => deskSet(i.checked); row('일하는 캐릭터', i, 'claude 가 일하는 동안 왼쪽 아래에 — 끝나면 1분 뒤 사라집니다'); }
   box.append(el('h3', '', '들여쓰기 · 저장'));
   row('EditorConfig 따르기', chk('ec'), '저장소의 .editorconfig 가 아래 기본값보다 먼저 — 들여쓰기·줄 끝 공백·마지막 줄바꿈');
   row('탭 크기(기본)', num('tabSize', 1, 16), '.editorconfig 가 없으면 파일 내용에서 짐작하고, 못 하면 이 값');
@@ -5442,7 +5481,7 @@ const under = (p, base) => { const a = String(p || '').toLowerCase().replace(/[\
 async function loadInfo() {
   if (!roots.length) return;
   try { info4 = await get('/api/ide/info', { roots: roots.map(r => r.key).join(',') }); } catch (e) { return; }
-  drawInfo(); drawActs();
+  drawInfo(); drawActs(); homeDraw();
 }
 function drawInfo() {
   for (const b of document.querySelectorAll('.root')) {
@@ -5462,6 +5501,7 @@ function drawInfo() {
     if (n && !wait && !work) bits.push(el('span', 'run', '터미널 ' + n));
     box.replaceChildren(...bits.flatMap((x, i) => i ? [' · ', x] : [x]));     // 브랜치 이름은 남이 지은 글일 수 있다 — 글자로만 넣는다
   }
+  deskDraw();
 }
 function drawActs() {
   const box = $('#acts'); box.replaceChildren(); if (!root) return;
@@ -5550,7 +5590,7 @@ async function loadChats() {
     const th = threads.find(x => x.key === t.key); if (!th) continue;
     t.label = th.no ? 'T' + th.no : '대화'; t.title = th.title || t.label; t.need = NEED.includes(th.status);
   }
-  drawTabs(); drawChats();
+  drawTabs(); drawChats(); deskDraw();
 }
 function drawChats() {
   const box = $('#chatList'); box.replaceChildren();
@@ -5787,6 +5827,7 @@ function cmdItems() {
     T('파일 구조', 'Ctrl+F12', () => { drawer('side'); pane('sym'); }), T('문제 목록', 'Alt+6', () => { drawer('side'); pane('prob'); }),
     T('바뀐 파일', '', () => { drawer('side'); pane('chg'); }), T('파일 트리', '', () => { drawer('side'); pane('tree'); }),
     T('북마크 넣기·빼기', 'Ctrl+Alt+K', bmToggle), T('북마크 목록', 'Shift+F11', () => quickOpen('bm')),
+    T('첫 화면 — 책장', '', () => homeSet('shelf')), T('첫 화면 — 업무방', '', () => homeSet('room')), T('첫 화면 — 그림 숨기기', '', () => homeSet('off')), T('일하는 캐릭터 ' + (store.get('desk', true) ? '끄기' : '켜기'), '', () => deskSet(!store.get('desk', true))),
     T('git 로그', 'Alt+9', () => openLog()), T('이 파일 git 이력', '', () => { if (has()) openLog(rootOf(cur), cur.path); else toast('파일 탭에서 쓸 수 있습니다'); }),
     T('줄마다 누가·언제 고쳤나(blame)', 'Ctrl+Alt+B', () => blameToggle('all')), T('커서 줄 끝 커밋 표시 ' + (blameLine ? '끄기' : '켜기'), '', () => blameToggle('line')),
     T('이 줄을 고친 커밋 보기', '', lineCommit), T('브랜치 바꾸기', 'Ctrl+Shift+`', () => quickOpen('branch')),
@@ -5950,6 +5991,84 @@ document.addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'w' && cur) { e.preventDefault(); close(cur); }
 });
 setInterval(() => { if (root && document.visibilityState === 'visible') { dirCache = {}; drawTree(); loadInfo(); if (sidePane === 'chg') loadChanges(); } }, 15000);   // git 상태·새 파일 — 15초마다(보고 있을 때만)
+/* ---------- 첫 화면(12-25) — 파일을 안 열었을 때: 책장(작업 폴더를 3D 로) 또는 업무방, 아래에 바뀐 파일·최근 파일·바로 가기 ----------
+   책장은 가만히 있으면 그리지 않는다. 파일을 열면 쉬고, 1분 넘게 안 보이면 내려 기억 자리를 돌려준다. */
+const can3d = (() => { let v = null; return () => { if (v !== null) return v; v = false; if (window.matchMedia && matchMedia('(pointer:coarse)').matches) return v;      // 그래픽 카드로 그릴 수 있나(폰·소프트웨어 그리기는 뺀다)
+  try { const g = document.createElement('canvas').getContext('webgl2'); if (g) { const x = g.getExtension('WEBGL_debug_renderer_info'); v = !/swiftshader|basic render|llvmpipe/i.test(x ? String(g.getParameter(x.UNMASKED_RENDERER_WEBGL)) : ''); const l = g.getExtension('WEBGL_lose_context'); if (l) l.loseContext(); } } catch (e) {}
+  return v; }; })();
+let of3Load = null;
+function of3() { return of3Load || (of3Load = new Promise((ok, bad) => { if (window.Office3D) return ok(window.Office3D); const s = document.createElement('script'); s.src = '/vendor/office3d/office3d.js'; s.onload = () => ok(window.Office3D); s.onerror = () => { of3Load = null; s.remove(); bad(new Error('3D 화면 파일을 읽지 못했습니다')); }; document.head.append(s); })); }
+const isDark = () => document.documentElement.dataset.theme === 'dark';
+let home3 = null, homeAt = '', homeOff = 0, homeBad = false, homeRun = 0;
+const homeMode = () => { const m = store.get('home', 'shelf'); return ['shelf', 'room', 'off'].includes(m) ? m : 'shelf'; };
+const GIT_KO = { '?': '새 파일', A: '새 파일', M: '고침', D: '지움', R: '이름 바꿈', U: '충돌' };
+function homeDrop() { clearTimeout(homeOff); homeOff = 0; if (home3) home3.stop(); home3 = null; homeAt = ''; $('#homeStage').replaceChildren(); homeTip(null); }
+function homeHide() { if ($('#home').hidden) return; $('#home').hidden = true; homeTip(null); clearTimeout(homeOff); homeOff = setTimeout(homeDrop, 60000); }
+function homeShow() { if (cur) return; clearTimeout(homeOff); homeOff = 0; $('#home').hidden = false; homeDraw(); }
+function homeSet(m) { store.set('home', m); homeBad = false; homeDrop(); if (cur) toast('파일을 모두 닫으면 보입니다'); else homeShow(); }
+for (const b of document.querySelectorAll('.hbar .ib')) b.onclick = () => homeSet(b.dataset.h);
+function homeTip(f, x, y) {
+  const t = $('#homeTip'); if (!f) { t.hidden = true; return; }
+  t.replaceChildren(f.path, el('small', '', (f.git ? GIT_KO[f.git] + ' · ' : '') + (f.size >= 1024 ? Math.round(f.size / 1024) + 'KB' : f.size + 'B') + ' · 누르면 열기')); t.hidden = false;
+  t.style.left = Math.max(4, Math.min(x + 14, innerWidth - t.offsetWidth - 8)) + 'px'; t.style.top = Math.max(4, y - t.offsetHeight - 10) + 'px';
+}
+function homeLists() {
+  const lo = $('#homeLo'), foc = lo.contains(document.activeElement) ? [...lo.querySelectorAll('button')].indexOf(document.activeElement) : -1;
+  const col = (title, cls) => { const d = el('div', cls || ''); d.append(el('h2', '', title)); lo.append(d); return d; };
+  const line = (box, name, sub, note, tip, run) => { const b = el('button'); b.append(el('span', '', name), el('small', '', sub || ''), el('i', '', note || '')); b.title = tip; b.onclick = run; box.append(b); };
+  lo.replaceChildren(); const cut = p => { const k = p.lastIndexOf('/'); return [p.slice(k + 1), k > 0 ? p.slice(0, k) : '']; };
+  if (!root) { const a = col('작업 폴더를 열어 주세요'); line(a, '폴더 열기', '이 PC 의 폴더를 골라 파일·터미널·git 을 씁니다', '', '폴더 고르기', openFolder); }
+  else {
+    const R = root, g = info4[R.key] || {}, ch = g.files || [], a = col('바뀐 파일' + (g.dirty ? ' ' + g.dirty : ''));
+    for (const f of ch.slice(0, 6)) line(a, ...cut(f.path), GIT_KO[f.git] || f.git, f.path + ' — 마지막 커밋과 견주기', () => f.git === '?' || f.git === 'A' ? openFile(f.path) : openDiff(f.path, f.git));
+    if (ch.length > 6) line(a, '모두 보기', '', '', '오른쪽 「바뀜」 목록', () => { drawer('side'); pane('chg'); });
+    if (!ch.length) a.append(el('div', 'no', g.git === false ? 'git 저장소가 아닙니다' : '바뀐 파일이 없습니다'));
+    const b = col('최근 파일'), rc = recent.filter(x => x.rootPath === R.path).slice(0, 6); for (const x of rc) line(b, ...cut(x.path), '', x.path, () => openFile(x.path)); if (!rc.length) b.append(el('div', 'no', '아직 연 파일이 없습니다'));
+  }
+  const k = col('바로 가기', 'keys'); for (const [n, key, run] of [['파일 빨리 열기', 'Ctrl+P', () => quickOpen('file')], ['명령 찾기', 'Ctrl+Shift+P', () => quickOpen('cmd')], ['폴더에서 찾기', 'Ctrl+Shift+F', () => findIn(false)], ['claude 열기', '', () => $('#tClaude').click()], ['터미널 열기·접기', 'Ctrl+`', () => $('#tFold').click()], ['도움말', '', () => { $('#help').hidden = false; }]]) line(k, n, '', key, n, run);
+  if (foc >= 0) { const b = lo.querySelectorAll('button')[foc]; if (b) b.focus(); }
+}
+let homeSig = '';
+async function homeDraw() {
+  if ($('#home').hidden) return;
+  const R = root, sig = JSON.stringify([R && R.key, R && info4[R.key], recent.slice(0, 20)]); if (sig !== homeSig || !$('#homeLo').firstChild) { homeSig = sig; homeLists(); }
+  let m = homeMode(); const ok = can3d() && !homeBad, far = R && R.kind === 'remote'; if (m === 'shelf' && (!ok || far)) m = 'none'; if (!R && m === 'shelf') m = 'off';
+  for (const b of document.querySelectorAll('.hbar .ib')) { b.setAttribute('aria-pressed', b.dataset.h === homeMode()); if (b.dataset.h === 'shelf') b.hidden = !ok; }
+  $('#home').classList.toggle('plain', m === 'off' || (m === 'none' && !far)); const st = $('#homeStage'), cap = $('#homeCap');
+  if (m === 'off' || m === 'none') { if (homeAt !== m) { homeDrop(); homeAt = m; } cap.textContent = R ? R.name : ''; if (m === 'none' && far) st.replaceChildren(el('div', 'none', '서버 폴더는 책장으로 보여 주지 않습니다 — 오른쪽 파일 목록에서 여세요')); return; }
+  if (m === 'room') { cap.textContent = '업무방 — 누르면 사무실이 열립니다'; if (homeAt === 'room') return; homeDrop(); homeAt = 'room'; const f = el('iframe'); f.title = '업무방'; f.src = '/?office=1&mini=1'; st.append(f); return; }
+  const key = 'shelf|' + sig; if (homeAt === key) return;
+  const n = ++homeRun; let v; try { [v] = await Promise.all([get('/api/ide/shelf', { root: R.key, recent: recent.filter(x => x.rootPath === R.path).slice(0, 20).map(x => x.path).join('\n') }), of3()]); if (!v.dirs) throw new Error('메신저를 다시 띄우면 나옵니다'); } catch (e) { if (n === homeRun && !home3) { cap.textContent = '책장을 만들지 못했습니다 — ' + e.message; $('#home').classList.add('plain'); } return; }
+  if (n !== homeRun || $('#home').hidden || homeMode() !== 'shelf' || !root || root.key !== R.key) return;
+  if (!v.dirs.length) { homeDrop(); homeAt = key; cap.textContent = R.name; st.replaceChildren(el('div', 'none', '아직 파일이 없습니다')); return; }
+  if (!home3) { st.replaceChildren(); try { home3 = window.Office3D.shelf(st, { dark: isDark(), tip: homeTip, open: p => openFile(p), fail: () => { homeBad = true; homeDrop(); homeDraw(); } }); } catch (e) { homeBad = true; homeDrop(); homeDraw(); return; } }
+  homeAt = key; home3.set(v.dirs); cap.textContent = R.name + ' · 책 한 권 = 파일 하나, 튀어나온 책 = 바뀐 파일' + (v.total > v.dirs.length ? ' · 폴더 ' + v.total + '개 중 ' + v.dirs.length + '개' : '');
+}
+/* 왼쪽 아래 — claude 가 일하는 동안 책상 한 자리. 물으면 「답 기다림」, 끝나면 1분 동안 「끝냈습니다」 */
+let desk3 = null, deskAt = null, deskEnd = 0, deskMaking = false, deskChars = null;
+function deskDrop() { clearTimeout(deskEnd); deskEnd = 0; if (desk3) desk3.stop(); desk3 = null; deskAt = null; const b = $('#deskBox'); b.hidden = true; b.replaceChildren(); }
+function deskSet(on) { store.set('desk', on); if (on) { deskDraw(); if (!deskAt) toast('claude 가 일하는 동안 왼쪽 아래에 보입니다'); } else { deskDrop(); toast('껐습니다 — 설정 「일하는 캐릭터」 에서 다시 켭니다'); } }
+function deskJobs() {
+  const out = []; for (const t of terms) if (t.alive && t.claude) out.push({ key: 'term:' + t.id, char: t.id, name: t.title, st: { working: 'work', waiting: 'wait' }[t.claude.state] || 'done', go: () => { fold(false); showT(t); } });
+  for (const t of threads) out.push({ key: t.key, char: t.key, name: (t.no ? 'T' + t.no + ' ' : '') + (t.title || ''), st: t.status === 'running' ? 'work' : NEED.includes(t.status) ? 'wait' : 'done', go: () => openChat(t) }); return out;
+}
+async function deskDraw() {
+  if (!store.get('desk', true) || !can3d() || deskMaking) return;
+  const all = deskJobs(), work = all.filter(j => j.st === 'work'), was = deskAt && all.find(j => j.key === deskAt.key), j = was && was.st === 'wait' ? was : was && was.st === 'work' ? was : work[0] || was;      // 보던 일이 먼저 — 물을 때도 그대로
+  if (!j) { if (deskAt) deskDrop(); return; }
+  const box = $('#deskBox');
+  if (!desk3) {
+    deskMaking = true; try { await of3(); if (!deskChars) { const e = await (await fetch('/emotes/emotes.json')).json(), ord = e.office_order || [], at = c => { const i = ord.indexOf(c.id); return i < 0 ? 99 : i; }; deskChars = [...e.chars, ...(e.room_chars || [])].sort((a, b) => at(a) - at(b)).map(c => c.id); }
+      const k = el('div', 'dk'), l = el('div', 'dl'), go = el('button', 'go'), off = el('button', 'off', '×'); off.title = '일하는 캐릭터 끄기(설정에서 다시 켬)'; off.setAttribute('aria-label', '일하는 캐릭터 끄기'); off.onclick = () => deskSet(false); l.append(go, off); box.replaceChildren(k, l); box.hidden = false;
+      desk3 = window.Office3D.desk(k, { dark: isDark(), fail: () => { deskDrop(); store.set('desk', false); } });
+    } catch (e) { deskMaking = false; deskDrop(); return; } deskMaking = false; if (!store.get('desk', true)) return deskDrop();
+  }
+  if (!deskAt || deskAt.key !== j.key || deskAt.st !== j.st) { deskAt = { key: j.key, st: j.st }; clearTimeout(deskEnd); deskEnd = j.st === 'done' ? setTimeout(() => { if (deskAt && deskAt.st === 'done') deskDrop(); }, 60000) : 0; }
+  const h = [...j.char].reduce((a, c) => a + c.charCodeAt(0), 0) % deskChars.length; desk3.set({ char: deskChars[h], state: j.st }); box.classList.toggle('wait', j.st === 'wait');
+  const more = work.filter(x => x.key !== j.key).length, go = box.querySelector('.go'), label = { work: '일하는 중', wait: '답 기다림', done: '끝냈습니다' }[j.st] + (more ? ' +' + more : ''), text = label + '|' + j.name;
+  if (go.dataset.t !== text) { go.dataset.t = text; go.replaceChildren(el('b', '', label), ' ' + j.name); go.title = j.name + ' — 누르면 열기'; } go.onclick = box.querySelector('.dk').onclick = j.go;
+}
+new MutationObserver(() => { if (home3) home3.dark(isDark()); if (desk3) desk3.dark(isDark()); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 window.dncLook = l => {                                   // D&C 창이 허브 꾸미기를 건넨다(메신저와 같은 이름)
   if (!l) return;
   window.dncBright && window.dncBright(['auto', 'light', 'dark'].includes(l.mode) ? l.mode : 'auto');
@@ -5959,7 +6078,7 @@ window.dncLook = l => {                                   // D&C 창이 허브 �
   window.ideRetheme();
 };
 loadRoots().then(async () => {
-  if (roots.length) restoreTabs();
+  if (roots.length) restoreTabs(); else homeShow();
   pane(['tree', 'find', 'chg', 'sym', 'prob'].includes(store.get('pane', 'tree')) ? store.get('pane', 'tree') : 'tree');
   await restoreTerms();
   if ($('#off').hidden) { loadStatus(); loadChats(); }

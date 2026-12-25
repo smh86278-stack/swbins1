@@ -9,6 +9,8 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { T, dispose } from './kit.js';
 import { buildRoom } from './room.js';
+import { shelf } from './shelf.js';
+import { desk } from './desk.js';
 
 const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const TALL = new Set(['bob', 'bun', 'glasses', 'hoodie', 'chief', 'sales', 'design', 'fixer']), SMALL = { penguin: 0.9, otter: 0.94, shiba: 0.94, koala: 0.96, cat: 0.94, tanuki: 0.96, rabbit: 0.94 };
@@ -151,4 +153,4 @@ function mount(host, sim) {
     stop() { root.unmount(); box.remove(); for (const t of TEX.values()) t.dispose(); TEX.clear(); document.body.style.cursor = ''; },
   };
 }
-window.Office3D = { mount };
+window.Office3D = { mount, shelf, desk };

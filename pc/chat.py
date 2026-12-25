@@ -3997,6 +3997,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 if u.path == "/api/ide/find":                                        # 이름·내용 찾기 {root, q, mode: name|text}
                     return self._send(200, ide.find(ide_root(arg("root")), arg("q"), "text" if arg("mode") == "text" else "name",
                                                     case=arg("case") == "1", word=arg("word") == "1", regex=arg("re") == "1"))
+                if u.path == "/api/ide/shelf":                                       # 12-25 첫 화면 책장 {root, recent: 최근에 연 파일들(줄마다)}
+                    return self._send(200, ide.shelf(ide_root(arg("root")), [x for x in arg("recent").split("\n") if x][:20]))
                 if u.path == "/api/ide/changes":                                     # 바뀐 파일(git)
                     return self._send(200, {"list": ide.changes(ide_root(arg("root")))})
                 if u.path == "/api/ide/info":                                        # 왼쪽 목록 — 폴더마다 브랜치·바뀜·올릴 것 {roots: "k1,k2"}
