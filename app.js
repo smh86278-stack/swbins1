@@ -608,7 +608,7 @@ for (const id of ['#sayText', '#ansText']) $(id).addEventListener('input', e => 
 for (const id of ['#ansThread', '#sayThread']) $(id).addEventListener('input', refresh);
 
 function openSettings() {
-  $('#setKey').value = cfg.key || ''; $('#setGcid').value = cfg.gcid || ''; $('#setViaApp').checked = cfg.viaApp !== false; $('#setSelf').checked = !!cfg.self;
+  $('#setKey').value = cfg.key || ''; $('#setGcid').value = cfg.gcid || ''; $('#setViaApp').checked = cfg.viaApp !== false; $('#setSelf').checked = !!cfg.self; $('#setDesk').checked = cfg.desk !== false;
   $('#gOff').style.display = gtok ? '' : 'none';
   $('#gHint').textContent = gtok && gtok.email ? gtok.email + ' 로 연결돼 있습니다.' : '넣고 저장하면 Google 로그인 화면이 열립니다. 그 Gmail 로 보내고, PC 의 답이 여기 말풍선으로 옵니다.';
   $('#clearSent').textContent = gOn() ? '대화 기록 비우기 (이 기기 화면에서만)' : '보낸 기록 모두 지우기 (이 기기에서만)';
@@ -618,7 +618,7 @@ function openSettings() {
 $('#setBtn').onclick = openSettings;
 $('#dlg').addEventListener('close', () => {
   if ($('#dlg').returnValue !== 'ok') return;
-  cfg = { mail: $('#setMail').value.trim(), folders: $('#setFolders').value.split(',').map(s => s.trim().replace(/^@/, '')).filter(Boolean), key: $('#setKey').value.trim().replace(/[\s\[\]]/g, ''), gcid: $('#setGcid').value.trim(), viaApp: $('#setViaApp').checked, self: $('#setSelf').checked };
+  cfg = { mail: $('#setMail').value.trim(), folders: $('#setFolders').value.split(',').map(s => s.trim().replace(/^@/, '')).filter(Boolean), key: $('#setKey').value.trim().replace(/[\s\[\]]/g, ''), gcid: $('#setGcid').value.trim(), viaApp: $('#setViaApp').checked, self: $('#setSelf').checked, desk: $('#setDesk').checked };
   store.set('cfg', cfg); applyCfg(); draw(); toast('저장했습니다');
   if (gOn() && cfg.mail) { if (gLive()) gPoll(); else gAuth(false); }   // 처음 넣었으면 바로 Google 로그인
 });
@@ -1213,12 +1213,15 @@ function drawRoom(box, r) {
   if (r.st === '일하는 중' || r.st === '전송됨') {
     const w = el('div', 'msg bot'), row = el('div', 'typingrow');
     const lm = r.msgs[r.msgs.length - 1], since = lm && !lm.bot ? ' · ' + dur(Date.now() - lm.ts) + '째' : '';
-    if (r.st === '일하는 중') row.append(el('div', 'bubble bot typing', '🐱 PC 가 일하는 중…' + since));
+    const dk = r.st === '일하는 중' ? deskPic(r, 'work') : null;
+    if (dk) { row.classList.add('hasdesk'); row.append(dk); }
+    if (r.st === '일하는 중') row.append(el('div', 'bubble bot typing', (dk ? '' : '🐱 ') + 'PC 가 일하는 중…' + since));
     const stopB = el('button', 'stopbtn', '■ 멈춤');
     stopB.onclick = () => roomStop(r);
     row.append(stopB); w.append(row); box.append(w);
     if (r.prog) box.append(el('div', 'tail', r.prog));   // 진행 메일 — 말풍선이 아닌 작은 회색 상태 줄
   }
+  if (isWait(r)) { const dk = deskPic(r, 'wait'); if (dk) { const w = el('div', 'msg bot'), row = el('div', 'typingrow'); row.append(dk, el('div', 'tail', '답을 기다리는 중')); w.append(row); box.append(w); } }
   if (r.st === '전송됨' && Date.now() - r.ts > 3 * 60000)   // 보통 1분 안에 받는다 — 오래 못 받으면 회사 메일 스팸 격리가 흔한 원인
     box.append(el('div', 'tail warn', r.msgs.length && r.msgs[r.msgs.length - 1].local
       ? 'PC 가 아직 못 받았어요 — 메일 앱에서 「보내기」를 눌렀는지 확인해 보세요'
@@ -1419,6 +1422,16 @@ function emoName(v) {
   const x = emoVal(v); if (!x || !EMO) return v;
   const [c, e] = x.split('/'), ch = EMO.chars.find(k => k.id === c), em = EMO.emotes.find(k => k.id === e);
   return (em ? em.name : e) + (ch ? ' · ' + ch.name : '');
+}
+/* 일하는 캐릭터(12-25) — PC 메신저 「상세」의 책상 한 자리를 폰에선 그림 한 장으로. 대화마다 PC 와 같은 캐릭터(ui.html infoDesk 와 같은 셈) */
+function deskPic(r, st) {
+  if (!EMO || cfg.desk === false) return null;
+  const ord = EMO.office_order || [], at = c => { const i = ord.indexOf(c.id); return i < 0 ? 99 : i; }, cs = [...EMO.chars, ...(EMO.room_chars || [])].sort((a, b) => at(a) - at(b));
+  const c = cs[[...r.key].reduce((a, ch) => a + ch.charCodeAt(0), 0) % cs.length]; if (!c || !/^[\w-]+$/.test(c.id)) return null;
+  const b = el('div', 'dkpic ' + st + (((EMO.crowd || {}).humans || []).includes(c.id) ? ' man' : '')), i = document.createElement('img');
+  if (st === 'work') b.append(el('i', 'mon'), el('i', 'top'), el('i', 'leg'));
+  i.src = EMO_BASE + c.id + '/room-' + (st === 'work' ? 'type' : 'wave') + '.png'; i.alt = c.name + (st === 'work' ? ' — 일하는 중' : ' — 답을 기다리는 중'); i.draggable = false; i.onerror = () => b.remove();
+  b.append(i); return b;
 }
 function emoImg(v) {
   const x = emoVal(v); if (!x || !EMO || !/^[\w-]+\/[\w-]+$/.test(x)) return null;
