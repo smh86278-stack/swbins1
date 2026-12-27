@@ -1,6 +1,7 @@
-/* 방 하나 — rooms.json(바닥 크기·가구 자리·문·구역)을 읽어 입체로 세운다. 돌려주는 것: {group, W, D, back, doors, use, seatZ, open(0~1)} */
+/* 방 하나 — rooms.json(바닥 크기·가구 자리·문·구역)을 읽어 입체로 세운다. 돌려주는 것: {group, W, D, back, use, screens, open(0~1)} */
 import { T, box, rbox, cyl, ball, plane, group, mat, glass, paint, bake, seed, shade } from './kit.js';
 import { PROPS } from './props.js';
+import { plan, GAP } from './plan.js';
 
 // [벽 위, 벽 아래(허리판), 바닥 종류, 바닥색 a, 바닥색 b]
 const LOOK = {
@@ -33,9 +34,8 @@ function view(hour, w = 256, h = 160, n = 0) {                     // 창밖 —
 const basic = map => new T.MeshBasicMaterial({ map, toneMapped: false });
 
 export function buildRoom(ra, id, floorNo, hour) {
-  const g = new T.Group(), W = ra.aw / 100, D = ra.ah / 100, L = LOOK[id] || LOOK.work, back = 1.62, X0 = 0.22, X1 = W - 0.22, Z1 = D - 0.2, H = 2.05, out = id === 'garden';
-  const zones = ra.zones ? Object.entries(ra.zones).map(([z, r]) => [z, Math.max(X0, r[0] / 100), Math.min(X1, r[2] / 100)]) : [[id, X0, X1]];
-  const dx = ra.door[0] / 100, eL = dx - 0.5, eR = dx + 0.5, eH = 1.42;
+  const g = new T.Group(), L = LOOK[id] || LOOK.work, pl = plan(ra, id), { W, X1, Z1, back, out, zones, dx } = pl, X0 = 0.22, H = 2.05;      // 자리 셈은 plan.js — 길찾기와 같은 것
+  const eL = dx - 0.5, eR = dx + 0.5, eH = 1.42;
   // 받침 — 방이 미니어처 상자 위에 놓인 것처럼
   rbox(g, W + 0.1, 0.34, Z1 - back + 0.75, 0.08, mat(out ? '#8a6a4a' : '#6d452c', 0.7), W / 2, -0.185, (back + Z1) / 2 - 0.12);
   for (const [z, a, b] of zones) {
@@ -55,7 +55,7 @@ export function buildRoom(ra, id, floorNo, hour) {
       w.rotation.y = -Math.PI / 2; w.position.set(x === X0 ? X0 : X1 + 0.12, 0, back); w.castShadow = x !== X1; w.receiveShadow = true; g.add(w);
     }
     for (let k = 1; k < zones.length; k++) {                                                        // 구역 사이 유리 칸막이(가운데는 지나다니는 문)
-      const x = zones[k][1]; for (const [a, b] of [[back, 5.38], [6.78, Z1]]) { box(g, 0.1, 0.42, b - a, mat('#8a5f3e', 0.7), x, 0.21, (a + b) / 2); box(g, 0.04, 0.62, b - a, glass('#d7ecee', 0.24), x, 0.73, (a + b) / 2); box(g, 0.1, 0.05, b - a, cap, x, 1.06, (a + b) / 2); for (const z of [a + 0.05, b - 0.05]) box(g, 0.11, 1.08, 0.1, cap, x, 0.54, z); }
+      const x = zones[k][1]; for (const [a, b] of [[back, GAP[0]], [GAP[1], Z1]]) { box(g, 0.1, 0.42, b - a, mat('#8a5f3e', 0.7), x, 0.21, (a + b) / 2); box(g, 0.04, 0.62, b - a, glass('#d7ecee', 0.24), x, 0.73, (a + b) / 2); box(g, 0.1, 0.05, b - a, cap, x, 1.06, (a + b) / 2); for (const z of [a + 0.05, b - 0.05]) box(g, 0.11, 1.08, 0.1, cap, x, 0.54, z); }
     }
   } else {                                                                                          // 옥상 — 난간과 멀리 보이는 도시
     const sky = plane(g, W + 9, 4.4, basic(view(hour, 1024, 300, 7)), W / 2, 1.0, back - 2.6); sky.receiveShadow = false; plane(g, W + 30, 14, new T.MeshBasicMaterial({ color: hour >= 19 || hour < 6 ? '#1a2446' : '#a9bccb', toneMapped: false }), W / 2, -8.18, back - 2.61);
@@ -76,17 +76,11 @@ export function buildRoom(ra, id, floorNo, hour) {
   const rugs = (RUG[id] || []).map(q => q.map((v, k) => k < 4 ? v / 100 : v)); if (id === 'lounge') rugs[0] = [1.6, 2.95, 6.1, 5.45, '#c25a4a'];
   for (const [a, z0, b, z1, c] of rugs) { rbox(g, b - a, 0.022, z1 - z0, 0.01, mat(c, 1), (a + b) / 2, 0.012, (z0 + z1) / 2); const e = mat(shade(c, 1.5), 1), y = 0.0245; for (const z of [z0 + 0.1, z1 - 0.1]) box(g, b - a - 0.2, 0.003, 0.025, e, (a + b) / 2, y, z); for (const x of [a + 0.1, b - 0.1]) box(g, 0.025, 0.003, z1 - z0 - 0.2, e, x, y, (z0 + z1) / 2); }
   // 가구
-  const n = {}, seats = [], busy = [], use = []; const tableZ = (ra.props || []).filter(p => p.kind === 'table').map(p => [p.x, p.x + p.w, p.y + p.h / 2]);
-  for (const p of ra.props || []) {
-    const P = PROPS[p.kind]; if (!P) continue; const i = n[p.kind] = (n[p.kind] || 0) + 1, w = p.w / 100, cx = (p.x + p.w / 2) / 100; let d = P[0];
-    if (p.kind === 'table') d = Math.max(0.5, p.h / 100 * 0.78);
-    const wall = p.y < 150 && !['plant', 'lamp', 'tree', 'bench', 'sofa', 'bed', 'treadmill', 'bike', 'press', 'flowers', 'fountain', 'mic'].includes(p.kind), sideShelf = p.kind === 'shelf' && p.h > p.w * 1.6; if (sideShelf) d = p.h / 100 - 0.75;
-    let z = p.kind === 'tv' ? back + 0.03 : wall ? back + 0.03 + d / 2 : (p.y + p.h) / 100 - d / 2; if (p.kind === 'weights') z = back + 0.35;
-    z = Math.max(back + d / 2 + 0.02, Math.min(Z1 - d / 2, z));
-    const flip = p.kind === 'chair' && tableZ.some(t => cx * 100 > t[0] - 20 && cx * 100 < t[1] + 20 && p.y + p.h / 2 < t[2]), it = group(g, cx, 0, z);
-    P[1](it, w, d, i - 1, id === 'work' ? (zones.find(q => cx >= q[1] && cx < q[2]) || [id])[0] : id, flip, [p.w, p.h]);
-    if (P[2]) seats.push([cx - w / 2 - 0.08, cx + w / 2 + 0.08, z, d, p.kind]); if (p.kind === 'bed') busy.push([cx - w / 2, cx + w / 2, z - d / 2, z + d / 2, cx]);
-    use.push({ kind: p.kind, x: cx, z: z + d / 2, w });
+  const use = [], screens = [];
+  for (const { p, kind, i, cx, z, w, d, flip, zone } of pl.items) {
+    const it = group(g, cx, 0, z); PROPS[kind][1](it, w, d, i, zone, flip, [p.w, p.h]);
+    if (it.userData.screen) screens.push({ mesh: it.userData.screen, x: cx, z, i });
+    use.push({ kind, x: cx, z: z + d / 2, w });
   }
   // 벽 장식 — 가구 없는 자리에 창, 회의실 칠판, 시계, 액자
   if (!out) {
@@ -102,6 +96,6 @@ export function buildRoom(ra, id, floorNo, hour) {
   }
   bake(g);
   return { group: g, W, D: Z1, back, dark: id === 'arcade' || id === 'karaoke', out, use, open(v) { leaf.forEach(l => { l.position.x = dx + l.userData.s * (0.228 + 0.4 * v); l.scale.x = 1 - 0.72 * v; }); },
-    lamps: use.filter(u => u.kind === 'lamp').slice(0, 3).map(u => [u.x, 1.15, u.z]), seats, beds: busy };
+    lamps: use.filter(u => u.kind === 'lamp').slice(0, 3).map(u => [u.x, 1.15, u.z]), screens };
 }
 const DARK = '#2b3038';

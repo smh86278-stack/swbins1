@@ -204,6 +204,30 @@
       wrap.scrollTo({ left: Math.max(0, left), behavior: smooth ? 'smooth' : 'auto' });
     }
     const ro = new ResizeObserver(fit); ro.observe(wrap);
+    const NAV3 = new Map();                              // 12-28 3D 방의 길 — 2D 그림의 바닥 자료로 걸으면 입체 가구 속을 지나갔다(길의 48%). 세워 둔 가구 자리 그대로 다시 셈한다
+    const navOf = (ra, room) => { const a = artNav(ra); if (!view3 || !ra.rpg || !window.Office3D.nav) return a; if (!NAV3.has(room)) NAV3.set(room, window.Office3D.nav(ra, room)); return Object.assign(a, NAV3.get(room)); };
+    const seatOf = d => { const n = floors[0] && floors[0].nav; return n && n.v3 ? n.desks[d] : SEAT(d); };
+    const useAt = (nav, p) => nav.v3 ? nav.uses.get(p) : [p.x + p.w / 2, p.y + p.h + 12];
+    const seatNow = p => { const n = floors[p.floor] && floors[p.floor].nav; return !n || !n.v3 ? null : p.sitK != null ? p.seat : !p.path.length || p.path[0].route ? n.seatAt(p.gx, p.gy) : null; };   // 앉아 있는(앉는 중인) 자리
+    function renav() {                                   // 2D ↔ 3D — 길을 바꾸고 모두 새 자리로
+      floors.forEach((fl, f) => {
+        if (fl.stub) return; const ra = ROOM_ART[fl.room]; if (!ra || !ra.walk) return; const was = fl.nav.spots || []; fl.nav = navOf(ra, fl.room);
+        for (const p of team) if (p.use && p.floor === f) { dropUse(p); p.act = null; }
+        fl.props = (fl.all || []).filter(q => (q.at = useAt(fl.nav, q.p)));
+        for (const p of team) {
+          if (p.floor !== f || !p.el || p.el.classList.contains('ride')) continue;
+          if (p.path.some(s => s.floor != null)) {       // 다른 층으로 가던 사람 — 문까지 가는 길만 새로(옛 길로 끝까지 가면 자판기 속을 지난다)
+            const k = p.path.findIndex(s => s.open || s.lift || s.floor != null); p.sitK = null;
+            if (k > 0) { if (fl.nav.v3) [p.gx, p.gy] = fl.nav.snap(p.gx, p.gy); p.path.splice(0, k, { route: fl.nav.door }); put(p); } continue;
+          }
+          const i = p.spot ? was.indexOf(p.spot) : -1, sp = i >= 0 && (fl.nav.spots || [])[i], rest = !p.path.length; p.path = []; p.sitK = null; p.meet = null;
+          if (p.key && p.desk >= 0) { if (rest) { [p.gx, p.gy] = seatOf(p.desk); p.pose = ''; } else { if (fl.nav.v3) [p.gx, p.gy] = fl.nav.snap(p.gx, p.gy); go(p, 0, ...seatOf(p.desk)); } }
+          else if (sp && rest) { [p.gx, p.gy] = sp; p.spot = sp; p.pose = sp[2] || ''; p.zy = sp[3] != null ? sp[3] : null; }
+          else { p.spot = null; p.pose = ''; p.until = 0; if (fl.nav.v3) [p.gx, p.gy] = fl.nav.snap(p.gx, p.gy); }
+          put(p);
+        }
+      });
+    }
     let view3 = null, want3 = false, load3 = false;      // 12-23 3D 화면(React + three.js, vendor/office3d) — 그리기만 맡는다. 걷기·일·쉬기는 아래 그대로
     function showFloor(f) { if (opts.mini) f = 0; curFloor = f; if (!opts.mini) try { localStorage.setItem('dnc-office-floor', String(f)); } catch (e) {} ensureFloor(f); ensureFloor(f - 1); ensureFloor(f + 1); showCrowd(f); floors.forEach((x, i) => { if (x.el) x.el.hidden = i !== f; }); fit(); drawTabs(); }
     function drawTabs() {                                // 층 탭 — 그 층에 있는 캐릭터 얼굴을 작게. 아직 못 연 층은 🔒
@@ -282,7 +306,8 @@
       const fl = floors[curFloor], shown = off && fl && fl.box && [...fl.box.querySelectorAll('img')].every(im => im.complete);
       if (!shown && performance.now() - t0 < 8000) { setTimeout(() => warm(t0), 200); return; }
       const mine = team.map(p => AID(p.c)), ids = [...mine, ...Object.keys(BODY).filter(id => !mine.includes(id))], jobs = [];
-      if (!opts.mini && off) off.rooms.slice(0, floors.length).map((r, i) => [Math.abs(i - curFloor), ROOM_ART[r.id]]).sort((a, b) => a[0] - b[0])
+      const first = new Set(['type', 'sit', 'stand', 'walkback7']); for (const id of mine) for (const k of BODY[id] || []) if (first.has(k)) jobs.push('/emotes/' + id + '/room-' + k + '.png');   // 12-28 앉는 그림부터 — 받는 동안 의자 위에 선 그림이 보이던 것
+      if (!opts.mini && off && !view3) off.rooms.slice(0, floors.length).map((r, i) => [Math.abs(i - curFloor), ROOM_ART[r.id]]).sort((a, b) => a[0] - b[0])
         .forEach(([d, ra]) => { if (d && ra && ra.file) jobs.push('/emotes/rooms/' + ra.file); });
       for (const id of ids) for (const walk of LITE ? [false] : [false, true]) for (const k of BODY[id] || []) if (/^walk/.test(k) === walk) jobs.push('/emotes/' + id + '/room-' + k + '.png');
       let i = 0;
@@ -339,11 +364,23 @@
     function bodyPose(p, mv, cls) {
       const fl = floors[p.floor], have = BODY[AID(p.c)], ok = k => have.includes(k) ? k : '';
       if (!have || !fl || !fl.nav.art) return '';
+      const cyc = (w, at) => { let n = 1; while (n < 12 && ok(w + (n + 1))) n++; return ok(w + (1 + Math.floor(at * n) % n)); }, rear = () => ok('walkback7') || ok('walkback1') || ok('walkback') || ok('stand');
+      if (fl.nav.v3) {                                                   // 12-28 3D — 앉은 자리의 방향대로, 사물을 쓸 땐 그쪽을 보고(등이 보임)
+        const st = seatNow(p);
+        if (st) {
+          if (st.run) return cyc('walkback', nowT * 1.7 + p.i * 0.3) || rear();
+          if (p.sitK != null && p.sitK < 0.35) return st.back ? rear() : ok('stand');
+          if (st.lie) return ok('sleep');
+          if (st.back) return ok('type') || ok('sit');
+          if (p.sitK != null || p.pose !== 'sit') return ok('sit') || ok('stand');
+        } else if (!mv && ((p.use && p.use.on) || cls === 'play' || cls === 'mash') && fl.nav.rear(p.gx, p.gy)) return rear();
+      }
       if (mv) {                                                          // 12-10 방향마다 두 장(왼발·오른발) 번갈아 — 그림 있을 때만(사용자 「앞뒷 옆모습 걷는 모션」)
         const side = p.hurry && ok('run') && !TALL.has(AID(p.c)) ? '' : 'walkside', diag = { dd: 'walkfdiag', ud: 'walkbdiag' }[p.dir];   // 12-11 대각선(비스듬한 앞·뒤) — 그림 없으면 옆모습
         let w = p.dir === 'down' ? 'walkfront' : p.dir === 'up' ? 'walkback' : diag && ok(diag + '1') && ok(diag + '2') ? diag : side;
         if (w && ok(w + '1') && ok(w + '2')) {                          // 12-18 걸음 주기 여러 장(디딤·내려앉음·엇갈림·올라섬 …) — 있는 만큼 돌리고, 한 걸음 시간은 그대로
           let n = 2; while (n < 12 && ok(w + (n + 1))) n++;
+          if (fl.nav.v3) return cyc(w, (p.dist || 0) / (TALL.has(AID(p.c)) ? 105 : 70) + p.i * 0.13);   // 12-28 걸음 그림을 시간이 아니라 간 거리에 맞춘다(발이 미끄러지지 않게) — 한 주기 = 두 걸음
           return w + (1 + Math.floor((nowT * (p.hurry ? 6 : 3.5) + p.i * 0.5) * n / 2) % n);
         }
       }
@@ -408,7 +445,7 @@
     }
     function setBody(p, b, f, keep) {
       const u = '/emotes/' + AID(p.c) + '/room-' + b + '.png' + vk(p.c);
-      if (p.want !== u) { p.want = u; ready(u).then(im => { if (p.want === u) { p.im.src = im && im.src || u; p.tex = im; } }); }   // 12-09 다 받은 뒤에 바꾼다 — 바로 넣으면 받는 동안 빈 칸(투명)으로 보였다(사용자)
+      if (p.want !== u) { p.want = u; const same = v => String(v).replace(/\d+\.png.*/, ''); ready(u).then(im => { if (p.want === u || (same(p.want) === same(u) && im && im.naturalWidth)) { p.im.src = im && im.src || u; p.tex = im; } }); }   // 같은 걸음 묶음이면 조금 늦게 온 장도 쓴다(처음 걸을 때 앞 자세로 굳던 것) · 12-09 다 받은 뒤에 바꾼다 — 바로 넣으면 받는 동안 빈 칸(투명)으로 보였다(사용자)
       if (p.face !== f || !p.bubOn) { p.face = f; p.bubOn = true; p.bubUntil = nowT + 2.6; const v = src(p.c, f); p.bubWant = v; clean(v).then(d => { if (p.bubWant === v) p.bub.src = d; }); }
       p.bub.classList.toggle('on', keep || nowT < p.bubUntil);
     }
@@ -436,7 +473,7 @@
         fl.append(box, E('div', 'of-plate', (f + 1) + 'F ' + r.name));
         if (ra && ra.tint) fl.style.setProperty('--tint', ra.tint);           // 방 조명색을 캐릭터에도
         fl.hidden = f !== curFloor;                        // 12-22 누가 다른 층에 들어가 새로 만들어진 층이 보던 층 아래에 같이 보이던 것
-        bldg.append(fl); floors[f] = { el: fl, box, room: r.id, w: fw, h: fh + dy, nav: ra && ra.walk ? artNav(ra) : gridNav() };
+        bldg.append(fl); floors[f] = { el: fl, box, room: r.id, w: fw, h: fh + dy, nav: ra && ra.walk ? navOf(ra, r.id) : gridNav() };
         if (ra) {                                                           // 그림 한 장이 벽·바닥·가구 — 상자는 안 그린다
           const im = E('img', 'of-art'); im.src = '/emotes/rooms/' + ra.file; im.alt = ''; im.draggable = false;
           im.style.cssText = 'position:absolute;left:' + ra.x + 'px;top:' + ra.y + 'px;width:' + ra.w + 'px;z-index:0;pointer-events:none';
@@ -455,16 +492,17 @@
             num.style.left = px(ra.x + (dx - 16) * k); num.style.top = px(ra.y + (dy - 158.7) * k); num.style.width = px(32 * k); num.style.height = px(11.5 * k); num.style.fontSize = px(10 * k);
             box.append(ev, num); floors[f].elev = ev; floors[f].elevNum = num;
           }
-          floors[f].props = [];
+          floors[f].all = [];
           for (const p of ra.props || []) {                               // 12-08 바탕 위에 따로 그린 가구·소품 — 발 y 로 인물과 앞뒤
             const c = E('img', 'of-art of-front'); c.src = '/emotes/rooms/' + p.f; c.alt = ''; c.draggable = false;
             c.style.cssText = 'position:absolute;left:' + (ra.x + p.x * k).toFixed(1) + 'px;top:' + (ra.y + p.y * k).toFixed(1) + 'px;width:' + (p.w * k).toFixed(1) + 'px;pointer-events:none;z-index:' + p.z;
             box.append(c);
             if (USE[p.kind] && p.h) {                                     // 12-08 쓸 수 있는 사물 — 앞에 가서 쓰면 「쓰는 중」 그림·효과
               if (p.f2) new Image().src = '/emotes/rooms/' + p.f2;          // 미리 받아 둔다(바꿀 때 깜빡임 없게)
-              floors[f].props.push({ el: c, kind: p.kind, f: '/emotes/rooms/' + p.f, f2: p.f2 ? '/emotes/rooms/' + p.f2 : '', at: [p.x + p.w / 2, p.y + p.h + 12], busy: null });
+              floors[f].all.push({ p, el: c, kind: p.kind, f: '/emotes/rooms/' + p.f, f2: p.f2 ? '/emotes/rooms/' + p.f2 : '', at: useAt(floors[f].nav, p), busy: null });
             }
           }
+          floors[f].props = floors[f].all.filter(q => q.at);
           return;
         }
         box.append(shell(r.id));
@@ -488,23 +526,24 @@
         if (p.art !== nav.art) { [p.gx, p.gy] = nav.door; p.path = []; p.pose = ''; p.zy = null; p.spot = null; p.until = 0; }   // 좌표 종류가 바뀐 층(그림이 나중에 왔을 때) — 엘리베이터 앞에서 다시
         const moved = p.art !== nav.art; p.art = nav.art;
         if (!p.el) petEl(p); floors[p.floor].box.append(p.el); put(p);
-        if (moved && p.key && p.desk >= 0) go(p, 0, ...SEAT(p.desk));     // 일하던 캐릭터는 엘리베이터 앞에서 다시 자기 책상으로
+        if (moved && p.key && p.desk >= 0) go(p, 0, ...seatOf(p.desk));     // 일하던 캐릭터는 엘리베이터 앞에서 다시 자기 책상으로
       }
       if (off && wantFloor != null) { if (wantFloor < n) curFloor = wantFloor; wantFloor = null; }
       if (curFloor >= n) curFloor = 0;
       showFloor(curFloor);
     }
     function go(p, floor, gx, gy, spot) {                 // 다른 층이면 엘리베이터를 거쳐서 · 길은 그 층에 가서 찾는다(route)
+      for (const k of ['type', 'sit']) if ((BODY[AID(p.c)] || []).includes(k)) ready('/emotes/' + AID(p.c) + '/room-' + k + '.png' + vk(p.c));   // 앉을 그림 미리
       dropUse(p);                                         // 쓰던 사물은 놓고 간다
-      p.path = []; p.pose = ''; p.zy = null; p.spot = spot || null;
+      p.path = []; p.pose = ''; p.zy = null; p.spot = spot || null; p.sitK = null;
       p.hurry = !!p.key || floor !== p.floor;             // 12-09 일 받으러·다른 층으로 갈 땐 뛰고, 방 안에서 쉬러 갈 땐 천천히 걷는다
       if (floor !== p.floor) {                            // 12-09 문 앞 → 문 열림 → 안으로 → (다른 층) 문 열리고 걸어 나옴
         ensureFloor(floor);
         const a = floors[p.floor], b = floors[floor];
         p.path.push({ route: a.nav.door });
-        if (a.elev) p.path.push({ open: 1 }, { gx: a.nav.door[0], gy: a.nav.door[1] - 40 });
+        if (a.elev) p.path.push({ open: 1 }, { gx: a.nav.door[0], gy: a.nav.door[1] - 40, lift: 1 });
         p.path.push({ floor });
-        if (b && b.elev) p.path.push({ gx: b.nav.door[0], gy: b.nav.door[1] });
+        if (b && b.elev) p.path.push({ gx: b.nav.door[0], gy: b.nav.door[1], lift: 1 });
       }
       p.path.push({ route: [gx, gy] });
     }
@@ -514,6 +553,19 @@
       fl.elev.classList.add('open'); fl.elevNum.classList.remove('ding'); void fl.elevNum.offsetWidth; fl.elevNum.classList.add('ding');
       clearTimeout(fl.elevT); fl.elevT = setTimeout(() => fl.elev.classList.remove('open'), ms);
     }
+    function arrive(p) {                                 // 도착 — 앉기·눕기·놀기
+      if (p.spot) { p.pose = p.spot[2] || ''; p.zy = p.spot[3] != null ? p.spot[3] : null; }
+      const s = seatNow(p); if (s && !p.pose) p.pose = s.lie ? 'lie' : s.run ? 'play' : 'sit';
+    }
+    const CALM = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+    function slide(p, s) {                               // 12-28 앉기 — 자리 옆에 서서 돌아선 뒤 앉는 자리로 옮긴다. 일어날 땐 거꾸로
+      if (s.t0 == null) { s.t0 = nowT; s.from = [p.gx, p.gy]; p.seat = s.seat; }
+      const k = CALM ? 1 : Math.min(1, (nowT - s.t0) / (s.out ? 0.4 : 0.6)), u = s.out ? k : Math.max(0, (k - 0.3) / 0.7), e = u * u * (3 - 2 * u);
+      p.gx = s.from[0] + (s.slide[0] - s.from[0]) * e; p.gy = s.from[1] + (s.slide[1] - s.from[1]) * e; p.sitK = s.out ? 1 - e : e;
+      if (k >= 1) { [p.gx, p.gy] = s.slide; p.sitK = null; p.path.shift(); if (!p.path.length) arrive(p); }
+      put(p);
+    }
+    const others = p => team.concat(crowdLive).filter(q => q !== p && q.floor === p.floor && q.el && !q.el.classList.contains('ride') && !seatNow(q));
     function stepPath(p, dt) {
       if (nowT < p.wait || !p.path.length) return;
       const s = p.path[0];
@@ -530,12 +582,22 @@
         return;
       }
       const nav = floors[p.floor].nav;
+      if (s.route && nav.v3) {                            // 서 있는 사람은 돌아서 간다 · 길이 없으면 곧장 가지 않고 그 자리에 있는다
+        p.path.splice(0, 1, ...nav.route([p.gx, p.gy], s.route, others(p).filter(q => !q.path.length).map(q => [q.gx, q.gy])));
+        if (p.path.length) stepPath(p, dt); else if (Math.hypot(p.gx - s.route[0], p.gy - s.route[1]) < 30) arrive(p); else { p.spot = null; p.until = nowT + 2; } return;
+      }
       if (s.route) { p.path.splice(0, 1, ...nav.route([p.gx, p.gy], s.route).map(q => ({ gx: q[0], gy: q[1] }))); return; }
+      if (s.slide) { slide(p, s); return; }
       const dx = s.gx - p.gx, dy = s.gy - p.gy, d = Math.hypot(dx, dy), v = nav.speed * dt * (p.hurry ? 2.1 * Math.max(SPEED[level], 0.85) : SPEED[level]);   // 12-10 일 받으러 갈 땐 지쳐도 빨리(사용자 「위층→1층 책상 1분 넘게」 — 녹초 0.45배까지 느려지던 것)
-      if (d <= v) { p.gx = s.gx; p.gy = s.gy; p.path.shift(); } else { p.gx += dx / d * v; p.gy += dy / d * v; }
+      if (d <= v) { p.gx = s.gx; p.gy = s.gy; p.path.shift(); p.dist = (p.dist || 0) + d; }
+      else if (nav.v3 && !s.lift) {                       // 서로 비켜 가기 — 밀려서 모퉁이가 걸리면 거기서 길을 다시 찾는다
+        const [nx, ny, off] = nav.steer([p.gx, p.gy], [s.gx, s.gy], v, others(p).map(q => [q.gx, q.gy, q.path.length > 0, q.i < p.i]));
+        p.dist = (p.dist || 0) + Math.hypot(nx - p.gx, ny - p.gy); p.gx = nx; p.gy = ny;
+        if (off && !nav.clear([nx, ny], [s.gx, s.gy])) p.path.splice(0, 1, { route: [s.gx, s.gy] });
+      } else { p.gx += dx / d * v; p.gy += dy / d * v; p.dist = (p.dist || 0) + v; }
       const sx = nav.sx(dx, dy); if (Math.abs(sx) > 0.01) p.el.classList.toggle('flip', sx < 0);   // 왼쪽으로 걸으면 좌우 뒤집기
       if (d > 0.001) p.dir = !nav.rpg ? 'side' : Math.abs(dy) > Math.abs(dx) * 1.3 ? (dy > 0 ? 'down' : 'up') : Math.abs(dy) > Math.abs(dx) * 0.45 ? (dy > 0 ? 'dd' : 'ud') : 'side';   // 12-11 그 사이 각도는 대각선(dd 오른쪽·왼쪽 아래, ud 위 — 좌우는 flip)   // 12-09 위아래로 걸으면 앞·뒷모습(2D RPG 지도만)
-      if (!p.path.length && p.spot) { p.pose = p.spot[2] || ''; p.zy = p.spot[3] != null ? p.spot[3] : null; }   // 도착 — 앉기·눕기·놀기
+      if (!p.path.length) arrive(p);
       put(p);
     }
 
@@ -568,7 +630,7 @@
           const u = used(); let d = deskList().findIndex((_, i) => !u.has(i));
           if (d < 0) { const hp = team.find(q => q.role === 'help'); if (hp) { d = hp.desk; free(hp); } }
           if (d < 0) continue;
-          p.key = t.key; p.role = 'work'; p.desk = d; go(p, 0, ...SEAT(d));
+          p.key = t.key; p.role = 'work'; p.desk = d; go(p, 0, ...seatOf(d));
         }
         p.title = t.title || ''; p.no = t.no; p.status = t.status;
       }
@@ -577,7 +639,7 @@
         if (team.some(q => q.role === 'help' && q.key === t.key)) continue;
         const p = idle()[0], u = used(), d = deskList().findIndex((_, i) => !u.has(i));
         if (!p || d < 0) break;
-        p.key = t.key; p.role = 'help'; p.desk = d; p.title = t.title || ''; p.no = t.no; p.status = 'running'; go(p, 0, ...SEAT(d));
+        p.key = t.key; p.role = 'help'; p.desk = d; p.title = t.title || ''; p.no = t.no; p.status = 'running'; go(p, 0, ...seatOf(d));
       }
       drawTop(jobs);
       drawTabs();
@@ -727,7 +789,7 @@
         if (!p.key && !p.event && !moving(p) && nowT > p.until) chooseRest(p);
         stepPath(p, dt);
         const mv = moving(p), seated = p.key && !mv && p.floor === 0;
-        const wk = mv && nowT >= p.wait;
+        const wk = mv && nowT >= p.wait && p.sitK == null;
         if (p.wk && !mv) { p.landAt = nowT; p.hurry = false; }                 // 12-09 멈출 때 한 번 꾹 눌렸다 펴지기
         p.wk = mv;
         p.el.classList.toggle('walk', wk); p.el.classList.toggle('dash', wk && !!p.hurry);
@@ -774,14 +836,14 @@
       return v; }; })();
     function set3(on, keep) {
       want3 = on; if (keep) try { localStorage.setItem(KEY3, on ? '1' : '0'); } catch (e) {}
-      if (!on) { if (view3) view3.stop(); view3 = null; root.classList.remove('three'); fit(); drawTop(lastJobs); label3(); return; }
+      if (!on) { if (view3) view3.stop(); view3 = null; root.classList.remove('three'); renav(); fit(); drawTop(lastJobs); label3(); return; }
       if (view3 || load3) return;
       const start = () => {
         load3 = false; if (gone || !want3 || view3) return;
         root.classList.add('three');
-        view3 = window.Office3D.mount(wrap, { mini: !!opts.mini, lite: LITE, floor: () => { const fl = floors[curFloor] || {}; return { i: curFloor, room: fl.room, ra: fl.stub ? null : ROOM_ART[fl.room], fl }; }, people: () => [...team, ...crowdLive],
+        view3 = window.Office3D.mount(wrap, { mini: !!opts.mini, lite: LITE, floor: () => { const fl = floors[curFloor] || {}; return { i: curFloor, room: fl.room, ra: fl.stub ? null : ROOM_ART[fl.room], fl }; }, seat: seatNow, people: () => [...team, ...crowdLive],
           select: p => { if (p) select(p); else if (follow) select(follow); }, open: p => { if (p.key && !isSess(p.key) && opts.open) opts.open(p.key); }, names: () => root.classList.contains('names'), hour: () => new Date().getHours(), fail: () => set3(false) });
-        if (follow) view3.look(follow); drawTop(lastJobs); label3();
+        renav(); if (follow) view3.look(follow); drawTop(lastJobs); label3();
       };
       if (window.Office3D) return start();
       load3 = true; const s = document.createElement('script'); s.src = '/vendor/office3d/office3d.js'; s.onload = start; s.onerror = () => { load3 = false; s.remove(); }; document.head.append(s);
@@ -802,11 +864,12 @@
       const fl = floors[p.floor]; if (!fl || !fl.props || p.pose === 'lie') return false;
       const free = fl.props.filter(q => !q.busy); if (!free.length) return false;
       const q = pick(free);
-      go(p, p.floor, q.at[0] + rnd(-4, 4), q.at[1]); q.busy = p; p.use = { q, on: false }; p.until = nowT + 30;
+      go(p, p.floor, q.at[0] + (fl.nav.v3 ? 0 : rnd(-4, 4)), q.at[1]); q.busy = p; p.use = { q, on: false }; p.until = nowT + 30;
       return true;
     }
     function useStep(p) {                                  // 사물 앞에 도착 → 「쓰는 중」 그림·효과 → 다 쓰면 원래 그림, 마시기·읽기로 이어감
       const u = p.use, d = USE[u.q.kind];
+      if (!u.on && Math.hypot(p.gx - u.q.at[0], p.gy - u.q.at[1]) > 30) { dropUse(p); return; }   // 못 갔으면 멀리서 쓰지 않는다
       if (!u.on) {
         u.on = true; u.q.el.classList.add('using', 'use-' + u.q.kind); if (u.q.f2) u.q.el.src = u.q.f2;
         p.el.classList.remove('flip'); startAct(p, 'use', d); p.act.text = d[5];

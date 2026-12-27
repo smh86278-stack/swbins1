@@ -12,6 +12,8 @@ import { T, dispose } from './kit.js';
 import { buildRoom } from './room.js';
 import { shelf } from './shelf.js';
 import { desk } from './desk.js';
+import { makeNav } from './nav.js';
+import { setScreens } from './screens.js';
 
 const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const TALL = new Set(['bob', 'bun', 'glasses', 'hoodie', 'chief', 'sales', 'design', 'fixer']), SMALL = { penguin: 0.9, otter: 0.94, shiba: 0.94, koala: 0.96, cat: 0.94, tanuki: 0.96, rabbit: 0.94 };
@@ -31,9 +33,9 @@ const blob = (() => { let t; return () => { if (t) return t; const c = document.
 const QUAD = new T.PlaneGeometry(1, 1).translate(0, 0.5, 0), HIT = new T.PlaneGeometry(0.62, 0.95).translate(0, 0.5, 0.01), FLAT = new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
 
 /* 몸짓 — office.js 가 정한 이름(data-s)을 작은 움직임으로. [위아래, 기울기, 세로 늘임] · 제자리 몸짓은 1초에 8칸만 그린다 */
-function motion(s, t, walk, dash) {
+function motion(s, t, walk, dash, foot) {
   if (CALM) return [0, 0, 1];
-  if (walk) { const f = Math.abs(Math.sin(t * (dash ? 10.5 : 5.4))); return [f * (dash ? 0.05 : 0.022), 0, 1]; }
+  if (walk) { const f = Math.abs(Math.sin(foot * Math.PI * 2)); return [f * (dash ? 0.05 : 0.022), 0, 1]; }
   const w = Math.sin(t * 6), u = Math.sin(t * 2);
   switch (s) {
     case 'type': return [0, 0, 1 - 0.012 * (Math.sin(t * 9) > 0)]; case 'ask': case 'jump': return [Math.abs(Math.sin(t * 4)) * 0.1, 0, 1]; case 'nod': return [0, u * 0.05, 1];
@@ -41,12 +43,17 @@ function motion(s, t, walk, dash) {
     case 'squat': return [0, 0, 0.93 + 0.07 * Math.abs(w)]; case 'mash': return [0, Math.sin(t * 25) * 0.02, 1]; case 'chat': return [0, 0, 1 + 0.02 * w]; case 'trip': return [0, -0.5, 1]; case 'spin': return [0, w * 0.12, 1]; default: return [0, 0, 1];
   }
 }
-/* 인물이 선 자리 — 앉을 땐 그 의자 앞면에, 누울 땐 침대 위에 */
-function place(p, room) {
-  const x = p.gx / 100, z0 = p.gy / 100; let z = z0, y = 0; const still = !p.path.length;
-  if (still && p.pose === 'sit') { const s = room.seats.filter(q => x > q[0] && x < q[1] && Math.abs(q[2] - z0) < 0.75).sort((a, b) => Math.abs(a[2] - z0) - Math.abs(b[2] - z0))[0]; if (s) { z = s[2] + (s[4] === 'chair' || s[4] === 'stool' ? 0.12 : s[3] / 2 - 0.02); y = s[4] === 'stool' || s[4] === 'chair' ? 0.05 : 0.02; } }
-  if (still && p.pose === 'lie') { const b = room.beds.find(q => x > q[0] - 0.2 && x < q[1] + 0.2 && z0 > q[2] - 0.4 && z0 < q[3] + 0.4); if (b) return [b[4], 0.4, (b[2] + b[3]) / 2 + 0.25]; }
-  return [x, y, clamp(z, room.back - 0.35, room.D + 0.1)];
+/* 인물이 선 자리 [x, 높이, z, 가림 기준을 앞으로 얼마] — 앉는 중이면 옆에 선 자리에서 의자까지 이어서 */
+function place(p, sim, tall) {
+  const x = p.gx / 100, z = p.gy / 100, s = sim.seat(p); if (!s) return [x, 0, z, 0.1, 0];
+  const k = p.sitK != null ? p.sitK : 1, t = s.lie ? [0.4, 0.25, 0.6] : s.run ? [s.h, 0, 0] : s.back ? [s.h - (tall ? 0.09 : 0.13), -0.02, 0] : tall ? [Math.max(0, s.h - 0.42), s.front - 0.05, 0.1] : [s.h - 0.02, 0.05, 0];      // 사람 그림은 다리까지, 동물은 앉은 몸만 있어 놓는 높이가 다르다
+  return [x, t[0] * k, z + t[1] * k, 0.1 + (t[2] - 0.1) * k, k];
+}
+/* 납작한 그림을 뒤로 기울여 세우면 윗부분이 뒤 가구에 박힌다 — 보이는 자리는 그대로 두고, 앞뒤 가림만 「발밑에 곧게 선 판」으로 셈한다 */
+function upright(m) {
+  m.userData = { o: { value: new T.Vector3() }, n: { value: new T.Vector3(0, 0, 1) } };
+  m.onBeforeCompile = s => { s.uniforms.uO = m.userData.o; s.uniforms.uN = m.userData.n; s.vertexShader = 'uniform vec3 uO; uniform vec3 uN;\n' + s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n vec3 wd = (modelMatrix * vec4(transformed, 1.0)).xyz - cameraPosition; vec4 wq = projectionMatrix * viewMatrix * vec4(cameraPosition + wd * (dot(uO - cameraPosition, uN) / dot(wd, uN)), 1.0); gl_Position.z = wq.z / wq.w * gl_Position.w;'); };
+  return m;
 }
 
 function Person({ p, sim, room, layer }) {
@@ -54,7 +61,7 @@ function Person({ p, sim, room, layer }) {
     const d = document.createElement('div'), n = document.createElement('b'), f = document.createElement('i'), b = document.createElement('img'); d.className = 'of3-tag'; n.textContent = p.c.name; b.alt = ''; d.append(b, f, n); return { d, n, f, b, k: '' };
   }, [p]);
   useEffect(() => { layer.append(tag.d); return () => tag.d.remove(); }, [tag, layer]);
-  const m = useMemo(() => new T.MeshBasicMaterial({ transparent: true, alphaTest: 0.32, toneMapped: false, side: T.DoubleSide }), []), sh = useMemo(() => new T.MeshBasicMaterial({ map: blob(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), []);
+  const m = useMemo(() => upright(new T.MeshBasicMaterial({ transparent: true, alphaTest: 0.32, toneMapped: false, side: T.DoubleSide })), []), sh = useMemo(() => new T.MeshBasicMaterial({ map: blob(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), []);
   useEffect(() => () => { m.dispose(); sh.dispose(); }, [m, sh]);
   const base = p.c.base || p.c.id, size = TALL.has(base) ? 1.22 : 0.95 * (SMALL[base] || 1), v = useMemo(() => new T.Vector3(), []);
   useFrame(({ camera, size: vp }) => {
@@ -63,14 +70,13 @@ function Person({ p, sim, room, layer }) {
     const ok = !!(im && im.naturalWidth) && !ride; o.visible = ok; if (!ok) { if (tag.k !== 'x') { tag.d.style.display = 'none'; tag.k = 'x'; } return; }
     const t = spriteTex(im); if (m.map !== t) { const first = !m.map; m.map = t; if (first) m.needsUpdate = true; }
     m.color.setScalar(room.dark ? 0.86 : sim.hour() >= 19 || sim.hour() < 6 ? 0.88 : 1);
-    const [x, y, z] = place(p, room), cl = p.el.classList, now = performance.now() / 1000 + p.i * 0.7, [up, roll, sy] = motion(p.el.dataset.s, now, cl.contains('walk'), cl.contains('dash'));
-    const lie = p.pose === 'lie' && !p.path.length, seat = p.pose === 'sit' && !p.path.length;
-    // 납작한 그림이라 가구에 파묻히지 않게 보는 쪽으로 살짝 당긴다 — 같은 비율로 줄여 화면에 보이는 자리·크기는 그대로
-    v.copy(camera.position).sub(o.position.set(x, 0, z)); const near = (seat ? 0.55 : lie ? 0.5 : 0.34) / v.length(); o.position.addScaledVector(v, near); o.scale.setScalar(1 - near);
+    const tall = TALL.has(base), [x, y, z, fwd, sit] = place(p, sim, tall), cl = p.el.classList, now = performance.now() / 1000 + p.i * 0.7, st = sit ? sim.seat(p) : null, run = !!(st && st.run), lie = !!(st && st.lie), seat = sit > 0.5;
+    const [up, roll, sy] = motion(p.el.dataset.s, now, cl.contains('walk') || run, cl.contains('dash') || run, run ? now * 1.7 : (p.dist || 0) / (tall ? 105 : 70) + p.i * 0.13);
+    o.position.set(x, 0, z); const { o: uo, n: un } = m.userData; un.value.set(camera.position.x - x, 0, camera.position.z - z).normalize(); uo.value.set(x, 0, z).addScaledVector(un.value, fwd);
     const yaw = Math.atan2(camera.position.x - x, camera.position.z - z) * 0.85; body.current.rotation.set(-0.3, yaw, roll, 'YXZ'); body.current.position.y = y + up; body.current.scale.set(size * (cl.contains('flip') ? -1 : 1), size * sy, 1);
-    halo.current.visible = !lie && !seat; halo.current.scale.set(size * 0.62, 1, size * 0.34); const sel = cl.contains('sel'); sh.color.set(sel ? '#ffb020' : '#ffffff'); sh.opacity = up > 0.05 ? 0.6 : 1;
+    halo.current.visible = !seat || run; halo.current.position.y = run ? y + 0.012 : 0.02; halo.current.scale.set(size * 0.62, 1, size * 0.34); const sel = cl.contains('sel'); sh.color.set(sel ? '#ffb020' : '#ffffff'); sh.opacity = up > 0.05 ? 0.6 : 1;
     // 이름·말풍선 — 글자는 화면 위에 따로(또렷하게)
-    v.set(x, y + size * (lie ? 0.6 : p.pose === 'sit' ? 0.92 : 1), z).project(camera); const show = sim.names() || sel, bub = p.bub && !p.crowd && p.bub.classList.contains('on') ? p.bub.src : '', fx = p.fx ? p.fx.textContent : '', px = Math.round((v.x + 1) / 2 * vp.width), py = Math.round((1 - v.y) / 2 * vp.height);
+    v.set(x, y + size * (lie ? 0.6 : p.bp === 'type' && tall ? 0.72 : seat ? 0.92 : 1), z).project(camera); const show = sim.names() || sel, bub = p.bub && !p.crowd && p.bub.classList.contains('on') ? p.bub.src : '', fx = p.fx ? p.fx.textContent : '', px = Math.round((v.x + 1) / 2 * vp.width), py = Math.round((1 - v.y) / 2 * vp.height);
     const k = [px, py, show, bub.length, bub.slice(-24), fx, sel].join('|'); if (k === tag.k) return; tag.k = k; tag.d.style.display = show || bub || fx ? '' : 'none'; tag.d.style.transform = 'translate(' + px + 'px,' + py + 'px)'; tag.n.style.display = show ? '' : 'none'; tag.n.classList.toggle('sel', sel); tag.f.textContent = bub ? '' : fx; tag.b.style.display = bub ? '' : 'none'; if (bub && tag.b.src !== bub) tag.b.src = bub;
   });
   const over = on => () => { document.body.style.cursor = on ? 'pointer' : ''; layer.parentNode.title = on ? p.el.title || p.c.name : ''; };
@@ -133,26 +139,27 @@ function App({ sim, ctl, layer }) {
   useEffect(() => () => { if (room) dispose(room.group); }, [room]);
   const inv = useThree(s => s.invalidate), gl = useThree(s => s.gl), cam = useThree(s => s.camera); useEffect(() => { ctl.current.invalidate = inv; stat.gl = gl; stat.camera = cam; const lost = e => { e.preventDefault(); sim.fail('그래픽 연결이 끊김'); }; gl.domElement.addEventListener('webglcontextlost', lost); return () => gl.domElement.removeEventListener('webglcontextlost', lost); }, [inv, gl]);
   useEffect(() => { inv(); });
-  const door = useRef(0); useFrame((_, dt) => { stat.drawn++; if (!room) return; const el = sim.floor().fl.elev, want = el && el.classList.contains('open') ? 1 : 0; if (Math.abs(want - door.current) > 0.003) { door.current += (want - door.current) * Math.min(1, dt * 9); room.open(door.current); more(sim, ctl, inv); } });
+  const door = useRef(0); useFrame((_, dt) => { stat.drawn++; if (!room) return; setScreens(room, sim.people().filter(p => p.floor === f.i), performance.now() / 1000); const el = sim.floor().fl.elev, want = el && el.classList.contains('open') ? 1 : 0; if (Math.abs(want - door.current) > 0.003) { door.current += (want - door.current) * Math.min(1, dt * 9); room.open(door.current); more(sim, ctl, inv); } });
   if (!room) return null;
   return <><Lights room={room} hour={hour} mini={sim.mini} lite={sim.lite} /><Rig room={room} sim={sim} ctl={ctl} /><primitive object={room.group} />{sim.people().filter(p => p.floor === f.i && p.el).map(p => <Person key={f.i + p.c.id} p={p} sim={sim} room={room} layer={layer} />)}</>;
 }
 
 function mount(host, sim) {
   const box = document.createElement('div'), layer = document.createElement('div'), stage = document.createElement('div'); box.className = 'of3'; layer.className = 'of3-layer'; stage.className = 'of3-stage'; box.append(stage, layer); host.append(box);
-  const root = createRoot(stage), ctl = { current: {} }; let sig = '', who = '', at = 0; TEX_MAX = sim.lite ? 80 : 200;
+  const root = createRoot(stage), ctl = { current: {} }; let sig = '', who = '', at = 0; TEX_MAX = sim.lite ? 80 : 200; stat.sim = sim;
   root.render(<Canvas frameloop="demand" dpr={[1, sim.mini ? 1.25 : sim.lite ? 2 : 1.5]} shadows={{ type: T.PCFShadowMap }} camera={{ fov: 26, near: 0.5, far: 90 }} gl={{ antialias: true, alpha: true, powerPreference: 'low-power' }} onPointerMissed={e => { if (!sim.mini && e.type === 'click' && !(e.delta > 5)) sim.select(null); }}
     onCreated={({ gl }) => { gl.toneMapping = T.NeutralToneMapping; gl.toneMappingExposure = 1; }}><App sim={sim} ctl={ctl} layer={layer} /></Canvas>);
   return {
     look: p => ctl.current.look && ctl.current.look(p), reset: () => ctl.current.reset && ctl.current.reset(),
     tick() {                                                        // office.js 가 한 걸음 셈할 때마다 — 보이는 것이 바뀌었을 때만 그린다
       const f = sim.floor(), ps = sim.people().filter(p => p.floor === f.i && p.el), w = [f.i, f.room, !!f.ra, sim.hour(), ps.map(p => p.c.id).join()].join('|'); if (w !== who) { who = w; if (ctl.current.redraw) ctl.current.redraw(); else who = ''; return; }
-      if (sim.mini || sim.lite) { const n = performance.now(); if (n - at < (sim.mini ? 60 : 30)) return; at = n; }      // 홈은 늘 켜져 있다 — 1초 16장까지만, 폰은 1초 30장쯤(배터리)
+      if (sim.mini || sim.lite) { const n = performance.now(), go = ctl.current.more || ps.some(p => p.path.length); if (n - at < (go ? 28 : 120)) return; at = n; }      // 홈·폰은 늘 켜져 있다 — 누가 걸을 때만 1초 30장, 제자리 몸짓뿐이면 8장
       const slow = Math.floor(performance.now() / 125); let s = (sim.names() ? 1 : 0) + '|' + (f.fl.elev && f.fl.elev.className);
-      for (const p of ps) s += '|' + Math.round(p.gx) + ',' + Math.round(p.gy) + (p.tex ? p.tex.src.length + p.tex.src.slice(-30) : '') + p.el.className + (p.fx ? p.fx.textContent : '') + (p.bub && !p.crowd ? p.bub.className + p.bub.src.length : '') + (p.el.dataset.s && !p.crowd ? p.el.dataset.s + slow : '');
+      for (const p of ps) s += '|' + Math.round(p.gx * 2) + ',' + Math.round(p.gy * 2) + (p.tex ? p.tex.src.length + p.tex.src.slice(-30) : '') + p.el.className + (p.fx ? p.fx.textContent : '') + (p.bub && !p.crowd ? p.bub.className + p.bub.src.length : '') + (p.el.dataset.s && !p.crowd ? p.el.dataset.s + slow : '');
       if (s !== sig || ctl.current.more) { sig = s; ctl.current.more = false; if (ctl.current.invalidate) ctl.current.invalidate(); }
     },
     stop() { root.unmount(); box.remove(); for (const t of TEX.values()) t.dispose(); TEX.clear(); document.body.style.cursor = ''; },
   };
 }
-window.Office3D = { mount, shelf, desk };
+window.Office3D = { mount, shelf, desk, nav: makeNav };
+stat.people = () => stat.sim ? stat.sim.people() : [];

@@ -1,22 +1,14 @@
 /* 가구 — rooms.json 의 kind 마다 하나. (g, w 너비, d 깊이, i 몇 번째) 를 받아 바닥 가운데(0,0,0)·앞은 +z 로 세운다. 1 = 그림 100px */
+import { screenMat } from './screens.js';
 import { T, box, rbox, cyl, ball, plane, group, mat, glass, paint, seed } from './kit.js';
 
 const STEEL = () => mat('#aeb6bd', 0.35, 0.7), DARK = '#2b3038', CREAM = '#f3ead8';
 const WOODS = ['#a9703f', '#94603a', '#b57d4c', '#8a5638', '#a4683c'];
-const screenTex = i => paint(256, 160, (g, w, h) => {
-  const r = seed(i + 3), kinds = [
-    () => { g.fillStyle = '#1f2733'; g.fillRect(0, 0, w, h); g.fillStyle = '#2b3646'; g.fillRect(0, 0, 44, h); for (let y = 14; y < h - 8; y += 12) { let x = 56 + Math.floor(r() * 3) * 12; for (let k = 0; k < 3; k++) { const l = 14 + r() * 40; g.fillStyle = ['#7fc7d9', '#e5b567', '#b4d273', '#e87d8a', '#c9d3df'][Math.floor(r() * 5)]; g.fillRect(x, y, l, 5); x += l + 7; if (x > w - 40) break; } } },
-    () => { g.fillStyle = '#f7f3ea'; g.fillRect(0, 0, w, h); g.fillStyle = '#d9734a'; g.fillRect(0, 0, w, 18); g.fillStyle = '#d8d0c0'; for (let y = 34; y < h; y += 16) g.fillRect(14, y, 90 + r() * 40, 6); g.fillStyle = '#5f8f8a'; [40, 64, 52, 88, 70].forEach((v, k) => g.fillRect(150 + k * 19, 146 - v, 13, v)); },
-    () => { const s = g.createLinearGradient(0, 0, 0, h); s.addColorStop(0, '#7fbfe4'); s.addColorStop(1, '#e8f3ea'); g.fillStyle = s; g.fillRect(0, 0, w, h); g.fillStyle = '#6f9a8a'; g.beginPath(); g.moveTo(0, 130); g.lineTo(80, 60); g.lineTo(130, 110); g.lineTo(190, 40); g.lineTo(w, 120); g.lineTo(w, h); g.lineTo(0, h); g.fill(); },
-    () => { g.fillStyle = '#eef4f6'; g.fillRect(0, 0, w, h); g.fillStyle = '#3f7ca8'; g.fillRect(0, 0, 60, h); for (let y = 0; y < 3; y++) for (let x = 0; x < 3; x++) { g.fillStyle = ['#ffd98f', '#b8dcd0', '#f3b9a4'][Math.floor(r() * 3)]; g.fillRect(74 + x * 60, 14 + y * 48, 50, 38); } },
-  ];
-  kinds[i % kinds.length]();
-});
 const lit = (map, k = 1) => new T.MeshBasicMaterial({ map, color: new T.Color(k, k, k), toneMapped: false });
 const legs = (g, w, d, h, m, t = 0.05) => { for (const x of [-1, 1]) for (const z of [-1, 1]) box(g, t, h, t, m, x * (w / 2 - t), h / 2, z * (d / 2 - t)); };
 
 function monitor(g, i, x, y, z, s = 1) {
-  rbox(g, 0.54 * s, 0.34 * s, 0.035, 0.015, DARK, x, y + 0.3 * s, z); plane(g, 0.5 * s, 0.295 * s, lit(screenTex(i), 0.92), x, y + 0.3 * s, z + 0.0185);
+  rbox(g, 0.54 * s, 0.34 * s, 0.035, 0.015, DARK, x, y + 0.3 * s, z); const v = plane(g, 0.5 * s, 0.295 * s, screenMat(), x, y + 0.3 * s, z + 0.0185); v.receiveShadow = false; v.userData.live = 1; g.userData.screen = v;
   box(g, 0.05, 0.14 * s, 0.03, DARK, x, y + 0.08, z - 0.02); cyl(g, 0.1, 0.11, 0.015, DARK, x, y + 0.01, z);
 }
 function books(g, w, x0, y, z, h, r) {

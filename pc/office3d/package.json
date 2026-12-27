@@ -4,6 +4,7 @@
   "description": "사무실 3D 화면(React + three.js) — npm install 뒤 npm run build 하면 ../vendor/office3d/office3d.js 하나로 묶인다",
   "type": "module",
   "scripts": {
+    "test": "node test-nav.mjs",
     "build": "esbuild src/main.jsx --bundle --minify --format=iife --target=chrome110,safari16 --jsx=automatic --define:process.env.NODE_ENV=\\\"production\\\" --legal-comments=eof --outfile=../vendor/office3d/office3d.js"
   },
   "dependencies": {
