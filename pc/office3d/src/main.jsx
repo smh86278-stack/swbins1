@@ -119,7 +119,7 @@ function Rig({ room, sim, ctl }) {
 }
 
 function Lights({ room, hour, mini, lite }) {
-  const { gl, scene } = useThree(), sun = useRef(), night = hour >= 19 || hour < 6, eve = hour >= 17 && hour < 19, dawn = hour >= 6 && hour < 9, sunny = room.real && !night;
+  const { gl, scene } = useThree(), sun = useRef(), night = hour >= 19 || hour < 6, eve = hour >= 17 && hour < 19, dawn = hour >= 6 && hour < 9, sunny = room.real && !night && !room.dark && !room.out;
   // 첫 장을 그리기 전에 — 나중에 넣으면 재질을 모두 다시 셈하느라 0.5초 더 멈춘다
   useLayoutEffect(() => { const pm = new T.PMREMGenerator(gl), e = pm.fromScene(new RoomEnvironment(), 0.04); scene.environment = e.texture; pm.dispose(); return () => { scene.environment = null; e.dispose(); }; }, [gl, scene]);
   useLayoutEffect(() => { scene.environmentIntensity = room.dark ? 0.22 : night ? 0.24 : room.real ? 0.5 : 0.34; const l = sun.current; l.target.position.set(room.W / 2, 0, (room.back + room.D) / 2); l.target.updateMatrixWorld(); gl.shadowMap.autoUpdate = false; gl.shadowMap.needsUpdate = true; }, [room, hour]);
@@ -137,8 +137,10 @@ function Lights({ room, hour, mini, lite }) {
 function App({ sim, ctl, layer }) {
   const [n, set] = useState(0), f = sim.floor(), hour = sim.hour(), key = f.room + '|' + f.i + '|' + hour;
   ctl.current.redraw = () => set(k => k + 1);
-  const [got, setGot] = useState(real() ? 2 : 0); useEffect(() => { if (f.room !== 'work' || got === 2) return; let on = true; const t = setTimeout(() => on && setGot(g => g || 1), 1500); loadReal().then(r => { if (on) setGot(r ? 2 : 1); }); return () => { on = false; clearTimeout(t); }; }, [f.room, got === 2]);      // 실사 재질은 업무방을 볼 때만 받는다. 받을 때까지 잠깐 기다려 방을 한 번만 짓고(두 번 지으면 0.5초 더 멈춘다), 1.5초가 넘으면 원래 방부터 보여 준다
-  const kept = useRef({}), want = f.ra && f.ra.rpg && (f.room !== 'work' || got) ? key + '|' + (f.room === 'work' ? got : 0) : '';      // useMemo 는 React 가 그리다 말면 버려져 방을 또 짓는다 — ref 에 둔다
+  const late = useRef({}).current, got = real(f.room) ? 2 : late[f.room] ? 1 : 0;
+  useEffect(() => { if (real(f.room)) return; let on = true; const again = () => { if (on) { late[f.room] = 1; set(k => k + 1); } }, t = setTimeout(again, 1500); loadReal(f.room).then(again); return () => { on = false; clearTimeout(t); }; }, [f.room]);      // 실사 재질은 그 방을 볼 때만 받는다. 받을 때까지 잠깐 기다려 방을 한 번만 짓고(두 번 지으면 0.5초 더 멈춘다), 1.5초가 넘으면 원래 방부터 보여 준다
+  useEffect(() => { if (sim.mini || sim.lite) return; const t = setTimeout(() => loadReal('all'), 6000); return () => clearTimeout(t); }, []);      // 다른 층으로 갈 때 바로 보이게 한가할 때 미리
+  const kept = useRef({}), want = f.ra && f.ra.rpg && got ? key + '|' + got : '';      // useMemo 는 React 가 그리다 말면 버려져 방을 또 짓는다 — ref 에 둔다
   if (kept.current.want !== want) { kept.current = { want, room: want ? buildRoom(f.ra, f.room, f.i + 1, hour) : null }; if (want) stat.built++; }
   const room = kept.current.room;
   useEffect(() => () => { if (room) dispose(room.group); }, [room]);
@@ -151,7 +153,7 @@ function App({ sim, ctl, layer }) {
 
 function mount(host, sim) {
   const box = document.createElement('div'), layer = document.createElement('div'), stage = document.createElement('div'); box.className = 'of3'; layer.className = 'of3-layer'; stage.className = 'of3-stage'; box.append(stage, layer); host.append(box);
-  const root = createRoot(stage), ctl = { current: {} }; let sig = '', who = '', at = 0; TEX_MAX = sim.lite ? 80 : 200; stat.sim = sim; if (sim.floor().room === 'work') loadReal();
+  const root = createRoot(stage), ctl = { current: {} }; let sig = '', who = '', at = 0; TEX_MAX = sim.lite ? 80 : 200; stat.sim = sim; loadReal(sim.floor().room);
   root.render(<Canvas frameloop="demand" dpr={[1, sim.mini ? 1.25 : sim.lite ? 2 : 1.5]} shadows={{ type: T.PCFShadowMap }} camera={{ fov: 26, near: 0.5, far: 90 }} gl={{ antialias: true, alpha: true, powerPreference: 'low-power' }} onPointerMissed={e => { if (!sim.mini && e.type === 'click' && !(e.delta > 5)) sim.select(null); }}
     onCreated={({ gl }) => { gl.toneMapping = T.NeutralToneMapping; gl.toneMappingExposure = 1; }}><App sim={sim} ctl={ctl} layer={layer} /></Canvas>);
   return {

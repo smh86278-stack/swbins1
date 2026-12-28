@@ -110,6 +110,7 @@ def ship_office(out):
     v3 = os.path.join(out, 'vendor', 'office3d'); os.makedirs(v3)
     shutil.copy(os.path.join(ROOT, 'pc', 'vendor', 'office3d', 'LICENSE.txt'), v3)
     shutil.copy(os.path.join(ROOT, 'pc', 'vendor', 'office3d', 'real.bin'), v3)      # 12-28 실사 업무방 재질·모델(CC0) — 업무방을 볼 때만 받는다
+    shutil.copy(os.path.join(ROOT, 'pc', 'vendor', 'office3d', 'real2.bin'), v3)     # 나머지 아홉 방이 더 쓰는 재질(CC0)
     with open(os.path.join(ROOT, 'pc', 'vendor', 'office3d', 'office3d.js'), encoding='utf-8') as fp:
         b3 = fp.read()
     with open(os.path.join(v3, 'office3d.js'), 'w', encoding='utf-8', newline='\n') as fp:
