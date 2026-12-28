@@ -228,3 +228,9 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+======================================================================
+real.bin — 재질 사진·화분 모델, Poly Haven(polyhaven.com), CC0 1.0 (저작권 표시 의무 없음)
+
+laminate_floor_02 · white_oak_veneer · walnut_veneer · painted_plaster_wall · dirty_carpet · denim_fabric · rooftop_day
+potted_plant_01 · potted_plant_02 · potted_plant_04 (크기와 면 수를 줄여 묶음)

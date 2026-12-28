@@ -10,6 +10,7 @@ export function mat(c, r = 0.8, m = 0, glow = 0) {
   if (!x) { x = new T.MeshStandardMaterial({ color: c, roughness: r, metalness: m }); if (glow) { x.emissive = new T.Color(c); x.emissiveIntensity = glow; } MATS.set(k, x); }
   return x;
 }
+export const keep = m => { MATS.set(m.uuid, m); return m; };          // 방을 버려도 남길 재질(실사 재질 — 다음에 그 방을 볼 때 다시 씀)
 export const glass = (c = '#cfe6ee', o = 0.28) => { const k = 'g' + c + o; let x = MATS.get(k); if (!x) { x = new T.MeshStandardMaterial({ color: c, roughness: 0.1, transparent: true, opacity: o, depthWrite: false }); MATS.set(k, x); } return x; };
 
 export function put(p, geo, m, x = 0, y = 0, z = 0) {
@@ -29,6 +30,15 @@ export const paint = (w, h, f) => {
 export const seed = n => { let s = n * 9301 + 49297; return () => ((s = (s * 16807) % 2147483647) & 0xffff) / 0xffff; };   // 방을 다시 세워도 같은 모습
 export const shade = (hex, f) => '#' + new T.Color(hex).multiplyScalar(f).getHexString();
 
+/* 그림을 방 좌표에서 펴 바른다 — 면이 향한 쪽에서 비춘 것처럼. 물건마다 나뭇결 자리가 저절로 달라진다 */
+function lay(g, { tile, turn }) {
+  const p = g.attributes.position, n = g.attributes.normal, uv = new Float32Array(p.count * 2);
+  for (let i = 0; i < p.count; i += 3) {
+    let a = 0, b = 0, c = 0; for (let k = i; k < i + 3; k++) { a += n.getX(k); b += n.getY(k); c += n.getZ(k); } a = Math.abs(a); b = Math.abs(b); c = Math.abs(c);
+    for (let k = i; k < i + 3; k++) { const x = p.getX(k), y = p.getY(k), z = p.getZ(k), q = b >= a && b >= c ? [x, -z] : a >= c ? [z, y] : [x, y]; uv[k * 2] = q[turn ? 1 : 0] / tile; uv[k * 2 + 1] = q[turn ? 0 : 1] / tile; }
+  }
+  g.setAttribute('uv', new T.BufferAttribute(uv, 2));
+}
 export function bake(root) {
   root.updateMatrixWorld(true);
   const by = new Map(), drop = [];
@@ -38,13 +48,13 @@ export function bake(root) {
   });
   const out = [];
   for (const list of by.values()) {
-    const gs = list.map(o => { let g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(); if (!o.material.map) g.deleteAttribute('uv'); g.applyMatrix4(o.matrixWorld); return g; });
+    const gs = list.map(o => { let g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(); if (!o.material.map) g.deleteAttribute('uv'); g.applyMatrix4(o.matrixWorld); if (o.material.userData.tile) lay(g, o.material.userData); return g; });
     const m = new T.Mesh(mergeGeometries(gs), list[0].material); m.castShadow = list[0].castShadow; m.receiveShadow = list[0].receiveShadow; out.push(m); gs.forEach(g => g.dispose());
   }
   for (const o of drop) { o.geometry.dispose(); o.removeFromParent(); }
   root.add(...out); return root;
 }
 export function dispose(root) {                                     // 안 보는 방의 기억 자리를 돌려준다(MATS 의 재질은 같이 쓰므로 남긴다)
-  const keep = new Set(MATS.values());
-  root.traverse(o => { if (o.geometry) o.geometry.dispose(); const m = o.material; if (m && !keep.has(m)) { if (m.map) m.map.dispose(); m.dispose(); } });
+  const held = new Set(MATS.values());
+  root.traverse(o => { if (o.geometry) o.geometry.dispose(); const m = o.material; if (m && !held.has(m)) { if (m.map) m.map.dispose(); m.dispose(); } });
 }

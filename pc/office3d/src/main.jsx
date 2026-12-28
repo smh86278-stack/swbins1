@@ -4,12 +4,13 @@
    mini = D&C 홈의 작은 업무방 — 누르기·끌기·휠을 받지 않고(홈 스크롤 그대로), 카메라가 일하는 사람 쪽을 비추고, 덜 자주 그린다
    lite = 폰 — 그림자·그림 기억을 줄이고, 두 손가락으로 가까이·멀리, 세로 화면에선 좁은 방도 밀어 본다
    PC 부담 — 움직인 것이 있을 때만 그린다(frameloop demand). 그림자는 방을 세울 때 한 번, 인물 그림자는 발밑 동그라미. */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { T, dispose } from './kit.js';
 import { buildRoom } from './room.js';
+import { real, loadReal } from './real.js';
 import { shelf } from './shelf.js';
 import { desk } from './desk.js';
 import { makeNav } from './nav.js';
@@ -18,7 +19,7 @@ import { setScreens } from './screens.js';
 const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const TALL = new Set(['bob', 'bun', 'glasses', 'hoodie', 'chief', 'sales', 'design', 'fixer']), SMALL = { penguin: 0.9, otter: 0.94, shiba: 0.94, koala: 0.96, cat: 0.94, tanuki: 0.96, rabbit: 0.94 };
 const PITCH = 0.72, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const stat = { drawn: 0, gl: null, camera: null, cam() { return this.camera ? this.camera.position.toArray().map(v => +v.toFixed(2)) : []; }, info() { const i = this.gl && this.gl.info; return i ? { 그리기: i.render.calls, 삼각형: i.render.triangles, 그림: i.memory.textures, 모양: i.memory.geometries } : {}; } };
+const stat = { drawn: 0, built: 0, gl: null, camera: null, cam() { return this.camera ? this.camera.position.toArray().map(v => +v.toFixed(2)) : []; }, info() { const i = this.gl && this.gl.info; return i ? { 그리기: i.render.calls, 삼각형: i.render.triangles, 그림: i.memory.textures, 모양: i.memory.geometries } : {}; } };
 window.__of3 = stat;
 
 /* 인물 그림 — 최근에 쓴 200장만 그래픽 기억에 둔다 */
@@ -118,13 +119,14 @@ function Rig({ room, sim, ctl }) {
 }
 
 function Lights({ room, hour, mini, lite }) {
-  const { gl, scene } = useThree(), sun = useRef(), night = hour >= 19 || hour < 6, eve = hour >= 17 && hour < 19, dawn = hour >= 6 && hour < 9;
-  useEffect(() => { const pm = new T.PMREMGenerator(gl), e = pm.fromScene(new RoomEnvironment(), 0.04); scene.environment = e.texture; pm.dispose(); return () => { scene.environment = null; e.dispose(); }; }, [gl, scene]);
-  useEffect(() => { scene.environmentIntensity = room.dark ? 0.22 : night ? 0.24 : 0.34; const l = sun.current; l.target.position.set(room.W / 2, 0, (room.back + room.D) / 2); l.target.updateMatrixWorld(); gl.shadowMap.autoUpdate = false; gl.shadowMap.needsUpdate = true; }, [room, hour]);
+  const { gl, scene } = useThree(), sun = useRef(), night = hour >= 19 || hour < 6, eve = hour >= 17 && hour < 19, dawn = hour >= 6 && hour < 9, sunny = room.real && !night;
+  // 첫 장을 그리기 전에 — 나중에 넣으면 재질을 모두 다시 셈하느라 0.5초 더 멈춘다
+  useLayoutEffect(() => { const pm = new T.PMREMGenerator(gl), e = pm.fromScene(new RoomEnvironment(), 0.04); scene.environment = e.texture; pm.dispose(); return () => { scene.environment = null; e.dispose(); }; }, [gl, scene]);
+  useLayoutEffect(() => { scene.environmentIntensity = room.dark ? 0.22 : night ? 0.24 : room.real ? 0.5 : 0.34; const l = sun.current; l.target.position.set(room.W / 2, 0, (room.back + room.D) / 2); l.target.updateMatrixWorld(); gl.shadowMap.autoUpdate = false; gl.shadowMap.needsUpdate = true; }, [room, hour]);
   const w = room.W / 2 + 1.2;
   return <>
-    <hemisphereLight args={[night ? '#8ea2d8' : '#fff6e6', room.dark ? '#4a3a7a' : '#b08a64', room.dark ? 0.75 : night ? 0.65 : 0.72]} />
-    <directionalLight ref={sun} castShadow color={night ? '#a9b9ee' : eve ? '#ffb27a' : dawn ? '#ffd2a4' : '#fff0d8'} intensity={room.dark ? 0.8 : night ? 0.75 : 2.1} position={[room.W / 2 - 4.5, 8.5, room.D + 2.5]}
+    <hemisphereLight args={[night ? '#8ea2d8' : '#fff6e6', room.dark ? '#4a3a7a' : '#b08a64', room.dark ? 0.75 : night ? 0.65 : sunny ? 1.1 : 0.72]} />
+    <directionalLight ref={sun} castShadow color={night ? '#a9b9ee' : eve ? '#ffb27a' : dawn ? '#ffd2a4' : '#fff0d8'} intensity={room.dark ? 0.8 : night ? 0.75 : sunny ? 2.7 : 2.1} position={sunny ? [room.W / 2 - 6.5, 9, room.back - 2.2] : [room.W / 2 - 4.5, 8.5, room.D + 2.5]}
       shadow-mapSize={[room.W > 14 && !mini && !lite ? 4096 : 2048, mini || lite ? 1024 : 2048]} shadow-bias={-0.0004} shadow-normalBias={0.025} shadow-radius={5} shadow-camera-left={-w} shadow-camera-right={w} shadow-camera-top={6} shadow-camera-bottom={-6} shadow-camera-near={1} shadow-camera-far={26} />
     {(night || room.dark ? room.lamps : []).map((l, i) => <pointLight key={i} position={l} color="#ffb765" intensity={2.2} distance={4.5} decay={1.6} />)}
     {night && !room.dark && !room.out && [0.25, 0.75].map(k => <pointLight key={k} position={[room.W * k, 2.6, room.back + 2.2]} color="#ffd9a0" intensity={room.W > 14 ? 16 : 7} distance={room.W > 14 ? 13 : 8} decay={1.4} />)}
@@ -135,7 +137,10 @@ function Lights({ room, hour, mini, lite }) {
 function App({ sim, ctl, layer }) {
   const [n, set] = useState(0), f = sim.floor(), hour = sim.hour(), key = f.room + '|' + f.i + '|' + hour;
   ctl.current.redraw = () => set(k => k + 1);
-  const room = useMemo(() => f.ra && f.ra.rpg ? buildRoom(f.ra, f.room, f.i + 1, hour) : null, [key, !!f.ra]);
+  const [got, setGot] = useState(real() ? 2 : 0); useEffect(() => { if (f.room !== 'work' || got === 2) return; let on = true; const t = setTimeout(() => on && setGot(g => g || 1), 1500); loadReal().then(r => { if (on) setGot(r ? 2 : 1); }); return () => { on = false; clearTimeout(t); }; }, [f.room, got === 2]);      // 실사 재질은 업무방을 볼 때만 받는다. 받을 때까지 잠깐 기다려 방을 한 번만 짓고(두 번 지으면 0.5초 더 멈춘다), 1.5초가 넘으면 원래 방부터 보여 준다
+  const kept = useRef({}), want = f.ra && f.ra.rpg && (f.room !== 'work' || got) ? key + '|' + (f.room === 'work' ? got : 0) : '';      // useMemo 는 React 가 그리다 말면 버려져 방을 또 짓는다 — ref 에 둔다
+  if (kept.current.want !== want) { kept.current = { want, room: want ? buildRoom(f.ra, f.room, f.i + 1, hour) : null }; if (want) stat.built++; }
+  const room = kept.current.room;
   useEffect(() => () => { if (room) dispose(room.group); }, [room]);
   const inv = useThree(s => s.invalidate), gl = useThree(s => s.gl), cam = useThree(s => s.camera); useEffect(() => { ctl.current.invalidate = inv; stat.gl = gl; stat.camera = cam; const lost = e => { e.preventDefault(); sim.fail('그래픽 연결이 끊김'); }; gl.domElement.addEventListener('webglcontextlost', lost); return () => gl.domElement.removeEventListener('webglcontextlost', lost); }, [inv, gl]);
   useEffect(() => { inv(); });
@@ -146,7 +151,7 @@ function App({ sim, ctl, layer }) {
 
 function mount(host, sim) {
   const box = document.createElement('div'), layer = document.createElement('div'), stage = document.createElement('div'); box.className = 'of3'; layer.className = 'of3-layer'; stage.className = 'of3-stage'; box.append(stage, layer); host.append(box);
-  const root = createRoot(stage), ctl = { current: {} }; let sig = '', who = '', at = 0; TEX_MAX = sim.lite ? 80 : 200; stat.sim = sim;
+  const root = createRoot(stage), ctl = { current: {} }; let sig = '', who = '', at = 0; TEX_MAX = sim.lite ? 80 : 200; stat.sim = sim; if (sim.floor().room === 'work') loadReal();
   root.render(<Canvas frameloop="demand" dpr={[1, sim.mini ? 1.25 : sim.lite ? 2 : 1.5]} shadows={{ type: T.PCFShadowMap }} camera={{ fov: 26, near: 0.5, far: 90 }} gl={{ antialias: true, alpha: true, powerPreference: 'low-power' }} onPointerMissed={e => { if (!sim.mini && e.type === 'click' && !(e.delta > 5)) sim.select(null); }}
     onCreated={({ gl }) => { gl.toneMapping = T.NeutralToneMapping; gl.toneMappingExposure = 1; }}><App sim={sim} ctl={ctl} layer={layer} /></Canvas>);
   return {
