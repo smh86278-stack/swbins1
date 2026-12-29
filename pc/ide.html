@@ -2970,7 +2970,7 @@ async function httpBodyFile(m, rq) {
   if (rq.bodySub) rq.body = await text(rq.bodyFile);
   else rq.parts = [{ file: rel(rq.bodyFile) }];           // 12-23 바이트 그대로 — 그림·CP949 파일도
 }
-/* 12-19 응답 스크립트 「> {% client.test(…) %}」 — 따로 도는 Worker 에서(네트워크 기능은 지우고, 3초 넘으면 끊음). JetBrains 의 client·response 중 자주 쓰는 것만:
+/* 12-19 응답 스크립트 「> {% client.test(…) %}」 — 바깥과 말하지 못하는 상자(출처 없는 iframe + CSP) 안의 Worker 에서(3초 넘으면 끊음). Worker 만으로는 import() 로 응답을 밖에 보낼 수 있었다(12-29). JetBrains 의 client·response 중 자주 쓰는 것만:
    client.test(이름, 함수) · client.assert(조건, 글) · client.log · client.global.set/get/clear/clearAll/isEmpty · response.status/body/headers.valueOf(이름)/valuesOf/contentType */
 const HS_SRC = `(() => { for (const k of ['fetch','XMLHttpRequest','WebSocket','EventSource','importScripts','Worker','SharedWorker','BroadcastChannel','indexedDB','caches','WebTransport','navigator']) {
   let o = self; while (o) { try { delete o[k]; } catch (e) {} o = Object.getPrototypeOf(o); } try { Object.defineProperty(self, k, { value: undefined, configurable: false, writable: false }); } catch (e) {} } })();
@@ -2985,11 +2985,15 @@ onmessage = e => { const d = e.data, tests = [], logs = [], g = Object.assign({}
   postMessage({ tests, logs, globals: g, err }); };`;
 function httpScript(code, r, json, globals) {
   return new Promise(ok => {
-    const url = URL.createObjectURL(new Blob([HS_SRC], { type: 'text/javascript' })), w = new Worker(url); URL.revokeObjectURL(url);
-    const end = v => { clearTimeout(tm); w.terminate(); ok(v); };
+    const fr = document.createElement('iframe'), end = v => { clearTimeout(tm); removeEventListener('message', got); fr.remove(); ok(v); };
+    const got = e => { if (e.source !== fr.contentWindow || !e.data) return; if (e.data.ready) fr.contentWindow.postMessage({ src: HS_SRC, job }, '*'); else end(e.data.err0 ? { tests: [], logs: [], globals, err: e.data.err0 } : e.data); };
+    const job = { code, resp: { status: r.status, headers: r.headers, body: r.body, type: r.type }, json, globals: Object.assign({}, globals) };
     const tm = setTimeout(() => end({ tests: [], logs: [], globals, err: '3초 넘게 걸려 멈췄습니다' }), 3000);
-    w.onmessage = e => end(e.data); w.onerror = e => { e.preventDefault(); end({ tests: [], logs: [], globals, err: e.message || '스크립트 오류' }); };
-    w.postMessage({ code, resp: { status: r.status, headers: r.headers, body: r.body, type: r.type }, json, globals: Object.assign({}, globals) });
+    addEventListener('message', got);
+    fr.setAttribute('sandbox', 'allow-scripts'); fr.style.display = 'none';
+    fr.srcdoc = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' blob:; worker-src blob:"><script>onmessage = e => { const w = new Worker(URL.createObjectURL(new Blob([e.data.src], { type: 'text/javascript' })));
+      w.onmessage = x => parent.postMessage(x.data, '*'); w.onerror = x => { x.preventDefault(); parent.postMessage({ err0: x.message || '스크립트 오류' }, '*'); }; w.postMessage(e.data.job); }; parent.postMessage({ ready: 1 }, '*');<\/script>`;
+    document.body.appendChild(fr);
   });
 }
 async function httpAfter2(m, b, r, rq) {                         // @set·@assert + 응답 스크립트

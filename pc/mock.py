@@ -77,6 +77,11 @@ def local_origin(origin):
     return host in ("localhost", "127.0.0.1", "::1") or host.endswith((".localhost", ".test"))
 
 
+def local_host(host):
+    """요청의 Host 가 이 PC 이름인가 — 남의 이름이면 DNS 를 127.0.0.1 로 바꿔치기한 웹페이지다(같은 출처라 Origin 이 안 온다)."""
+    return bool(host) and local_origin("http://" + str(host))
+
+
 # ── 경로 맞추기 — /users/:id · /files/* (나머지 전부) · * (아무 경로) ──
 def match_path(pat, path):
     if pat in ("*", "/*"):
@@ -347,7 +352,7 @@ class Mock:
             return
 
         # 넘겨줄 곳은 사내·개발 서버일 수 있다 — 열어 둔 아무 웹사이트가 이 PC 를 거쳐 그 응답을 읽지 못하게
-        if conf["proxy"] and not local_origin(h.headers.get("Origin")):
+        if conf["proxy"] and not (local_host(h.headers.get("Host")) and local_origin(h.headers.get("Origin"))):
             out = json.dumps({"error": "다른 웹사이트에서 온 요청은 진짜 서버로 넘기지 않습니다"}, ensure_ascii=False)
             rec.update(status=403, resp=out, kind="miss", ms=0)
             self._rec(rec)

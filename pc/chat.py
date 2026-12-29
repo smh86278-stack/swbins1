@@ -436,6 +436,8 @@ def load_cfg():
     # 게이트웨이 PC 면 — 앱 설정에 같은 회사 계정을 따로 넣어 둔 경우(src=own)도 — 회사 메일이 막혔을 때 Gmail 로
     fb = gw if src == "gateway" else (read_json(GATEWAY_CFG) if GATEWAY_CFG else None)
     same = fb and str(fb.get("user") or "").strip().lower() == str(cfg.get("user") or "").strip().lower()
+    if same:                                                    # 봇 메일을 보낼 수 있는 내 주소 — own_bot 이 본다
+        cfg["own_addrs"] = [fb.get("user"), (fb.get("gmail") or {}).get("user")]
     if not webmail_fallback(cfg) and same:
         gmail_fallback(cfg, fb)
     return cfg, src
@@ -728,6 +730,16 @@ def bot_parts(body):
     return text.strip(), foot.strip()
 
 
+def own_bot(msg, cfg):
+    """봇 표식이 붙은 메일이 정말 내 쪽(게이트웨이·메신저)이 보낸 것인가 — 표식은 누구나 붙일 수 있다(2026-12-29 보안 점검).
+    From 이 정확히 하나이고 내 주소일 때만. 받는 서버가 맨 위에 dmarc=fail 이라고 적었으면 내 주소라도 아니다."""
+    addrs = [a.lower() for _n, a in email.utils.getaddresses([str(v) for v in msg.get_all("From") or []]) if a]
+    mine = {str(a).strip().lower() for a in [cfg.get("user"), cfg.get("login_user")] + list(cfg.get("own_addrs") or []) if a}
+    if len(addrs) != 1 or addrs[0] not in mine:
+        return False
+    return "dmarc=fail" not in str((msg.get_all("Authentication-Results") or [""])[0]).lower()
+
+
 def parse_message(raw, cfg):
     """메일 원문 → 대화 메시지 dict. 지시 태그로 시작하지 않는 메일이면 None."""
     msg = email.message_from_bytes(raw)
@@ -762,6 +774,8 @@ def parse_message(raw, cfg):
             except Exception:
                 ask = None
         m["ask"] = ask
+        if not own_bot(msg, cfg):                # 남이 보낸 가짜 질문·답 — 누를 단추를 주지 않고 그렇다고 적는다
+            m.update(ask=None, kind="reply", status="", text="⚠ 내 주소에서 온 답이 아닙니다 — 믿지 마세요.\n\n" + m["text"])
     else:
         said = said_text(body)
         is_reply = subject.lower().startswith("re:") or tm is not None

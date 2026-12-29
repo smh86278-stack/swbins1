@@ -31,6 +31,24 @@ BIG_FILE = 2 * 1024 * 1024               # 이보다 크면 「큰 파일」 —
 HIDE = {".git"}
 
 
+def _quiet_git():
+    """받은 폴더의 .git/config 에 든 「파일 감시 명령」(core.fsmonitor)이, 열어 보기만 해도 돌지 않게 — 이 프로그램이 띄우는 git 모두에."""
+    env = os.environ
+    n = int(env.get("GIT_CONFIG_COUNT") or 0) if (env.get("GIT_CONFIG_COUNT") or "0").isdigit() else 0
+    if any(env.get("GIT_CONFIG_KEY_%d" % i) == "core.fsmonitor" for i in range(n)):
+        return
+    env["GIT_CONFIG_KEY_%d" % n], env["GIT_CONFIG_VALUE_%d" % n], env["GIT_CONFIG_COUNT"] = "core.fsmonitor", "false", str(n + 1)
+
+
+_quiet_git()
+
+
+def _is_git(part):
+    """윈도우는 .GIT · .git. · '.git ' · GIT~1 을 모두 .git 으로 연다."""
+    p = str(part).rstrip(". ").lower()
+    return p in HIDE or re.match(r"^git~\d+$", p) is not None
+
+
 def _norm(p):
     return os.path.normcase(os.path.realpath(os.path.abspath(str(p))))
 
@@ -55,13 +73,15 @@ def resolve(root_path, rel):
     """root 안의 rel → 실제 절대 경로. root 밖(.. · 링크·정션으로 나감)이거나 .git 안이면 ValueError."""
     rel = str(rel or "").replace("\\", "/").strip("/")
     parts = [p for p in rel.split("/") if p not in ("", ".")]
-    if any(p == ".." for p in parts) or any(p in HIDE for p in parts) or (parts and os.path.isabs(rel)) or ":" in rel:
+    if any(p == ".." for p in parts) or any(_is_git(p) for p in parts) or (parts and os.path.isabs(rel)) or ":" in rel:
         raise ValueError("작업 폴더 밖은 볼 수 없습니다")
     base = _norm(root_path)
     full = os.path.join(root_path, *parts) if parts else root_path
     real = _norm(full)
     if real != base and not real.startswith(base.rstrip("\\/") + os.sep):
         raise ValueError("작업 폴더 밖은 볼 수 없습니다(링크가 밖을 가리킴)")
+    if any(_is_git(p) for p in real[len(base):].replace("\\", "/").split("/")):      # 링크·짧은 이름으로 .git 안에 닿는 것
+        raise ValueError("작업 폴더 밖은 볼 수 없습니다")
     return full
 
 

@@ -23,6 +23,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+import mock
+
 KEEP = 300
 BODY = 256 * 1024
 WAIT = 300
@@ -220,6 +222,8 @@ class Intercept:
             url, kind = raw, "proxy"
         elif self.conf.get("target"):
             url, kind = self.conf["target"] + raw, "reverse"
+            if not (mock.local_host(h.headers.get("Host")) and mock.local_origin(h.headers.get("Origin"))):     # 열어 둔 웹사이트가 이 포트로 사내·개발 서버를 읽지 못하게
+                return self._reply(h, 403, [("Content-Type", "text/plain; charset=utf-8")], "다른 웹사이트에서 온 요청은 넘기지 않습니다".encode("utf-8"))
         else:
             return self._reply(h, 400, [("Content-Type", "text/plain; charset=utf-8")],
                                "넘겨줄 서버가 없습니다 — 작업대 「가로채기」에서 넘겨줄 서버를 정하거나 이 주소를 HTTP 프록시로 쓰세요".encode("utf-8"))
