@@ -139,6 +139,7 @@ def query(sql, srcs, rootof, rows_max=ROWS):
         raise ValueError("여러 DB 를 묶을 때는 읽기(SELECT · WITH)만 됩니다")
     src, t0, notes, conns = check(srcs), time.time(), [], {}
     con = sqlite3.connect("file::memory:", uri=True, check_same_thread=False)
+    con.text_factory = ide._text
     try:
         for k, s in src.items():
             if s["kind"] == "sqlite":
@@ -229,7 +230,8 @@ def query(sql, srcs, rootof, rows_max=ROWS):
             m = str(e)
             raise ValueError("%d초가 넘어 멈췄습니다 — 큰 표는 이름('SELECT … WHERE …') 로 먼저 거르세요" % SEC if "interrupted" in m else "읽기만 됩니다" if "not authorized" in m else m)
         cols = [d[0] for d in cur.description or []]
-        return {"cols": cols, "rows": [[ide._cell(v) for v in r] for r in got[:ide.DB_ROWS]], "more": len(got) > ide.DB_ROWS, "count": min(len(got), ide.DB_ROWS), "ms": int((time.time() - t0) * 1000), "changed": False, "notes": notes}
+        rs, odd = ide.cells(got[:ide.DB_ROWS])
+        return {"cols": cols, "rows": rs, "odd": odd, "more": len(got) > ide.DB_ROWS, "count": min(len(got), ide.DB_ROWS), "ms": int((time.time() - t0) * 1000), "changed": False, "notes": notes}
     finally:
         con.close()
         for c in conns.values():

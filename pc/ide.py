@@ -1680,6 +1680,50 @@ def _cell(v):
     return str(v)[:20000]
 
 
+class OldText(str):
+    """UTF-8 이 아니어서 CP949 로 읽은 글 — 보여 주기만(고쳐 넣으면 한 표에 인코딩이 섞인다)."""
+
+
+def _text(b):
+    try:
+        return b.decode("utf-8")
+    except UnicodeDecodeError:
+        return OldText(b.decode("cp949", "replace"))
+
+
+def cells(rows):
+    """→ (줄들, odd) — 화면(JSON·자바스크립트)이 그대로 못 담는 칸은 글로 바꾸고 odd {"줄,열": 까닭} 로 알린다.
+    int = 2^53 넘는 수 · blob = 이진값 · cut = 2만 글자에서 자름 · enc = CP949 글 · num = 무한대. int 말고는 고칠 수 없게 한다."""
+    out, odd = [], {}
+    for i, r in enumerate(rows):
+        line = []
+        for j, v in enumerate(r):
+            why = ""
+            if isinstance(v, bool) or v is None:
+                pass
+            elif isinstance(v, int):
+                if abs(v) > 9007199254740991:
+                    v, why = str(v), "int"
+            elif isinstance(v, float):
+                if v != v or v in (float("inf"), float("-inf")):
+                    v, why = str(v), "num"
+            else:
+                why = "blob" if isinstance(v, (bytes, bytearray, memoryview)) else "cut" if len(str(v)) > 20000 else "enc" if isinstance(v, OldText) else ""
+                v = str(_cell(v))
+            if why:
+                odd["%d,%d" % (i, j)] = why
+            line.append(v)
+        out.append(line)
+    return out, odd
+
+
+def _unval(v):
+    """화면이 보낸 값 — 큰 정수는 {"$int": "…"}."""
+    if isinstance(v, dict):
+        return int(str(v.get("$int")))
+    return v
+
+
 def _sqlite(root_path, rel, write=False):
     import sqlite3
     full = resolve(root_path, rel)
@@ -1688,10 +1732,11 @@ def _sqlite(root_path, rel, write=False):
     from urllib.parse import quote
     uri = "file:" + quote(full.replace("\\", "/")) + ("?mode=rw" if write else "?mode=ro")
     con = sqlite3.connect(uri, uri=True, timeout=5)
+    con.text_factory = _text
     return con
 
 
-def _mysql(conn, write=False):
+def _mysql(conn, write=False, read_timeout=60):
     try:
         import pymysql
     except ImportError:
@@ -1699,7 +1744,7 @@ def _mysql(conn, write=False):
     c = conn or {}
     con = pymysql.connect(host=str(c.get("host") or "127.0.0.1"), port=int(c.get("port") or 3306), user=str(c.get("user") or ""),
                           password=str(c.get("password") or ""), database=str(c.get("db") or "") or None, charset="utf8mb4",
-                          connect_timeout=8, read_timeout=60, write_timeout=60, autocommit=False,
+                          connect_timeout=8, read_timeout=read_timeout, write_timeout=60, autocommit=False,
                           client_flag=pymysql.constants.CLIENT.FOUND_ROWS)   # UPDATE 가 같은 값이어도 1줄로 — 편집 확인용
     if not write:
         with con.cursor() as cur:
@@ -1715,7 +1760,13 @@ def db_tables(kind, root_path="", rel="", conn=None):
         con = _sqlite(root_path, rel)
         try:
             for name, typ in con.execute("SELECT name, type FROM sqlite_master WHERE type IN ('table','view') AND name NOT LIKE 'sqlite_%' ORDER BY type, name"):
-                cols = [{"name": r[1], "type": r[2] or "", "pk": bool(r[5])} for r in con.execute('PRAGMA table_info("%s")' % name.replace('"', '""'))]
+                qn = name.replace('"', '""')
+                fk = {}
+                if typ == "table":
+                    for r in con.execute('PRAGMA foreign_key_list("%s")' % qn).fetchall():
+                        fk.setdefault(r[0], []).append((r[3], r[2], r[4]))
+                fk = {v[0][0]: [v[0][1], v[0][2] or ""] for v in fk.values() if len(v) == 1}          # 한 열짜리 외래 키만 따라간다
+                cols = [dict({"name": r[1], "type": r[2] or "", "pk": bool(r[5])}, **({"fk": fk[r[1]]} if r[1] in fk else {})) for r in con.execute('PRAGMA table_info("%s")' % qn)]
                 out.append({"name": name, "type": typ, "cols": cols})
         finally:
             con.close()
@@ -1727,8 +1778,17 @@ def db_tables(kind, root_path="", rel="", conn=None):
                 tabs = cur.fetchall()
                 cur.execute("SELECT TABLE_NAME, COLUMN_NAME, COLUMN_TYPE, COLUMN_KEY FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() ORDER BY TABLE_NAME, ORDINAL_POSITION")
                 cols = {}
-                for tn, cn, ct, ck in cur.fetchall():
-                    cols.setdefault(tn, []).append({"name": cn, "type": ct, "pk": ck == "PRI"})
+                got = cur.fetchall()
+                cur.execute("SELECT CONSTRAINT_NAME, TABLE_NAME, COLUMN_NAME, REFERENCED_TABLE_NAME, REFERENCED_COLUMN_NAME FROM information_schema.KEY_COLUMN_USAGE "
+                            "WHERE TABLE_SCHEMA = DATABASE() AND REFERENCED_TABLE_SCHEMA = DATABASE()")
+                by, fk = {}, {}
+                for k, tn, cn, rt, rc in cur.fetchall():
+                    by.setdefault((tn, k), []).append((cn, rt, rc))
+                for (tn, _k), v in by.items():
+                    if len(v) == 1:
+                        fk[(tn, v[0][0])] = [v[0][1], v[0][2]]
+                for tn, cn, ct, ck in got:
+                    cols.setdefault(tn, []).append(dict({"name": cn, "type": ct, "pk": ck == "PRI"}, **({"fk": fk[(tn, cn)]} if (tn, cn) in fk else {})))
             out = [{"name": n, "type": "view" if "VIEW" in (ty or "") else "table", "cols": cols.get(n, [])} for n, ty in tabs[:2000]]
         finally:
             con.rollback()
@@ -1816,36 +1876,261 @@ def db_schema(kind, root_path="", rel="", conn=None, guess=True):
     return {"tables": tables, "rels": rels}
 
 
-def db_query(kind, sql, root_path="", rel="", conn=None, write=False):
-    """SQL 한 번 → {cols, rows(1000줄까지), more, count, ms}. 쓰기는 write=True 일 때만(SQLite 는 mode=ro 로, MySQL 은 READ ONLY 트랜잭션으로 막음)."""
-    sql = str(sql or "").strip()
-    if not sql:
-        raise ValueError("SQL 이 비었습니다")
-    t0 = time.time()
-    con = _sqlite(root_path, rel, write) if kind == "sqlite" else _mysql(conn, write) if kind == "mysql" else None
-    if con is None:
+DB_RUNS = {}                                               # 도는 문장 {id: 멈추는 함수} — 「멈추기」
+DB_SETS = 20                                               # 여러 문장일 때 보여 줄 결과 수
+DB_STMTS = 200
+DB_SAVE = 500000                                           # 파일로 내보낼 줄 한도
+
+
+def sql_split(sql, kind="sqlite"):
+    """「;」 로 나눈 문장들 — 따옴표·주석 안의 ; 는 두고, SQLite 트리거(BEGIN … END)는 한 덩이로."""
+    import sqlite3
+    esc = kind == "mysql"
+    rx = re.compile((r"'(?:[^'\\]|\\.|'')*'|\"(?:[^\"\\]|\\.|\"\")*\"|#[^\n]*|" if esc else r"'(?:[^']|'')*'|\"(?:[^\"]|\"\")*\"|\[[^\]]*\]|")
+                    + r"`(?:[^`]|``)*`|--[^\n]*|/\*.*?\*/|;", re.S)
+    out, at = [], 0
+    for m in rx.finditer(sql):
+        if m.group(0) != ";":
+            continue
+        one = sql[at:m.end()]
+        if not esc and re.match(r"(?:\s|--[^\n]*\n|/\*.*?\*/)*create\s+(temp\w*\s+)?trigger\b", one, re.I | re.S) and not sqlite3.complete_statement(one):
+            continue
+        out.append(one[:-1])
+        at = m.end()
+    out.append(sql[at:])
+    bare = lambda x: re.sub(r"--[^\n]*|/\*.*?\*/" + (r"|#[^\n]*" if esc else ""), "", x, flags=re.S).strip()  # noqa: E731
+    return [x.strip() for x in out if bare(x)]
+
+
+def db_stop(run):
+    fn = DB_RUNS.get(str(run or ""))
+    if fn:
+        fn()
+    return {"ok": bool(fn)}
+
+
+def _db_open(kind, root_path, rel, conn, write, run):
+    """연결 + 멈추는 법 걸어 두기 → (연결, 커서 만들기, 멈췄나 보기, 닫기)."""
+    st = {"stop": False}
+    if kind == "sqlite":
+        con = _sqlite(root_path, rel, write)
+
+        def stop():
+            st["stop"] = True
+            con.interrupt()
+        cursor, close = con.cursor, con.close
+    elif kind == "mysql":
+        con = _mysql(conn, write, 3600)                      # 오래 도는 문장은 「멈추기」로
+        import pymysql
+        tid = con.thread_id()
+
+        def stop():
+            st["stop"] = True
+            k = _mysql(conn, True)
+            try:
+                with k.cursor() as c:
+                    c.execute("KILL QUERY %d" % tid)
+            finally:
+                k.close()
+
+        def cursor():
+            return pymysql.cursors.SSCursor(con)             # 줄을 하나씩 받는다 — 기본 커서는 표 전체를 먼저 메모리에 담는다
+
+        def close():
+            try:
+                con._force_close()                           # 남은 줄을 다 받지 않고 끊는다
+            except Exception:                                # noqa: BLE001
+                pass
+    else:
         raise ValueError("모르는 DB 종류입니다")
+    if run:
+        DB_RUNS[str(run)] = stop
+    return con, cursor, st, close
+
+
+def _db_view(kind, cur, sql, view):
+    """표 전체에서 거르기·차례 — 문장을 통째로 감싼다. view {flt, sort: 열 번호(1부터), desc} → (문장, 값들)."""
+    flt, sort = str(view.get("flt") or "").strip(), int(view.get("sort") or 0)
+    if not flt and not sort:
+        return sql, []
+    my, args, where = kind == "mysql", [], ""
+    if flt:
+        if re.search(r"[=<>]|\b(like|in|is|between|regexp|glob)\b", flt, re.I):
+            where = " WHERE (%s\n)" % flt
+        else:
+            cur.execute("SELECT * FROM (%s\n) AS _t LIMIT 0" % sql)
+            names = [d[0] for d in cur.description or []]
+            if my:
+                cur.fetchall()
+            like = "%" + re.sub(r"([\\%_])", r"\\\1", flt) + "%"
+            where = " WHERE " + " OR ".join(("CONVERT(`%s`, CHAR) LIKE %%s" % n.replace("`", "``").replace("%", "%%")) if my else 'CAST("%s" AS TEXT) LIKE ? ESCAPE \'\\\'' % n.replace('"', '""') for n in names)
+            args = [like] * len(names)
+    body = sql.replace("%", "%%") if my and args else sql                  # pymysql 은 값이 있을 때만 % 를 푼다
+    return "SELECT * FROM (%s\n) AS _t%s%s" % (body, where, " ORDER BY %d%s" % (sort, " DESC" if view.get("desc") else "") if sort else ""), args
+
+
+def _db_err(e, st, write):
+    if st["stop"]:
+        return "멈췄습니다 — 바뀐 것은 없습니다"
+    msg = str(e)
+    if not write and re.search(r"readonly|read.only|READ ONLY", msg, re.I):
+        msg += " — 읽기 전용입니다. 바꾸려면 「쓰기 허용」을 켜세요"
+    return msg
+
+
+def db_query(kind, sql, root_path="", rel="", conn=None, write=False, view=None, run=""):
+    """SQL → {cols, rows(1000줄까지), odd, more, count, ms}. 문장이 여럿이면 차례로 돌려 sets 에 결과마다 하나씩.
+    쓰기는 write=True 일 때만(SQLite 는 mode=ro 로, MySQL 은 READ ONLY 트랜잭션으로 막음), 하나라도 틀리면 모두 되돌린다.
+    view {at, flt, sort, desc} 는 SELECT 하나를 쪽 넘기기·거르기·차례로 볼 때 — 늘 읽기 전용."""
+    sql = str(sql or "").strip()
+    stmts = sql_split(sql, kind)
+    if not stmts:
+        raise ValueError("SQL 이 비었습니다")
+    if len(stmts) > DB_STMTS:
+        raise ValueError("한 번에 %d문장까지입니다 — 큰 스크립트는 DB 명령줄 도구로 돌리세요" % DB_STMTS)
+    view = view or {}
+    if view:
+        write = False
+        if len(stmts) > 1:
+            raise ValueError("쪽 넘기기·거르기는 문장 하나일 때만 됩니다")
+    t0, at = time.time(), max(0, int(view.get("at") or 0))
+    con, cursor, st, close = _db_open(kind, root_path, rel, conn, write, run)
+    sets, one = [], ""
     try:
-        cur = con.cursor()
-        try:
-            cur.execute(sql)
-        except Exception as e:                                   # noqa: BLE001 — DB 마다 오류 종류가 달라 글로만 돌려준다
-            msg = str(e)
-            if not write and re.search(r"readonly|read.only|READ ONLY", msg, re.I):
-                msg += " — 읽기 전용입니다. 바꾸려면 「쓰기 허용」을 켜세요"
-            raise ValueError(msg)
-        cols = [d[0] for d in (cur.description or [])]
-        rows, more = [], False
-        if cols:
-            got = cur.fetchmany(DB_ROWS + 1)
-            more = len(got) > DB_ROWS
-            rows = [[_cell(v) for v in r] for r in got[:DB_ROWS]]
-        count = cur.rowcount if not cols else len(rows)
+        for i, one in enumerate(stmts):
+            t1, cur = time.time(), cursor()
+            try:
+                q, args = _db_view(kind, cur, one, view)
+                cur.execute(q, args) if args else cur.execute(q)
+                cols = [d[0] for d in (cur.description or [])]
+                rows, more, skip = [], False, at
+                while cols and skip > 0:
+                    got = cur.fetchmany(min(skip, 5000))
+                    if not got:
+                        break
+                    skip -= len(got)
+                if cols:
+                    got = cur.fetchmany(DB_ROWS + 1)
+                    more, rows = len(got) > DB_ROWS, got[:DB_ROWS]
+                    if kind == "mysql" and more and (write or i + 1 < len(stmts)):
+                        while cur.fetchmany(5000):           # 다음 문장을 돌리려면 남은 줄을 비워야 한다
+                            pass
+                if st["stop"]:
+                    raise ValueError("stop")
+            except Exception as e:                           # noqa: BLE001 — DB 마다 오류 종류가 달라 글로만 돌려준다
+                msg = _db_err(e, st, write)
+                if len(stmts) > 1 and not st["stop"]:
+                    msg = "%d번째 문장에서 멈췄습니다: %s\n\n%s" % (i + 1, msg, one[:500])
+                    if write:
+                        msg += "\n\n앞 문장이 바꾼 것도 모두 되돌렸습니다" + ("(표를 만들고 지우는 문장은 MySQL 이 되돌리지 못합니다)" if kind == "mysql" else "")
+                raise ValueError(msg)
+            rs, odd = cells(rows)
+            sets.append({"cols": cols, "rows": rs, "odd": odd, "more": more, "at": at, "count": len(rs) if cols else cur.rowcount, "ms": int((time.time() - t1) * 1000), "q": one, "changed": bool(write and not cols)})
         if write:
             con.commit()
-        else:
+        shown = [x for x in sets if x["cols"]] or sets[-1:]
+        r = dict(shown[-1] if len(stmts) > 1 else sets[0], ms=int((time.time() - t0) * 1000), changed=any(x["changed"] for x in sets))
+        if len(stmts) > 1:
+            r["sets"] = sets[-DB_SETS:]
+            r["n"] = len(stmts)
+        return r
+    finally:
+        DB_RUNS.pop(str(run), None)
+        if kind == "sqlite":
             con.rollback()
-        return {"cols": cols, "rows": rows, "more": more, "count": count, "ms": int((time.time() - t0) * 1000), "changed": bool(write and not cols)}
+        close()
+
+
+def db_save(kind, sql, root_path="", rel="", conn=None, view=None, fmt="csv", table="", run=""):
+    """결과 전체를 파일 글로 → {text, n, more}. csv(엑셀용) · json · sql(INSERT 문). 늘 읽기 전용."""
+    import csv
+    import io
+    stmts = sql_split(str(sql or ""), kind)
+    if len(stmts) != 1:
+        raise ValueError("문장 하나의 결과만 저장할 수 있습니다")
+    con, cursor, st, close = _db_open(kind, root_path, rel, conn, False, run)
+    try:
+        cur = cursor()
+        try:
+            q, args = _db_view(kind, cur, stmts[0], view or {})
+            cur.execute(q, args) if args else cur.execute(q)
+            cols = [d[0] for d in (cur.description or [])]
+            if not cols:
+                raise ValueError("결과 표가 없는 문장입니다")
+            f, n, more = io.StringIO(), 0, False
+            w = csv.writer(f, lineterminator="\r\n")
+            my = kind == "mysql"
+            qi = (lambda x: "`" + x.replace("`", "``") + "`") if my else (lambda x: '"' + x.replace('"', '""') + '"')
+            head = "INSERT INTO %s (%s) VALUES " % (qi(table or "table"), ", ".join(qi(c) for c in cols))
+
+            def lit(v):
+                if v is None:
+                    return "NULL"
+                if isinstance(v, (bytes, bytearray)):
+                    return "X'%s'" % bytes(v).hex()
+                if isinstance(v, (int, float)) and v == v and abs(v) != float("inf"):
+                    return str(int(v) if isinstance(v, bool) else v)
+                t = str(v).replace("'", "''")
+                return "'" + (t.replace("\\", "\\\\") if my else t) + "'"
+
+            def flat(v):
+                return bytes(v).hex() if isinstance(v, (bytes, bytearray)) else v
+            if fmt == "csv":
+                w.writerow(cols)
+            elif fmt == "json":
+                f.write("[")
+            while not more:
+                got = cur.fetchmany(2000)
+                if not got:
+                    break
+                for r in got:
+                    if n >= DB_SAVE:
+                        more = True
+                        break
+                    if fmt == "csv":
+                        w.writerow(["" if v is None else flat(v) for v in r])
+                    elif fmt == "json":
+                        o = {c: flat(v) if v is None or isinstance(v, (int, str, bytes)) or isinstance(v, float) and v == v and abs(v) != float("inf") else str(v) for c, v in zip(cols, r)}
+                        f.write((",\n" if n else "\n") + json.dumps(o, ensure_ascii=False))
+                    else:
+                        f.write(head + "(" + ", ".join(lit(v) for v in r) + ");\n")
+                    n += 1
+                if st["stop"]:
+                    raise ValueError("stop")
+            if fmt == "json":
+                f.write("\n]\n")
+            return {"text": f.getvalue(), "n": n, "more": more}
+        except Exception as e:                               # noqa: BLE001
+            raise ValueError(_db_err(e, st, False))
+    finally:
+        DB_RUNS.pop(str(run), None)
+        close()
+
+
+def db_full(kind, table, key, col, root_path="", rel="", conn=None):
+    """잘려 보인 칸 하나를 통째로 → {text, blob}. 고치기 전에 받아야 뒤가 안 잘린다."""
+    con = _sqlite(root_path, rel) if kind == "sqlite" else _mysql(conn)
+    try:
+        cols, _v = _db_cols(con, kind, str(table))
+        lc = {c.lower(): c for c in cols}
+        if kind == "sqlite":
+            lc.setdefault("rowid", "rowid")
+        if not key or str(col).lower() not in lc or any(str(k).lower() not in lc for k in key):
+            raise ValueError("그 칸을 찾지 못했습니다")
+        my = kind == "mysql"
+        qi = (lambda n: "`" + n.replace("`", "``") + "`") if my else (lambda n: '"' + n.replace('"', '""') + '"')
+        ks = [(lc[str(k).lower()], _unval(v)) for k, v in key.items()]
+        cur = con.cursor()
+        cur.execute("SELECT %s FROM %s WHERE %s" % (qi(lc[str(col).lower()]), qi(str(table)), " AND ".join("%s = %s" % (qi(k), "%s" if my else "?") for k, _x in ks)), [v for _k, v in ks])
+        r = cur.fetchmany(2)
+        if len(r) != 1:
+            raise ValueError("그 줄이 그새 바뀌었습니다 — 다시 읽어 주세요")
+        v = r[0][0]
+        if isinstance(v, (bytes, bytearray)):
+            return {"text": bytes(v[:65536]).hex(" "), "blob": len(v)}
+        if isinstance(v, OldText):
+            return {"text": str(v), "enc": True}
+        return {"text": "" if v is None else str(v)}
     finally:
         con.close()
 
@@ -1901,10 +2186,10 @@ def db_edit(kind, table, changes, root_path="", rel="", conn=None, run=False):
 
         stmts = []
         for ch in changes:
-            op, key, st = ch.get("op"), ch.get("key") or {}, ch.get("set") or {}
+            op, key, st = ch.get("op"), ch.get("key") or {}, {k: _unval(v) for k, v in (ch.get("set") or {}).items()}
             if op in ("update", "delete") and not key:
                 raise ValueError("줄을 가리킬 키가 없습니다")
-            kc = [(col(k), v) for k, v in key.items()]
+            kc = [(col(k), _unval(v)) for k, v in key.items()]
             where = " AND ".join("%s IS NULL" % qi(c) if v is None else "%s = %s" % (qi(c), ph) for c, v in kc)
             wv = [v for _, v in kc if v is not None]
             wt = " AND ".join("%s IS NULL" % qi(c) if v is None else "%s = %s" % (qi(c), lit(v)) for c, v in kc)
@@ -2050,48 +2335,200 @@ def ai_completion(text):
 LOG_CHUNK = 256 * 1024
 
 
-def _log_decode(raw):
-    for enc in ("utf-8", "cp949"):
+LOG_GZ = 300 * 1024 * 1024                                 # 압축 로그는 푼 크기로 여기까지
+_gz = {}                                                   # 마지막에 푼 압축 로그 하나 {열쇠, 글}
+
+
+def _log_decode(raw, enc=""):
+    """UTF-8 이 먼저. 섞였으면 줄마다 따로 푼다 — 깨진 줄 하나 때문에 덩이 전체가 깨져 보이지 않게."""
+    if enc:
+        return raw.decode(enc, "replace"), "utf-16"
+    for e in ("utf-8", "cp949"):
         try:
-            return raw.decode(enc), enc
+            return raw.decode(e), e
         except UnicodeDecodeError:
             continue
-    return raw.decode("utf-8", "replace"), "utf-8?"
+    out, seen = [], set()
+    for ln in raw.split(b"\n"):
+        for e in ("utf-8", "cp949"):
+            try:
+                out.append(ln.decode(e))
+                if not ln.isascii():
+                    seen.add(e)
+                break
+            except UnicodeDecodeError:
+                continue
+        else:
+            out.append(ln.decode("utf-8", "replace"))
+    return "\n".join(out), "·".join(sorted(seen, reverse=True)) or "utf-8?"
 
 
-def log_read(full, frm=-1, before=None, maxb=LOG_CHUNK, now=None):
+class _LogFile:
+    """보통 파일·압축(.gz)·UTF-16 을 같은 방식으로 — read(자리, 길이), size, enc, nl(줄바꿈 바이트), unit(글자 바이트)."""
+
+    def __init__(self, full):
+        if not os.path.isfile(full):
+            raise ValueError("파일이 없습니다 — " + full)
+        st = os.stat(full)
+        self.full, self.mtime, self.data = full, st.st_mtime, None
+        if full.lower().endswith(".gz"):
+            key = (full, st.st_size, st.st_mtime)
+            if _gz.get("key") != key:
+                import gzip
+                import zlib
+                try:
+                    with gzip.open(full, "rb") as f:
+                        got = f.read(LOG_GZ + 1)
+                except (OSError, EOFError, zlib.error) as e:
+                    raise ValueError("압축 로그를 풀지 못했습니다 — %s" % e)
+                if len(got) > LOG_GZ:
+                    raise ValueError("푼 크기가 300MB 를 넘는 압축 로그입니다 — 직접 풀어서 열어 주세요")
+                _gz.clear()
+                _gz.update(key=key, data=got)
+            self.data = _gz["data"]
+        self.size = st.st_size if self.data is None else len(self.data)
+        bom = self.read(0, 2)
+        self.enc = {b"\xff\xfe": "utf-16-le", b"\xfe\xff": "utf-16-be"}.get(bom, "")
+        self.unit = 2 if self.enc else 1
+        self.nl = "\n".encode(self.enc) if self.enc else b"\n"
+
+    def read(self, at, n):
+        if self.data is not None:
+            return self.data[at:at + n]
+        try:
+            with open(self.full, "rb") as f:
+                f.seek(at)
+                return f.read(n)
+        except OSError as e:
+            raise ValueError("로그를 읽지 못했습니다 — %s" % e)
+
+    def sig(self, n=128):
+        import zlib
+        raw = self.read(0, n)
+        return "%d:%d" % (len(raw), zlib.crc32(raw))
+
+    def same(self, sig):
+        """첫머리가 그대로인가 — 크기가 같거나 더 큰 새 파일로 갈린 것도 알아챈다."""
+        n = str(sig or "").split(":")[0]
+        return not n.isdigit() or self.sig(min(int(n), 128)) == sig
+
+    def find(self, raw, right=False):
+        """줄바꿈 자리(글자 경계에 맞는 것만), 없으면 -1."""
+        i = raw.rfind(self.nl) if right else raw.find(self.nl)
+        while i >= 0 and i % self.unit:
+            i = raw.rfind(self.nl, 0, i + self.unit - 1) if right else raw.find(self.nl, i + 1)
+        return i
+
+
+def log_read(full, frm=-1, before=None, maxb=LOG_CHUNK, now=None, sig=""):
     """로그 파일 한 덩이. frm<0 = 끝에서 maxb · frm>=0 = 거기부터 새로 붙은 것(최대 4배) · before = 그 앞 maxb.
     줄 경계에 맞춰 자른다 — 처음·앞쪽 읽기는 첫 반쪽 줄을 버리고, 끝에 막 쓰는 중인 반쪽 줄(2초 안)은 다음 번으로 미룬다.
-    파일이 줄었으면(새 파일로 갈림·비움) rotated=True 로 끝에서 다시."""
-    if not os.path.isfile(full):
-        raise ValueError("파일이 없습니다 — " + full)
-    st = os.stat(full)
-    size, rotated = st.st_size, False
+    파일이 줄었거나 첫머리가 달라졌으면(새 파일로 갈림·비움) rotated=True 로 끝에서 다시. sig = 지난번에 준 첫머리 표시."""
+    F = _LogFile(full)
+    size, rotated, u = F.size, False, F.unit
+    ev = lambda x: x - x % u                                                                     # noqa: E731 — 글자 경계
     if before is not None:
-        end = max(0, min(int(before), size))
-        start = max(0, end - maxb)
-    elif frm < 0 or frm > size:
-        rotated = frm > size
-        start, end = max(0, size - maxb), size
+        end = ev(max(0, min(int(before), size)))
+        start = ev(max(0, end - maxb))
+    elif frm < 0 or frm > size or not F.same(sig):
+        rotated = frm >= 0
+        start, end = ev(max(0, size - maxb)), ev(size)
     else:
-        start, end = frm, min(size, frm + maxb * 4)
-    try:
-        with open(full, "rb") as f:
-            f.seek(start)
-            raw = f.read(end - start)
-    except OSError as e:
-        raise ValueError("로그를 읽지 못했습니다 — %s" % e)
+        start, end = ev(frm), ev(min(size, frm + maxb * 4))
+    raw, n = F.read(start, end - start), len(F.nl)
     if start > 0 and (before is not None or frm < 0 or rotated):
-        i = raw.find(b"\n")
-        if i >= 0 and (before is None or i + 1 < len(raw)):
-            raw, start = raw[i + 1:], start + i + 1
-    if raw and not raw.endswith(b"\n") and end == size and before is None and (now or time.time()) - st.st_mtime < 2:
-        j = raw.rfind(b"\n")
-        raw = raw[:j + 1] if j >= 0 else b""
-        end = start + len(raw)
-    text, enc = _log_decode(raw)
+        i = F.find(raw)
+        if i >= 0 and (before is None or i + n < len(raw)):
+            raw, start = raw[i + n:], start + i + n
+    if raw and before is None and not raw.endswith(F.nl) and (end < ev(size) or (now or time.time()) - F.mtime < 2):
+        j = F.find(raw, True)
+        if j >= 0:
+            raw = raw[:j + n]
+            end = start + len(raw)
+        elif end >= ev(size):                                # 아직 한 줄이 덜 써졌다
+            raw, end = b"", start
+    if start == 0 and F.enc:
+        raw = raw[2:]
+    text, enc = _log_decode(raw, F.enc)
     return {"path": full, "size": size, "start": start, "end": end, "text": text, "enc": enc,
-            "mtime": st.st_mtime, "rotated": rotated, "more": start > 0}
+            "mtime": F.mtime, "rotated": rotated, "more": start > 0, "sig": F.sig()}
+
+
+FIND_KEEP = 3000
+
+
+def log_find(full, q, keep=FIND_KEEP, limit=60):
+    """파일 전체에서 거르기에 맞는 줄 — 화면 tlFilter 와 같은 말(낱말 모두 · -빼기 · /정규식/i). 끝쪽 keep 개 → {hits:[[자리, 줄]], n, size, cut}.
+    낱말은 바이트에서 먼저 찾고 맞은 줄만 풀어 본다(줄마다 풀면 큰 파일에서 몇 배 느리다)."""
+    from collections import deque
+    q = str(q or "").strip()
+    m = re.match(r"^/(.+)/([imsu]*)$", q)
+    rx = pre = None
+    inc, exc = [], []
+    if m:
+        try:
+            rx = re.compile(m.group(1), sum({"i": re.I, "m": re.M, "s": re.S}.get(c, 0) for c in set(m.group(2))))
+        except re.error as e:
+            raise ValueError("정규식 오류 — %s" % e)
+    else:
+        for w in q.lower().split():
+            (exc if w.startswith("-") and len(w) > 1 else inc).append(w[1:] if w.startswith("-") and len(w) > 1 else w)
+        if not inc and not exc:
+            raise ValueError("찾을 말을 적어 주세요")
+    F = _LogFile(full)
+    if inc and all(ord(c) < 128 or c.lower() == c.upper() for c in max(inc, key=len)):
+        w = max(inc, key=len)
+        alts = {w.encode(F.enc)} if F.enc else {w.encode("utf-8"), w.encode("cp949", "ignore") or w.encode("utf-8")}
+        pre = re.compile(b"|".join(re.escape(x) for x in alts), re.I)
+
+    def test(s):
+        if rx:
+            return bool(rx.search(s))
+        s = s.lower()
+        return all(w in s for w in inc) and not any(w in s for w in exc)
+    hits, n, at, t0, step, cut = deque(maxlen=keep), 0, 0, time.time(), 8 * 1024 * 1024, False
+    size = F.size - F.size % F.unit
+    while at < size:
+        raw = F.read(at, min(step, size - at))
+        if at + len(raw) < size:
+            j = F.find(raw, True)
+            if j >= 0:
+                raw = raw[:j + len(F.nl)]
+        if not raw:
+            break
+        if pre:
+            last = -1
+            for g in pre.finditer(raw):
+                if g.start() < last:
+                    continue
+                a = F.find(raw[max(0, g.start() - 65536):g.start()], True)
+                a = max(0, g.start() - 65536) + a + len(F.nl) if a >= 0 else max(0, g.start() - 65536)
+                b = raw.find(F.nl, g.end())
+                while b >= 0 and b % F.unit:
+                    b = raw.find(F.nl, b + 1)
+                b = len(raw) if b < 0 else b
+                last = b
+                s = _log_decode(raw[a:b], F.enc)[0].rstrip("\r")
+                if test(s):
+                    n += 1
+                    hits.append([at + a, s[:20000]])
+        else:
+            p = at
+            for k, s in enumerate(_log_decode(raw, F.enc)[0].split("\n") if F.enc else raw.split(b"\n")):
+                ln = (len(s.encode(F.enc)) if F.enc else len(s)) + len(F.nl)
+                x = (s if F.enc else _log_decode(s)[0]).rstrip("\r")
+                if x and test(x):
+                    n += 1
+                    hits.append([p, x[:20000]])
+                p += ln
+                if not k % 5000 and time.time() - t0 > limit:
+                    cut = True
+                    break
+        at += len(raw)
+        if cut or time.time() - t0 > limit:
+            cut = at < size
+            break
+    return {"hits": list(hits), "n": n, "size": F.size, "at": at, "cut": cut, "ms": int((time.time() - t0) * 1000)}
 
 
 def log_dir(full, limit=60):
@@ -2099,7 +2536,7 @@ def log_dir(full, limit=60):
     out = []
     try:
         for e in os.scandir(full):
-            if e.is_file() and not e.name.startswith(".") and re.search(r"\.(log|txt|out|err)(\.\d+)?$|log", e.name, re.I):
+            if e.is_file() and not e.name.startswith(".") and re.search(r"\.(log|txt|out|err)(\.\d+)?(\.gz)?$|log", e.name, re.I):
                 st = e.stat()
                 out.append({"name": e.name, "path": e.path, "size": st.st_size, "mtime": st.st_mtime})
     except OSError:

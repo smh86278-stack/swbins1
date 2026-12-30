@@ -4072,9 +4072,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 if u.path == "/api/ide/logs":                                        # 2차 ② 넣어 둔 로그 파일·폴더
                     return self._send(200, ide_logs_view())
                 if u.path == "/api/ide/logtail":                                     # 2차 ② 로그 한 덩이 {path, from(-1=끝), before}
-                    fr = arg("from")
+                    fr, mx = arg("from"), arg("max")
                     return self._send(200, ide.log_read(ide_log_ok(arg("path")), int(fr) if fr.lstrip("-").isdigit() else -1,
-                                                        int(arg("before")) if arg("before").isdigit() else None))
+                                                        int(arg("before")) if arg("before").isdigit() else None,
+                                                        max(4096, min(int(mx), ide.LOG_CHUNK)) if mx.isdigit() else ide.LOG_CHUNK, sig=arg("sig")))
+                if u.path == "/api/ide/logfind":                                     # 12-30 파일 전체에서 거르기 {path, q}
+                    return self._send(200, ide.log_find(ide_log_ok(arg("path")), arg("q")))
                 if u.path == "/api/ide/phpweb":                                      # Ⓘ6 PHP 웹 요청 받기 상태·멈춘 요청
                     return self._send(200, dbgp.WEB.info())
                 if u.path == "/api/ide/ai":                                          # Ⓘ5 AI 진행·답 {id}
@@ -4360,6 +4363,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     return self._send(403, {"error": "작업대가 꺼져 있습니다 — 메신저 설정에서 켜 주세요"})
                 try:
                     kind = str(data.get("kind") or "sqlite")
+                    if data.get("stop"):                                        # 12-30 도는 문장 멈추기 {stop: 화면이 붙인 번호}
+                        return self._send(200, ide.db_stop(data.get("stop")))
                     if kind == "multi":                                         # 12-16 여러 DB 한 SQL {srcs:[{name, kind, root, path | conn}], sql | tables} — 읽기만
                         if data.get("tables"):
                             return self._send(200, {"tables": multidb.tables(data.get("srcs"), ide_root)})
@@ -4378,10 +4383,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
                         if run:
                             log("[작업대] DB 표 편집 %s %s: %d문장" % (kind, data.get("table"), r["count"]))
                         return self._send(200, r)
+                    if data.get("full"):                                        # 12-30 잘린 칸 통째로 {full: {table, key, col}}
+                        x = data["full"]
+                        return self._send(200, ide.db_full(kind, x.get("table"), x.get("key"), x.get("col"), rp, data.get("path"), conn))
+                    if data.get("save"):                                        # 12-30 결과 전체를 파일로 {save: csv|json|sql, table}
+                        return self._send(200, ide.db_save(kind, data.get("sql"), rp, data.get("path"), conn, data.get("view"), data["save"], str(data.get("table") or ""), data.get("run")))
                     w = bool(data.get("write"))
                     if w:
                         log("[작업대] DB 쓰기 %s %s: %s" % (kind, data.get("path") or (conn or {}).get("host"), str(data.get("sql"))[:200]))
-                    return self._send(200, ide.db_query(kind, data.get("sql"), rp, data.get("path"), conn, w))
+                    return self._send(200, ide.db_query(kind, data.get("sql"), rp, data.get("path"), conn, w, data.get("view"), data.get("run")))
                 except ValueError as e:
                     return self._send(400, {"error": str(e)})
                 except Exception as e:                                       # noqa: BLE001 — 접속 실패 등(pymysql 오류)도 글로

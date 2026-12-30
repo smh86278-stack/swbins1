@@ -236,13 +236,14 @@ main{grid-row:2;display:grid;grid-template-rows:32px minmax(0,1fr) auto;min-widt
 /* Ⓘ3 실행 · 테스트 · 미리 보기 */
 #testView{position:absolute;inset:0;display:grid;grid-template-rows:auto minmax(0,1fr);grid-template-columns:minmax(0,1fr);background:var(--solid)} #testView>*{min-width:0} #testView .lbar{flex-wrap:wrap}
 #testView[hidden],#prevFrame[hidden],#dbView[hidden],#setView[hidden],#tailView[hidden]{display:none}
-#tailView{position:absolute;inset:0;display:grid;grid-template-rows:auto auto minmax(0,1fr);background:var(--solid)}#tailView>.lbar{grid-row:1}#tlCmpBox{grid-row:2}#tlBody{grid-row:3}
+#tailView{position:absolute;inset:0;display:grid;grid-template-rows:auto auto auto minmax(0,1fr);background:var(--solid)}#tailView>.lbar{grid-row:1}#tlCmpBox{grid-row:2}#tlHist{grid-row:3}#tlBody{grid-row:4;outline:none}#tlMode.on{color:var(--gmod)}
+#tlHist{position:relative;display:flex;align-items:flex-end;height:28px;border-bottom:1px solid var(--line);padding:0 10px}#tlHist[hidden]{display:none}#tlHist .hb{flex:1;height:100%;min-width:0;border:0;padding:0 1px 0 0;background:transparent;display:flex;flex-direction:column;justify-content:flex-end;cursor:pointer}#tlHist .hb:hover{background:color-mix(in srgb,var(--line) 60%,transparent)}#tlHist i{display:block;background:color-mix(in srgb,var(--muted) 45%,transparent)}#tlHist i.w{background:var(--gmod)}#tlHist i.e{background:var(--gdel)}#tlHist .hl{position:absolute;right:12px;top:1px;font:10px var(--mono);color:var(--muted);background:color-mix(in srgb,var(--solid) 75%,transparent);pointer-events:none}
 #tlCmpBox{border-bottom:1px solid var(--line);padding:6px 10px;font-size:12px;max-height:40vh;overflow:auto}#tlCmpBox .cv{font-weight:600}#tlCmpBox .cv.bad{color:var(--gdel)}#tlCmpBox .cv.ok{color:var(--gadd)}#tlCmpBox .cs{color:var(--muted);font-size:11px;margin:2px 0 4px}#tlCmpBox .cr{display:flex;gap:8px;align-items:baseline;padding:1px 0;cursor:pointer;font:11.5px/1.5 var(--mono)}#tlCmpBox .cr:hover{background:color-mix(in srgb,var(--line) 35%,transparent)}#tlCmpBox .cb{flex:none;min-width:5.5em;font-weight:600}#tlCmpBox .cb.new{color:var(--gdel)}#tlCmpBox .cb.up{color:var(--gmod)}#tlCmpBox .cn{flex:none;color:var(--muted);min-width:6em}#tlCmpBox .cx{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rw-t{border-collapse:collapse;font:12px var(--mono);margin:6px 0}.rw-t td,.rw-t th{padding:2px 10px 2px 0;text-align:right}.rw-t th{color:var(--muted);font-weight:normal}.rw-t td:first-child,.rw-t th:first-child{text-align:left}.rw-bar{display:inline-block;height:8px;vertical-align:middle;background:var(--gdel);opacity:.7}.rw-bar.fx{background:var(--gmod)}
 #tailView .lbar{flex-wrap:wrap}#tailView .lbar b{flex:none}
 #tlSrc{display:flex;gap:4px;flex-wrap:wrap;min-width:0}.tl-chip{font:11px var(--mono);border:1px solid;border-radius:9px;padding:0 7px;cursor:default}.tl-chip.bad{text-decoration:line-through}
 #tlLv{display:flex;gap:2px}.tl-lvb{font-size:11px;opacity:.45}.tl-lvb.on{opacity:1}.tl-lvb.lv-err.on{color:var(--gdel)}.tl-lvb.lv-warn.on{color:var(--gmod)}
-#tlQ{flex:1;min-width:140px}#tlQ.bad{border-bottom-color:var(--gdel)}#tlFollow.on{color:var(--gadd)}#tlStat{color:var(--muted);font:11px var(--mono)}
+#tlQ{flex:1;min-width:240px}#tlQ.bad{border-bottom-color:var(--gdel)}#tlFollow.on{color:var(--gadd)}#tlStat{color:var(--muted);font:11px var(--mono)}
 #tlBody{overflow:auto;font:12px/1.5 var(--mono);padding:2px 0 8px}
 .tl-e{display:flex;gap:8px;padding:0 10px;white-space:pre-wrap;word-break:break-all;border-left:3px solid transparent;cursor:default}
 .tl-e:hover{background:color-mix(in srgb,var(--line) 35%,transparent)}.tl-e.on{background:color-mix(in srgb,var(--line) 60%,transparent)}
@@ -302,13 +303,16 @@ main{grid-row:2;display:grid;grid-template-rows:32px minmax(0,1fr) auto;min-widt
 .mk-l.miss,.mk-l.fail{border-left-color:var(--gdel)}.mk-l.proxy{border-left-color:var(--gmod)}.mk-l.webhook{border-left-color:var(--gadd)}
 .mk-d{padding:6px 10px;border-top:1px solid var(--line);font:12px/1.45 var(--mono)}.mk-d pre{white-space:pre-wrap;word-break:break-all;margin:2px 0 8px;max-height:220px;overflow:auto}
 .mk-d .acts{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:6px}
-#dbView{position:absolute;inset:0;display:grid;grid-template-rows:auto minmax(0,1fr);background:var(--solid)}
-#dbSrc{color:var(--muted);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
+#dbView{position:absolute;inset:0;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);background:var(--solid)}
+#dbView>.lbar{flex-wrap:wrap}#dbSrc{color:var(--muted);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
 #dbStat{color:var(--muted);font-size:12px;white-space:nowrap}
 .dbw{font-size:12px;white-space:nowrap;display:flex;align-items:center;gap:3px}
 #dbView .dbody{display:grid;grid-template-columns:220px minmax(0,1fr);min-height:0}
 #dbTables{overflow:auto;border-right:1px solid var(--line);font-size:12.5px;padding:4px 0 20px}
-#dbView .dmain{display:grid;grid-template-rows:130px auto minmax(0,1fr);min-width:0;min-height:0}
+#dbView .dmain{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto auto minmax(0,1fr);min-width:0;min-height:0}#dbSql{grid-row:1;height:130px;max-height:50vh}#dbSets{grid-row:2}#dbPage{grid-row:3}#dbEdit{grid-row:4}#dbGrid{grid-row:5}
+#dbSets,#dbPage{display:flex;gap:4px;align-items:center;padding:3px 8px;border-bottom:1px solid var(--line);font-size:12px;overflow-x:auto}#dbSets[hidden],#dbPage[hidden]{display:none}#dbSets .ib{flex:none}#dbSets .ib.on{background:var(--face);font-weight:700}#dbSets .g{color:var(--muted);white-space:nowrap}#dbFlt{flex:1;min-width:120px}#dbPos{font:11px var(--mono);color:var(--muted);white-space:nowrap}
+#dbComp{position:fixed;z-index:30;min-width:190px;max-width:260px;max-height:270px;overflow:auto;background:var(--solid);border:1px solid var(--edge);box-shadow:0 6px 18px rgba(0,0,0,.18);font:12px var(--mono)}#dbComp[hidden]{display:none}#dbComp div{display:flex;gap:10px;padding:3px 8px;cursor:pointer}#dbComp div.on{background:var(--face)}#dbComp b{font-weight:400}#dbComp small{margin-left:auto;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dgrid th.so{cursor:pointer}.dgrid th.so:hover{text-decoration:underline}.dbcell .hd .g{flex:1;color:var(--muted);font-size:12px;margin:0 10px}.dbcell textarea{width:100%;min-height:46vh;box-sizing:border-box;font:12.5px/1.5 var(--mono)}
 #dbSql{resize:vertical;border:0;border-bottom:1px solid var(--line);background:var(--solid);color:var(--text);font:13px var(--mono);padding:8px 10px;outline:none}
 #dbGrid{overflow:auto;min-height:0;outline:none}
 #dbGrid pre.err{color:var(--gdel);white-space:pre-wrap;padding:10px;margin:0;font:12px var(--mono)}
@@ -561,9 +565,9 @@ header .ib,header a.ib,.tbar .ib,#hunkBar .ib{white-space:nowrap;flex:none}
       <button class="ib ok" id="hkOk" title="이 덩어리 받기 — git 에 올려 두고(stage) 왼쪽으로 넘깁니다. 파일은 그대로 (Alt+Y)">✓ 받기</button><button class="ib no" id="hkNo" title="이 덩어리 버리기 — 왼쪽 내용으로 되돌리고 저장합니다. Ctrl+Z 로 되살림 (Alt+N)">✕ 버리기</button>
       <button class="ib" id="rvBtn" title="리뷰 댓글 — 줄에 우클릭 「리뷰 댓글 달기」(Ctrl+Alt+C)로 모아 두고 여기서 한 번에 claude 로">💬 리뷰</button><span class="grow"></span><button class="ib ok" id="hkOkAll" title="남은 덩어리를 모두 받기">모두 받기</button><button class="ib no" id="hkNoAll" title="남은 덩어리를 모두 버리고 저장">모두 버리기</button><button class="ib" id="hkReset" title="받은 덩어리를 모두 git 에서 내립니다 — 파일 내용은 그대로">받은 것 되돌리기</button></div><div id="revBar" hidden><span id="revLbl"></span><button class="ib" id="revRestore" title="오른쪽 지금 파일을 이 판(왼쪽) 내용으로 바꿉니다 — 저장은 직접(Ctrl+S), Ctrl+Z 로 되돌림">이 판으로 되돌리기</button><button class="ib" id="revLog" title="이 커밋을 로그에서 보기">로그에서 보기</button></div>
     <div id="logView" hidden><div class="lbar"><b id="logTitle">로그</b><label id="logAllL"><input type="checkbox" id="logAll"> 모든 브랜치</label><input id="logQ" type="search" placeholder="메시지·이름·번호로 거르기" autocomplete="off"><button class="ib" id="logReload" title="다시 읽기">다시 읽기</button><button class="ib" id="logRw" title="달마다 커밋·되돌린 커밋·고친 커밋 — DORA 변경 실패율·재작업률을 메시지로 어림">달마다 되돌림</button></div>
-      <div class="lbody"><div id="logList"></div><div id="logDetail"></div></div></div><div id="dbView" hidden><div class="lbar"><b>DB</b><span id="dbSrc"></span><label class="dbw" title="끄면 읽기 전용(SQLite mode=ro · MySQL READ ONLY 트랜잭션)"><input type="checkbox" id="dbWrite"> 쓰기 허용</label><button class="ib" id="dbReload" title="표 목록 다시">↻</button><button class="ib" id="dbRun" title="실행 — Ctrl+Enter (고른 부분만)">▶ 실행</button><button class="ib" id="dbCsv" title="결과를 CSV 로 복사">CSV 복사</button><button class="ib" id="dbEr" title="ER 다이어그램 — 표·관계(FK·이름으로 추정)">ER</button><span id="dbStat"></span></div>
-      <div class="dbody"><div id="dbTables"></div><div class="dmain"><textarea id="dbSql" spellcheck="false" placeholder="SELECT … — Ctrl+Enter 실행 (고른 부분만 돌림)"></textarea><div id="dbEdit" hidden><b>✎</b><span class="g" id="dbEdInfo"></span><button class="ib" id="dbAddRow" title="빈 줄 더하기 — 비워 둔 칸은 기본값">＋ 줄</button><button class="ib" id="dbDelRow" title="# 칸을 눌러 고른 줄 지우기 (Delete)">− 고른 줄</button><button class="ib" id="dbUndo" title="아직 안 적용한 바꾸기 모두 버리기">되돌리기</button><button class="ib" id="dbApply" title="바꾼 것을 한 트랜잭션으로 — 문장을 먼저 보여 줌">적용</button></div><div id="dbGrid"></div></div></div></div>
-    <div id="tailView" hidden><div class="lbar"><b>로그</b><span id="tlSrc"></span><button class="ib" id="tlAdd" title="파일 더 붙이기 — 여러 파일을 시각 순서로 합쳐 봅니다">＋ 파일</button><span id="tlLv"></span><input id="tlQ" type="search" placeholder="거르기 — 낱말 · -빼기 · /정규식/i" autocomplete="off"><button class="ib" id="tlFollow" title="새 줄을 따라 맨 아래로 — 위로 올리면 멈춥니다">⏵ 따라가는 중</button><button class="ib" id="tlMore" title="파일 앞쪽 256KB 더 읽기">↑ 앞쪽</button><button class="ib" id="tlCmp" title="배포 앞뒤 견주기 — 기준 시각(지금·커밋·직접) 뒤에 새로 생기거나 늘어난 오류만 (SRE 카나리 분석처럼)">배포 앞뒤</button><button class="ib" id="tlClear" title="화면만 비우기 — 파일은 그대로, 이제부터 붙는 줄만">비우기</button><span id="tlStat"></span></div><div id="tlCmpBox" hidden></div><div id="tlBody"></div></div><div id="pnView" hidden></div><div id="stView" hidden><div class="lbar"><b>정적 분석</b><select id="stTool" title="도구 — 설정 파일(phpstan.neon·psalm.xml)이 있는 쪽이 먼저"><option value="phpstan">PHPStan</option><option value="psalm">Psalm</option></select><input id="stLv" type="number" min="0" max="10" title="PHPStan 레벨(0~10) — 설정 파일이 없을 때만. 옛 코드는 0 부터"><button class="ib" id="stRun" title="작업 폴더 전체 다시 — 설정 파일의 paths, 없으면 src·app·lib">▶ 돌리기</button><label title="PHP 파일을 저장하면 그 파일만 다시 돌려 결과를 갈아 끼웁니다"><input type="checkbox" id="stAuto"> 저장하면 그 파일만</label><input id="stQ" type="search" placeholder="거르기 — 파일·메시지·식별자(정규식)" autocomplete="off"><button class="ib" id="stAll" title="보이는 문제(60개까지)를 claude 터미널 입력 칸에">claude 로 고치기</button><button class="ib" id="stCopy">복사</button><button class="ib" id="stBase" title="지금 오류를 baseline 파일에 적어 두고 다음부터 새 오류만">지금 오류를 baseline 으로</button><span id="stStat"></span></div><div id="stList"></div></div><div id="shView" hidden><div class="lbar"><b>API 모양</b><button class="ib" id="shSpec" title="OpenAPI(JSON·YAML) 옛 판·새 판 비교">OpenAPI 두 판 비교</button><button class="ib" id="shResetAll" title="지켜본 모양을 모두 잊고 다음 응답부터 새 기준">모두 잊기</button><span id="shStat"></span></div><div class="ic-body"><div id="shList"></div><div id="shDet"></div></div></div><div id="icView" hidden><div class="lbar"><b>가로채기</b><button class="ib" id="icRun" title="이 PC(127.0.0.1)에서만 받습니다">▶ 켜기</button><input id="icPort" type="number" min="1024" max="65535" title="포트"><input id="icTarget" type="text" placeholder="넘겨줄 서버 — 예: https://api.mall.example (앱의 API 주소를 아래 주소로 바꾸면 여기로 넘김)" autocomplete="off"><label title="요청을 붙잡아 두고 고쳐 보내기·버리기 — 5분 지나면 그대로"><input type="checkbox" id="icBrk"> 멈춤</label><input id="icRx" type="text" placeholder="멈출 조건(정규식, 비우면 모두) — 예: POST .*/orders" autocomplete="off"><label title="자체 서명 인증서의 개발 서버도 넘김"><input type="checkbox" id="icInsec"> 인증서 무시</label><button class="ib" id="icClear">기록 비우기</button><button class="ib" id="icHelp">쓰는 법</button><span id="icStat"></span></div><div class="ic-body"><div id="icLog"></div><div id="icDet"></div></div></div><div id="webView" hidden><div class="lbar"><button class="ib" id="wbBack" title="뒤로">◀</button><button class="ib" id="wbFwd" title="앞으로">▶</button><button class="ib" id="wbReload" title="다시 읽기(Ctrl+R 은 작업대가 다시 읽힙니다)">⟳</button><input id="wbUrl" spellcheck="false" title="이 PC 의 개발 서버 주소 — http://127.0.0.1:포트/…"><select id="wbW" title="칸 너비 — 폰·태블릿 화면 흉내"><option value="">전체</option><option>1280</option><option>1024</option><option>768</option><option>390</option></select><label title="파일을 저장하면 다시 읽기"><input type="checkbox" id="wbAuto"> 저장하면 새로</label><button class="ib" id="wbPick" title="페이지에서 요소를 눌러 고르면 선택자·HTML·스타일을 claude 로">🎯 고르기</button><button class="ib" id="wbOut" title="기본 브라우저로 열기">↗</button></div><div id="wbWrap"></div></div><div id="mockView" hidden><div class="lbar"><b>Mock API</b><button class="ib" id="mkRun" title="이 PC(127.0.0.1)에서만 받습니다">▶ 켜기</button><input id="mkPort" type="number" min="1024" max="65535" title="포트"><a id="mkUrl" href="#" title="눌러서 주소 복사"></a><input id="mkProxy" type="text" placeholder="맞는 규칙이 없으면 넘겨줄 진짜 서버 — 예: https://api.example.com (비우면 404)" autocomplete="off"><label title="브라우저에서 부를 수 있게 Access-Control-Allow-* 를 붙이고 OPTIONS 를 통과"><input type="checkbox" id="mkCors"> CORS</label><button class="ib" id="mkAdd" title="새 규칙">＋ 규칙</button><button class="ib" id="mkClear" title="받은 요청 기록·맞은 횟수 비우기">기록 비우기</button><span id="mkStat"></span></div><div class="mk-body"><div id="mkRules"></div><div id="mkEdit"></div><div id="mkLogBox"><div id="mkLog"></div><div id="mkDet"></div></div></div></div><div id="setView" hidden><div id="setBody"></div></div><div id="testView" hidden><div class="lbar"><b>테스트</b><select id="testKind" title="테스트 도구"><option>unittest</option><option>pytest</option><option>phpunit</option><option>vitest</option><option>jest</option><option>go</option><option>cargo</option><option>gradle</option><option>maven</option><option>dotnet</option></select>
+      <div class="lbody"><div id="logList"></div><div id="logDetail"></div></div></div><div id="dbView" hidden><div class="lbar"><b>DB</b><span id="dbSrc"></span><label class="dbw" title="끄면 읽기 전용(SQLite mode=ro · MySQL READ ONLY 트랜잭션)"><input type="checkbox" id="dbWrite"> 쓰기 허용</label><button class="ib" id="dbReload" title="표 목록 다시">↻</button><button class="ib" id="dbRun" title="실행 — Ctrl+Enter (고른 부분만)">▶ 실행</button><button class="ib" id="dbStop" title="도는 문장 멈추기 (Esc) — DB 서버에서도 멈춥니다" hidden>■ 멈추기</button><button class="ib" id="dbHist" title="이 연결에서 돌린 SQL — 최근 100개">이력</button><button class="ib" id="dbCsv" title="보이는 결과를 엑셀에 붙여 넣기 좋게 복사">복사</button><button class="ib" id="dbSave" title="결과 전체를 파일로 — CSV · JSON · INSERT 문">저장 ▾</button><button class="ib" id="dbEr" title="ER 다이어그램 — 표·관계(FK·이름으로 추정)">ER</button><span id="dbStat"></span></div>
+      <div class="dbody"><div id="dbTables"></div><div class="dmain"><textarea id="dbSql" spellcheck="false" placeholder="SELECT … — Ctrl+Enter 실행 (고른 부분만 돌림) · 「;」 로 여러 문장"></textarea><div id="dbSets" hidden></div><div id="dbPage" hidden><input id="dbFlt" type="search" placeholder="거르기 — 낱말(모든 열) 또는 조건: price &gt; 100 AND name LIKE '김%' · Enter" autocomplete="off" spellcheck="false"><button class="ib" id="dbPrev" title="앞 1000줄">◀</button><span id="dbPos"></span><button class="ib" id="dbNext" title="다음 1000줄">▶</button></div><div id="dbEdit" hidden><b>✎</b><span class="g" id="dbEdInfo"></span><button class="ib" id="dbAddRow" title="빈 줄 더하기 — 비워 둔 칸은 기본값">＋ 줄</button><button class="ib" id="dbDelRow" title="# 칸을 눌러 고른 줄 지우기 (Delete)">− 고른 줄</button><button class="ib" id="dbUndo" title="아직 안 적용한 바꾸기 모두 버리기">되돌리기</button><button class="ib" id="dbApply" title="바꾼 것을 한 트랜잭션으로 — 문장을 먼저 보여 줌">적용</button></div><div id="dbGrid"></div></div></div><div id="dbComp" role="listbox" hidden></div></div>
+    <div id="tailView" hidden><div class="lbar"><b>로그</b><span id="tlSrc"></span><button class="ib" id="tlAdd" title="파일 더 붙이기 — 여러 파일을 시각 순서로 합쳐 봅니다">＋ 파일</button><span id="tlLv"></span><button class="ib" id="tlMode" title="거르기 ⇄ 찾기 — 찾기는 줄을 숨기지 않고 맞는 줄로 옮겨 다닙니다">거르기</button><input id="tlQ" type="search" placeholder="거르기 — 낱말 · -빼기 · /정규식/i" autocomplete="off"><button class="ib" id="tlWhole" title="읽은 곳만이 아니라 파일 처음부터 끝까지 (Enter)">파일 전체</button><button class="ib" id="tlPrevE" title="위쪽 오류로 (Shift+E · 경고는 Shift+W)">↑ 오류</button><button class="ib" id="tlNextE" title="아래쪽 오류로 (E · 경고는 W)">↓ 오류</button><button class="ib" id="tlGo" title="시각을 적으면 그때 줄로 — 큰 파일도 바로">시각…</button><button class="ib" id="tlCopy" title="거르기에 맞는 줄 모두 복사">복사</button><button class="ib" id="tlFollow" title="새 줄을 따라 맨 아래로 — 위로 올리면 멈춥니다">⏵ 따라가는 중</button><button class="ib" id="tlMore" title="파일 앞쪽 256KB 더 읽기">↑ 앞쪽</button><button class="ib" id="tlCmp" title="배포 앞뒤 견주기 — 기준 시각(지금·커밋·직접) 뒤에 새로 생기거나 늘어난 오류만 (SRE 카나리 분석처럼)">배포 앞뒤</button><button class="ib" id="tlClear" title="화면만 비우기 — 파일은 그대로, 이제부터 붙는 줄만">비우기</button><span id="tlStat"></span></div><div id="tlCmpBox" hidden></div><div id="tlHist" hidden></div><div id="tlBody" tabindex="0"></div></div><div id="pnView" hidden></div><div id="stView" hidden><div class="lbar"><b>정적 분석</b><select id="stTool" title="도구 — 설정 파일(phpstan.neon·psalm.xml)이 있는 쪽이 먼저"><option value="phpstan">PHPStan</option><option value="psalm">Psalm</option></select><input id="stLv" type="number" min="0" max="10" title="PHPStan 레벨(0~10) — 설정 파일이 없을 때만. 옛 코드는 0 부터"><button class="ib" id="stRun" title="작업 폴더 전체 다시 — 설정 파일의 paths, 없으면 src·app·lib">▶ 돌리기</button><label title="PHP 파일을 저장하면 그 파일만 다시 돌려 결과를 갈아 끼웁니다"><input type="checkbox" id="stAuto"> 저장하면 그 파일만</label><input id="stQ" type="search" placeholder="거르기 — 파일·메시지·식별자(정규식)" autocomplete="off"><button class="ib" id="stAll" title="보이는 문제(60개까지)를 claude 터미널 입력 칸에">claude 로 고치기</button><button class="ib" id="stCopy">복사</button><button class="ib" id="stBase" title="지금 오류를 baseline 파일에 적어 두고 다음부터 새 오류만">지금 오류를 baseline 으로</button><span id="stStat"></span></div><div id="stList"></div></div><div id="shView" hidden><div class="lbar"><b>API 모양</b><button class="ib" id="shSpec" title="OpenAPI(JSON·YAML) 옛 판·새 판 비교">OpenAPI 두 판 비교</button><button class="ib" id="shResetAll" title="지켜본 모양을 모두 잊고 다음 응답부터 새 기준">모두 잊기</button><span id="shStat"></span></div><div class="ic-body"><div id="shList"></div><div id="shDet"></div></div></div><div id="icView" hidden><div class="lbar"><b>가로채기</b><button class="ib" id="icRun" title="이 PC(127.0.0.1)에서만 받습니다">▶ 켜기</button><input id="icPort" type="number" min="1024" max="65535" title="포트"><input id="icTarget" type="text" placeholder="넘겨줄 서버 — 예: https://api.mall.example (앱의 API 주소를 아래 주소로 바꾸면 여기로 넘김)" autocomplete="off"><label title="요청을 붙잡아 두고 고쳐 보내기·버리기 — 5분 지나면 그대로"><input type="checkbox" id="icBrk"> 멈춤</label><input id="icRx" type="text" placeholder="멈출 조건(정규식, 비우면 모두) — 예: POST .*/orders" autocomplete="off"><label title="자체 서명 인증서의 개발 서버도 넘김"><input type="checkbox" id="icInsec"> 인증서 무시</label><button class="ib" id="icClear">기록 비우기</button><button class="ib" id="icHelp">쓰는 법</button><span id="icStat"></span></div><div class="ic-body"><div id="icLog"></div><div id="icDet"></div></div></div><div id="webView" hidden><div class="lbar"><button class="ib" id="wbBack" title="뒤로">◀</button><button class="ib" id="wbFwd" title="앞으로">▶</button><button class="ib" id="wbReload" title="다시 읽기(Ctrl+R 은 작업대가 다시 읽힙니다)">⟳</button><input id="wbUrl" spellcheck="false" title="이 PC 의 개발 서버 주소 — http://127.0.0.1:포트/…"><select id="wbW" title="칸 너비 — 폰·태블릿 화면 흉내"><option value="">전체</option><option>1280</option><option>1024</option><option>768</option><option>390</option></select><label title="파일을 저장하면 다시 읽기"><input type="checkbox" id="wbAuto"> 저장하면 새로</label><button class="ib" id="wbPick" title="페이지에서 요소를 눌러 고르면 선택자·HTML·스타일을 claude 로">🎯 고르기</button><button class="ib" id="wbOut" title="기본 브라우저로 열기">↗</button></div><div id="wbWrap"></div></div><div id="mockView" hidden><div class="lbar"><b>Mock API</b><button class="ib" id="mkRun" title="이 PC(127.0.0.1)에서만 받습니다">▶ 켜기</button><input id="mkPort" type="number" min="1024" max="65535" title="포트"><a id="mkUrl" href="#" title="눌러서 주소 복사"></a><input id="mkProxy" type="text" placeholder="맞는 규칙이 없으면 넘겨줄 진짜 서버 — 예: https://api.example.com (비우면 404)" autocomplete="off"><label title="브라우저에서 부를 수 있게 Access-Control-Allow-* 를 붙이고 OPTIONS 를 통과"><input type="checkbox" id="mkCors"> CORS</label><button class="ib" id="mkAdd" title="새 규칙">＋ 규칙</button><button class="ib" id="mkClear" title="받은 요청 기록·맞은 횟수 비우기">기록 비우기</button><span id="mkStat"></span></div><div class="mk-body"><div id="mkRules"></div><div id="mkEdit"></div><div id="mkLogBox"><div id="mkLog"></div><div id="mkDet"></div></div></div></div><div id="setView" hidden><div id="setBody"></div></div><div id="testView" hidden><div class="lbar"><b>테스트</b><select id="testKind" title="테스트 도구"><option>unittest</option><option>pytest</option><option>phpunit</option><option>vitest</option><option>jest</option><option>go</option><option>cargo</option><option>gradle</option><option>maven</option><option>dotnet</option></select>
         <input type="text" id="testTarget" placeholder="대상 — 비우면 모두 (파일·모듈·이름)" autocomplete="off"><button class="ib" id="testRun" title="돌리기 (Ctrl+Shift+F10 은 지금 파일)">▶ 돌리기</button><button class="ib" id="testFailed" title="실패한 것만 다시">실패만 다시</button><button class="ib" id="testStop" title="멈추기">■ 멈추기</button><label title="파일을 저장하면 그 파일과 이어진 시험(이름 짝·부르는 시험)을 먼저 돌리고, 통과하면 위 대상(비우면 모두)을 돌립니다 — PhpStorm 「Toggle auto-test」·VS Code 「continuous run」"><input type="checkbox" id="testAuto"> 저장하면 자동</label><span id="testState"></span></div>
       <div class="lbody"><div id="testList"></div><div id="testDetail"></div></div></div>
     <iframe id="prevFrame" title="미리 보기" sandbox="" hidden></iframe><iframe id="chatFrame" title="대화" hidden></iframe>
@@ -640,9 +644,9 @@ header .ib,header a.ib,.tbar .ib,#hunkBar .ib{white-space:nowrap;flex:none}
     <tr><td><kbd>Alt</kbd>+<kbd>9</kbd></td><td>git 로그 — 그래프, 커밋을 누르면 바뀐 파일, 파일을 누르면 그 커밋의 diff(명령 찾기 「이 파일 git 이력」)</td></tr>
     <tr><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>B</kbd></td><td>줄마다 누가·언제 고쳤나(blame) — 커서 줄 끝에는 늘 마지막 커밋이 흐리게(명령 찾기에서 끄기)</td></tr>
     <tr><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>S</kbd> · <kbd>Ctrl</kbd>+<kbd>,</kbd></td><td>설정 — 글꼴·크기·줄 바꿈·미니맵·저장 때 정리, 저장소의 <code>.editorconfig</code> 따르기</td></tr>
-    <tr><td>로그</td><td>명령 찾기 → 「로그 보기」 또는 트리에서 .log 열기. 1초마다 새 줄을 따라감(위로 올리면 멈춤) · 오류·경고 거르기(오른쪽 클릭 = 그것만) · 낱말 -빼기 /정규식/ · 「＋ 파일」로 여러 파일을 시각 순서로 합쳐 봄 · 줄을 누르면 「AI 에 묻기」(작업 폴더 코드를 읽어 원인) · 파일:줄 은 눌러서 열기. 볼 수 있는 곳은 넣어 둔 파일·폴더와 작업 폴더 안</td></tr>
+    <tr><td>로그</td><td>명령 찾기 → 「로그 보기」 또는 트리에서 .log·.log.gz 열기. 1초마다 새 줄을 따라감(위로 올리면 멈춤) · 「거르기」는 맞는 줄만, 「찾기」는 다 둔 채 옮겨 다님 · <b>파일 전체</b>(<kbd>Enter</kbd>) 처음부터 끝까지 거르고 「이 자리 보기」 · <b>시각…</b> 그때 줄로 · 시간 막대를 누르면 그때로 · 줄 목록에서 <kbd>E</kbd>/<kbd>Shift</kbd>+<kbd>E</kbd> 다음·앞 오류, <kbd>W</kbd> 경고, <kbd>N</kbd> 찾은 것, <kbd>/</kbd> 찾기 칸 · JSON 줄은 「펼치기」 · 오류·경고 거르기(오른쪽 클릭 = 그것만) · 낱말 -빼기 /정규식/ · 「＋ 파일」로 여러 파일을 시각 순서로 합쳐 봄 · 줄을 누르면 「AI 에 묻기」(작업 폴더 코드를 읽어 원인) · 파일:줄 은 눌러서 열기. 볼 수 있는 곳은 넣어 둔 파일·폴더와 작업 폴더 안</td></tr>
     <tr><td>Mock API</td><td>명령 찾기 → 「Mock API」. 127.0.0.1:포트 에 가짜 API — 규칙마다 메서드·경로(<code>/users/:id</code> · <code>/files/*</code>)·조건 글자·상태·헤더·본문·지연·일부러 오류(%)·웹훅. 본문 틀 <code>{{params.id}} {{query.x}} {{body.a.b}} {{header.X}} {{now}} {{ts}} {{uuid}} {{rand 1 100}} {{seq}}</code>. 맞는 규칙이 없으면 「넘겨줄 곳」(진짜 서버)으로, 비우면 404. 받은 요청은 오른쪽에 — 눌러서 「규칙으로 만들기」·「.http 로 복사」. .http 로 보낸 응답은 명령 「Mock — 마지막 .http 응답으로 규칙 만들기」. 메신저를 다시 켜면 꺼진 채로</td></tr>
-    <tr><td>DB</td><td>트리에서 .db·.sqlite 파일을 열면 DB 보기(표 목록·열·SQL Ctrl+Enter·CSV 복사). 읽기 전용이 기본 — 「쓰기 허용」을 켜야 바뀜. MySQL 은 명령 찾기 → 「DB — MySQL 연결」(pymysql 필요, 암호는 저장 안 함). <b>여러 DB 한 번에</b> — 명령 찾기 「여러 DB」: SQLite·MySQL·CSV 를 이름을 붙여 놓고 한 SQL 로 JOIN(읽기만, MySQL 은 쓰인 열만 20만 줄까지)</td></tr>
+    <tr><td>DB</td><td>트리에서 .db·.sqlite 파일을 열면 DB 보기 — 표를 누르면 1000줄씩, 열 머리로 차례, 거르기(낱말·조건)는 표 전체에서 · SQL <kbd>Ctrl</kbd>+<kbd>Enter</kbd>(「;」 로 여러 문장, 결과마다 탭), 자동 완성 <kbd>Ctrl</kbd>+<kbd>Space</kbd>, 멈추기 <kbd>Esc</kbd>, 이력 · 칸을 두 번 누르면 고치기, 오른쪽 단추로 크게 보기·이 값만·외래 키 따라가기 · 「복사」는 엑셀용, 「저장」은 전체를 CSV·JSON·INSERT 로. 읽기 전용이 기본 — 「쓰기 허용」을 켜야 바뀜. MySQL 은 명령 찾기 → 「DB — MySQL 연결」(pymysql 필요, 암호는 저장 안 함). <b>여러 DB 한 번에</b> — 명령 찾기 「여러 DB」: SQLite·MySQL·CSV 를 이름을 붙여 놓고 한 SQL 로 JOIN(읽기만, MySQL 은 쓰인 열만 20만 줄까지)</td></tr>
     <tr><td><kbd>Shift</kbd>+<kbd>F9</kbd> · <kbd>F5</kbd></td><td>디버그 — 지금 .py 파일(없으면 마지막). 처음이면 debugpy 설치를 묻습니다. 중단점은 줄 번호 옆을 누르거나 <kbd>Ctrl</kbd>+<kbd>F8</kbd> · <kbd>F9</kbd>, 오른쪽 클릭이면 조건 · 몇 번째부터 · 안 멈추고 로그로 · 잠깐 끄기. 시험 파일에서는 커서가 있는 시험 하나를 디버그합니다. 디버그 중에는 <kbd>F9</kbd>·<kbd>F5</kbd> 계속 · <kbd>F8</kbd>·<kbd>F10</kbd> 다음 줄 · <kbd>F7</kbd>·<kbd>F11</kbd> 들어가기 · <kbd>Shift</kbd>+<kbd>F8</kbd>·<kbd>Shift</kbd>+<kbd>F11</kbd> 나오기 · <kbd>Ctrl</kbd>+<kbd>F2</kbd>·<kbd>Shift</kbd>+<kbd>F5</kbd> 멈추기 · <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F5</kbd> 다시 시작 · <kbd>Alt</kbd>+<kbd>F9</kbd> 커서까지. 오른쪽 「디버그」(<kbd>Alt</kbd>+<kbd>5</kbd>)에 호출 스택·변수·지켜보기·평가, 멈춘 동안 낱말에 마우스를 올리면 값, <kbd>Alt</kbd>+<kbd>F8</kbd> 고른 식 평가</td></tr>
     <tr><td><kbd>Shift</kbd>+<kbd>F10</kbd> · <kbd>Ctrl</kbd>+<kbd>F5</kbd></td><td>실행 — 마지막 실행 구성(위 「▶」 단추). <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>F10</kbd> 고르기·만들기(package.json·composer 추천) — 줄에서 ✎(F2) 고치기, ✕(Delete) 지우기, <kbd>Alt</kbd>+<kbd>↑↓</kbd> 차례(MySQL 연결·로그 목록도 같음), <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F10</kbd> 지금 파일(테스트 파일이면 테스트). 터미널의 <b>파일:줄</b>을 누르면 그 줄로</td></tr>
     <tr><td>테스트 탭</td><td>unittest · pytest · phpunit 결과를 나무로 — 실패한 것 먼저, 두 번 누르면 그 줄, 「실패만 다시」</td></tr>
@@ -1012,7 +1016,7 @@ async function openFile(path, quiet, line, r0) {
   const R = r0 || root;
   if (!R) return;
   if (DB_RX.test(path)) return openDb(R, path);                          // Ⓘ4 SQLite 파일은 DB 보기로
-  if (/\.log$/i.test(path) && !line && R.kind !== 'remote') return openTail(String(R.path).replace(/[\\/]$/, '') + '\\' + path.replace(/\//g, '\\'));   // 2차 ② .log 는 로그 보기로
+  if (/\.log(\.\d+)?(\.gz)?$/i.test(path) && !line && R.kind !== 'remote') return openTail(String(R.path).replace(/[\\/]$/, '') + '\\' + path.replace(/\//g, '\\'));   // 2차 ② .log 는 로그 보기로
   if (!quiet) drawer(null);
   const id = fid(R.path, path);
   let t = tabs.find(x => x.kind === 'file' && x.id === id);
@@ -3213,7 +3217,7 @@ async function erOpen(t) {
         const up = () => { document.removeEventListener('mousemove', mv); document.removeEventListener('mouseup', up); if (moved) { if (P() === pos) store.set(posKey, pos); draw(); } else { hi = hi === tb.name ? '' : tb.name; draw(); } };
         document.addEventListener('mousemove', mv); document.addEventListener('mouseup', up);
       };
-      g.ondblclick = () => { close(); const q = t.dbk === 'mysql' ? '`' + tb.name.replace(/`/g, '``') + '`' : '"' + tb.name.replace(/"/g, '""') + '"'; t.sql = 'SELECT * FROM ' + q + ' LIMIT 200'; $('#dbSql').value = t.sql; dbRun(t); };
+      g.ondblclick = () => { close(); dbGo(t, dbSelect(t, tb)); };
       gT.append(g);
     }
     wrap.replaceChildren(svg);
@@ -4138,97 +4142,196 @@ const TL_MAX = 20000, TL_SHOW = 3000, TL_COLORS = ['#2F5283', '#7B3A6B', '#2F6B4
 const TL_LV = [['err', '오류'], ['warn', '경고'], ['info', '정보'], ['debug', '디버그'], ['none', '기타']];
 const TL_MON = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11 };
 let tlSeq = 0, tlAddTo = null;
-function tlLevel(s) {
-  const h = s.slice(0, 400);
-  if (/\b(FATAL|CRIT(ICAL)?|EMERG(ENCY)?|ALERT|ERROR|ERR|SEVERE|PANIC)\b|Fatal error|Parse error|Uncaught|Exception\b|Traceback|\b(5\d\d)\s+\d+\s*$/i.test(h)) return 'err';
-  if (/\b(WARN(ING)?|NOTICE|DEPRECATED)\b|Warning:|Notice:|Deprecated:/i.test(h)) return 'warn';
+const TL_W = { err: 'FATAL|CRIT|CRITICAL|EMERG|EMERGENCY|ALERT|ERROR|ERR|SEVERE|PANIC', warn: 'WARN|WARNING|NOTICE|DEPRECATED', info: 'INFO|INFORMATION', debug: 'DEBUG|TRACE|VERBOSE' };
+const TL_ANY = Object.values(TL_W).join('|'), TL_WRX = Object.entries(TL_W).map(([k, w]) => [k, new RegExp('^(?:' + w + ')$', 'i')]);
+const tlWord = w => { const s = String(w).trim(), x = TL_WRX.find(z => z[1].test(s)); return x ? x[0] : ''; };
+// 수로 적힌 수준 — monolog(100~600) · pino·bunyan(10~60) · syslog(0~7)
+const tlNum = n => n >= 100 ? n >= 400 ? 'err' : n >= 300 ? 'warn' : n >= 200 ? 'info' : 'debug' : n >= 10 ? n >= 50 ? 'err' : n >= 40 ? 'warn' : n >= 30 ? 'info' : 'debug' : n <= 3 ? 'err' : n === 4 ? 'warn' : n <= 6 ? 'info' : 'debug';
+function tlJson(s) { if (s[0] !== '{' || !/\}\s*$/.test(s)) return null; try { const o = JSON.parse(s); return o && typeof o === 'object' ? o : null; } catch (e) { return null; } }
+const TL_RX1 = new RegExp('(?:^|[\\s\\[(|.<"])(' + TL_ANY + ')(?=[\\s\\])|:>,"]|$)'), TL_RX2 = new RegExp('\\[(?:\\w+:)?(' + TL_ANY + ')\\]', 'i');
+// 줄에 적힌 수준이 먼저 — 글 속의 error 라는 낱말(「error 0건」, 주소 /error-page)에 속지 않게. 적힌 것이 없을 때만 낱말로 어림한다
+function tlLevel(s, o) {
+  if (o === undefined) o = tlJson(s);
+  if (o) {
+    for (const k of ['level_name', 'levelname', 'level', 'lvl', 'severity', 'log.level', 'loglevel', 'PRIORITY']) { const v = o[k] == null && k === 'log.level' && o.log ? o.log.level : o[k]; if (v == null || v === '') continue; const l = typeof v === 'number' || /^\d+$/.test(v) ? tlNum(+v) : tlWord(v); if (l) return l; }
+    return o.stack || o.exception ? 'err' : 'none';
+  }
+  const h = s.slice(0, 400); let m;
+  if ((m = /\[\d\d\/\w{3}\/\d{4}:[^\]]+\] "[^"]*" (\d{3})\b/.exec(h))) return m[1] >= '500' ? 'err' : m[1] >= '400' ? 'warn' : 'none';    // 접속 로그 — 응답 번호
+  if ((m = /\b(?:level|lvl|severity)\s*=\s*"?(\w+)/i.exec(h)) && tlWord(m[1])) return tlWord(m[1]);                                      // logfmt
+  if (/\bPHP (?:Fatal|Parse|Recoverable fatal) error/i.test(h)) return 'err'; if (/\bPHP (?:Warning|Notice|Deprecated|Strict Standards)/i.test(h)) return 'warn';
+  const a = TL_RX1.exec(h.slice(0, 200)), b = TL_RX2.exec(h.slice(0, 200)), f = a && b ? (a.index <= b.index ? a : b) : a || b; if (f) return tlWord(f[1]);
+  if (/\b(FATAL|CRIT(ICAL)?|EMERG(ENCY)?|ERROR|ERR|SEVERE|PANIC)\b|Fatal error|Parse error|Uncaught|Exception\b|Traceback|\b(5\d\d)\s+\d+\s*$/i.test(h)) return 'err';
+  if (/\b(WARN(ING)?|DEPRECATED)\b|Warning:|Notice:|Deprecated:/i.test(h)) return 'warn';
   if (/\b(DEBUG|TRACE|VERBOSE)\b/i.test(h)) return 'debug';
   if (/\bINFO\b/i.test(h)) return 'info';
   return 'none';
 }
+const tlEpoch = n => n > 1e17 ? n / 1e6 : n > 1e14 ? n / 1e3 : n > 1e11 ? n : n > 1e8 ? n * 1e3 : null;
 // 줄 앞쪽의 시각 → ms. 못 찾으면 null
-function tlTime(s) {
-  const h = s.slice(0, 80); let m;
-  if ((m = /(\d{4})[-/.](\d\d)[-/.](\d\d)[ T](\d\d):(\d\d):(\d\d)(?:[.,](\d{1,6}))?(Z|[+-]\d\d:?\d\d)?/.exec(h))) {
+function tlTime(s, o) {
+  if (o === undefined) o = tlJson(s);
+  if (o) {
+    for (const k of ['time', 'timestamp', '@timestamp', 'ts', 'datetime', 'date', 't']) { let v = o[k]; if (v && typeof v === 'object') v = v.date; if (v == null) continue; const n = typeof v === 'number' || /^\d+(\.\d+)?$/.test(v) ? tlEpoch(+v) : tlTime(String(v), null); if (n != null) return n; }
+    return null;
+  }
+  const h = s.slice(0, 80); let m; const zone = z => z === 'Z' || /^(UTC|GMT)$/.test(z) ? 0 : (z[0] === '-' ? -1 : 1) * (+z.slice(1, 3) * 60 + +z.slice(-2)) * 60000;
+  if ((m = /(\d{4})[-/.](\d\d)[-/.](\d\d)[ T](\d\d):(\d\d):(\d\d)(?:[.,](\d{1,9}))?(Z|[+-]\d\d:?\d\d)?/.exec(h))) {
     const ms = m[7] ? +(m[7] + '00').slice(0, 3) : 0;
-    if (m[8]) { const z = m[8] === 'Z' ? 'Z' : m[8].replace(/^([+-]\d\d)(\d\d)$/, '$1:$2'); const v = Date.parse(`${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]}.${String(ms).padStart(3, '0')}${z}`); if (!isNaN(v)) return v; }
+    if (m[8]) return Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6], ms) - zone(m[8]);
     return new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6], ms).getTime();
   }
-  if ((m = /(\d\d)[-/](\w{3})[-/](\d{4})[ :](\d\d):(\d\d):(\d\d)/.exec(h)) && TL_MON[m[2].toLowerCase()] != null) return new Date(+m[3], TL_MON[m[2].toLowerCase()], +m[1], +m[4], +m[5], +m[6]).getTime();   // PHP error_log · 아파치 접속 로그
+  if ((m = /(\d\d)[-/](\w{3})[-/](\d{4})[ :](\d\d):(\d\d):(\d\d)(?: ([+-]\d{4}|UTC|GMT)\b)?/.exec(s.slice(0, 300))) && TL_MON[m[2].toLowerCase()] != null) {   // PHP error_log · 아파치 접속 로그(시간대까지)
+    const a = [+m[3], TL_MON[m[2].toLowerCase()], +m[1], +m[4], +m[5], +m[6]]; return m[7] ? Date.UTC(...a) - zone(m[7]) : new Date(...a).getTime();
+  }
   if ((m = /\w{3} (\w{3}) +(\d{1,2}) (\d\d):(\d\d):(\d\d)(?:\.(\d+))? (\d{4})/.exec(h)) && TL_MON[m[1].toLowerCase()] != null) return new Date(+m[7], TL_MON[m[1].toLowerCase()], +m[2], +m[3], +m[4], +m[5], m[6] ? +(m[6] + '00').slice(0, 3) : 0).getTime();   // 아파치 오류 로그
+  if ((m = /^(?:<\d+>)?([A-Z][a-z]{2}) +(\d{1,2}) (\d\d):(\d\d):(\d\d)\b/.exec(h)) && TL_MON[m[1].toLowerCase()] != null) {                                       // syslog — 해가 안 적힌다. 앞날이면 지난해
+    const y = new Date().getFullYear(), at = z => new Date(z, TL_MON[m[1].toLowerCase()], +m[2], +m[3], +m[4], +m[5]).getTime(); return at(y) > Date.now() + 864e5 ? at(y - 1) : at(y);
+  }
+  if ((m = /^\[?(1\d{9})(\d{3})?(\.\d{1,6})?\]?[\s:]/.exec(h))) return m[2] ? +(m[1] + m[2]) : Math.round(+(m[1] + (m[3] || '')) * 1000);
   return null;
 }
 const TL_CONT = /^(\s|#\d+ |Stack trace:|Next |Caused by|\.\.\. \d+ more|\}|\)|Traceback|  File )/;
-function tlParse(src, text, prepend) {
+function tlParse(src, text, prepend, ck) {
   const out = []; let last = prepend ? null : src.lastEnt, lastTs = prepend ? null : src.lastTs;
   for (const line of text.replace(/\r/g, '').split('\n')) {
     if (line === '') continue;
-    const ts = tlTime(line);
-    if (ts == null && last && TL_CONT.test(line) && last.text.length < 20000) { last.text += '\n' + line; if (last.lv === 'none' || last.lv === 'info') { const l = tlLevel(line); if (l === 'err') last.lv = l; } continue; }
+    const o = tlJson(line), ts = tlTime(line, o);
+    if (ts == null && !o && last && TL_CONT.test(line) && last.text.length < 20000) { last.text += '\n' + line; if (last.lv === 'none' || last.lv === 'info') { const l = tlLevel(line, null); if (l === 'err') last.lv = l; } continue; }
     if (ts != null) lastTs = ts;
-    last = { src, ts, at: ts != null ? ts : lastTs, text: line, lv: tlLevel(line), seq: ++tlSeq };
+    last = { src, ts, at: ts != null ? ts : lastTs, text: line, lv: tlLevel(line, o), seq: ++tlSeq, ck };
     out.push(last);
   }
   if (!prepend) { src.lastEnt = last; src.lastTs = lastTs; }
   return out;
 }
 function tlFile(p) { return String(p).split(/[\\/]/).pop(); }
+const tlSort = t => { if (t.srcs.length > 1) t.ents.sort((a, b) => ((a.at || 0) - (b.at || 0)) || (a.seq - b.seq)); };
+/* 읽은 덩이(cks)마다 파일 자리를 적어 둔다 — 줄이 너무 많아 앞을 버릴 때 덩이째 버리고 「↑ 앞쪽」이 거기서 이어지게. 위를 읽는 동안은 버리지 않는다 */
+let tlCk = 0;
+function tlChunk(src, start, n) { const l = src.cks[src.cks.length - 1]; if (l && l.n + n < 2000) { l.n += n; return l.id; } src.cks.push({ id: ++tlCk, start, n }); return tlCk; }
+function tlCut(t) {
+  const max = t.follow ? TL_MAX : TL_MAX * 10;
+  while (t.ents.length > max) {
+    const s = t.srcs.filter(x => x.cks.length > 1).sort((a, b) => a.cks[0].id - b.cks[0].id)[0]; if (!s) break;
+    const c = s.cks.shift(); t.ents = t.ents.filter(e => e.ck !== c.id); s.start = s.cks[0].start; s.more = true;
+  }
+}
 async function openTail(path, into) {
   let t = into && tabs.includes(into) && into.kind === 'tail' ? into : null;
   if (t && t.srcs.some(s => s.path.toLowerCase() === path.toLowerCase())) { show(t); return; }
   if (!t) {
     t = tabs.find(x => x.kind === 'tail' && x.srcs.length === 1 && x.srcs[0].path.toLowerCase() === path.toLowerCase());
     if (t) { drawer(null); show(t); return; }
-    t = { kind: 'tail', id: 'tail::' + (++tlSeq), rootPath: '', srcs: [], ents: [], follow: true, q: '', lv: { err: 1, warn: 1, info: 1, debug: 1, none: 1 }, pick: null, dirty: true };
+    t = { kind: 'tail', id: 'tail::' + (++tlSeq), rootPath: '', srcs: [], ents: [], follow: true, q: '', lv: { err: 1, warn: 1, info: 1, debug: 1, none: 1 }, pick: null, dirty: true, find: store.get('tlFind', false) };
     tabs.push(t);
   }
-  const src = { path, name: tlFile(path), end: -1, start: 0, more: false, color: TL_COLORS[t.srcs.length % TL_COLORS.length], err: '' };
+  const src = { path, name: tlFile(path), end: -1, start: 0, more: false, color: TL_COLORS[t.srcs.length % TL_COLORS.length], err: '', cks: [] };
   t.srcs.push(src); tlName(t);
   drawer(null); await show(t);
-  await tlPull(t, src, true);
+  await tlPull(t, src, true); if (cur === t) tlDraw(t);
   if (!t.timer) t.timer = setInterval(() => tlTick(t), 1000);
 }
 function tlName(t) { t.tab = t.srcs.length === 1 ? t.srcs[0].name : t.srcs[0].name + ' 외 ' + (t.srcs.length - 1); t.label = t.srcs.map(s => s.path).join(' · ') + ' — 로그 보기'; drawTabs(); }
 async function tlPull(t, src, first) {
-  let r; try { r = await get('/api/ide/logtail', { path: src.path, from: first ? -1 : src.end }); src.err = ''; }
+  const gen = src.gen || 0; let r;
+  try { r = await get('/api/ide/logtail', { path: src.path, from: first ? -1 : src.end, sig: first ? '' : src.sig || '' }); if ((src.gen || 0) !== gen) return false; if (src.err) t.dirty = true; src.err = ''; }
   catch (e) { if (src.err !== e.message) { src.err = e.message; t.dirty = true; } return false; }
-  if (r.rotated) { t.ents = t.ents.filter(x => x.src !== src); src.lastEnt = null; t.ents.push({ src, ts: null, at: src.lastTs, text: '── 파일이 새로 시작됐습니다(갈림·비움) ──', lv: 'none', seq: ++tlSeq, mark: 1 }); }
+  if (r.rotated) { t.ents = t.ents.filter(x => x.src !== src); src.lastEnt = null; src.cks = []; t.ents.push({ src, ts: null, at: src.lastTs, text: '── 파일이 새로 시작됐습니다(갈림·비움) ──', lv: 'none', seq: ++tlSeq, mark: 1 }); }
   if (first || r.rotated) { src.start = r.start; src.more = r.more; }
-  src.end = r.end; src.path = r.path; if (r.text) src.enc = r.enc;
+  src.end = r.end; src.sig = r.sig; src.path = r.path; if (r.text) src.enc = r.enc; src.held = src.held && r.end < r.size;
   if (!r.text) { if (first || r.rotated) t.dirty = true; return !!(first || r.rotated); }
-  const add = tlParse(src, r.text, false);
-  t.ents.push(...add);
-  if (t.srcs.length > 1) t.ents.sort((a, b) => ((a.at || 0) - (b.at || 0)) || (a.seq - b.seq));
-  if (t.ents.length > TL_MAX) t.ents.splice(0, t.ents.length - TL_MAX);
+  t.ents.push(...tlParse(src, r.text, false, tlChunk(src, r.start, r.text.length / 80 | 0)));
+  tlSort(t); tlCut(t);
   t.dirty = true; return true;
 }
 async function tlTick(t) {
   if (!tabs.includes(t)) { clearInterval(t.timer); return; }
   if (t.busy || t.paused) return;
   t.busy = true;
-  try { for (const s of t.srcs) await tlPull(t, s, s.end < 0); } finally { t.busy = false; }
+  try { for (const s of t.srcs.slice()) if (!s.held && !/\.gz$/i.test(s.path)) await tlPull(t, s, s.end < 0); } finally { t.busy = false; }
+  const g = getSelection(); if (g && !g.isCollapsed && $('#tlBody').contains(g.anchorNode)) return;      // 글을 고르는 중 — 다 고른 뒤에 그린다
   if (t.dirty && cur === t) tlDraw(t);
 }
 async function tlOlder(t) {
   const xs = t.srcs.filter(s => s.more); if (!xs.length) { toast('파일 맨 앞까지 다 읽었습니다'); return; }
+  t.follow = false;
   for (const s of xs) {
     let r; try { r = await get('/api/ide/logtail', { path: s.path, before: s.start }); } catch (e) { toast(e.message); continue; }
-    s.start = r.start; s.more = r.more;
-    const add = tlParse(s, r.text, true);
+    s.start = r.start; s.more = r.more; s.cks.unshift({ id: ++tlCk, start: r.start, n: 1e9 });
+    const add = tlParse(s, r.text, true, tlCk);
     if (t.base && t.base.mode === 'now') for (const x of add) x.pre = 1;
     const mine = t.ents.filter(x => x.src === s), rest = t.ents.filter(x => x.src !== s);
     t.ents = add.concat(mine, rest);
   }
-  if (t.srcs.length > 1) t.ents.sort((a, b) => ((a.at || 0) - (b.at || 0)) || (a.seq - b.seq));
-  t.follow = false; const keep = $('#tlBody').scrollHeight - $('#tlBody').scrollTop;
-  tlDraw(t); $('#tlBody').scrollTop = $('#tlBody').scrollHeight - keep;
+  tlSort(t); tlDraw(t);
 }
+/* 12-30 자리 옮기기 — 파일 가운데로 가면 그 앞뒤만 읽고 따라가기는 멈춘다(held). 「맨 아래로」를 누르면 끝에서 다시 */
+async function tlNewer(t) { for (const s of t.srcs.filter(s => s.held)) await tlPull(t, s, false); tlDraw(t); }
+async function tlTail(t) {
+  for (const s of t.srcs) { s.gen = (s.gen || 0) + 1; s.held = false; s.end = -1; s.cks = []; s.lastEnt = null; }
+  t.ents = []; t.pick = null; t.follow = true; for (const s of t.srcs) await tlPull(t, s, true); if (cur === t) tlDraw(t);
+}
+async function tlLoadAt(t, s, off) {
+  s.gen = (s.gen || 0) + 1; const gen = s.gen;
+  const a = off > 0 ? await get('/api/ide/logtail', { path: s.path, before: off }) : { text: '', start: 0, more: false }, b = await get('/api/ide/logtail', { path: s.path, from: off, max: 65536 });
+  if (s.gen !== gen || !t.srcs.includes(s)) return null;
+  t.ents = t.ents.filter(e => e.src !== s); s.lastEnt = null; s.lastTs = null; s.cks = []; s.start = a.start; s.more = a.more; s.end = b.end; s.sig = b.sig; s.held = b.end < b.size;
+  const x = tlParse(s, a.text, false, tlChunk(s, a.start, 1e9)); s.lastEnt = null; const y = tlParse(s, b.text, false, tlChunk(s, off, 1e9));
+  t.ents.push(...x, ...y); return y;
+}
+async function tlSeek(s, at) {                              // 시각 at 가 처음 나오는 줄 근처 자리 — 파일을 반씩 좁혀 간다
+  const size = (await get('/api/ide/logtail', { path: s.path, from: -1, max: 4096 })).size; let lo = 0, hi = size, seen = false;
+  while (hi - lo > 8192) {
+    const mid = Math.floor((lo + hi) / 2), r = await get('/api/ide/logtail', { path: s.path, from: mid, max: 4096 }); let ts = null;
+    for (const l of r.text.split('\n').slice(1)) if ((ts = tlTime(l)) != null) break;
+    if (ts != null) seen = true;
+    if (ts == null || ts < at) lo = mid; else hi = mid;
+  }
+  if (size > 8192 && !seen) return null;
+  return lo < 4096 ? 0 : (await get('/api/ide/logtail', { path: s.path, before: lo, max: 4096 })).start;
+}
+async function tlGoto(t, at, only, off) {                   // only·off = 전체 찾기에서 고른 줄(그 파일은 자리를 안다)
+  t.busy = true; let hit = null;
+  try {
+    t.follow = false; t.whole = null;
+    for (const s of t.srcs) {
+      let o = s === only ? off : at == null ? null : await tlSeek(s, at); if (o == null) { if (s !== only && at != null) toast(s.name + ' — 줄에서 시각을 찾지 못했습니다'); continue; }
+      const y = await tlLoadAt(t, s, o); if (!y) continue; const e = s === only ? y[0] : y.find(z => z.ts != null && z.ts >= at) || y[y.length - 1];
+      if (e && (s === only || !only && (!hit || Math.abs(e.at - at) < Math.abs(hit.at - at)))) hit = e;
+    }
+  } catch (e) { toast(e.message); } finally { t.busy = false; }
+  tlSort(t); if (hit) t.pick = hit; if (cur === t) tlDraw(t, hit); return hit;
+}
+function tlWhen(v, base) {                                  // 「2026-12-30 14:30(:05)」 · 「12-30 14:30」 · 「14:30」(로그의 마지막 날)
+  const m = /^\s*(?:(?:(\d{4})[-/.])?(\d{1,2})[-/.](\d{1,2})[ T]+)?(\d{1,2}):(\d{2})(?::(\d{2}))?\s*$/.exec(v || ''); if (!m) return null;
+  const b = new Date(base || Date.now()), at = new Date(m[1] ? +m[1] : b.getFullYear(), m[2] ? m[2] - 1 : b.getMonth(), m[3] ? +m[3] : b.getDate(), +m[4], +m[5], +(m[6] || 0)).getTime(); return isNaN(at) ? null : at;
+}
+const tlStamp = at => { const d = new Date(at), p = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds()); };
+async function tlGo(t) {
+  const e = t.pick || t.ents[t.ents.length - 1], base = e && e.at || Date.now(), v = await askText('갈 시각 — 예: 14:30 · 12-30 14:30 · 2026-12-30 14:30:05 (날짜를 빼면 지금 보는 로그의 날)', tlStamp(base)); if (v == null) return;
+  const at = tlWhen(v, base); if (at == null) { toast('시각을 읽지 못했습니다 — 14:30 처럼 적어 주세요'); return; }
+  t.q = t.find ? t.q : ''; $('#tlQ').value = t.q; $('#tlStat').textContent = '찾아가는 중…'; await tlGoto(t, at);
+}
+async function tlWhole(t) {                                 // 거르기를 파일 처음부터 끝까지 — 화면엔 마지막 3000줄까지
+  const q = t.q.trim(); if (!q) { toast('거르기 칸에 찾을 말을 먼저 적으세요'); $('#tlQ').focus(); return; }
+  if (t.find) tlSetFind(t, false);
+  const me = t.wseq = (t.wseq || 0) + 1, ents = []; let n = 0, cut = '', bytes = 0; $('#tlStat').textContent = '파일 전체에서 찾는 중…';
+  for (const s of t.srcs) {
+    let r; try { r = await get('/api/ide/logfind', { path: s.path, q }); } catch (e) { toast(e.message); if (cur === t) tlDraw(t); return; }
+    if (t.wseq !== me) return; n += r.n; bytes += r.size; if (r.cut) cut += (cut ? ' · ' : '') + s.name + ' 은 ' + Math.floor(r.at / r.size * 100) + '% 까지만 찾았습니다(1분 한도)';
+    let last = null; for (const [off, line] of r.hits) { const o = tlJson(line), ts = tlTime(line, o); if (ts != null) last = ts; ents.push({ src: s, ts, at: ts != null ? ts : last, text: line, lv: tlLevel(line, o), seq: ++tlSeq, off }); }
+  }
+  if (t.srcs.length > 1) ents.sort((a, b) => ((a.at || 0) - (b.at || 0)) || (a.seq - b.seq));
+  if (t.q.trim() !== q) return; t.whole = { q, ents, n, cut, bytes }; t.pick = null; t.follow = false; if (cur === t) tlDraw(t, ents[ents.length - 1]);
+}
+const tlEnts = t => t.whole && t.whole.q === t.q.trim() && !t.find ? t.whole.ents : t.ents;
 // 거르기 — 낱말은 모두 들어 있어야(AND) · -낱말 빼기 · /정규식/i
-function tlFilter(q) {
+function tlFilter(q, find) {                                  // find = 찾기 — 띄어쓰기까지 그대로 한 덩이
   q = q.trim(); if (!q) return null;
   const sl = /^\/(.+)\/([imsu]*)$/.exec(q);
   if (sl) { try { const re = new RegExp(sl[1], sl[2]); return { test: s => re.test(s), re }; } catch (e) { return { bad: e.message, test: () => true }; } }
-  const ws = q.toLowerCase().split(/\s+/), inc = ws.filter(w => !w.startsWith('-') || w.length < 2), exc = ws.filter(w => w.startsWith('-') && w.length > 1).map(w => w.slice(1));
+  const ws = find ? [q.toLowerCase()] : q.toLowerCase().split(/\s+/), inc = find ? ws : ws.filter(w => !w.startsWith('-') || w.length < 2), exc = find ? [] : ws.filter(w => w.startsWith('-') && w.length > 1).map(w => w.slice(1));
   const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   return { test: s => { const l = s.toLowerCase(); return inc.every(w => l.includes(w)) && !exc.some(w => l.includes(w)); }, re: inc.length ? new RegExp(inc.map(esc).join('|'), 'gi') : null };
 }
@@ -4257,50 +4360,101 @@ function tlText(box, text, re) {
   }
   plain(text.slice(i));
 }
+function tlSetFind(t, on) { t.find = on; store.set('tlFind', on); }
 function tlShow(t) {
   const L = $('#tlLv'); L.replaceChildren();
   for (const [k, n] of TL_LV) { const b = el('button', 'ib tl-lvb lv-' + k + (t.lv[k] ? ' on' : ''), n); b.dataset.k = k; b.title = '켜고 끄기 · 오른쪽 클릭 = 이것만'; b.onclick = () => { t.lv[k] = !t.lv[k]; tlShow(t); }; b.oncontextmenu = e => { e.preventDefault(); for (const [x] of TL_LV) t.lv[x] = x === k ? 1 : 0; tlShow(t); }; L.append(b); }
   $('#tlQ').value = t.q;
   tlDraw(t);
 }
-function tlDraw(t) {
+function tlTopRow(t) {                                      // 화면 맨 위에 걸친 줄 → [줄, 위에서 몇 px]
+  const box = $('#tlBody'); if (box._t !== t) return t.keep || null;
+  const y = box.getBoundingClientRect().top, rs = box._rows || []; let a = 0, b = rs.length - 1; if (b < 0) return null;
+  while (a < b) { const m = (a + b) >> 1; if (rs[m].getBoundingClientRect().bottom > y + 1) b = m; else a = m + 1; }
+  return [rs[a]._e, rs[a].getBoundingClientRect().top - y];
+}
+/* 보이는 줄은 3000개까지 — 따라가는 중이면 끝쪽, 아니면 보던 줄(focus 를 주면 그 줄) 앞뒤로. 다시 그려도 보던 줄이 화면의 같은 자리에 있게 맞춘다 */
+function tlDraw(t, focus) {
   t.dirty = false;
+  const box = $('#tlBody'); let keep = null;
+  if (!t.follow) { if (focus) keep = [focus, null]; else { keep = tlTopRow(t); const pr = t.pick && box._t === t && (box._rows || []).find(r => r._e === t.pick); if (pr) { const b = box.getBoundingClientRect(), q = pr.getBoundingClientRect(); if (q.bottom > b.top && q.top < b.bottom) keep = [t.pick, q.top - b.top]; } } }
   tlCmpDraw(t);
   const src = $('#tlSrc'); src.replaceChildren();
   for (const s of t.srcs) {
     const c = el('span', 'tl-chip' + (s.err ? ' bad' : ''), s.name); c.style.borderColor = s.color; c.style.color = s.color;
     c.title = s.path + (s.enc ? ' · ' + s.enc : '') + (s.err ? '\n' + s.err : '') + (t.srcs.length > 1 ? '\n오른쪽 클릭 = 이 탭에서 빼기' : '');
-    c.oncontextmenu = e => { e.preventDefault(); if (t.srcs.length < 2) return; t.srcs = t.srcs.filter(x => x !== s); t.ents = t.ents.filter(x => x.src !== s); tlName(t); tlDraw(t); };
+    c.oncontextmenu = e => { e.preventDefault(); if (t.srcs.length < 2) return; t.srcs = t.srcs.filter(x => x !== s); t.ents = t.ents.filter(x => x.src !== s); t.whole = null; tlName(t); tlDraw(t); };
     src.append(c);
   }
-  const f = tlFilter(t.q); $('#tlQ').classList.toggle('bad', !!(f && f.bad)); $('#tlQ').title = f && f.bad ? '정규식 오류 — ' + f.bad : '';
-  const cnt = { err: 0, warn: 0, info: 0, debug: 0, none: 0 };
+  const f = tlFilter(t.q, t.find); $('#tlQ').classList.toggle('bad', !!(f && f.bad)); $('#tlQ').title = f && f.bad ? '정규식 오류 — ' + f.bad : t.find ? 'Enter 위로 · Shift+Enter 아래로 다음 것' : 'Enter = 파일 전체에서 거르기';
+  $('#tlMode').textContent = t.find ? '찾기' : '거르기'; $('#tlMode').classList.toggle('on', t.find); $('#tlQ').placeholder = t.find ? '찾기 — 줄은 다 두고 Enter 로 옮겨 다님 · /정규식/i' : '거르기 — 낱말 · -빼기 · /정규식/i · Enter 파일 전체';
+  const cnt = { err: 0, warn: 0, info: 0, debug: 0, none: 0 }, all = tlEnts(t), whole = all !== t.ents;
   const hit = [];
-  for (const e of t.ents) { cnt[e.lv]++; if ((t.lv[e.lv] || e.mark) && (!f || f.test(e.text))) hit.push(e); }
+  for (const e of all) { cnt[e.lv]++; if ((t.lv[e.lv] || e.mark) && (!f || t.find || whole || f.test(e.text))) hit.push(e); }
+  t.hit = hit;
   for (const b of document.querySelectorAll('#tlLv .tl-lvb')) b.textContent = TL_LV.find(x => x[0] === b.dataset.k)[1] + ' ' + cnt[b.dataset.k].toLocaleString();
-  const box = $('#tlBody'); box.replaceChildren();
-  const shown = hit.slice(-TL_SHOW), multi = t.srcs.length > 1, re = f && !f.bad ? f.re : null;
-  if (hit.length > shown.length) box.append(el('div', 'tl-more', '맞는 줄 ' + hit.length.toLocaleString() + '개 중 마지막 ' + TL_SHOW.toLocaleString() + '개만 보여 줍니다 — 거르기로 좁혀 보세요'));
-  else if (t.srcs.some(s => s.more)) { const m = el('div', 'tl-more'); const b = el('button', 'ib', '↑ 앞쪽 더 읽기'); b.onclick = () => tlOlder(t); m.append(b); box.append(m); }
+  let from = Math.max(0, hit.length - TL_SHOW), at = -1;
+  if (keep) {
+    at = hit.indexOf(keep[0]);
+    if (at < 0) { const p = all.indexOf(keep[0]); if (p >= 0) { const set = new Set(hit); for (let k = p; k < all.length && at < 0; k++) if (set.has(all[k])) at = hit.indexOf(all[k]); if (at < 0) at = hit.length - 1; keep = [hit[at], keep[1]]; } }
+    if (at >= 0) from = Math.max(0, Math.min(at - (TL_SHOW >> 1), hit.length - TL_SHOW));
+  }
+  const shown = hit.slice(from, from + TL_SHOW), multi = t.srcs.length > 1, re = f && !f.bad ? f.re : null, rows = [];
+  box.replaceChildren(); box._t = t; box._rows = rows;
+  const note = (txt, ...bs) => { const m = el('div', 'tl-more', txt); for (const [n, fn] of bs) { const b = el('button', 'ib', n); b.onclick = fn; m.append(' ', b); } box.append(m); };
+  if (whole) note('파일 전체(' + (t.whole.bytes / 1048576).toFixed(1) + 'MB)에서 맞는 줄 ' + t.whole.n.toLocaleString() + '개' + (t.whole.n > all.length ? ' — 마지막 ' + all.length.toLocaleString() + '개만' : '') + (t.whole.cut ? ' · ' + t.whole.cut : '') + ' · 줄을 눌러 「이 자리 보기」', ['돌아가기', () => { t.whole = null; tlDraw(t); }]);
+  if (from > 0) note('위로 ' + from.toLocaleString() + '줄 더', ['↑ 위 줄 보기', () => { t.follow = false; tlDraw(t, hit[from]); }]);
+  else if (!whole && t.srcs.some(s => s.more)) note('', ['↑ 앞쪽 더 읽기', () => tlOlder(t)], ...(t.q.trim() && !t.find ? [['파일 전체에서 거르기', () => tlWhole(t)]] : []));
   for (const e of shown) {
-    const r = el('div', 'tl-e lv-' + e.lv + (e.mark ? ' mark' : '') + (t.pick === e ? ' on' : ''));
+    const r = el('div', 'tl-e lv-' + e.lv + (e.mark ? ' mark' : '') + (t.pick === e ? ' on' : '')); r._e = e; rows.push(r);
     if (multi) { const s = el('span', 'tl-s', e.src.name); s.style.color = e.src.color; r.append(s); }
-    const x = el('span', 'tl-x'); tlText(x, e.text, re); r.append(x);
-    r.onclick = ev => { if (getSelection().toString()) return; t.pick = t.pick === e ? null : e; tlDraw(t); };
+    const x = el('span', 'tl-x'); tlText(x, e.open ? tlOpenJson(e.text) || e.text : e.text, re); r.append(x);
+    r.onclick = () => { if (getSelection().toString()) return; t.pick = t.pick === e ? null : e; if (t.pick) t.follow = false; tlDraw(t); };
     if (t.pick === e) {
-      const a = el('span', 'tl-act');
-      const ask = el('button', 'ib', 'AI 에 묻기'); ask.title = '이 줄(과 바로 앞 로그)을 claude 에 — 작업 폴더 코드를 읽어 원인을 찾습니다'; ask.onclick = ev2 => { ev2.stopPropagation(); tlAsk(t, e); };
-      const cp = el('button', 'ib', '복사'); cp.onclick = ev2 => { ev2.stopPropagation(); navigator.clipboard.writeText(e.text).then(() => toast('복사했습니다')); };
-      const only = el('button', 'ib', '비슷한 줄만'); only.title = '이 줄의 앞 낱말들로 거르기'; only.onclick = ev2 => { ev2.stopPropagation(); t.q = tlKey(e.text); $('#tlQ').value = t.q; tlDraw(t); };
-      a.append(ask, cp, only); r.append(a);
+      const a = el('span', 'tl-act'), act = (n, tip, fn) => { const b = el('button', 'ib', n); b.title = tip; b.onclick = ev => { ev.stopPropagation(); fn(); }; a.append(b); };
+      if (whole) act('이 자리 보기', '거르기를 지우고 파일의 이 줄 앞뒤를 봅니다', () => { t.q = ''; $('#tlQ').value = ''; tlGoto(t, e.at, e.src, e.off); });
+      if (tlOpenJson(e.text)) act(e.open ? '접기' : '펼치기', 'JSON 을 줄마다', () => { e.open = !e.open; tlDraw(t); });
+      act('AI 에 묻기', '이 줄(과 바로 앞 로그)을 claude 에 — 작업 폴더 코드를 읽어 원인을 찾습니다', () => tlAsk(t, e));
+      act('복사', '이 줄 복사', () => navigator.clipboard.writeText(e.text).then(() => toast('복사했습니다')));
+      act('비슷한 줄만', '이 줄의 앞 낱말들로 거르기', () => { tlSetFind(t, false); t.q = tlKey(e.text); $('#tlQ').value = t.q; tlDraw(t); });
+      r.append(a);
     }
     box.append(r);
   }
-  if (!t.ents.length) box.append(el('div', 'tl-more', t.srcs.some(s => s.err) ? t.srcs.map(s => s.err).filter(Boolean).join(' · ') : '아직 줄이 없습니다 — 새 줄이 생기면 1초 안에 나옵니다'));
-  else if (!hit.length) box.append(el('div', 'tl-more', '거르기에 맞는 줄이 없습니다'));
+  const rest = hit.length - from - shown.length;
+  if (rest > 0) note('아래로 ' + rest.toLocaleString() + '줄 더', ['↓ 아래 줄 보기', () => tlDraw(t, hit[from + shown.length - 1])]);
+  else if (!whole && t.srcs.some(s => s.held)) note('파일 가운데를 보는 중입니다', ['↓ 뒤쪽 더 읽기', () => tlNewer(t)], ['맨 끝으로', () => tlTail(t)]);
+  if (!all.length) note(whole ? '파일 전체에 맞는 줄이 없습니다' : t.srcs.some(s => s.err) ? t.srcs.map(s => s.err).filter(Boolean).join(' · ') : '아직 줄이 없습니다 — 새 줄이 생기면 1초 안에 나옵니다');
+  else if (!hit.length) note('거르기에 맞는 줄이 없습니다' + (t.srcs.some(s => s.more) && !whole ? ' — 읽은 곳(끝쪽)에서만 봤습니다' : ''));
+  tlHist(t, hit);
   $('#tlFollow').classList.toggle('on', t.follow); $('#tlFollow').textContent = t.follow ? '⏵ 따라가는 중' : '⏸ 멈춤 — 맨 아래로';
-  $('#tlStat').textContent = hit.length.toLocaleString() + ' / ' + t.ents.length.toLocaleString() + '줄';
+  $('#tlStat').textContent = hit.length.toLocaleString() + ' / ' + (whole ? t.whole.n : t.ents.length).toLocaleString() + '줄';
   if (t.follow) box.scrollTop = box.scrollHeight;
+  else if (at >= 0 && rows[at - from]) { const r = rows[at - from], y = r.getBoundingClientRect().top - box.getBoundingClientRect().top; box.scrollTop += y - (keep[1] == null ? Math.max(0, (box.clientHeight - r.offsetHeight) / 2) : keep[1]); }
+  t.keep = keep;
+}
+function tlOpenJson(s) { const i = s.indexOf('{'); if (i < 0 || !/\}\s*$/.test(s)) return null; const p = jsonPretty(s.slice(i)); return p == null ? null : s.slice(0, i) + (i ? '\n' : '') + p; }
+function tlStep(t, ok, dir, what) {                         // 고른 줄(없으면 보이는 끝)에서 위(-1)·아래(1)로 다음 맞는 줄
+  const h = t.hit || []; let i = t.pick ? h.indexOf(t.pick) : -1;
+  if (i < 0) { const k = t.follow ? null : tlTopRow(t); i = k ? h.indexOf(k[0]) + (dir > 0 ? -1 : 0) : dir < 0 ? h.length : h.length - 1; }
+  for (i += dir; i >= 0 && i < h.length; i += dir) if (!h[i].mark && ok(h[i])) { t.pick = h[i]; t.follow = false; tlDraw(t, h[i]); return true; }
+  toast((dir < 0 ? '위에는 ' : '아래에는 ') + what + '이(가) 더 없습니다' + (dir < 0 && t.srcs.some(s => s.more) ? ' — 읽은 곳까지만 봤습니다. 「↑ 앞쪽」이나 「파일 전체」로 더 볼 수 있습니다' : '')); return false;
+}
+const tlStepLv = (t, lv, dir) => tlStep(t, e => e.lv === lv, dir, lv === 'err' ? '오류' : '경고');
+const tlStepQ = (t, dir) => { const f = tlFilter(t.q, t.find); if (!f || f.bad) { $('#tlQ').focus(); return; } tlStep(t, e => f.test(e.text), dir, '맞는 줄'); };
+/* 시간 막대 — 보이는 줄을 60칸으로 나눠 센다(오류 빨강·경고 노랑). 누르면 그때 줄로 */
+function tlHist(t, hit) {
+  const h = $('#tlHist'), xs = hit.filter(e => e.at != null && !e.mark); let a = Infinity, b = -Infinity; for (const e of xs) { if (e.at < a) a = e.at; if (e.at > b) b = e.at; }
+  h.hidden = xs.length < 20 || b - a < 1000; if (h.hidden) return; h.replaceChildren();
+  const N = 60, w = (b - a) / N, bs = Array.from({ length: N }, () => ({ n: 0, err: 0, warn: 0, e: null }));
+  for (const e of xs) { const c = bs[Math.min(N - 1, Math.floor((e.at - a) / w))]; c.n++; if (c[e.lv] != null) c[e.lv]++; if (!c.e || e.lv === 'err' && c.e.lv !== 'err') c.e = e; }
+  const max = Math.max(...bs.map(c => c.n));
+  bs.forEach((c, i) => {
+    const d = el('button', 'hb'), s = tlStamp(a + i * w); d.tabIndex = -1; d.setAttribute('aria-label', s + ' ' + c.n + '줄 오류 ' + c.err); d.title = s + ' 부터 · ' + c.n.toLocaleString() + '줄 · 오류 ' + c.err + ' · 경고 ' + c.warn;
+    const bar = (k, n) => { if (!n) return; const x = el('i', k); x.style.height = Math.max(2, n / max * 24) + 'px'; d.append(x); }; bar('n', c.n - c.err - c.warn); bar('w', c.warn); bar('e', c.err);
+    d.onclick = () => { let j = i; while (j < N && !bs[j].e) j++; const e = (bs[j] || bs[i]).e; if (e) { t.follow = false; t.pick = e; tlDraw(t, e); } }; h.append(d);
+  });
+  h.append(el('span', 'hl', tlStamp(a).slice(5) + ' ~ ' + tlStamp(b).slice(5)));
 }
 function tlKey(s) {                                  // 「비슷한 줄」 — 시각·숫자를 뺀 앞쪽 낱말 셋
   const w = s.replace(/\[[^\]]*\]|\d[\d:.\-/T+Z]*/g, ' ').split(/\s+/).filter(x => x.length > 2 && !/^[\W_]+$/.test(x));
@@ -4402,7 +4556,7 @@ function tlCmpDraw(t) {
     d.append(el('span', 'cb ' + r.kind, r.kind === 'new' ? (r.lv === 'err' ? '새 오류' : '새 경고') : '×' + r.x.toFixed(r.x < 10 ? 1 : 0) + (r.lv === 'err' ? ' 오류' : ' 경고')),
       el('span', 'cn', r.kind === 'new' ? r.a + '번' : r.b + ' → ' + r.a + '번'), el('span', 'cx', r.sig || r.ent.text.split('\n')[0]));
     d.title = r.ent.text.slice(0, 2000);
-    d.onclick = () => { t.q = tlKey(r.ent.text); $('#tlQ').value = t.q; t.follow = false; tlDraw(t); };
+    d.onclick = () => { tlSetFind(t, false); t.q = tlKey(r.ent.text); $('#tlQ').value = t.q; t.follow = false; tlDraw(t); };
     box.append(d);
   }
   if (c.rows.length > 12) box.append(el('div', 'cs', '그 밖 ' + (c.rows.length - 12) + '종'));
@@ -4472,12 +4626,21 @@ $('#logRw').onclick = async () => {
     el('div', 'more', '병합 커밋은 빼고, 커밋 제목의 첫 마디(— 앞)가 Revert·되돌림·원복 이면 「되돌림」, fix·hotfix·고침·버그 면 「고침」으로 셉니다(제목으로 가른 어림 — 기능 설명 속 낱말은 세지 않음). ' +
       'DORA 의 변경 실패율·재작업률을 본뜬 것이고, DORA 는 이 수를 목표로 삼지 말라고 합니다 — 달이 갈수록 오르는지만 보세요.'));
 };
-$('#tlQ').oninput = () => { if (cur && cur.kind === 'tail') { cur.q = $('#tlQ').value; tlDraw(cur); } };
-$('#tlFollow').onclick = () => { if (cur && cur.kind === 'tail') { cur.follow = !cur.follow; tlDraw(cur); } };
+$('#tlQ').oninput = () => { const t = cur; if (t && t.kind === 'tail') { t.q = $('#tlQ').value; if (t.pick) t.follow = false; tlDraw(t); } };
+$('#tlQ').onkeydown = e => { const t = cur; if (e.key !== 'Enter' || e.isComposing || !t || t.kind !== 'tail') return; e.preventDefault(); if (t.find) tlStepQ(t, e.shiftKey ? 1 : -1); else if (t.q.trim()) tlWhole(t); };
+$('#tlMode').onclick = () => { const t = cur; if (t && t.kind === 'tail') { tlSetFind(t, !t.find); tlDraw(t); $('#tlQ').focus(); } };
+$('#tlWhole').onclick = () => { if (cur && cur.kind === 'tail') tlWhole(cur); }; $('#tlGo').onclick = () => { if (cur && cur.kind === 'tail') tlGo(cur); };
+$('#tlPrevE').onclick = () => { if (cur && cur.kind === 'tail') tlStepLv(cur, 'err', -1); }; $('#tlNextE').onclick = () => { if (cur && cur.kind === 'tail') tlStepLv(cur, 'err', 1); };
+$('#tlCopy').onclick = () => { const t = cur, h = t && t.kind === 'tail' && t.hit || []; if (!h.length) { toast('복사할 줄이 없습니다'); return; } navigator.clipboard.writeText(h.map(e => e.text).join('\n')).then(() => toast(h.length.toLocaleString() + '줄 복사했습니다'), () => toast('복사하지 못했습니다')); };
+$('#tlBody').onkeydown = e => {                             // lnav 처럼 — e·Shift+E 오류, w·Shift+W 경고, n·Shift+N 찾은 것, / 찾기 칸 (한글 자판에서도 되게 자리로 본다)
+  const t = cur, up = e.shiftKey ? -1 : 1; if (!t || t.kind !== 'tail' || e.ctrlKey || e.altKey || e.metaKey) return;
+  const f = { KeyE: () => tlStepLv(t, 'err', up), KeyW: () => tlStepLv(t, 'warn', up), KeyN: () => tlStepQ(t, up), Slash: () => $('#tlQ').focus(), Escape: () => { if (t.pick) { t.pick = null; tlDraw(t); } } }[e.code]; if (f) { e.preventDefault(); f(); }
+};
+$('#tlFollow').onclick = () => { if (cur && cur.kind === 'tail') { if (!cur.follow && cur.srcs.some(s => s.held)) { cur.whole = null; tlTail(cur); return; } cur.follow = !cur.follow; if (cur.follow) { cur.whole = null; cur.pick = null; } tlDraw(cur); } };
 $('#tlMore').onclick = () => { if (cur && cur.kind === 'tail') tlOlder(cur); };
-$('#tlClear').onclick = () => { if (cur && cur.kind === 'tail') { cur.base = null; cur.ents = []; for (const s of cur.srcs) { s.lastEnt = null; s.more = false; } cur.pick = null; tlDraw(cur); } };
+$('#tlClear').onclick = () => { if (cur && cur.kind === 'tail') { cur.base = null; cur.whole = null; cur.ents = []; for (const s of cur.srcs) { s.lastEnt = null; s.more = false; s.cks = []; } cur.pick = null; tlDraw(cur); } };
 $('#tlAdd').onclick = () => { if (cur && cur.kind === 'tail') { tlAddTo = cur; quickOpen('logs'); } };
-$('#tlBody').onscroll = () => { const t = cur; if (!t || t.kind !== 'tail') return; const b = $('#tlBody'), end = b.scrollHeight - b.scrollTop - b.clientHeight < 24; if (end !== t.follow) { t.follow = end; $('#tlFollow').classList.toggle('on', end); $('#tlFollow').textContent = end ? '⏵ 따라가는 중' : '⏸ 멈춤 — 맨 아래로'; } };
+$('#tlBody').onscroll = () => { const t = cur; if (!t || t.kind !== 'tail') return; const b = $('#tlBody'), end = b.scrollHeight - b.scrollTop - b.clientHeight < 24; if (b._t !== t) return; const mid = t.srcs.some(s => s.held) || tlEnts(t) !== t.ents || !!t.pick; if (end && mid) return; if (end !== t.follow) { t.follow = end; $('#tlFollow').classList.toggle('on', end); $('#tlFollow').textContent = end ? '⏵ 따라가는 중' : '⏸ 멈춤 — 맨 아래로'; } };
 
 /* ---------- 2차 ③ Mock API — 127.0.0.1:포트 가짜 API. 규칙은 바로 저장(0.6초 뒤), 받은 요청은 탭이 열려 있는 동안 1초마다 ---------- */
 const MK_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS', '*'];
@@ -5036,60 +5199,122 @@ async function openDb(R, path, conn) {
 const dbBody = t => t.dbk === 'multi' ? { kind: 'multi', srcs: t.srcs } : Object.assign({ kind: t.dbk }, t.dbk === 'sqlite' ? { root: t.root, path: t.path } : { conn: t.conn });
 async function dbLoadTables(t) {
   $('#dbStat').textContent = '표 목록 읽는 중…';
-  try { t.tables = (await post('/api/ide/db', Object.assign(dbBody(t), { tables: true }))).tables; $('#dbStat').textContent = '표 ' + t.tables.length + '개'; }
+  try { t.tables = (await post('/api/ide/db', Object.assign(dbBody(t), { tables: true }))).tables; if (cur === t && !t.running) $('#dbStat').textContent = '표 ' + t.tables.length + '개'; }
   catch (e) { t.tables = []; $('#dbStat').textContent = e.message; }
   if (cur === t) dbShow(t);
 }
+const dbQi = (t, n) => { if (t.dbk === 'multi') { const i = n.indexOf('.'); return mdbQ(n.slice(0, i)) + '.' + mdbQ(n.slice(i + 1)); } return t.dbk === 'mysql' ? '`' + n.replace(/`/g, '``') + '`' : '"' + n.replace(/"/g, '""') + '"'; };
+// 표를 열 때 — LIMIT 를 안 붙인다(1000줄씩 읽고, 차례·거르기는 표 전체에서). 여러 DB 묶음은 쪽 넘기기가 없어 앞 200줄
+const dbSelect = (t, x) => 'SELECT ' + (t.dbk === 'sqlite' && x.type === 'table' && !x.cols.some(c => c.pk) ? 'rowid, ' : '') + '* FROM ' + dbQi(t, x.name) + (t.dbk === 'multi' ? ' LIMIT 200' : '');
 function dbShow(t) {
-  $('#dbSrc').textContent = t.label; $('#dbSql').value = t.sql || ''; $('#dbWrite').checked = !!t.write;
+  $('#dbSrc').textContent = t.label; if ($('#dbSql').value !== (t.sql || '')) $('#dbSql').value = t.sql || ''; $('#dbWrite').checked = !!t.write; $('#dbComp').hidden = true;
   const box = $('#dbTables'); box.replaceChildren(); $('#dbWrite').disabled = t.dbk === 'multi'; if (t.dbk === 'multi') mdbSrcs(t, box);
-  const q = t.dbk === 'multi' ? n => { const i = n.indexOf('.'); return mdbQ(n.slice(0, i)) + '.' + mdbQ(n.slice(i + 1)); } : t.dbk === 'mysql' ? n => '`' + n.replace(/`/g, '``') + '`' : n => '"' + n.replace(/"/g, '""') + '"';
   for (const x of t.tables || []) {
     const open = t.openT.has(x.name), r = el('div', 'node'), tw = el('span', 'tw', open ? '▾' : '▸');
     r.append(tw, el('span', 'nm', x.name), el('span', 'g', x.type === 'view' ? '뷰' : ''));
-    r.title = '누르면 앞 200줄 · ▸ 열 보기'; tw.onclick = e => { e.stopPropagation(); if (open) t.openT.delete(x.name); else t.openT.add(x.name); dbShow(t); };
-    r.onclick = () => { t.sql = 'SELECT ' + (t.dbk === 'sqlite' && x.type === 'table' && !x.cols.some(c => c.pk) ? 'rowid, ' : '') + '* FROM ' + q(x.name) + ' LIMIT 200'; $('#dbSql').value = t.sql; dbRun(t); };
+    r.title = '누르면 표 보기 · ▸ 열 보기'; tw.onclick = e => { e.stopPropagation(); if (open) t.openT.delete(x.name); else t.openT.add(x.name); dbShow(t); };
+    r.onclick = () => dbGo(t, dbSelect(t, x));
     box.append(r);
-    if (open) for (const c of x.cols) { const cr = el('div', 'node dv'); cr.style.paddingLeft = '30px'; cr.append(el('span', 'vn', (c.pk ? '🔑 ' : '') + c.name), el('span', 'vv', c.type)); box.append(cr); }
+    if (open) for (const c of x.cols) { const cr = el('div', 'node dv'); cr.style.paddingLeft = '30px'; cr.append(el('span', 'vn', (c.pk ? '🔑 ' : '') + c.name), el('span', 'vv', c.type + (c.fk ? ' → ' + c.fk[0] : ''))); box.append(cr); }
   }
   if (t.tables && !t.tables.length) box.append(el('div', 'more', '표가 없습니다'));
-  dbGrid(t);
+  dbBusy(t); dbGrid(t);
 }
-async function dbRun(t) {
-  const ta = $('#dbSql'), sel = ta.value.slice(ta.selectionStart, ta.selectionEnd).trim();
-  t.sql = ta.value; store.set('dbSql:' + t.id, t.sql.slice(0, 20000));
-  const sql = sel || t.sql.trim(); if (!sql) return;
-  t.write = $('#dbWrite').checked;
-  if (t.write && !/^\s*(select|with|pragma|show|explain|desc)\b/i.test(sql) && !confirm('쓰기 허용으로 실행합니다 — 데이터가 바뀝니다.\n\n' + sql.slice(0, 400))) return;
-  $('#dbStat').textContent = '도는 중…';
-  try { t.res = await post('/api/ide/db', Object.assign(dbBody(t), { sql, write: t.write })); t.res.q = sql; t.err = ''; }
-  catch (e) { t.res = null; t.err = e.message; }
-  t.pend = null; t.pick = new Set();
-  if (t.res && t.res.changed) dbLoadTables(t);
-  if (cur === t) dbGrid(t);
+const dbDrop = t => !dbPendN(t) || confirm('아직 적용하지 않은 바꾸기 ' + dbPendN(t) + '개가 사라집니다 — 계속할까요?');
+function dbGo(t, sql) { if (!dbDrop(t)) return; t.pend = null; t.sql = sql; $('#dbSql').value = sql; $('#dbSql').setSelectionRange(0, 0); return dbRun(t); }
+// 글·주석을 지운 SQL — 무슨 문장인지 가릴 때만 쓴다
+const dbBare = (s, my) => s.replace(my ? /'(?:[^'\\]|\\.|'')*'|"(?:[^"\\]|\\.|"")*"|`[^`]*`|\/\*[\s\S]*?\*\/|--[^\n]*|#[^\n]*/g : /'(?:[^']|'')*'|"(?:[^"]|"")*"|`[^`]*`|\[[^\]]*\]|\/\*[\s\S]*?\*\/|--[^\n]*/g, ' ');   // \' 는 MySQL 에서만 글 속 따옴표
+const dbReads = s => { const w = /\b(insert|update|delete|replace|merge|into)\b/i; return /^\s*(show|explain|desc|describe|values|table)\b/i.test(s) || /^\s*(select|with)\b/i.test(s) && !w.test(s) || /^\s*pragma\s+[\w.]+\s*(\(\s*\w*\s*\))?\s*$/i.test(s); };
+const dbWrites = (sql, my) => dbBare(sql, my).split(';').some(s => s.trim() && !dbReads(s));
+const dbCanView = t => t.dbk !== 'multi' && !!t.res && !!t.res.q && !!t.res.cols && !!t.res.cols.length && /^\s*(select|with|values)\b/i.test(dbBare(t.res.q, t.dbk === 'mysql')) && dbReads(dbBare(t.res.q, t.dbk === 'mysql'));
+let dbSeq = 0;
+function dbBusy(t) { $('#dbStop').hidden = !t.running; $('#dbRun').disabled = false; if (t.running) $('#dbStat').textContent = '도는 중…'; }
+function dbStop(t) { if (!t || !t.running) return; $('#dbStat').textContent = '멈추는 중…'; post('/api/ide/db', { stop: t.running }).catch(() => {}); }
+// view 가 있으면 지금 결과의 문장을 그대로 두고 쪽·차례·거르기만 바꿔 다시 읽는다
+async function dbRun(t, view) {
+  const ta = $('#dbSql'); let sql;
+  if (view) { if (!dbCanView(t)) return; sql = t.res.q; }
+  else {
+    const sel = ta.value.slice(ta.selectionStart, ta.selectionEnd).trim();
+    t.sql = ta.value; store.set('dbSql:' + t.id, t.sql.slice(0, 20000)); sql = sel || t.sql.trim(); t.write = $('#dbWrite').checked;
+  }
+  if (!sql || !dbDrop(t)) { if (cur === t) dbPageBar(t); return; }
+  const write = !view && t.write;
+  if (write && dbWrites(sql, t.dbk === 'mysql') && !confirm('쓰기 허용으로 실행합니다 — 데이터가 바뀝니다.\n\n' + sql.slice(0, 400))) return;
+  if (t.running) post('/api/ide/db', { stop: t.running }).catch(() => {});      // 앞에 돌던 것은 멈추고 새것만
+  const id = t.running = Date.now().toString(36) + '-' + (++dbSeq), t0 = Date.now(), si = view && t.sets ? t.sets.indexOf(t.res) : -1;
+  let res = null, err = '';
+  if (cur === t) dbBusy(t);
+  try { res = await post('/api/ide/db', Object.assign(dbBody(t), { sql, write, run: id }, view ? { view } : {})); if (!Array.isArray(res.rows)) throw new Error('결과를 읽지 못했습니다'); }
+  catch (e) { res = null; err = e.message; }
+  if (!view) dbHistAdd(t, sql, Date.now() - t0, res, err);
+  if (t.running !== id) { if (res && res.changed) dbLoadTables(t); return; }     // 그새 새로 돌린 것이 있다 — 늦게 온 답은 버린다
+  t.running = ''; t.pend = null; t.pick = new Set(); t.err = err;
+  if (view && err) { t.err = ''; if (cur === t) { dbBusy(t); dbGrid(t); $('#dbStat').textContent = err; toast(err); } return; }   // 거르기를 잘못 적어도 보던 결과는 둔다
+  if (res && res.sets) { t.sets = res.sets; t.res = res.sets.filter(x => x.cols.length).pop() || res.sets[res.sets.length - 1]; t.stN = res.n; }
+  else { t.res = res; if (res) { res.q = view ? sql : res.q || sql; res.view = view || null; } if (si >= 0) t.sets[si] = res; else t.sets = null; }
+  if (res && res.changed) dbLoadTables(t);
+  if (cur === t) { dbBusy(t); dbGrid(t); }
 }
+/* 12-30 돌린 SQL 이력 — 연결마다 최근 100개, 이 PC(localStorage)에만. 결과는 안 남긴다 */
+const DBH_MAX = 100;
+function dbHistAdd(t, sql, ms, res, err) {
+  if (sql.length > 8000) return; const k = 'dbHist:' + t.id;
+  store.set(k, [{ t: Date.now(), sql, ms, n: res ? res.count : 0, err: String(err || '').slice(0, 160) }].concat(store.get(k, []).filter(h => h.sql !== sql)).slice(0, DBH_MAX));
+}
+function dbHistItems(q) {
+  const t = cur; if (!t || t.kind !== 'db') return []; const k = 'dbHist:' + t.id, all = store.get(k, []);
+  const back = gone => async () => { store.set(k, store.get(k, []).concat(gone).sort((a, b) => b.t - a.t).slice(0, DBH_MAX)); await qoRe(gone[0].t); };
+  const out = all.filter(h => qoHit(q, h.sql)).map(h => ({ label: h.sql.replace(/\s+/g, ' ').slice(0, 160), sub: ' ' + (h.err ? '오류 — ' + h.err : h.n + '줄 · ' + h.ms + 'ms'), note: hhWhen(h.t), tip: h.sql.slice(0, 2000),
+    run: () => { t.sql = h.sql; $('#dbSql').value = h.sql; $('#dbSql').focus(); toast('SQL 칸에 넣었습니다 — Ctrl+Enter 로 실행'); },
+    acts: { id: h.t, runLabel: 'SQL 칸에 넣기', del: async () => { store.set(k, store.get(k, []).filter(x => x.t !== h.t)); toastUndo('이력에서 지웠습니다', back([h])); }, more: [['글 복사', () => navigator.clipboard.writeText(h.sql).then(() => toast('복사했습니다'), () => {})]] } }));
+  if (all.length > 1 && !q) out.push({ label: '모두 지우기', sub: ' ' + all.length + '개', run: () => { store.set(k, []); toastUndo('이력 ' + all.length + '개를 지웠습니다', back(all)); } });
+  return out;
+}
+const dbOdd = (r, i, j) => r.odd && r.odd[i + ',' + j] || '';
+const dbTxt = v => v == null ? 'NULL' : String(v);
+function dbSetsBar(t) {
+  const b = $('#dbSets'); b.replaceChildren(); b.hidden = !(t.sets && t.sets.length > 1 && !t.err); if (b.hidden) return;
+  const n0 = t.stN - t.sets.length;
+  t.sets.forEach((s, i) => { const x = el('button', 'ib' + (s === t.res ? ' on' : ''), (n0 + i + 1) + ' · ' + (s.cols.length ? s.rows.length + (s.more ? '+' : '') + '줄' : '바뀐 줄 ' + s.count)); x.title = s.q.slice(0, 600); x.onclick = () => { if (s === t.res || !dbDrop(t)) return; t.pend = null; t.pick = new Set(); t.res = s; dbGrid(t); }; b.append(x); });
+  if (n0 > 0) b.append(el('span', 'g', '문장 ' + t.stN + '개 중 마지막 ' + t.sets.length + '개'));
+}
+function dbPageBar(t) {
+  const b = $('#dbPage'), r = t.res, can = !t.err && dbCanView(t); b.hidden = !can; if (!can) return;
+  const v = r.view || {}, at = r.at || 0;
+  if (document.activeElement !== $('#dbFlt') || !$('#dbFlt').value) $('#dbFlt').value = v.flt || '';
+  $('#dbPrev').disabled = !at; $('#dbNext').disabled = !r.more; $('#dbPos').textContent = r.rows.length ? (at + 1).toLocaleString() + '–' + (at + r.rows.length).toLocaleString() + (r.more ? '' : ' (끝)') : '0';
+}
+const dbView = (t, o) => { const v = Object.assign({}, t.res && t.res.view, o); return dbRun(t, v); };
 function dbGrid(t) {
   const g = $('#dbGrid'), r = t.res, sc = g.scrollTop, sl = g.scrollLeft; g.replaceChildren();
+  dbSetsBar(t); dbPageBar(t);
   const ed = t.err ? null : dbEdInfo(t); dbEdBar(t, ed);
-  if (t.err) { g.append(el('pre', 'err', t.err)); $('#dbStat').textContent = '오류'; return; }
-  if (!r) { g.append(el('div', 'more', '왼쪽 표를 누르거나 SQL 을 쓰고 Ctrl+Enter (고른 부분만 돌림)')); return; }
-  $('#dbStat').textContent = (r.cols.length ? r.rows.length + '줄' + (r.more ? '(1000줄까지만)' : '') : '바뀐 줄 ' + r.count) + ' · ' + r.ms + 'ms' + (r.notes || []).map(n => ' · ' + n.t + ' ' + n.n.toLocaleString() + '줄 읽음' + (n.more ? ' ⚠ 여기까지만 — 결과가 모자랄 수 있습니다' : '') + n.part).join('');
-  if (!r.cols.length) { g.append(el('div', 'more', r.changed ? '실행했습니다 — 바뀐 줄 ' + r.count : '결과 표가 없는 문장입니다')); return; }
-  const tb = el('table', 'dgrid' + (ed ? ' edit' : '')), hr = el('tr');
-  hr.append(el('th', 'rn', '#')); for (const c of r.cols) hr.append(el('th', '', c));
+  if (t.err) { g.append(el('pre', 'err', t.err)); if (!t.running) $('#dbStat').textContent = '오류'; return; }
+  if (!r) { g.append(el('div', 'more', '왼쪽 표를 누르거나 SQL 을 쓰고 Ctrl+Enter (고른 부분만 돌림 · 「;」 로 나눠 여러 문장)')); return; }
+  if (!t.running) $('#dbStat').textContent = (r.cols.length ? r.rows.length.toLocaleString() + '줄' + (r.more ? ' · 뒤에 더 있음' : '') : '바뀐 줄 ' + r.count) + ' · ' + r.ms + 'ms' + (r.notes || []).map(n => ' · ' + n.t + ' ' + n.n.toLocaleString() + '줄 읽음' + (n.more ? ' ⚠ 여기까지만 — 결과가 모자랄 수 있습니다' : '') + n.part).join('');
+  if (!r.cols.length) { g.append(el('div', 'more', r.changed ? '실행했습니다 — 바뀐 줄 ' + Math.max(0, r.count) : '결과 표가 없는 문장입니다')); return; }
+  const can = dbCanView(t), v0 = r.view || {}, tb = el('table', 'dgrid' + (ed && ed.table ? ' edit' : '')), hr = el('tr');
+  hr.append(el('th', 'rn', '#'));
+  r.cols.forEach((c, j) => {
+    const on = v0.sort === j + 1, h = el('th', can ? 'so' : '', c + (on ? (v0.desc ? ' ▼' : ' ▲') : ''));
+    if (can) { h.title = c + ' — 누르면 전체에서 차례대로(오름 → 내림 → 원래)'; h.onclick = () => dbView(t, on ? v0.desc ? { sort: 0, desc: false, at: 0 } : { desc: true, at: 0 } : { sort: j + 1, desc: false, at: 0 }); }
+    hr.append(h);
+  });
   const th = el('thead'); th.append(hr); tb.append(th);
-  const body = el('tbody'), P = ed && dbPend(t);
-  const cell = (tr, v, cls) => { const td = el('td', (cls || '') + (v == null ? ' nul' : typeof v === 'number' ? ' num' : ''), v == null ? 'NULL' : String(v)); td.title = v == null ? 'NULL' : String(v).slice(0, 2000); tr.append(td); return td; };
+  const body = el('tbody'), P = ed && ed.table ? dbPend(t) : null;
+  const cell = (tr, v, cls, odd) => { const td = el('td'); dbPut(td, v, cls, odd); tr.append(td); return td; };
   r.rows.forEach((row, i) => {
-    const tr = el('tr', P && P.del.has(i) ? 'del' : t.pick && t.pick.has(i) ? 'pick' : ''), rn = el('td', 'rn', String(i + 1)); tr.append(rn);
+    const tr = el('tr', P && P.del.has(i) ? 'del' : t.pick && t.pick.has(i) ? 'pick' : ''), rn = el('td', 'rn', String((r.at || 0) + i + 1)); tr.append(rn);
     const up = P && P.upd.get(i);
-    row.forEach((v, j) => {
-      const has = up && Object.prototype.hasOwnProperty.call(up, r.cols[j]), td = cell(tr, has ? up[r.cols[j]] : v, has ? 'chg' : '');
-      if (ed && !P.del.has(i)) td.ondblclick = () => dbCellEdit(t, td, has ? up[r.cols[j]] : v, nv => { const u = P.upd.get(i) || {}; if (nv === v) delete u[r.cols[j]]; else u[r.cols[j]] = nv; if (Object.keys(u).length) P.upd.set(i, u); else P.upd.delete(i); dbGrid(t); });
-    });
-    if (ed) rn.onclick = e => { if (!e.ctrlKey && !e.shiftKey) { const had = t.pick.has(i) && t.pick.size === 1; t.pick.clear(); if (!had) t.pick.add(i); } else if (t.pick.has(i)) t.pick.delete(i); else t.pick.add(i); dbGrid(t); };
+    row.forEach((v, j) => { const has = up && Object.prototype.hasOwnProperty.call(up, r.cols[j]); cell(tr, has ? up[r.cols[j]] : v, has ? 'chg' : '', dbOdd(r, i, j)).dataset.j = j; });
+    tr.dataset.i = i;
+    if (P) rn.onclick = e => { if (!e.ctrlKey && !e.shiftKey) { const had = t.pick.has(i) && t.pick.size === 1; t.pick.clear(); if (!had) t.pick.add(i); } else if (t.pick.has(i)) t.pick.delete(i); else t.pick.add(i); dbGrid(t); };
     body.append(tr);
   });
+  const at = e => { const td = e.target.closest('td[data-j]'), tr = td && td.closest('tr[data-i]'); return tr ? [+tr.dataset.i, +td.dataset.j, td] : null; };
+  body.ondblclick = e => { const x = at(e); if (x && !x[2].classList.contains('ced')) dbOpenCell(t, ed, x[0], x[1], x[2]); };
+  body.oncontextmenu = e => { const x = at(e); if (x && !x[2].classList.contains('ced')) { e.preventDefault(); dbCellMenu(t, ed, x[0], x[1], x[2], e.clientX, e.clientY); } };
   if (P) P.ins.forEach((o, k) => {
     const tr = el('tr', 'ins'), rn = el('td', 'rn', '＋'); rn.title = '누르면 이 새 줄 빼기'; rn.onclick = () => { P.ins.splice(k, 1); dbGrid(t); }; tr.append(rn);
     r.cols.forEach(c => {
@@ -5101,11 +5326,72 @@ function dbGrid(t) {
   });
   tb.append(body); g.append(tb); g.scrollTop = sc; g.scrollLeft = sl;
 }
+const dbPut = (td, v, cls, odd) => { const s = dbTxt(v); td.className = (cls || '') + (v == null ? ' nul' : typeof v === 'number' || odd === 'int' ? ' num' : ''); td.textContent = s.length > 400 ? s.slice(0, 400) + '…' : s; td.title = s.slice(0, 2000); };
+function dbCellDraw(t, i, j) {                               // 칸 하나만 다시 — 넓은 표는 통째로 그리면 고칠 때마다 멈칫한다
+  const td = document.querySelector('#dbGrid tr[data-i="' + i + '"] td[data-j="' + j + '"]'), [v, chg] = dbNow(t, i, j); if (cur !== t || !td) return dbGrid(t);
+  dbPut(td, v, chg ? 'chg' : '', dbOdd(t.res, i, j)); dbEdBar(t, dbEdInfo(t));
+}
+/* ---------- 칸 하나 — 두 번 누르면 고치기, 오른쪽 단추는 크게 보기·거르기·외래 키 ---------- */
+const DB_ODD = { blob: '이진값 — 보기만 합니다', enc: 'CP949 로 든 옛 글 — 보기만 합니다(고치면 한 표에 인코딩이 섞입니다)', num: '무한대 값 — 보기만 합니다' };
+function dbSetCell(t, i, j, nv) {
+  const r = t.res, P = dbPend(t), c = r.cols[j], u = P.upd.get(i) || {};
+  if (nv === r.rows[i][j] && dbOdd(r, i, j) !== 'cut') delete u[c]; else u[c] = nv;
+  if (Object.keys(u).length) P.upd.set(i, u); else P.upd.delete(i); dbCellDraw(t, i, j);
+}
+const dbNow = (t, i, j) => { const u = t.pend && t.pend.upd.get(i), c = t.res.cols[j]; return u && Object.prototype.hasOwnProperty.call(u, c) ? [u[c], true] : [t.res.rows[i][j], false]; };
+function dbOpenCell(t, ed, i, j, td) {
+  const [v, chg] = dbNow(t, i, j), odd = chg ? '' : dbOdd(t.res, i, j), can = ed && ed.table && !(t.pend && t.pend.del.has(i)) && !DB_ODD[odd];
+  if (!can || odd === 'cut' || typeof v === 'string' && (v.length > 200 || /[\r\n]/.test(v))) return dbCellBig(t, ed, i, j, false);   // 한 줄 칸에 넣으면 줄바꿈이 사라진다
+  dbCellEdit(t, td, v, nv => dbSetCell(t, i, j, nv), null, odd, () => dbCellDraw(t, i, j));
+}
+// JSON 글을 펼친다 — 낱말만 옮기고 값은 다시 만들지 않는다(16자리 넘는 번호가 안 바뀌게). JSON 이 아니면 null
+function jsonPretty(s) {
+  s = String(s).trim(); if (!/^[\[{]/.test(s)) return null; try { JSON.parse(s); } catch (e) { return null; }
+  let out = '', d = 0; const tk = s.match(/"(?:\\.|[^"\\])*"|[{}\[\],:]|[^\s{}\[\],:"]+/g), nl = () => '\n' + '  '.repeat(d);
+  tk.forEach((x, i) => {
+    if (x === '{' || x === '[') { if (/[}\]]/.test(tk[i + 1]) && tk[i + 1].length === 1) out += x; else { d++; out += x + nl(); } }
+    else if (x === '}' || x === ']') { if (/^[{\[]$/.test(tk[i - 1])) out += x; else { d--; out += nl() + x; } }
+    else out += x === ',' ? ',' + nl() : x === ':' ? ': ' : x;
+  });
+  return out;
+}
+async function dbCellBig(t, ed, i, j, pretty) {
+  const r = t.res, [v0, chg] = dbNow(t, i, j), odd = chg ? '' : dbOdd(r, i, j), col = r.cols[j]; let v = v0, note = DB_ODD[odd] || '', can = !!(ed && ed.table) && !note && !(t.pend && t.pend.del.has(i));
+  if (odd === 'cut' || odd === 'blob') {
+    try { if (!ed || !ed.table) throw new Error(odd === 'cut' ? '앞 2만 글자만 — 한 표를 그대로 읽은 결과(기본 키 포함)에서는 전체가 보입니다' : note); const x = await post('/api/ide/db', Object.assign(dbBody(t), { full: { table: ed.table, key: dbKey(t, ed, i), col } })); v = x.text; if (x.enc) { can = false; note = DB_ODD.enc; } if (x.blob != null) note = '이진값 ' + x.blob.toLocaleString() + '바이트(16진수' + (x.blob > 65536 ? ', 앞 64KB' : '') + ') — 보기만 합니다'; }
+    catch (e) { can = false; note = e.message; }
+  }
+  if (cur !== t || t.res !== r) return;
+  const box = el('div', 'ccBox'), cb = el('div', 'cb dbcell'), hd = el('div', 'hd'), x = el('button', 'ib', '닫기'), ta = el('textarea'), ft = el('div', 'lbar'), raw = v == null ? '' : String(v), pj = jsonPretty(raw), crlf = /\r\n/.test(raw) && !/[^\r]\n/.test(raw) && !raw.startsWith('\n');
+  hd.append(el('b', '', col), el('span', 'g', (v == null ? 'NULL' : raw.length.toLocaleString() + '글자') + (note ? ' · ' + note : !can ? ' · 보기만' : '')), x); ta.spellcheck = false; ta.readOnly = !can;
+  let shown = pretty && pj != null ? pj : raw; ta.value = shown; const first = () => ta.value; let base = first();
+  ft.append(el('span', 'grow'));
+  if (pj != null) { const b = el('button', 'ib', 'JSON 펼치기 ⇄ 원래대로'); b.onclick = () => { if (ta.value !== base) { const p = jsonPretty(ta.value); if (p == null) { toast('JSON 모양이 아닙니다'); return; } ta.value = p; return; } shown = shown === pj ? raw : pj; ta.value = shown; base = ta.value; }; ft.append(b); }
+  const cp = el('button', 'ib', '복사'); cp.onclick = () => navigator.clipboard.writeText(ta.value).then(() => toast('복사했습니다'), () => toast('복사하지 못했습니다')); ft.append(cp);
+  const close = () => { box.remove(); $('#dbGrid').focus(); };
+  if (can) { const nb = el('button', 'ib', 'NULL 로'), ok = el('button', 'ib ok', '고치기'); ok.title = '칸에 넣기 — 표에는 「적용」을 눌러야 들어갑니다 (Ctrl+Enter)'; nb.onclick = () => { close(); dbSetCell(t, i, j, null); };
+    ok.onclick = () => { const same = ta.value === base; close(); if (!same) dbSetCell(t, i, j, crlf ? ta.value.replace(/\r?\n/g, '\r\n') : ta.value); }; ft.append(nb, ok); }
+  cb.append(hd, ta, ft); box.append(cb); document.body.append(box); x.onclick = close;
+  box.onkeydown = e => { if (e.key === 'Escape') { e.stopPropagation(); if (ta.value === base || confirm('고친 글을 버릴까요?')) close(); } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && can) { e.preventDefault(); cb.querySelector('.ok').click(); } };
+  ta.focus(); ta.setSelectionRange(0, 0);
+}
+const dbLit = (t, v, odd) => v == null ? 'NULL' : typeof v === 'number' || odd === 'int' ? String(v) : "'" + (t.dbk === 'mysql' ? String(v).replace(/\\/g, '\\\\') : String(v)).replace(/'/g, "''") + "'";
+function dbCellMenu(t, ed, i, j, td, x, y) {
+  const r = t.res, [v] = dbNow(t, i, j), odd = dbOdd(r, i, j), c = r.cols[j], src = dbSrcTable(t), tc = src && src.cols.find(z => z.name.toLowerCase() === c.toLowerCase()), fk = tc && tc.fk && v != null && !DB_ODD[odd] ? tc.fk : null;
+  const to = fk && (t.tables || []).find(z => z.name.toLowerCase() === fk[0].toLowerCase()), tk = to && (fk[1] || (to.cols.find(z => z.pk) || {}).name), short = dbTxt(v).slice(0, 24), can = dbCanView(t) && !DB_ODD[odd] && odd !== 'cut';
+  popMenu(x, y, [['칸 크게 보기', () => dbCellBig(t, ed, i, j, true)], ['복사', () => navigator.clipboard.writeText(v == null ? '' : String(v)).then(() => toast('복사했습니다'), () => {})], !!(ed && ed.table) && !DB_ODD[odd] && ['고치기', () => dbOpenCell(t, ed, i, j, td), '두 번 누르기'],
+    (can || !!tk) && null, can && ['「' + short + '」 인 줄만', () => dbView(t, { flt: dbQi(t, c) + (v == null ? ' IS NULL' : ' = ' + dbLit(t, v, odd)), at: 0 })], !!tk && [to.name + ' 에서 ' + tk + ' = ' + short + ' 보기', () => dbGo(t, dbSelect(t, to) + ' WHERE ' + dbQi(t, tk) + ' = ' + dbLit(t, v, odd))]]);
+}
 /* Ⓘ9 표 편집 — 한 표만 읽은 결과(조인·묶기 없음)에 키(기본 키, SQLite 는 rowid 도)가 다 있으면 두 번 눌러 고치기·줄 더하기·지우기 → 「적용」에서 문장을 보여 주고 한 트랜잭션으로 */
+const DB_ONE = /^\s*select\s+([\s\S]+?)\s+from\s+([`"]?)([\w$\u0080-\uffff]+)\2\s*(?:(?:as\s+)?(?!where|order|limit|group|join|left|right|inner|cross|natural|union)\w+\s*)?([\s\S]*)$/i;
+function dbSrcTable(t) {
+  const r = t.res, m = r && r.q && t.dbk !== 'multi' ? DB_ONE.exec(r.q) : null;
+  return m && !/\b(join|union)\b/i.test(m[4]) && !/^\s*,/.test(m[4]) ? (t.tables || []).find(z => z.name.toLowerCase() === m[3].toLowerCase()) : null;
+}
 function dbEdInfo(t) {
   const r = t.res; if (!r || !r.cols || !r.cols.length || !r.q) return null;
   if (t.dbk === 'multi') return { no: '여러 DB 를 묶은 결과는 보기만 합니다' };
-  const m = /^\s*select\s+([\s\S]+?)\s+from\s+([`"]?)([\w$]+)\2\s*(?:(?:as\s+)?(?!where|order|limit|group|join|left|right|inner|cross|natural|union)\w+\s*)?([\s\S]*)$/i.exec(r.q);
+  const m = DB_ONE.exec(r.q);
   if (!m || /\b(join|union|group\s+by|distinct|having)\b/i.test(m[4]) || /^\s*,/.test(m[4]) || /^\s*distinct\b|\b(count|sum|avg|min|max|group_concat)\s*\(/i.test(m[1])) return { no: '한 표를 그대로 읽은 결과에서만 고칠 수 있습니다' };
   const x = (t.tables || []).find(z => z.name.toLowerCase() === m[3].toLowerCase());
   if (!x) return { no: '표 ' + m[3] + ' 를 목록에서 못 찾았습니다' };
@@ -5132,38 +5418,41 @@ function dbEdBar(t, ed) {
   for (const id of ['#dbAddRow', '#dbDelRow', '#dbUndo', '#dbApply']) $(id).hidden = !(ed && ed.table);
   $('#dbApply').textContent = '적용' + (n ? ' (' + n + ')' : ''); $('#dbApply').disabled = !n; $('#dbUndo').disabled = !n; $('#dbDelRow').disabled = !(t.pick && t.pick.size);
 }
-function dbCellEdit(t, td, v, done, unset) {
+function dbCellEdit(t, td, v, done, unset, odd, undo) {
   td.className = 'ced'; td.replaceChildren(); td.title = '';
   const w = el('div'), inp = el('input'), nb = el('button', 'ib', 'NULL'); inp.value = v == null ? '' : String(v); inp.spellcheck = false;
   nb.title = '이 칸을 NULL 로'; w.append(inp, nb);
   if (unset) { const db = el('button', 'ib', '기본값'); db.title = '비워 두기 — DB 기본값'; db.onmousedown = e => { e.preventDefault(); fin = true; unset(); }; w.append(db); }
   td.append(w); inp.focus(); inp.select();
   let fin = false;
-  const ok = nv => { if (fin) return; fin = true; done(typeof v === 'number' && nv !== null && nv.trim() !== '' && isFinite(+nv) ? +nv : nv); };
+  const ok = nv => { if (fin) return; fin = true; done((typeof v === 'number' || odd === 'int') && nv !== null && nv.trim() !== '' && isFinite(+nv) && !(/^\s*-?\d+\s*$/.test(nv) && !Number.isSafeInteger(+nv)) ? +nv : nv === null ? nv : typeof v === 'number' || odd === 'int' ? nv.trim() : nv); };   // 16자리 넘는 번호는 글로 들고 간다(수로 바꾸면 끝자리가 바뀐다)
   nb.onmousedown = e => { e.preventDefault(); ok(null); };
-  inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); ok(inp.value); } else if (e.key === 'Escape') { e.preventDefault(); fin = true; dbGrid(t); } e.stopPropagation(); };
+  inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); ok(inp.value); } else if (e.key === 'Escape') { e.preventDefault(); fin = true; undo ? undo() : dbGrid(t); $('#dbGrid').focus(); } e.stopPropagation(); };
   inp.onblur = () => setTimeout(() => { if (!fin) ok(inp.value); }, 0);
 }
+const dbWire = (v, num) => num && typeof v === 'string' && /^-?\d+$/.test(v) && !Number.isSafeInteger(+v) ? { $int: v } : v;
+function dbKey(t, ed, i) {
+  const r = t.res;
+  return Object.fromEntries(ed.keys.map(k => { const j = r.cols.indexOf(k), o = dbOdd(r, i, j); if (o && o !== 'int') throw new Error((i + 1) + '번째 줄은 키(' + k + ')가 이진값·긴 글이라 가리킬 수 없습니다'); return [k, dbWire(r.rows[i][j], o === 'int')]; }));
+}
 function dbChanges(t, ed) {
-  const r = t.res, P = t.pend, out = [], ki = ed.keys.map(k => r.cols.indexOf(k));
-  const key = i => Object.fromEntries(ed.keys.map((k, n) => [k, r.rows[i][ki[n]]]));
-  for (const i of P.del) out.push({ op: 'delete', key: key(i) });
-  for (const [i, u] of P.upd) if (!P.del.has(i)) out.push({ op: 'update', key: key(i), set: u });
-  for (const o of P.ins) out.push({ op: 'insert', set: o });
+  const r = t.res, P = t.pend, out = [], num = (i, c) => { const j = r.cols.indexOf(c); return typeof r.rows[i][j] === 'number' || dbOdd(r, i, j) === 'int'; };
+  const numCol = c => { const x = (dbSrcTable(t) || { cols: [] }).cols.find(z => z.name === c); return !!x && /int/i.test(x.type); };
+  for (const i of P.del) out.push({ op: 'delete', key: dbKey(t, ed, i) });
+  for (const [i, u] of P.upd) if (!P.del.has(i)) out.push({ op: 'update', key: dbKey(t, ed, i), set: Object.fromEntries(Object.entries(u).map(([c, v]) => [c, dbWire(v, num(i, c))])) });
+  for (const o of P.ins) out.push({ op: 'insert', set: Object.fromEntries(Object.entries(o).map(([c, v]) => [c, dbWire(v, numCol(c))])) });
   return out;
 }
 async function dbApply(t) {
   const ed = dbEdInfo(t); if (!ed || !ed.table || !dbPendN(t)) return;
-  const body = Object.assign(dbBody(t), { table: ed.table, edit: dbChanges(t, ed) });
   try {
+    const body = Object.assign(dbBody(t), { table: ed.table, edit: dbChanges(t, ed) });
     const pv = await post('/api/ide/db', body);
     if (!confirm('이 ' + pv.sql.length + '문장을 한 트랜잭션으로 실행합니다 — 하나라도 어긋나면 모두 되돌립니다.\n\n' + pv.sql.slice(0, 30).join(';\n').slice(0, 3000) + (pv.sql.length > 30 ? '\n… 외 ' + (pv.sql.length - 30) + '문장' : ''))) return;
     $('#dbStat').textContent = '적용하는 중…';
     const res = await post('/api/ide/db', Object.assign(body, { run: true }));
     toast(res.count + '문장 적용했습니다'); t.pend = null; t.pick = new Set();
-    const q = t.res.q;
-    try { t.res = await post('/api/ide/db', Object.assign(dbBody(t), { sql: q })); t.res.q = q; t.err = ''; } catch (e) { t.res = null; t.err = e.message; }
-    if (cur === t) dbGrid(t);
+    await dbRun(t, Object.assign({ at: t.res.at || 0 }, t.res.view));                 // 보던 쪽·차례·거르기 그대로 다시 읽는다
   } catch (e) { $('#dbStat').textContent = '적용 안 됨'; alert(e.message); }
 }
 $('#dbAddRow').onclick = () => { if (cur && cur.kind === 'db') { dbPend(cur).ins.push({}); dbGrid(cur); const g = $('#dbGrid'); g.scrollTop = g.scrollHeight; } };
@@ -5172,16 +5461,73 @@ $('#dbUndo').onclick = () => { if (cur && cur.kind === 'db') { cur.pend = null; 
 $('#dbApply').onclick = () => { if (cur && cur.kind === 'db') dbApply(cur); };
 $('#dbGrid').tabIndex = -1;
 $('#dbGrid').onkeydown = e => { if (e.key === 'Delete' && e.target === $('#dbGrid')) { e.preventDefault(); $('#dbDelRow').click(); } };
-function dbCsv(t) {
-  const r = t && t.res; if (!r || !r.cols.length) { toast('복사할 결과가 없습니다'); return; }
-  const q = v => v == null ? '' : /[",\n\r]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v);
-  navigator.clipboard.writeText([r.cols.map(q).join(',')].concat(r.rows.map(x => x.map(q).join(','))).join('\r\n')).then(() => toast('CSV 로 복사했습니다 — 엑셀에 붙여 넣기'), () => toast('복사하지 못했습니다'));
+function dbCsv(t) {                                          // 탭으로 나눠 복사 — 쉼표로 나누면 엑셀이 한 칸에 다 넣는다
+  const r = t && t.res; if (!r || !r.cols || !r.cols.length) { toast('복사할 결과가 없습니다'); return; }
+  const q = v => v == null ? '' : /["\t\n\r]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v);
+  navigator.clipboard.writeText([r.cols.map(q).join('\t')].concat(r.rows.map(x => x.map(q).join('\t'))).join('\r\n')).then(() => toast(r.rows.length.toLocaleString() + '줄 복사했습니다 — 엑셀에 붙여 넣기' + (r.more || r.at ? ' · 보이는 쪽만(전체는 「저장」)' : '')), () => toast('복사하지 못했습니다'));
+}
+async function dbSave(t, fmt) {
+  const r = t.res, id = t.running = 'sv' + (++dbSeq), x = dbSrcTable(t); dbBusy(t); $('#dbStat').textContent = '저장할 결과를 읽는 중…';
+  try {
+    const v = await post('/api/ide/db', Object.assign(dbBody(t), { sql: r.q, view: r.view, save: fmt, table: x ? x.name : '', run: id })), a = el('a'), d = new Date(), p = n => String(n).padStart(2, '0');
+    a.href = URL.createObjectURL(new Blob([(fmt === 'csv' ? '\ufeff' : '') + v.text], { type: { csv: 'text/csv', json: 'application/json', sql: 'text/plain' }[fmt] + ';charset=utf-8' }));
+    a.download = (x ? x.name : t.tab || 'result').replace(/[\\/:*?"<>|]/g, '_') + '-' + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes()) + '.' + fmt; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    toast(v.n.toLocaleString() + '줄 저장했습니다' + (v.more ? ' — 50만 줄까지만. 나머지는 거르기로 나눠 저장하세요' : ''));
+  } catch (e) { toast(e.message); }
+  if (t.running === id) { t.running = ''; if (cur === t) { dbBusy(t); dbGrid(t); } }
+}
+/* 12-30 SQL 자동 완성 — 표, 별명 뒤 열, 쓰인 표의 열, 예약어. Enter·Tab 넣기, Esc 닫기, Ctrl+Space 띄우기 */
+const DB_KW = 'SELECT FROM WHERE JOIN LEFT INNER ON GROUP ORDER BY HAVING LIMIT OFFSET DISTINCT COUNT SUM AVG MIN MAX AND OR NOT NULL IS IN LIKE BETWEEN EXISTS CASE WHEN THEN ELSE END AS ASC DESC UNION ALL INSERT INTO VALUES UPDATE SET DELETE CREATE TABLE INDEX DROP ALTER WITH COALESCE CAST SUBSTR CONCAT LENGTH ROUND'.split(' ');
+let dbCp = null;
+function dbComplete(t, force) {
+  const ta = $('#dbSql'), box = $('#dbComp'), off = () => { dbCp = null; box.hidden = true; }, at = ta.selectionStart; if (at !== ta.selectionEnd || !t.tables) return off();
+  const head = ta.value.slice(0, at), open = head.replace(/'(?:[^']|'')*'|\/\*[\s\S]*?\*\/|--[^\n]*\n/g, ' '); if (/'|\/\*|--/.test(open)) return off();       // 글·주석 안
+  const m = /(?:([\w$\u0080-\uffff]+)[`"]?\s*\.\s*)?[`"]?([\w$\u0080-\uffff]*)$/.exec(head), own = m[1], w = m[2], lw = w.toLowerCase(); if (!own && !w && !force || /^\d/.test(w)) return off();
+  const a = head.lastIndexOf(';') + 1, z = ta.value.indexOf(';', at), st = dbBare(ta.value.slice(a, z < 0 ? undefined : z).replace(/[`"]/g, ''), t.dbk === 'mysql'), short = n => t.dbk === 'multi' ? n.slice(n.indexOf('.') + 1) : n;
+  const used = [], esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  for (const x of t.tables) { const g = new RegExp('(?:^|[\\s,.(])' + esc(short(x.name)) + '(?:\\s+(?:as\\s+)?(?!(?:on|where|join|left|right|inner|outer|cross|natural|order|group|having|limit|set|union|using|values|as)\\b)([\\w$]+))?(?=[\\s,);]|$)', 'gi'); let k; while ((k = g.exec(st))) used.push([x, (k[1] || '').toLowerCase()]); }
+  let xs = []; const col = x => x.cols.map(c => [c.name, (c.pk ? '🔑 ' : '') + c.type + (used.length > 1 ? ' · ' + x.name : '')]);
+  if (own) { const o = own.toLowerCase(), hit = used.filter(([x, al]) => al === o || short(x.name).toLowerCase() === o); xs = hit.length ? col(hit[0][0]) : t.dbk === 'multi' ? t.tables.filter(x => x.name.toLowerCase().startsWith(o + '.')).map(x => [short(x.name), '표']) : []; }
+  else {
+    const prev = /([\w]+)\s*$/.exec(head.slice(0, at - w.length)), tb = (t.dbk === 'multi' ? t.srcs.map(x => [x.name, 'DB']) : t.tables.map(x => [x.name, x.type === 'view' ? '뷰' : '표'])), kw = w.length > 1 || force ? DB_KW.map(k => [k, '']) : [];
+    xs = prev && /^(from|join|into|update|table)$/i.test(prev[1]) ? tb : used.flatMap(([x]) => col(x)).concat(tb, kw);
+  }
+  const seen = new Set(); xs = xs.filter(([n]) => { const l = n.toLowerCase(); if (!l.includes(lw) || seen.has(l)) return false; seen.add(l); return true; });
+  xs.sort((p, q) => !p[0].toLowerCase().startsWith(lw) - !q[0].toLowerCase().startsWith(lw)); xs = xs.slice(0, 12);
+  if (!xs.length || xs[0][0].toLowerCase() === lw) return off();
+  dbCp = { t, xs, i: 0, at, from: at - w.length };
+  const cs = getComputedStyle(ta), cx = (dbComplete.cx = dbComplete.cx || document.createElement('canvas').getContext('2d')); cx.font = cs.fontSize + ' ' + cs.fontFamily;
+  const ls = head.slice(0, at - w.length).split('\n'), lh = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.25, b = ta.getBoundingClientRect();
+  box.style.left = Math.min(innerWidth - 270, b.left + 10 + Math.min(cx.measureText(ls[ls.length - 1]).width, b.width - 40) - ta.scrollLeft) + 'px'; box.style.top = Math.min(b.bottom, b.top + 8 + ls.length * lh - ta.scrollTop + 4) + 'px';
+  dbCompDraw();
+}
+function dbCompDraw() {
+  const box = $('#dbComp'); box.replaceChildren(); box.hidden = !dbCp; if (!dbCp) return;
+  dbCp.xs.forEach(([n, s], i) => { const d = el('div', i === dbCp.i ? 'on' : ''); d.setAttribute('role', 'option'); d.append(el('b', '', n), el('small', '', s)); d.onmousedown = e => { e.preventDefault(); dbCp.i = i; dbCompPut(); }; box.append(d); });
+}
+function dbCompPut() {
+  const c = dbCp; dbCp = null; $('#dbComp').hidden = true; if (!c) return; const n = c.xs[c.i][0], ta = $('#dbSql');
+  ta.focus(); ta.setSelectionRange(c.from, c.at); dbCompPut.on = true; document.execCommand('insertText', false, /^[A-Za-z_\u0080-\uffff][\w\u0080-\uffff]*$/.test(n) ? n : c.t.dbk === 'multi' ? mdbQ(n) : dbQi(c.t, n)); dbCompPut.on = false;
 }
 $('#dbRun').onclick = () => { if (cur && cur.kind === 'db') dbRun(cur); };
 $('#dbCsv').onclick = () => { if (cur && cur.kind === 'db') dbCsv(cur); };
 $('#dbReload').onclick = () => { if (cur && cur.kind === 'db') dbLoadTables(cur); };
-$('#dbSql').onkeydown = e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); if (cur && cur.kind === 'db') dbRun(cur); } else if (e.key === 'Tab') { e.preventDefault(); document.execCommand('insertText', false, '  '); } };
-$('#dbSql').oninput = () => { if (cur && cur.kind === 'db') cur.sql = $('#dbSql').value; };
+$('#dbSql').onblur = () => { dbCp = null; $('#dbComp').hidden = true; };
+$('#dbStop').onclick = () => dbStop(cur); $('#dbHist').onclick = () => quickOpen('dbhist');
+$('#dbSave').onclick = () => { const t = cur, b = $('#dbSave').getBoundingClientRect(); if (!t || t.kind !== 'db') return; if (!dbCanView(t)) { toast(t.dbk === 'multi' ? '여러 DB 결과는 「복사」로 가져가세요' : '저장할 결과가 없습니다 — SELECT 를 먼저 돌리세요'); return; } popMenu(b.left, b.bottom + 2, [['CSV 파일 — 엑셀에서 열기', () => dbSave(t, 'csv')], ['JSON 파일', () => dbSave(t, 'json')], ['INSERT 문(.sql)', () => dbSave(t, 'sql')]]); };
+$('#dbPrev').onclick = () => dbView(cur, { at: Math.max(0, (cur.res.at || 0) - 1000) }); $('#dbNext').onclick = () => dbView(cur, { at: (cur.res.at || 0) + 1000 }).then(() => { $('#dbGrid').scrollTop = 0; });
+$('#dbFlt').onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); dbView(cur, { flt: $('#dbFlt').value.trim(), at: 0 }); } };
+$('#dbView').addEventListener('keydown', e => { if (e.key === 'Escape' && cur && cur.running) { e.preventDefault(); dbStop(cur); } });
+$('#dbSql').onkeydown = e => {
+  if (dbCp && !e.isComposing && !e.ctrlKey && !e.metaKey) {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); dbCp.i = (dbCp.i + (e.key === 'ArrowDown' ? 1 : -1) + dbCp.xs.length) % dbCp.xs.length; dbCompDraw(); return; }
+    if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); dbCompPut(); return; }
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); dbCp = null; $('#dbComp').hidden = true; return; }
+    if (/^(ArrowLeft|ArrowRight|Home|End)$/.test(e.key)) { dbCp = null; $('#dbComp').hidden = true; }
+  }
+  if (e.code === 'Space' && e.ctrlKey) { e.preventDefault(); if (cur && cur.kind === 'db') dbComplete(cur, true); return; }
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); if (cur && cur.kind === 'db') dbRun(cur); } else if (e.key === 'Tab') { e.preventDefault(); document.execCommand('insertText', false, '  '); } };
+$('#dbSql').oninput = () => { if (cur && cur.kind === 'db') { cur.sql = $('#dbSql').value; if (!dbCompPut.on) dbComplete(cur); } };
 $('#dbWrite').onchange = () => { if (cur && cur.kind === 'db') { cur.write = $('#dbWrite').checked; if (cur.write) toast('쓰기 허용 — SELECT 가 아닌 문장은 실행 전에 한 번 더 묻습니다'); } };
 const dbAddr = c => c.user + '@' + c.host + ':' + (c.port || 3306) + '/' + (c.db || '');
 async function dbAsk(c, not) {                                              // 주소 → 이름(비워도 됨). 모양이 틀리면 친 글 그대로 다시 묻는다
@@ -5655,7 +6001,7 @@ async function loadStatus() {
 }
 /* 빨리 열기 상자 하나로 — file(Ctrl+P, 비우면 최근) · recent(Ctrl+E) · cmd(Ctrl+Shift+P, 「>」) · bm(Shift+F11) · 「:줄」 */
 let qoItems = [], qoSel = 0, qoSeq = 0, qoT = 0, qoMode = 'file';
-const QO_HINT = { all: '모두 찾기 — 파일 · 심볼(클래스·함수) · 명령 · 설정 (Shift 두 번)', sym: '심볼 — 클래스·함수·메서드 이름 (작업 폴더 전체)', file: '파일 이름 — 비워 두면 최근 파일 · > 명령 · # 심볼 · :줄 번호', recent: '최근 파일 — 이름으로 거르기', cmd: '명령 — 이름으로 찾기 (작업대 · 편집기)', bm: '북마크 — 거르기', branch: '브랜치 — 고르면 바꿉니다(확인 창)', stash: 'stash — Enter 꺼내기 · F2 이름 · Delete 지우기', hist: '로컬 기록 — 저장 때 덮어쓰기 전 원본', run: '실행 — F2 고치기 · Delete 지우기 · Alt+↑↓ 차례', mysql: 'MySQL 연결 — F2 고치기 · Delete 지우기 · Alt+↑↓ 차례', logs: '로그 — F2 고치기 · Delete 빼기 · Alt+↑↓ 차례', tlbase: '배포 앞뒤 — 기준 시각 고르기', hhist: '보낸 요청 — Enter 보기 · Delete 지우기', ask: '이름' };
+const QO_HINT = { all: '모두 찾기 — 파일 · 심볼(클래스·함수) · 명령 · 설정 (Shift 두 번)', sym: '심볼 — 클래스·함수·메서드 이름 (작업 폴더 전체)', file: '파일 이름 — 비워 두면 최근 파일 · > 명령 · # 심볼 · :줄 번호', recent: '최근 파일 — 이름으로 거르기', cmd: '명령 — 이름으로 찾기 (작업대 · 편집기)', bm: '북마크 — 거르기', branch: '브랜치 — 고르면 바꿉니다(확인 창)', stash: 'stash — Enter 꺼내기 · F2 이름 · Delete 지우기', hist: '로컬 기록 — 저장 때 덮어쓰기 전 원본', run: '실행 — F2 고치기 · Delete 지우기 · Alt+↑↓ 차례', mysql: 'MySQL 연결 — F2 고치기 · Delete 지우기 · Alt+↑↓ 차례', logs: '로그 — F2 고치기 · Delete 빼기 · Alt+↑↓ 차례', tlbase: '배포 앞뒤 — 기준 시각 고르기', dbhist: '돌린 SQL — 고르면 SQL 칸에 넣습니다', hhist: '보낸 요청 — Enter 보기 · Delete 지우기', ask: '이름' };
 let qoAsk = null;                                                             // Ⓘ8 이름 묻기 {hint, cb}
 function askName(hint, def, cb) {
   qoAsk = { hint, cb }; quickOpen('ask');
@@ -5868,8 +6214,8 @@ async function qoFind() {
     qoDraw(); return;
   }
   if (mode === 'cmd') { qoItems = cmdItems().filter(c => qoHit(q, c.label, c.sub, c.tip || '')).slice(0, 80); qoSel = 0; qoDraw(); if (!qoItems.length) $('#qoList').append(el('div', 'more', '없습니다')); return; }
-  if (mode === 'branch' || mode === 'stash' || mode === 'hist' || mode === 'run' || mode === 'mysql' || mode === 'logs' || mode === 'tlbase' || mode === 'hhist') {
-    const xs = mode === 'hhist' ? httpHistItems(q) : mode === 'tlbase' ? await tlBaseItems(q) : mode === 'logs' ? await logItems(q) : mode === 'mysql' ? mysqlItems(q) : mode === 'hist' ? await histItems(q) : mode === 'run' ? await runItems(q) : await refItems(mode, q);
+  if (mode === 'branch' || mode === 'stash' || mode === 'hist' || mode === 'run' || mode === 'mysql' || mode === 'logs' || mode === 'tlbase' || mode === 'hhist' || mode === 'dbhist') {
+    const xs = mode === 'dbhist' ? dbHistItems(q) : mode === 'hhist' ? httpHistItems(q) : mode === 'tlbase' ? await tlBaseItems(q) : mode === 'logs' ? await logItems(q) : mode === 'mysql' ? mysqlItems(q) : mode === 'hist' ? await histItems(q) : mode === 'run' ? await runItems(q) : await refItems(mode, q);
     if (seq !== qoSeq) return;
     qoItems = xs.slice(0, 200); qoSel = 0; qoDraw(); if (!qoItems.length) $('#qoList').append(el('div', 'more', '없습니다'));
     return;
