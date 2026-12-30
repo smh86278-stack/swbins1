@@ -703,6 +703,13 @@
     document.addEventListener('keydown', onKey, true);
     function names(on) { root.classList.toggle('names', on); try { localStorage.setItem('dnc-office-names', on ? '1' : ''); } catch (e) {} if (off) sync(); }
     try { root.classList.toggle('names', !!localStorage.getItem('dnc-office-names')); } catch (e) {}
+    function busyAt(p, f, at, but) {                          // 12-31 그 자리에 있거나 그리로 가는 사람 — 쉬는 자리와 사물 쓰는 자리가 서로를 몰라 한 러닝머신에 둘이 서던 것
+      return [...team, ...crowdLive].some(q => {
+        if (q === p || q === but || !q.el) return false;
+        const e = q.path[q.path.length - 1], up = q.path.find(s => s.floor != null), to = e && (e.route || e.slide || [e.gx, e.gy]) || [q.gx, q.gy];
+        return (up ? up.floor : q.floor) === f && Math.hypot(to[0] - at[0], to[1] - at[1]) < 50;
+      });
+    }
     function restSpot(p, alone) {                        // 쉬러 갈 층·자리 — 한 자리에 둘이 겹치지 않게 · alone: 같이 갈 사람 없이(회의실 빼고)
       const n = floors.length, fs = floors.map((f, i) => i).filter(i => floors[i].room !== 'work' || n === 1);
       const taken = new Set([...team, ...crowdLive].filter(q => q !== p && q.spot).map(q => q.spot));
@@ -713,8 +720,8 @@
         const list = nav.spots || (nav.art ? [nav.door] : SPOTS[room]) || [[4, 3]];
         const last = tries >= 8;                                 // 여러 번 안 맞으면 규칙 없이(멈춰 서 있지 않게)
         const ok = q => last || (roomOk(q[4] || room) && !(alone && GROUP[q[4] || room]));
-        const open = list.filter(q => !taken.has(q) && ok(q)), any = list.filter(ok);
-        if (!open.length && !any.length) continue;
+        const open = list.filter(q => !(nav.art ? busyAt(p, fi, q) : taken.has(q)) && ok(q)), any = list.filter(ok);
+        if (!open.length && (!last || !any.length)) continue;     // 12-31 다 찼으면 먼저 다른 방을 찾아본다
         const sp = pick(open.length ? open : any);
         return { fi, room: sp[4] || room, nav, sp, list, taken };  // 12-05 넓은 층 자리는 [x, y, 자세, zy, 구역] — 구역(탕비실·회의실…)이 방 노릇
       }
@@ -723,7 +730,7 @@
       let r = restSpot(p);
       let mate = null, msp = null;
       if (GROUP[r.room]) {                                    // 12-10 혼자 회의하던 것(사용자) — 쉬는 사람 하나를 같은 방 옆자리로 데려간다
-        msp = r.list.find(q => q !== r.sp && !r.taken.has(q) && (q[4] || floors[r.fi].room) === r.room);
+        msp = r.list.find(q => q !== r.sp && !(r.nav.art ? busyAt(p, r.fi, q) : r.taken.has(q)) && (q[4] || floors[r.fi].room) === r.room);
         mate = msp && team.filter(q => q !== p && q.el && !q.key && !q.event && !q.use && q.pose !== 'lie' && !(GROUP[q.room] && !moving(q) && q.spot))[0];
         const there = team.some(q => q !== p && q.floor === r.fi && q.room === r.room && q.spot);
         if (!mate && !there) r = restSpot(p, true);            // 같이 갈 사람도, 거기 있는 사람도 없으면 다른 데로
@@ -862,7 +869,7 @@
     }
     function useProp(p) {                                  // 12-08 이 층에서 쓸 수 있는 사물(비어 있는 것) 하나로 걸어가 쓴다
       const fl = floors[p.floor]; if (!fl || !fl.props || p.pose === 'lie') return false;
-      const free = fl.props.filter(q => !q.busy); if (!free.length) return false;
+      const free = fl.props.filter(q => !q.busy && !(fl.nav.art && busyAt(p, p.floor, q.at))); if (!free.length) return false;
       const q = pick(free);
       go(p, p.floor, q.at[0] + (fl.nav.v3 ? 0 : rnd(-4, 4)), q.at[1]); q.busy = p; p.use = { q, on: false }; p.until = nowT + 30;
       return true;
@@ -896,7 +903,9 @@
       if (d < near) { together(p, q); return true; }
       if (p.pose) return false;
       const off = nav.art ? 45 : 0.7, side = Math.random() < 0.5 ? -1 : 1;   // 멀면 한 명이 걸어가서 말을 건다
-      go(p, p.floor, q.gx + side * off, q.gy + (nav.art ? 6 : side * off)); p.meet = q; p.until = nowT + 30; q.until = Math.max(q.until, nowT + 12);
+      const by = s => { const x = q.gx + s * off, y = q.gy + (nav.art ? 6 : s * off); return nav.snap ? nav.snap(x, y) : [x, y]; };
+      const to = [by(side), by(-side)].find(a => !nav.art || (Math.hypot(a[0] - q.gx, a[1] - q.gy) >= 35 && !busyAt(p, p.floor, a, q))); if (!to) return false;   // 12-31 옆이 비어 있을 때만
+      go(p, p.floor, to[0], to[1]); p.meet = q; p.until = nowT + 30; q.until = Math.max(q.until, nowT + 12);
       return true;
     }
     function doing(p) {

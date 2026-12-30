@@ -132,7 +132,7 @@ aside{display:flex;flex-direction:column;min-height:0;border-right:1px solid var
 .of-tabs{display:flex;gap:4px;flex-wrap:wrap;padding:6px 10px;border-bottom:1px solid var(--line)}
 .of-tab{display:inline-flex;align-items:center;gap:2px;border:1px solid var(--line);background:var(--solid);color:var(--text);padding:3px 9px;font-size:13px}
 .of-tab.on{border-color:var(--rule);background:var(--spine);color:var(--onspine)}
-.of-tab .who{display:inline-flex;margin-left:4px}.of-tab .who img{width:20px;height:20px;object-fit:contain;margin-left:-4px}
+.of-tab{max-width:100%;box-sizing:border-box}.of-tab>:not(.who){flex:none;white-space:nowrap}.of-tab .who{display:inline-flex;flex-wrap:wrap;min-width:0;margin-left:4px}.of-tab .who img{width:20px;height:20px;object-fit:contain;margin-left:-4px}
 .of-tab.lock{color:var(--muted);border-style:dashed;background:none}
 .of-wrap{display:flex}
 .of-bldg{flex:1;display:flex;align-items:center;justify-content:center;min-height:100%}
