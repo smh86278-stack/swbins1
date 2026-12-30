@@ -166,5 +166,64 @@ class TodosTest(unittest.TestCase):
         self.assertTrue(todos.jira_jql('P"X').startswith('project = "PX" AND'))
 
 
+    def test_parse_due_more(self):                                              # 12-30 날짜 말 넓히기 — 2026-12-30(수) 10:00
+        now = time.mktime((2026, 12, 30, 10, 0, 0, 0, 0, -1))
+        p = lambda s: (lambda t, d, a: (t, d and time.strftime("%Y-%m-%d %H:%M", time.localtime(d)), a))(*todos.parse_due(s, now))
+        for s, title, when in [("세금 25일까지", "세금", "2027-01-25 23:59"), ("월세 다음 달 3일", "월세", "2027-01-03 23:59"), ("산책 이번 주말", "산책", "2027-01-02 23:59"), ("산책 다음 주 주말", "산책", "2027-01-09 23:59"),
+                               ("정산 말일", "정산", "2026-12-31 23:59"), ("정산 다음 달 말일까지", "정산", "2027-01-31 23:59"), ("회의 다음 주", "회의", "2027-01-04 23:59"), ("보고 2027-01-05", "보고", "2027-01-05 23:59"),
+                               ("회의 내일 오후", "회의", "2026-12-31 14:00"), ("약속 내일 저녁", "약속", "2026-12-31 18:00"), ("점검 20일 오전 10시", "점검", "2027-01-20 10:00"), ("전화 내일 3시 30분", "전화", "2026-12-31 15:30"),
+                               ("답장 3일 뒤", "답장", "2027-01-02 23:59")]:
+            self.assertEqual(p(s)[:2], (title, when), s)
+        for s in ["3일 휴가 신청", "월말 정산 자료", "주말 근무표 만들기", "평일 배송 정책 확인", "3일차 교육", "15일치 자료 모으기", "버전 12.30 확인", "점심 메뉴 정하기", "지난 주 회의록", "32일까지 하기"]:
+            self.assertEqual(p(s), (s, None, False), s)
+        self.assertEqual(p("점심 약속 내일")[:2], ("점심 약속", "2026-12-31 23:59"))
+
+    def test_repeat(self):
+        P = todos.parse_repeat
+        self.assertEqual(P("매주 월요일 9시 주간 보고"), ("9시 주간 보고", {"kind": "week", "wd": [0]}))
+        for s in ("매주 월·수·금 운동", "매주 월수금 운동", "매주 월요일, 수요일, 금요일 운동", "매주 월·수·금마다 운동"):
+            self.assertEqual(P(s), ("운동", {"kind": "week", "wd": [0, 2, 4]}), s)
+        self.assertEqual(P("평일마다 메일 보기")[1], {"kind": "weekday"}); self.assertEqual(P("매달 말일 정산"), ("정산", {"kind": "month", "day": 0}))
+        for s in ("평일 배송 정책 확인", "매주 일일 보고", "매주 회의", "매달 32일 정산", "매달 정산"):
+            self.assertEqual(P(s), (s, None), s)
+        import datetime as dt
+        self.assertEqual(todos.next_day({"kind": "month", "day": 31}, dt.date(2027, 1, 31)), dt.date(2027, 2, 28))       # 없는 날은 말일
+        self.assertEqual(todos.next_day({"kind": "month", "day": 31}, dt.date(2027, 2, 28)), dt.date(2027, 3, 31))
+        self.assertEqual(todos.next_day({"kind": "month", "day": 5}, dt.date(2026, 12, 5)), dt.date(2027, 1, 5))
+        self.assertEqual(todos.next_day({"kind": "weekday"}, dt.date(2027, 1, 1)), dt.date(2027, 1, 4))                  # 금 → 월
+        now = time.mktime((2026, 12, 30, 10, 0, 0, 0, 0, -1)); day = lambda x: time.strftime("%m-%d %H:%M", time.localtime(x["due"]))
+        x = self.T.edit({"op": "add", "title": "매주 수요일 9시 주간 보고", "note": "- [x] 자료\n- [ ] 보내기"}, now=now)["items"][0]
+        self.assertEqual((x["title"], day(x), x["rtext"]), ("주간 보고", "01-06 09:00", "매주 수"))                         # 오늘 9시는 지났다
+        self.T.edit({"op": "update", "id": x["id"], "note": "- [x] 자료\n- [ ] 보내기"}, now=now)
+        s = self.T.edit({"op": "done", "id": x["id"], "on": True}, now=now + 6 * 86400); new = [y for y in s["items"] if not y["done"]]
+        self.assertEqual([day(y) for y in new], ["01-13 09:00"]); self.assertEqual(new[0]["note"], "- [ ] 자료\n- [ ] 보내기")
+        s = self.T.edit({"op": "done", "id": x["id"], "on": True}, now=now + 6 * 86400); self.assertEqual(len(s["items"]), 2)  # 두 번 눌러도 하나만
+        s = self.T.edit({"op": "done", "id": x["id"], "on": False}, now=now + 6 * 86400)
+        self.assertEqual([(y["id"], y["rtext"]) for y in s["items"]], [(x["id"], "매주 수")])                             # 물리면 새것은 없어지고 되풀이는 돌아온다
+        s = self.T.edit({"op": "done", "id": x["id"], "on": True}, now=now + 30 * 86400)                                  # 몇 주 밀렸으면 다음 것 하나만
+        self.assertEqual([day(y) for y in s["items"] if not y["done"]], ["02-03 09:00"])
+        i = next(y["id"] for y in s["items"] if not y["done"])
+        self.assertNotIn("rtext", next(y for y in self.T.edit({"op": "repeat", "id": i, "text": ""})["items"] if y["id"] == i))
+        self.assertEqual(next(y for y in self.T.edit({"op": "repeat", "id": i, "text": "평일"})["items"] if y["id"] == i)["rtext"], "평일")
+        with self.assertRaises(ValueError):
+            self.T.edit({"op": "repeat", "id": i, "text": "가끔"})
+
+    def test_sub_and_move(self):
+        for q in "다나가":
+            self.T.edit({"op": "add", "title": q})
+        ids = {x["title"]: x["id"] for x in self.T.view()["items"]}; order = lambda s: "".join(x["title"] for x in s["items"])
+        self.assertEqual(order(self.T.edit({"op": "move", "id": ids["다"], "before": ids["가"]})), "다가나")
+        self.assertEqual(order(self.T.edit({"op": "move", "id": ids["다"], "after": ids["나"]})), "가나다")
+        with self.assertRaises(ValueError):
+            self.T.edit({"op": "move", "id": ids["다"], "before": "없음"})
+        self.T.edit({"op": "update", "id": ids["가"], "note": "앞\n- [ ] 시험\n1. [x] 백업"})
+        n = lambda s: next(x["note"] for x in s["items"] if x["id"] == ids["가"])
+        self.assertEqual(n(self.T.edit({"op": "sub", "id": ids["가"], "line": 1, "text": "시험", "on": True})), "앞\n- [x] 시험\n1. [x] 백업")
+        self.assertEqual(n(self.T.edit({"op": "sub", "id": ids["가"], "line": 2, "text": "백업", "on": False})), "앞\n- [x] 시험\n1. [ ] 백업")
+        for bad in ({"line": 0, "text": "앞"}, {"line": 1, "text": "다른 글"}, {"line": 99, "text": "시험"}):
+            with self.assertRaises(ValueError):
+                self.T.edit(dict({"op": "sub", "id": ids["가"], "on": True}, **bad))
+
+
 if __name__ == "__main__":
     unittest.main()

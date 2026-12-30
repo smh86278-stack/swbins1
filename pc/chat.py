@@ -3100,11 +3100,17 @@ SESS = sessfind.Index(CLAUDE_PROJECTS, os.path.join(LOCALDATA, "sessfind.json.gz
 ACT = activity.Activity(os.path.join(LOCALDATA, "activity"), os.path.join(LOCALDATA, "activity.json"), _todo_running)
 
 
+_WORK = [0.0, []]                                                      # 세션 파일 50개·프로세스를 보는 일이라 3초는 다시 쓴다(할 일 하나 누를 때마다 기다리지 않게)
+
+
 def todos_state():
     """칸반 「할 일」 열 + 「작업 중」 에 함께 보일 이 PC 의 Claude Code 세션(메신저 밖)."""
     st = TODOS.view()
     try:
-        st["work"] = office_work()
+        if not 0 <= time.time() - _WORK[0] < 3:
+            _WORK[1] = office_work()
+            _WORK[0] = time.time()
+        st["work"] = _WORK[1]
     except Exception:
         st["work"] = []
     return st

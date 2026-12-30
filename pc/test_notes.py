@@ -17,10 +17,11 @@ class NotesTest(unittest.TestCase):
         shutil.rmtree(self.d, ignore_errors=True)
 
     def test_bad_names(self):
-        for bad in ["", "  ", "../x", "a/b", "a\\b", "c:x", ".hidden", "CON", "nul", "x" * 81, "a?b"]:
+        for bad in ["", "  ", "../x", "a//b", "a/../b", "/a", "a/.b", "a/b/c/d/e/f/g", "a/CON", "a\\b", "c:x", ".hidden", "CON", "nul", "x" * 81, "a?b"]:
             with self.assertRaises(ValueError, msg=bad):
                 notes.safe_name(bad)
         self.assertEqual(notes.safe_name("  회의  메모.md "), "회의 메모")
+        self.assertEqual(notes.safe_name(" 업무 / 회의.md"), "업무/회의")
 
     def test_save_read_list(self):
         self.assertFalse(self.n.read("없음")["exists"])
@@ -173,6 +174,72 @@ class NotesTest(unittest.TestCase):
         self.n.save("메모", "api 호출")
         self.n.link_mentions("메모", "API")
         self.assertEqual(self.n.read("메모")["text"], "[[API|api]] 호출")
+
+
+    # ---------- 12-30 옵시디언으로 매일 하는 일
+    def _f(self, *p):
+        return os.path.join(self.d, "notes", *p)
+
+    def _put(self, name, raw):
+        p = self._f(*name.split("/")); os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p, "wb") as f:
+            f.write(raw)
+
+    def test_folders(self):
+        self.n.save("업무/회의", "안건"); self.n.save("메모", "[[회의]] 와 [[업무/회의|그 회의]]")
+        self.assertTrue(os.path.isfile(self._f("업무", "회의.md"))); self.assertEqual(self.n.read("회의")["name"], "업무/회의")
+        self.assertEqual([x["name"] for x in self.n.read("업무/회의")["backlinks"]], ["메모"])
+        self.n.rename("업무/회의", "보관/주간 회의")
+        self.assertEqual(self.n.read("주간 회의")["text"], "안건"); self.assertFalse(os.path.exists(self._f("업무", "회의.md")))
+        self.assertNotIn("[[회의]]", self.n.read("메모")["text"]); self.assertEqual([x["name"] for x in self.n.read("주간 회의")["backlinks"]], ["메모"])
+        for bad in ("../밖", "업무/../../밖", ".history/x", ".trash/x"):
+            with self.assertRaises(ValueError):
+                self.n.save(bad, "x")
+
+    def test_find_words(self):
+        self.n.save("찾1", "사과와 바나나"); self.n.save("찾2", "사과만 #출고/오전"); self.n.save("업무/찾3", "바나나 사과 순서 #출고완료")
+        f = lambda q: sorted(x["name"] for x in self.n.list(q)["notes"])
+        self.assertEqual(f("사과 바나나"), ["업무/찾3", "찾1"]); self.assertEqual(f("사과 -바나나"), ["찾2"]); self.assertEqual(f('"바나나 사과"'), ["업무/찾3"])
+        self.assertEqual(f("#출고"), ["찾2"]); self.assertEqual(f("폴더:업무"), ["업무/찾3"]); self.assertEqual(f("이름:찾1"), ["찾1"]); self.assertEqual(f("/사과(와|만)/"), ["찾1", "찾2"])
+        with self.assertRaises(ValueError):                                   # 틀린 정규식은 까닭을 말한다
+            self.n.list("/(/")
+
+    def test_encodings_and_newlines(self):
+        self._put("옛글.md", "옛날 메모장 글\r\n둘째 줄".encode("cp949")); r = self.n.read("옛글")
+        self.assertEqual(r["text"], "옛날 메모장 글\n둘째 줄")
+        self.n.save("옛글", r["text"] + "!", base=r["mtime"]); self.assertEqual(self.n.read("옛글")["text"], "옛날 메모장 글\n둘째 줄!")
+        with open(self._f("옛글.md"), "rb") as f:
+            self.assertIn(b"\r\n", f.read())                                  # 줄바꿈은 원래대로
+        self._put("그림.md", b"\x00\xff\xfe\x81\x00\x00\xff" * 9); r = self.n.read("그림")
+        if r.get("ro"):
+            with self.assertRaises(ValueError):
+                self.n.save("그림", "덮어씀", base=r["mtime"])
+
+    def test_history_and_keep(self):
+        self.n.save("글", "아주 중요한 글 " * 40); r = self.n.read("글"); self.n.save("글", "앗", base=r["mtime"])
+        h = self.n.history("글"); items = h["items"] if isinstance(h, dict) else h
+        self.assertTrue(items[0]["text"].startswith("아주 중요한 글"))
+        k = self.n.keep_mine("글", "내가 쓴 글"); self.assertNotEqual(k["name"], "글"); self.assertEqual(self.n.read(k["name"])["text"], "내가 쓴 글")
+        self.assertNotEqual(self.n.keep_mine("글", "또 쓴 글")["name"], k["name"]); self.assertEqual(self.n.read("글")["text"], "앗")
+        self.assertNotIn(".history", " ".join(x["name"] for x in self.n.list()["notes"]))
+
+    def test_attach_and_image(self):
+        import base64
+        png = base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"0" * 40).decode()
+        a = self.n.attach("화면.png", png)["name"]; b = self.n.attach("화면.png", base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"1" * 40).decode())["name"]
+        self.assertNotEqual(a, b); self.assertEqual(self.n.image(a)["data"], png)
+        for bad in ("../notes.py", "..\\x.png", "C:/x.png", "메모.md"):
+            with self.assertRaises(ValueError):
+                self.n.image(bad)
+        with self.assertRaises(ValueError):
+            self.n.attach("x.exe", png)
+
+    def test_sig_and_tags(self):
+        self.n.save("가", "---\ntags: [회의록, 배포]\n---\n글 #출고 #123"); s1 = self.n.sig()["sig"]; self.assertEqual(self.n.sig()["sig"], s1)
+        r = self.n.save("가", "글 #출고", base=self.n.read("가")["mtime"], seen=s1); self.assertEqual(r["sig"], self.n.sig()["sig"])   # 내가 쓴 것은 새 소식이 아니다
+        self._put("밖.md", "밖에서 #새것".encode()); self.assertNotEqual(self.n.sig()["sig"], r["sig"])
+        self.assertNotIn("sig", self.n.save("가", "글!", base=self.n.read("가")["mtime"], seen=r["sig"]))                            # 그 사이 밖에서 바뀌었으면 다시 읽게
+        self.assertEqual({x["tag"] for x in self.n.tags()["tags"]}, {"새것"})
 
 
 if __name__ == "__main__":
